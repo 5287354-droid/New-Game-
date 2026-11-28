@@ -287,8 +287,10 @@ def bodies():
         P('sphere', (-0.4, -0.04, 0.32), (0.08, 0.08, 0.12), seg=10, rings=6),  # 手
         P('sphere', (0.4, -0.04, 0.32), (0.08, 0.08, 0.12), seg=10, rings=6),
     ], {'head': (0, -0.02, 0.6), 'back': (0, 0.36, 0.38), 'tail': (0, 0.36, 0.14)})
-    # しずく: 1つのしずく形(下が大きくふくらみ、上へ細くなる)。先は頭のパーツでかくす(ART_BIBLE §1-4・§4-1)
-    drop = [(0.25, 0.0), (0.36, 0.04), (0.42, 0.13), (0.44, 0.25), (0.41, 0.37), (0.34, 0.5), (0.25, 0.62), (0.16, 0.72), (0.08, 0.8), (0.02, 0.85)]
+    # しずく: 1つのしずく形(下が大きくふくらみ、上へ細くなる)。先はとがらせず、上が平らな首(半径 0.13、ふちを丸める)で
+    # 終わらせる → どの頭をおさがりでつけても、とがったしずく(スライムの形)が出ない(ART_REVIEW 第2回)
+    drop = [(0.25, 0.0), (0.36, 0.04), (0.42, 0.13), (0.44, 0.25), (0.41, 0.37), (0.34, 0.5), (0.25, 0.61), (0.17, 0.69), (0.135, 0.75),
+            (0.13, 0.79), (0.115, 0.82), (0.08, 0.835)]
     join('body_shizuku', [
         lathe(drop, seg=20),
         P('torus', (0, 0, 0.06), (0.37, 0.37, 0.4), mat='accent', minor=0.16, seg=24, minor_seg=6),
@@ -386,12 +388,20 @@ def inky():
 
 
 def koroishi():
-    # 決め手: 胴に半分以上めりこんだ、なめらかで平たい大きな河原石(胴と石で1つの石に見える)
-    join('head_koroishi', [P('sphere', (0, 0, -0.14), (0.48, 0.45, 0.37), seg=18, rings=10, noise=0.02)] + eyes(-0.41, -0.05))
-    join('back_koroishi', [P('ico', (0.13 * (i - 1), 0.06 + 0.02 * (i % 2), 0.08 + 0.06 * (i % 2)), (0.12, 0.11, 0.1), mat='accent', seg=1, noise=0.03) for i in range(3)] +
-         [P('sphere', (0, 0.03, 0.18), (0.18, 0.12, 0.05), mat='accent', seg=10, rings=5)])  # 地衣
+    # 決め手: 胴の大半を包む、横に平たい河原石(高さ ≤ 幅の 0.75)+ 上と横の地衣のまだら(差し色、面積 15〜25%)
+    # 胴の足とおなか(差し色のスロット)は、forge.js の BODY_ACCENT_AS_BODY で石の色に塗る
+    A, B, C, cz = 0.53, 0.49, 0.32, -0.2
+    spots = []
+    for k, (th, ph, r) in enumerate([(0.3, 0.9, 0.1), (1.4, 0.7, 0.08), (2.3, 1.0, 0.11), (3.1, 0.6, 0.09), (3.9, 0.95, 0.1),
+                                     (4.7, 0.75, 0.085), (5.5, 1.05, 0.1), (0.0, 0.15, 0.12), (2.6, 0.3, 0.1)]):
+        # (方位, 天頂からの角, 半径): 石の面の少し内側に玉を置き、外へ出る丸い斑点にする
+        x, y, z = A * math.sin(ph) * math.cos(th), B * math.sin(ph) * math.sin(th), C * math.cos(ph)
+        if y < -0.25 and z < 0.2:
+            continue   # 顔(目のまわり)には置かない
+        spots.append(P('sphere', (x * 0.93, y * 0.93, cz + z * 0.9), (r, r, r * 0.6), mat='accent', seg=6, rings=4))
+    join('head_koroishi', [P('sphere', (0, 0, cz), (A, B, C), seg=18, rings=10, noise=0.02)] + spots + eyes(-0.435, -0.1))
+    join('back_koroishi', [P('ico', (0.13 * (i - 1), 0.04 + 0.02 * (i % 2), 0.0 + 0.06 * (i % 2)), (0.11, 0.1, 0.09), mat='accent', seg=1, noise=0.03) for i in range(3)])
     join('tail_koroishi', [P('ico', (0.03 * i, 0.07 + 0.13 * i, 0.04 - 0.01 * i), (0.1 - i * 0.02,) * 3, mat='accent', seg=1, noise=0.02) for i in range(3)])
-
 
 def watabou():
     # 決め手: 綿毛のかんむり(頭の上に放射状の玉)と、玉を連ねた綿のつばさ
@@ -461,10 +471,17 @@ def felton():
         P('sphere', (0.0, -0.06, 0.64), (0.12, 0.12, 0.11), mat='accent', seg=12, rings=7, noise=0.02),
         P('sphere', (0.02, 0.14, 0.6), (0.1, 0.1, 0.095), mat='accent', seg=12, rings=7, noise=0.02),
     ] + eyes(-0.34, 0.32))
-    join('back_felton', [P('cyl', (0.2, 0.12, 0.42), (0.028, 0.028, 0.56), rot=(-20, 42, 0), mat='accent', seg=8),
-                         P('cone', (0.55, 0.33, 0.88), (0.028, 0.028, 0.08), rot=(-20, 42, 0), mat='accent', seg=8),
-                         P('torus', (-0.11, -0.08, -0.03), (0.06, 0.06, 0.06), rot=(-25, 35, 0), mat='accent', minor=0.3, seg=8, minor_seg=4),
-                         P('torus', (0, -0.36, -0.06), (0.43, 0.41, 0.4), mat='accent', minor=0.06, seg=24, minor_seg=4)])
+    # ぬい針 + 針の根もとに3巻きした糸の束(胴の形に合わせた輪はやめた: へびの胴で浮く。ART_REVIEW 第2回)
+    import mathutils
+    rotN = (-20, 42, 0)
+    axis = mathutils.Euler([math.radians(a) for a in rotN]).to_matrix() @ mathutils.Vector((0, 0, 1))
+    c0 = mathutils.Vector((0.2, 0.12, 0.42))
+    at = lambda t: tuple(c0 + axis * t)
+    join('back_felton', [P('cyl', at(0.0), (0.028, 0.028, 0.56), rot=rotN, mat='accent', seg=8),
+                         P('cone', at(0.62), (0.028, 0.028, 0.08), rot=rotN, mat='accent', seg=8),
+                         P('torus', at(0.5), (0.05, 0.05, 0.05), rot=(rotN[0] + 90, rotN[1], rotN[2]), mat='accent', minor=0.3, seg=8, minor_seg=4)] +
+                        [P('torus', at(-0.44 + 0.055 * k), (0.06, 0.06, 0.06), rot=rotN, mat='accent', minor=0.45, seg=12, minor_seg=6) for k in range(3)] +
+                        [P('cyl', at(-0.3), (0.014, 0.014, 0.12), rot=(rotN[0] + 60, rotN[1], rotN[2]), mat='accent', seg=6)])
     join('tail_felton', [P('sphere', (0, 0.15, 0.06), (0.15, 0.15, 0.15), mat='accent', seg=12, rings=8, noise=0.03)])
 
 

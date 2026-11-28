@@ -168,7 +168,7 @@ mat.userData.uniforms.uTime.value = t;    // (予約。今は使っていない)
 - 規格: 1体 ≤ `TRI_LIMIT`(4000)△。どのおさがりの組み合わせでも超えない(`tests/forge.test.mjs` で 20×20 を確かめる)
 - 影はふつうの `castShadow` / `receiveShadow` でよい(頂点を動かしていないので、影のマテリアルの差しかえは要らない)
 - 焼くのは「組み上がったとき」に1回(配合・スカウト・読みこみ時)。毎フレーム焼かない
-- 色: `palette(sp, shiny)` は `COLOR_FIX`(art-director の判定で変えた色。monsters.json に移すまでの上書き)を先に見る。光る部品(glow)の色は `GLOW_COLOR`、部品の模様は `PART_PATTERN`
+- 色: `palette(sp, shiny)` は data/monsters.json の color / accent / shiny。光る部品(glow)の色は `GLOW_COLOR`、部品の模様は `PART_PATTERN`。`BODY_ACCENT_AS_BODY`(胴の差し色を地の色で塗る種)、`WRAP_HEADS`(胴を包む頭を、ほかの型では縮める)
 - 質感の値は `STYLE`(A+)と `MAT_FINISH`(素材ごとのつや・あらさ)。`createMonsterMaterial(over)` で一部だけ変えて試せる
 
 ## ui(UI/演出班 — `src/ui/` `css/ui.css`)

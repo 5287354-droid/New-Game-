@@ -24,63 +24,63 @@
  "forge_Aplus_perari": [
   {
    "label": "通常",
-   "triangles": 1438
+   "triangles": 1518
   },
   {
    "label": "きらり",
-   "triangles": 1438
+   "triangles": 1518
   },
   {
    "label": "おさがり ★1",
-   "triangles": 1830
+   "triangles": 1910
   },
   {
    "label": "おさがり ★2・★3",
-   "triangles": 1288
+   "triangles": 1368
   },
   {
    "label": "きらりの親から",
-   "triangles": 1846
+   "triangles": 1926
   }
  ],
  "forge_Aplus_inky": [
   {
    "label": "通常",
-   "triangles": 1624
+   "triangles": 1704
   },
   {
    "label": "きらり",
-   "triangles": 1624
+   "triangles": 1704
   },
   {
    "label": "おさがり ★1",
-   "triangles": 1780
+   "triangles": 2120
   },
   {
    "label": "おさがり ★3",
-   "triangles": 1652
+   "triangles": 1732
   }
  ],
  "forge_Aplus_koroishi": [
   {
    "label": "通常",
-   "triangles": 1816
+   "triangles": 1988
   },
   {
    "label": "きらり",
-   "triangles": 1816
+   "triangles": 1988
   },
   {
    "label": "おさがり ★1",
-   "triangles": 2196
+   "triangles": 2448
   },
   {
    "label": "おさがり ★2・★3",
-   "triangles": 1886
+   "triangles": 1806
   },
   {
    "label": "きらりの親から",
-   "triangles": 1896
+   "triangles": 2068
   }
  ],
  "forge_Aplus_watabou": [
@@ -148,7 +148,7 @@
   },
   {
    "label": "おさがり ★1",
-   "triangles": 1840
+   "triangles": 2092
   },
   {
    "label": "おさがり ★3",
@@ -158,11 +158,11 @@
  "forge_Aplus_felton": [
   {
    "label": "通常",
-   "triangles": 2370
+   "triangles": 2630
   },
   {
    "label": "きらり",
-   "triangles": 2370
+   "triangles": 2630
   },
   {
    "label": "おさがり ★1",
@@ -170,7 +170,7 @@
   },
   {
    "label": "おさがり ★3",
-   "triangles": 2242
+   "triangles": 2502
   }
  ],
  "forge_Aplus_hotarubin": [
@@ -212,19 +212,19 @@
  "forge_Aplus_rousokun": [
   {
    "label": "通常",
-   "triangles": 2188
+   "triangles": 2268
   },
   {
    "label": "きらり",
-   "triangles": 2188
+   "triangles": 2268
   },
   {
    "label": "おさがり ★1",
-   "triangles": 2352
+   "triangles": 2432
   },
   {
    "label": "おさがり ★3",
-   "triangles": 1960
+   "triangles": 2040
   }
  ],
  "forge_Aplus_tsumiking": [
@@ -310,7 +310,7 @@
   },
   {
    "label": "おさがり ★1",
-   "triangles": 2242
+   "triangles": 2502
   },
   {
    "label": "おさがり ★3",
@@ -380,13 +380,6 @@
    "over": false
   },
   {
-   "pair": "ネジコ/コロイシ",
-   "front": 0.694,
-   "side": 0.629,
-   "top": 0.744,
-   "over": false
-  },
-  {
    "pair": "ハリボテ/ヒバチネコ",
    "front": 0.737,
    "side": 0.667,
@@ -395,8 +388,8 @@
   },
   {
    "pair": "ペラリ/ロウソクン",
-   "front": 0.699,
-   "side": 0.65,
+   "front": 0.697,
+   "side": 0.646,
    "top": 0.73,
    "over": false
   },
@@ -416,8 +409,8 @@
   },
   {
    "pair": "ペラリ/インキー",
-   "front": 0.666,
-   "side": 0.656,
+   "front": 0.665,
+   "side": 0.654,
    "top": 0.705,
    "over": false
   },
@@ -451,8 +444,8 @@
   },
   {
    "pair": "インキー/ロウソクン",
-   "front": 0.665,
-   "side": 0.673,
+   "front": 0.664,
+   "side": 0.672,
    "top": 0.669,
    "over": false
   },
@@ -464,6 +457,13 @@
    "over": false
   },
   {
+   "pair": "ネジコ/コロイシ",
+   "front": 0.604,
+   "side": 0.544,
+   "top": 0.665,
+   "over": false
+  },
+  {
    "pair": "ワタボウシ/ホタルビン",
    "front": 0.642,
    "side": 0.621,
@@ -472,9 +472,9 @@
   },
   {
    "pair": "ネジコ/フェルトン",
-   "front": 0.609,
-   "side": 0.549,
-   "top": 0.515,
+   "front": 0.618,
+   "side": 0.569,
+   "top": 0.51,
    "over": false
   },
   {
@@ -489,13 +489,6 @@
    "front": 0.563,
    "side": 0.552,
    "top": 0.593,
-   "over": false
-  },
-  {
-   "pair": "コロイシ/フェルトン",
-   "front": 0.557,
-   "side": 0.527,
-   "top": 0.476,
    "over": false
   },
   {
@@ -534,6 +527,13 @@
    "over": false
   },
   {
+   "pair": "コロイシ/フェルトン",
+   "front": 0.531,
+   "side": 0.519,
+   "top": 0.434,
+   "over": false
+  },
+  {
    "pair": "マッチボウ/ジャリヘビ",
    "front": 0.482,
    "side": 0.336,
@@ -541,20 +541,92 @@
    "over": false
   }
  ],
+ "iouCross10": [
+  {
+   "pair": "インキー/ツミキング",
+   "front": 0.739,
+   "side": 0.575,
+   "top": 0.722,
+   "over": false
+  },
+  {
+   "pair": "ネジコ/インキー",
+   "front": 0.73,
+   "side": 0.625,
+   "top": 0.738,
+   "over": false
+  },
+  {
+   "pair": "フェルトン/ホタルビン",
+   "front": 0.704,
+   "side": 0.642,
+   "top": 0.723,
+   "over": false
+  },
+  {
+   "pair": "インキー/ワタボウシ",
+   "front": 0.592,
+   "side": 0.573,
+   "top": 0.716,
+   "over": false
+  },
+  {
+   "pair": "ネジコ/カミシバイ",
+   "front": 0.696,
+   "side": 0.369,
+   "top": 0.713,
+   "over": false
+  },
+  {
+   "pair": "ホタルビン/ツミキング",
+   "front": 0.711,
+   "side": 0.55,
+   "top": 0.693,
+   "over": false
+  },
+  {
+   "pair": "フェルトン/ブリキシ",
+   "front": 0.688,
+   "side": 0.541,
+   "top": 0.71,
+   "over": false
+  },
+  {
+   "pair": "ネジコ/ツミキング",
+   "front": 0.707,
+   "side": 0.525,
+   "top": 0.662,
+   "over": false
+  },
+  {
+   "pair": "ネジコ/ワタボウシ",
+   "front": 0.639,
+   "side": 0.577,
+   "top": 0.702,
+   "over": false
+  },
+  {
+   "pair": "フェルトン/ロウソクン",
+   "front": 0.627,
+   "side": 0.579,
+   "top": 0.7,
+   "over": false
+  }
+ ],
  "triangles": {
   "perSpecies": {
    "nejiko": 3236,
-   "perari": 1438,
-   "inky": 1624,
-   "koroishi": 1816,
+   "perari": 1518,
+   "inky": 1704,
+   "koroishi": 1988,
    "watabou": 2858,
    "matchbo": 2400,
    "origarasu": 1066,
    "jarihebi": 1812,
-   "felton": 2370,
+   "felton": 2630,
    "hotarubin": 2208,
    "zenmainu": 2568,
-   "rousokun": 2188,
+   "rousokun": 2268,
    "tsumiking": 1940,
    "kamishibai": 1900,
    "haribote": 2276,
@@ -566,7 +638,7 @@
   },
   "worstCombo": {
    "maru": 3386,
-   "shizuku": 3114,
+   "shizuku": 3194,
    "yotsuashi": 3418,
    "tori": 3102,
    "hebi": 3270,

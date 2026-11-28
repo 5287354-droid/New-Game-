@@ -188,7 +188,15 @@ function silhouettes({ cell = 64, cols = 10 }) {
     const v = VIEWS.map((_, k) => iou(masks[list[i].id][k], masks[list[j].id][k]));
     pairs.push({ a: list[i].id, b: list[j].id, an: list[i].name, bn: list[j].name, body: list[i].body, iou: v, max: Math.max(...v) });
   }
-  const tableH = 70 + pairs.length * 20;
+  const cross = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    if (list[i].body === list[j].body) continue;
+    const v = VIEWS.map((_, k) => iou(masks[list[i].id][k], masks[list[j].id][k]));
+    cross.push({ a: list[i].id, b: list[j].id, an: list[i].name, bn: list[j].name, body: `${list[i].body}/${list[j].body}`, iou: v, max: Math.max(...v) });
+  }
+  cross.sort((x, z) => z.max - x.max);
+  const top10 = cross.slice(0, 10);
+  const tableH = 70 + pairs.length * 20 + 60 + top10.length * 20;
   const W = Math.max(24 * 2 + cols * (cell + gap), 820), H = top + block * 4 + tableH + 30;
   const [c, g] = sheetCanvas(W, H);
   header(g, W, '64px シルエット一覧(20種)+ 同じ型どうしの IoU', '1〜3段: シルエット(正面ななめ・真横・見下ろし 52°) / 4段: 色つき / 表: IoU > 0.75 は赤');
@@ -219,7 +227,18 @@ function silhouettes({ cell = 64, cols = 10 }) {
     g.font = `700 14px ${NUM}`; p.iou.forEach((v, k) => g.fillText(v.toFixed(2), 340 + k * 120, y));
     g.font = `900 13px ${FONT}`; g.fillText(bad ? '× 0.75 超え' : '○', 720, y);
   }
-  return { url: c.toDataURL('image/png'), pairs };
+  y += 34;
+  g.fillStyle = INK; g.font = `900 16px ${FONT}`; g.fillText('ちがう型どうしの IoU 上位 10 組(型をまたいで似る組を見落とさないため)', 24, y + 14);
+  y += 26;
+  for (const p of top10) {
+    y += 20;
+    const bad = p.max > 0.75;
+    g.fillStyle = bad ? RED : INK;
+    g.font = `700 13px ${FONT}`; g.fillText(p.body.split('/').map((b) => monsters.bodies[b]).join('/'), 24, y); g.fillText(`${p.an} / ${p.bn}`, 140, y);
+    g.font = `700 14px ${NUM}`; p.iou.forEach((v, k) => g.fillText(v.toFixed(2), 340 + k * 120, y));
+    g.font = `900 13px ${FONT}`; g.fillText(bad ? '× 0.75 超え' : '○', 720, y);
+  }
+  return { url: c.toDataURL('image/png'), pairs, cross: top10 };
 }
 
 // ---------------------------------------------------------------- フィールドのカメラ(ART_REVIEW の付録と同じ)
@@ -288,11 +307,12 @@ async function compare({ rows, cell = 150, title }) {
     const y = top + ri * (cell + 10);
     const sp = SP[row.species];
     g.fillStyle = INK; g.font = `900 17px ${FONT}`;
-    g.fillText(`${String(sp.no).padStart(2, '0')} ${sp.name}${row.shiny ? '(きらり)' : ''}`, 14, y + 22);
+    g.fillText(row.label || `${String(sp.no).padStart(2, '0')} ${sp.name}${row.shiny ? '(きらり)' : ''}`, 14, y + 22);
     g.font = `600 12px ${FONT}`; g.fillStyle = '#4a443c';
     wrap(g, row.note || '', 14, y + 42, LW - 24, 16);
-    const gb = before.forge.build({ species: row.species, shiny: !!row.shiny });
-    const ga = forge.build({ species: row.species, shiny: !!row.shiny });
+    const spec = { species: row.species, shiny: !!row.shiny, ...(row.spec || {}) };
+    const gb = before.forge.build(spec);
+    const ga = forge.build(spec);
     views.forEach(([yaw, elev], k) => {
       shoot(gb, before.mat, { yaw, elev, size: cell }); g.drawImage(gl, LW + k * cell, y); box(g, LW + k * cell, y, cell, cell);
       shoot(ga, MAT, { yaw, elev, size: cell }); g.drawImage(gl, LW + cell * 3 + 16 + k * cell, y); box(g, LW + cell * 3 + 16 + k * cell, y, cell, cell);
