@@ -65,11 +65,13 @@ export function newSave(name = 'ピン') {
   };
 }
 
-// ピンセットで持っていた物を元の場所へ(§6)
+// ピンセットで持っていた物を元の場所へ(§6)。grid.resetLooseItems と同じ規則: items[名前] === 'held' → 'home'、held = null
+// (v1 のころの形 = held に名前があって items にない、も 'home' にする)
 function resetHeld(gs) {
-  if (!gs || gs.held == null) return;
-  if (gs.items && gs.items[gs.held] == null) gs.items[gs.held] = 'home';
-  gs.held = null;
+  if (!gs) return;
+  if (gs.items) for (const [k, v] of Object.entries(gs.items)) if (v === 'held') gs.items[k] = 'home';
+  if (gs.held != null && gs.items && (gs.items[gs.held] == null || gs.items[gs.held] === 'held')) gs.items[gs.held] = 'home';
+  if ('held' in gs) gs.held = null;
 }
 export function resetLooseItems(save) { for (const a of Object.values(save.areas || {})) resetHeld(a.gs); return save; }
 
