@@ -1,0 +1,40 @@
+import { util, db, model, forecast, productOf, marketOf, names } from './api.js';
+import { h, yen, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg } from './common.js';
+
+export function result(root, ev) {
+  const m = marketOf(ev.marketId);
+  let s = null; try { s = model.eventSummary(ev.id); } catch (e) { /* */ }
+  root.append(pageHead(m ? m.name : '出店', { back: '#/events', actions: h('a', { class: 'btn sm', href: '#/close/' + ev.id }, '締め直す') }),
+    h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', weatherText(ev.weather), ev.crowd ? ` 混み具合 ${ev.crowd}/5` : ''));
+  if (!s) { root.append(h('p', null, '集計できませんでした。')); return; }
+  const k = (lab, val, cls = '') => h('div', { class: 'kpi ' + cls }, h('small', null, lab), h('b', { class: 'num' }, val));
+  root.append(h('section', { class: 'card' },
+    h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),
+    h('div', { class: 'kpi-grid' }, k('売上', yen(s.sales)), k('原価', yen(s.cost)), k('出店料', yen(s.fee)), k('経費', yen(s.expenses)),
+      k('点数', num(s.items)), k('客数', num(s.customers)), k('客単価', yen(s.perCustomer)), k('時給', yen(s.perHour)),
+      k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), k('廃棄', yen(s.wasteYen)),
+      k('現金の差', ev.cashCounted == null ? '-' : yen(ev.cashCounted - s.cashExpected)))));
+  // 商品別
+  const rows = (() => { try { return model.historyRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
+  const tr = s.byProduct.filter(b => b.planned || b.sold).map(b => {
+    const p = productOf(b.productId) || { name: '?', emoji: '' };
+    return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, b.waste || 0), h('td', null, yen(b.revenue)), h('td', null, yen(b.profit)));
+  });
+  root.append(h('section', { class: 'card' }, h('h2', null, '商品ごと'), h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
+    h('thead', null, h('tr', null, ['商品', '持参', '売れた', '余り', '廃棄', '売上', '利益'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))), h('tbody', null, tr))),
+    h('small', null, '✓ は売り切れ')));
+  // 答え合わせ
+  const lines = s.byProduct.filter(b => b.planned || b.sold).map(b => {
+    const l = db.get('lines', ev.id + ':' + b.productId), p = productOf(b.productId) || { name: '?' };
+    const row = rows.find(r => r.productId === b.productId);
+    let dem = null, cens = !!b.soldOutAt;
+    try { if (row) { const t = forecast.trueDemand(row); dem = Math.round(t.demand); cens = t.censored; } } catch (e) { /* */ }
+    if (dem == null) dem = b.sold;
+    const rec = l && l.recommended != null ? l.recommended : null;
+    let verdict, cls;
+    if (cens && dem >= b.planned) { verdict = '足りなかった'; cls = 'green'; } else if (b.planned - dem >= Math.max(2, b.planned * 0.25)) { verdict = '持って行きすぎ'; cls = 'terra'; } else { verdict = 'ちょうどよい'; cls = ''; }
+    return h('div', { class: 'ans-row' }, h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, `推奨 ${rec ?? '-'} / 持参 ${b.planned} / 売れた ${b.sold}${cens ? '(売り切れ)' : ''} / 実需の推測 ${dem}${cens ? '以上' : ''}`)), h('span', { class: 'verdict ' + cls }, verdict));
+  });
+  root.append(h('section', { class: 'card' }, h('h2', null, '推奨との答え合わせ'), lines.length ? lines : h('p', null, '記録がありません。')));
+  if (ev.memo) root.append(h('section', { class: 'card' }, h('h2', null, 'メモ'), h('p', null, ev.memo)));
+}

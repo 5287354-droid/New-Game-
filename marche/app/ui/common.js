@@ -1,0 +1,111 @@
+import { util, marketOf } from './api.js';
+
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'selected') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  add(el, kids);
+  return el;
+}
+function add(el, kids) {
+  for (const k of kids) {
+    if (k == null || k === false) continue;
+    if (Array.isArray(k)) add(el, k);
+    else el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+}
+export const svgEl = (tag, attrs, ...kids) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  for (const k of kids) if (k != null) el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+  return el;
+};
+
+export const go = hash => { location.hash = hash; };
+export const yen = n => (n == null || isNaN(n)) ? '-' : (util.yen ? util.yen(Math.round(n)) : Math.round(n).toLocaleString('ja-JP') + '円');
+export const num = n => (n == null || isNaN(n)) ? '-' : Math.round(n * 10) / 10 === Math.round(n) ? Math.round(n).toLocaleString('ja-JP') : (Math.round(n * 10) / 10).toLocaleString('ja-JP');
+export const pct = n => (n == null || isNaN(n)) ? '-' : Math.round(n * 100) + '%';
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+export const parseDate = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+export const dateLabel = iso => { if (!iso) return ''; const d = parseDate(iso); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+export const dateLong = iso => { if (!iso) return ''; const d = parseDate(iso); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; };
+export const timeOf = iso => { if (!iso) return ''; const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+export const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const daysUntil = iso => Math.round((parseDate(iso) - parseDate(util.todayISO())) / 86400000);
+export const eventTitle = ev => { const m = marketOf(ev.marketId); return `${dateLabel(ev.date)} ${m ? m.name : '(会場なし)'}`; };
+export const WEATHER_EMOJI = { '晴れ': '☀️', 'くもり': '☁️', '雨': '🌧️', '雪': '❄️', '霧': '🌫️' };
+export const weatherText = w => w ? `${WEATHER_EMOJI[w.label] || ''} ${w.label}${w.tMax != null ? ` ${Math.round(w.tMax)}℃/${Math.round(w.tMin ?? w.tMax)}℃` : ''}` : '天気 未取得';
+
+// ---- 部品 ----
+let toastTimer;
+export function toast(msg, ms = 2200) {
+  let t = document.getElementById('toast');
+  if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+export const buzz = (n = 10) => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) { /* 何もしない */ } };
+
+// 下から出る画面。build(close) が中身の要素(または配列)を返す
+export function sheet(title, build, { full = false } = {}) {
+  const back = h('div', { class: 'sheet-back' });
+  const box = h('div', { class: 'sheet' + (full ? ' full' : ''), role: 'dialog', 'aria-label': title });
+  const close = () => { back.remove(); document.body.classList.remove('has-sheet'); };
+  box.append(h('div', { class: 'sheet-head' }, h('b', null, title), h('button', { class: 'btn ghost sm', onclick: close }, '閉じる')));
+  const body = h('div', { class: 'sheet-body' }, build(close));
+  box.append(body); back.append(box);
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+  document.body.append(back); document.body.classList.add('has-sheet');
+  return close;
+}
+export function confirmDlg(message, { ok = 'はい', cancel = 'やめる', danger = false, title = '' } = {}) {
+  return new Promise(res => {
+    const back = h('div', { class: 'sheet-back center' });
+    const done = v => { back.remove(); res(v); };
+    back.append(h('div', { class: 'dialog', role: 'alertdialog' },
+      title && h('b', null, title), h('p', null, message),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', onclick: () => done(false) }, cancel),
+        h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => done(true) }, ok))));
+    document.body.append(back);
+  });
+}
+export function chips(options, value, onSelect, { cls = '' } = {}) {
+  const wrap = h('div', { class: 'chips ' + cls, role: 'group' });
+  const draw = v => { wrap.innerHTML = ''; options.forEach(o => {
+    const val = typeof o === 'object' ? o.value : o, lab = typeof o === 'object' ? o.label : o;
+    wrap.append(h('button', { type: 'button', class: 'chip' + (val === v ? ' on' : ''), 'aria-pressed': val === v, onclick: () => { draw(val); onSelect(val); } }, lab));
+  }); };
+  draw(value); return wrap;
+}
+export function stepper(value, { min = 0, max = 9999, onChange, big = false } = {}) {
+  let v = value;
+  const inp = h('input', { type: 'number', inputmode: 'numeric', min, value: v, 'aria-label': '数' });
+  const set = n => { v = Math.max(min, Math.min(max, Math.round(Number(n) || 0))); inp.value = v; onChange && onChange(v); };
+  inp.addEventListener('change', () => set(inp.value));
+  inp.addEventListener('focus', () => inp.select());
+  return h('div', { class: 'stepper' + (big ? ' big' : '') },
+    h('button', { type: 'button', class: 'btn', 'aria-label': '減らす', onclick: () => set(v - 1) }, '−'), inp,
+    h('button', { type: 'button', class: 'btn', 'aria-label': '増やす', onclick: () => set(v + 1) }, '＋'));
+}
+export function field(label, input, hint) {
+  return h('label', { class: 'field' }, h('span', { class: 'lab' }, label), input, hint && h('span', { class: 'hint' }, hint));
+}
+export function pageHead(title, { back, actions } = {}) {
+  return h('header', { class: 'page-head' }, back ? h('a', { class: 'back', href: back, 'aria-label': '戻る' }, '‹') : null,
+    h('h1', null, title), h('div', { class: 'actions' }, actions));
+}
+export function download(filename, content, mime = 'text/plain') {
+  let text = content;
+  if (content && typeof content === 'object' && !(content instanceof Blob)) text = content.text ?? JSON.stringify(content);
+  const blob = content instanceof Blob ? content : new Blob([mime.startsWith('text/csv') ? '﻿' + text : text], { type: mime + ';charset=utf-8' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: filename });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+export const empty = (msg, action) => h('div', { class: 'empty' }, h('p', null, msg), action);
