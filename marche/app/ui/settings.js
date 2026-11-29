@@ -38,7 +38,9 @@ export function settingsScreen(root) {
       const msg = `このファイル: ${info.exportedAt ? dt(info.exportedAt) + ' 書き出し' : '書き出した日 不明'}・出店 ${n} 件\nいまのデータ: 出店 ${cur} 件` + (old ? '\n\n注意: このファイルは、いまのデータより古いようです。入れ替えると、新しい記録が消えます。' : '') + '\n\n入れ替える前に、いまの状態を自動で残します(設定の「1つ前の状態に戻す」で戻せます)。';
       const ok = await confirmDlg(msg, { ok: '入れ替える', cancel: 'やめる', danger: true, title: 'バックアップから戻す' });
       if (!ok) { file.value = ''; return; }
-      await restoreText(text, 'replace'); toast('戻しました'); go('#/home');
+      await restoreText(text, 'replace');
+      if (info.exportedAt) await saveSettings({ lastBackupAt: info.exportedAt }); // 復元したファイルの書き出し日を「最後のバックアップ」とみなす
+      toast('戻しました'); go('#/home');
     } catch (e) { await errorDialog('バックアップから戻せませんでした', e, { safe: 'いまのデータは入れ替わっていません(または、1つ前の状態に戻せます)。', next: '正しいバックアップのファイル(.json)を選んでいるか確かめてください。' }); }
     file.value = '';
   } });

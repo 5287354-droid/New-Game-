@@ -236,10 +236,14 @@ async function scenA(ctx) {
   const ledger = []; // {p, q, pay, t} 売れた記録の帳簿(取り消しは末尾の会計を外す)
   const tile = p => page.locator('.tile', { hasText: NAME[p] });
   // 1) すぐ記録 10 回(食パン6・クッキー4)
+  // 仕様(監査 B10): 20 秒以内・同じ支払い方法の連続タップは同じ会計。20 秒をこえたら別会計。
+  //   0-2 回目 = 会計 qA(まとめられる) / 21 秒あける / 3-5 回目 = qB / 21 秒あける / 6-9 回目 = qC
+  await page.clock.install();
   for (let i = 0; i < 10; i++) {
     const p = i < 6 ? 'bread' : 'cookie';
+    if (i === 3 || i === 6) { await until(async () => (await stat(page, '点数')) === String(i), 8000, '点数' + i); await page.clock.fastForward(21000); }
     await tile(p).click();
-    ledger.push({ p, q: 1, pay: 'cash', t: 'q' + i });
+    ledger.push({ p, q: 1, pay: 'cash', t: i < 3 ? 'qA' : i < 6 ? 'qB' : 'qC' });
   }
   await until(async () => (await stat(page, '点数')) === '10', 8000, '点数10');
   check('すぐ記録10回: 点数10・今日の売上 3,600円', (await stat(page, '今日の売上')) === yen(3600), await stat(page, '今日の売上'));
@@ -315,7 +319,7 @@ async function scenA(ctx) {
 
   // 客数・混み具合・現金・経費
   const cust = page.locator('label.field', { hasText: '客数' }).locator('input');
-  check('客数は会計の数 11 件で入っている', (await cust.inputValue()) === '11', await cust.inputValue());
+  check('客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている', (await cust.inputValue()) === '4', await cust.inputValue());
   await page.locator('.chips.crowd button', { hasText: '3 ふつう' }).click();
   await page.locator('label.field', { hasText: '財布の中の実数' }).locator('input').fill('4700');
   await until(async () => (await page.locator('.cash-diff').innerText()).includes('ぴったり'), 4000, '現金の一致');
@@ -508,12 +512,15 @@ async function scenD(ctx) {
   check('バックアップの件数: 出店・販売・商品が 0 でない', counts1.events > 0 && counts1.sales > 0 && counts1.products > 0, JSON.stringify(counts1));
 
   for (const label of ['出店記録', '販売明細', '商品別集計', '経費']) {
+    // 日本語名は headless Chrome の suggestedFilename が「download」になる既知の癖があるため、a[download] に付けた名前を直接記録して確かめる
+    await page.evaluate(() => { window.__dlNames = []; if (!window.__dlHook) { window.__dlHook = true; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__dlNames.push(this.download); return c.call(this); }; } });
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label, exact: true }).click()]);
-    const p = join(TMP, dl.suggestedFilename());
+    const attrName = (await page.evaluate(() => window.__dlNames))[0] || '';
+    const p = join(TMP, 'csv-' + label + '.csv');
     await dl.saveAs(p);
     const head = readFileSync(p).subarray(0, 3);
     check(`CSV「${label}」が BOM 付き(EF BB BF)でダウンロードされる`, head.equals(Buffer.from([0xef, 0xbb, 0xbf])), `head=${head.toString('hex')}`);
-    if (!/\.csv$/.test(dl.suggestedFilename()) || dl.suggestedFilename() === 'download') NOTES.push(`CSV「${label}」のファイル名が「${dl.suggestedFilename()}」になった(日本語名の download 属性。環境差の可能性)`);
+    check(`CSV「${label}」のファイル名は「マルシェ帳_…_日付.csv」`, /^マルシェ帳_.+_\d{4}-\d{2}-\d{2}\.csv$/.test(attrName), attrName);
   }
 
   // 全消去(二段の確認)
@@ -532,6 +539,7 @@ async function scenD(ctx) {
   await until(() => page.url().includes('#/home'), 10000, '復元後のホーム');
   await sleep(300);
   check('バックアップから戻すと、ホームに戻る', true);
+  check('復元直後に「まだ一度も保存していません」が出ない', !(await page.locator('body').innerText()).includes('まだ一度も保存'));
   await go(page, '#/settings');
   await page.waitForSelector('button:has-text("バックアップを書き出す")');
   const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(async e => { check('復元後に再度バックアップを書き出せる', false, await diag(page)); throw e; }), page.getByRole('button', { name: 'バックアップを書き出す' }).click()]);

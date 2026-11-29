@@ -9,7 +9,7 @@
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;font-variant-numeric:tabular-nums;touch-action:manipulation}
+body{margin:0;word-break:keep-all;overflow-wrap:anywhere;line-break:strict;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;font-variant-numeric:tabular-nums;touch-action:manipulation}
 #view{padding:calc(var(--sat) + 8px) calc(12px + var(--sar)) calc(var(--tab-h) + var(--sab) + 24px) calc(12px + var(--sal));max-width:640px;margin:0 auto}
 body.no-tabs #view{padding-bottom:calc(var(--sab) + 24px)}
 h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:10px 0 4px}
@@ -27,7 +27,7 @@ a{color:var(--green)}small,.hint{color:var(--muted);font-size:13px}.hint{margin:
 .btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;min-height:48px;padding:0 16px;border-radius:var(--radius);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;cursor:pointer;white-space:pre-line;text-align:center}
 .btn:active{transform:scale(.97)}.btn:disabled{opacity:.45}
 .btn.primary{background:var(--green);border-color:var(--green);color:var(--green-ink)}.btn.danger{background:transparent;border-color:var(--terra);color:var(--terra-ink)}
-.btn.ghost{background:transparent;border-color:transparent;color:var(--green)}.btn.sm{min-height:40px;padding:0 12px;font-size:14px}.btn.lg{min-height:56px;font-size:18px}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--green)}.btn.sm{min-height:44px;min-width:44px;padding:0 12px;font-size:14px}.btn.lg{min-height:56px;font-size:18px}
 .btn.block{display:flex;width:100%;margin:0 0 10px}.btn.left{justify-content:flex-start}
 .link-btn{appearance:none;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .link{display:inline-block;padding:10px 0;font-weight:700}
@@ -46,7 +46,7 @@ textarea{min-height:80px}input:focus,select:focus,textarea:focus{outline:3px sol
 .check{display:flex;align-items:center;gap:10px;min-height:44px}.check input{width:24px;height:24px;accent-color:var(--green)}.check.big{min-height:52px;border-top:1px solid var(--line)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}.chip{appearance:none;font:inherit;font-weight:600;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .chip.on{background:var(--green);border-color:var(--green);color:var(--green-ink)}
-.chips.compact .chip{min-height:38px;padding:0 12px;font-size:14px}
+.chips.compact .chip{min-height:44px;padding:0 12px;font-size:14px}
 .chips.crowd .chip{flex:1;padding:0 8px}
 .stepper{display:flex;align-items:center;gap:4px}.stepper .btn{min-width:44px;min-height:44px;padding:0;font-size:22px}.stepper input{width:56px;text-align:center;font-weight:800;font-size:18px;padding:4px}
 .badge{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--warn-bg);color:var(--terra-ink);font-weight:700;white-space:nowrap}.badge.ok{background:var(--ok-bg);color:var(--green)}
@@ -60,8 +60,8 @@ textarea{min-height:80px}input:focus,select:focus,textarea:focus{outline:3px sol
 .heat td{background:color-mix(in srgb,var(--green) calc(var(--a,0)*55%),transparent)}.heat td.ref{opacity:.55}
 .filt summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}
 /* カレンダー */
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}.cal-w{text-align:center;font-size:12px;color:var(--muted);font-weight:700}.cal-w.sun{color:var(--terra-ink)}.cal-w.sat{color:#3f6fa3}
-.cal-d{appearance:none;font:inherit;border:1px solid transparent;background:var(--soft);color:var(--ink);border-radius:10px;min-height:46px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;padding:0}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(44px,1fr));gap:2px;margin:0 -6px}.cal-w{text-align:center;font-size:12px;color:var(--muted);font-weight:700}.cal-w.sun{color:var(--terra-ink)}.cal-w.sat{color:#3f6fa3}
+.cal-d{appearance:none;font:inherit;border:1px solid transparent;background:var(--soft);color:var(--ink);border-radius:10px;min-height:48px;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;padding:0}
 .cal-d.today{border-color:var(--green);font-weight:800}.mark{font-style:normal;font-size:10px;font-weight:800;padding:0 5px;border-radius:6px;line-height:15px}.mark.planned{background:var(--terra);color:#fff}.mark.closed{background:var(--green);color:var(--green-ink)}
 .cal-d.has{background:var(--card);border-color:var(--line)}.cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.cal-head b{font-size:17px}.legend{margin-top:8px;font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .market-pick{display:grid;gap:8px;margin-bottom:6px}.market-card{appearance:none;font:inherit;text-align:left;background:var(--bg);border:2px solid var(--line);border-radius:var(--radius);padding:12px;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;min-height:56px}.market-card.on{border-color:var(--green);background:var(--ok-bg)}
@@ -73,7 +73,7 @@ textarea{min-height:80px}input:focus,select:focus,textarea:focus{outline:3px sol
 .ans-row{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.ans-row small{display:block}.verdict{font-weight:800;font-size:13px;white-space:nowrap}
 .close-row{border-top:1px solid var(--line)}.close-row .plan-row{border:0;padding-bottom:0}.close-row .two{padding:4px 0 10px}.diff{display:block;color:var(--terra-ink)}
 .cash-diff{font-weight:800;margin-top:-4px}.cash-diff.short{color:var(--terra-ink)}.cash-diff.over{color:var(--green)}
-.prod.ended{opacity:.55}.mv{display:flex;gap:4px}.mv .btn{min-width:40px;padding:0}
+.prod.ended{opacity:.55}.mv{display:flex;gap:4px}.mv .btn{min-width:44px;padding:0}
 .colors{display:flex;flex-wrap:wrap;gap:8px}.col{width:44px;height:44px;border-radius:12px;border:2px solid var(--line);cursor:pointer}.col.on{border:3px solid var(--ink)}
 .emojis{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}.emojis .btn{min-width:42px;padding:0;font-size:20px}
 .steps{padding-left:22px;margin:6px 0}.steps li{margin:6px 0}details summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
@@ -99,7 +99,7 @@ body.no-tabs #tabs,body.selling #tabs{display:none}
 body.selling{overscroll-behavior:none}
 .sell{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:30;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .sell-top{display:flex;align-items:center;gap:8px;padding:calc(var(--sat) + 6px) calc(10px + var(--sar)) 6px calc(10px + var(--sal));border-bottom:1px solid var(--line)}.sell-title{flex:1;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
-.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px}.seg button{appearance:none;border:0;background:none;font:inherit;font-weight:700;font-size:13px;color:var(--ink);padding:0 10px;min-height:38px;border-radius:10px;cursor:pointer}.seg button.on{background:var(--green);color:var(--green-ink)}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px}.seg button{appearance:none;border:0;background:none;font:inherit;font-weight:700;font-size:13px;color:var(--ink);padding:0 12px;min-height:44px;min-width:44px;border-radius:10px;cursor:pointer}.seg button.on{background:var(--green);color:var(--green-ink)}
 .tiles-wrap{flex:1;overflow:auto;padding:10px calc(10px + var(--sar)) 10px calc(10px + var(--sal));-webkit-overflow-scrolling:touch}
 .tiles{display:grid;gap:8px}.tiles.c2{grid-template-columns:1fr 1fr}.tiles.c3{grid-template-columns:repeat(3,1fr)}
 .tile{appearance:none;position:relative;font:inherit;color:#2b2622;background:var(--c);border:3px solid transparent;border-radius:var(--radius);min-height:112px;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;text-align:center;line-height:1.2}
@@ -134,7 +134,7 @@ body.gated #view,body.gated #tabs{display:none}
 .errband .btn{background:#fff;color:#b3261e;border-color:#fff;flex:none}
 body.has-errband #view{padding-top:calc(var(--sat) + 72px)}
 #toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}.toast-act{appearance:none;border:2px solid var(--bg);background:transparent;color:var(--bg);font:inherit;font-weight:800;min-height:44px;padding:0 14px;border-radius:10px}
-.payrow{display:flex;align-items:center;gap:10px;padding:6px calc(10px + var(--sar)) 4px calc(10px + var(--sal))}.payrow .seg button{min-height:40px;padding:0 14px}.payrow small{line-height:1.2}
+.payrow{display:flex;align-items:center;gap:10px;padding:6px calc(10px + var(--sar)) 4px calc(10px + var(--sal))}.payrow .seg button{min-height:48px;padding:0 14px}.payrow small{line-height:1.2}
 .others{margin-top:14px}.others summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--muted);cursor:pointer}
 .tipcard{display:flex;gap:8px;align-items:center;background:var(--warn-bg);border-radius:var(--radius);padding:8px 10px;margin-bottom:10px;font-size:14px}
 .term{background:var(--soft);border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:14px}
@@ -150,3 +150,12 @@ body.has-errband #view{padding-top:calc(var(--sat) + 72px)}
 .payrow .seg button{white-space:nowrap}.payrow .seg{flex:none}.payrow small{font-size:12px}
 #toast.act:not(.show){pointer-events:none}
 body.selling #toast{bottom:auto;top:calc(var(--sat) + 112px)}
+
+/* ---- 仕上げ班: 語の途中で割れない・押しやすさ ---- */
+h1,h2,h3,.btn,.chip,.tile .nm{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+.btn{line-height:1.25;padding-top:6px;padding-bottom:6px}
+@media (max-width:380px){.btn{font-size:15px;padding-left:12px;padding-right:12px}.btn.lg{font-size:17px}.btn.sm{font-size:13px}h1{font-size:20px}.seg button{padding:0 8px;font-size:12.5px}.sell-bar .btn.undo{font-size:12px}}
+.back{min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.chip{min-width:44px}.mini select{min-height:44px}details summary{min-height:44px}
+.link-btn.small{min-height:44px;padding:0 10px}
+.check input{min-width:24px}.check{min-height:48px}

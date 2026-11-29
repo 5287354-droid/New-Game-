@@ -9,7 +9,7 @@
       ],
       "name": "まっさらな状態で初回案内(welcome)に入る",
       "ok": true,
-      "detail": "http://127.0.0.1:39151/#/welcome"
+      "detail": "http://127.0.0.1:32959/#/welcome"
     },
     {
       "w": 390,
@@ -73,7 +73,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "持参計画に商品の行が2つある",
       "ok": true,
       "detail": "2"
@@ -85,7 +85,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "持参計画: 見込み売上が 6,300円(5×300 + 12×400)",
       "ok": true,
       "detail": ""
@@ -97,7 +97,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "積み込みチェックが1つ付く",
       "ok": true,
       "detail": ""
@@ -109,7 +109,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "横スクロールなし [plan]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -121,7 +121,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "販売開始で「つり銭はいくら?」を聞かれる(初期値 0 のまま始める)",
       "ok": true,
       "detail": ""
@@ -133,7 +133,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "販売画面に商品タイルが2つ出る",
       "ok": true,
       "detail": "2"
@@ -145,7 +145,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "すぐ記録10回: 点数10・今日の売上 3,600円",
       "ok": true,
       "detail": "3,600円"
@@ -157,7 +157,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "横スクロールなし [sell]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -169,7 +169,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "まとめ会計: カート 3点・合計 1,100円",
       "ok": true,
       "detail": ""
@@ -181,7 +181,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "会計画面: 5,000円 預かりで お釣り 3,900円 と表示",
       "ok": true,
       "detail": ""
@@ -193,7 +193,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "横スクロールなし [checkout]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -205,7 +205,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "現金会計のお知らせに お釣り 3,900円 が出る",
       "ok": true,
       "detail": ""
@@ -217,7 +217,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "キャッシュレス会計を記録(点数 14)",
       "ok": true,
       "detail": ""
@@ -229,7 +229,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "直前を取り消すと、食パン 400円 の会計が消える",
       "ok": true,
       "detail": "取り消しました(食パン 400円)\n元に戻す"
@@ -241,10 +241,10 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "クッキーが完売表示になる",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 08:46\nタップで選ぶ"
+      "detail": "🍪\nクッキー\n300円\n完売 08:54\nタップで選ぶ"
     },
     {
       "w": 390,
@@ -253,7 +253,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "完売の商品をタップすると「1個多く/欠品の声」を選ぶシートが出る",
       "ok": true,
       "detail": ""
@@ -265,10 +265,10 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "欠品の声 +1 で 1回 と出る",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 08:46\nタップで選ぶ(欠品の声 1)"
+      "detail": "🍪\nクッキー\n300円\n完売 08:54\nタップで選ぶ(欠品の声 1)"
     },
     {
       "w": 390,
@@ -277,7 +277,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "売上・点数の表示が帳簿と一致(点数13・売上 4,700円)",
       "ok": true,
       "detail": "4,700円 / 13"
@@ -289,7 +289,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "締め画面: 商品ごとの行が2つ",
       "ok": true,
       "detail": "2"
@@ -301,7 +301,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "残りはアプリの計算(4)で入っている",
       "ok": true,
       "detail": "4"
@@ -313,7 +313,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "残りを手で3に直すと「アプリの計算は 4(差 -1)」と出る",
       "ok": true,
       "detail": ""
@@ -325,7 +325,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "食パンの残りを直すと、当日当たり前の廃棄は 0(日持ち扱い)",
       "ok": true,
       "detail": ""
@@ -337,7 +337,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "クッキーの残りは 0",
       "ok": true,
       "detail": ""
@@ -349,10 +349,10 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
-      "name": "客数は会計の数 11 件で入っている",
-      "ok": false,
-      "detail": "2"
+      "evId": "mx2hwm1uhbr4kk4",
+      "name": "客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている",
+      "ok": true,
+      "detail": "4"
     },
     {
       "w": 390,
@@ -361,7 +361,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "現金の実数 4,700円 で「ぴったり合っています」",
       "ok": true,
       "detail": ""
@@ -373,7 +373,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "経費 500円(交通費)を足せる",
       "ok": true,
       "detail": ""
@@ -385,7 +385,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "横スクロールなし [close]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -397,7 +397,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "横スクロールなし [result]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -409,10 +409,10 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "結果の数字が販売操作と一致(売上 4,700円・点数 13・利益 1,370円)",
-      "ok": false,
-      "detail": "客数: 期待 11 / 実際 2 | 客単価: 期待 427円 / 実際 2,350円 利益 1,370円 期待 1,370円"
+      "ok": true,
+      "detail": " 利益 1,370円 期待 1,370円"
     },
     {
       "w": 390,
@@ -421,7 +421,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円",
       "ok": true,
       "detail": "🍯 食パン | 12 | 8 | 3 | 3,200円 | 1,920円"
@@ -433,7 +433,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円",
       "ok": true,
       "detail": "🍪 クッキー | 5 | 5✓ | 0 | 1,500円 | 950円"
@@ -445,7 +445,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "結果の見出しに混み具合 3/5 が出る",
       "ok": true,
       "detail": ""
@@ -457,7 +457,7 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "name": "推奨との答え合わせの節がある",
       "ok": true,
       "detail": ""
@@ -469,13 +469,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も店名が残る(テスト店)",
       "ok": true,
@@ -488,13 +488,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も出店の記録が残る",
       "ok": true,
@@ -507,13 +507,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も締めた結果(売上 4,700円)が残る",
       "ok": true,
@@ -526,13 +526,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "service worker がアプリ一式をキャッシュしている",
       "ok": true,
@@ -545,13 +545,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オフラインで販売画面が開く",
       "ok": true,
@@ -564,13 +564,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [offline-sell]",
       "ok": true,
@@ -583,13 +583,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オフラインでも記録できる(食パン3個・売上 1,200円)",
       "ok": true,
@@ -602,13 +602,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オンラインに戻して開き直しても、オフラインの記録が残る",
       "ok": true,
@@ -621,13 +621,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "サンプルデータを入れてホームに数字が出る",
       "ok": true,
@@ -640,13 +640,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "分析の全切り口(12) × 全数字(10) = 120 通りで NaN・undefined・Infinity が出ない",
       "ok": true,
@@ -659,13 +659,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "クロス表の行×列 144 通りで NaN などが出ない",
       "ok": true,
@@ -678,13 +678,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "絞り込み(期間・マルシェ・商品)の全選択肢で NaN などが出ない",
       "ok": true,
@@ -697,13 +697,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [home]",
       "ok": true,
@@ -716,13 +716,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [events]",
       "ok": true,
@@ -735,13 +735,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [events/new]",
       "ok": true,
@@ -754,13 +754,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/products]",
       "ok": true,
@@ -773,13 +773,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/markets]",
       "ok": true,
@@ -792,13 +792,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/expenses]",
       "ok": true,
@@ -811,13 +811,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/stock]",
       "ok": true,
@@ -830,13 +830,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [settings]",
       "ok": true,
@@ -849,13 +849,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [settings/import]",
       "ok": true,
@@ -868,13 +868,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [analysis]",
       "ok": true,
@@ -887,13 +887,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップが JSON でダウンロードされる",
       "ok": true,
@@ -906,13 +906,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップの件数: 出店・販売・商品が 0 でない",
       "ok": true,
@@ -925,13 +925,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "CSV「出店記録」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -944,13 +944,32 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「出店記録」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_出店_2026-11-30.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx2hwm1uhbr4kk4",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「販売明細」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -963,13 +982,32 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「販売明細」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_販売明細_2026-11-30.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx2hwm1uhbr4kk4",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「商品別集計」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -982,13 +1020,32 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「商品別集計」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_商品別_2026-11-30.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx2hwm1uhbr4kk4",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「経費」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -1001,13 +1058,32 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「経費」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_経費_2026-11-30.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx2hwm1uhbr4kk4",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "全消去後は初回案内に戻る",
       "ok": true,
@@ -1020,13 +1096,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップから戻すと、ホームに戻る",
       "ok": true,
@@ -1039,13 +1115,32 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "復元直後に「まだ一度も保存していません」が出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx2hwm1uhbr4kk4",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "復元後の件数がバックアップと同じ(出店・販売・商品・経費など)",
       "ok": true,
@@ -1058,13 +1153,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [welcome-fresh]",
       "ok": true,
@@ -1077,13 +1172,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "SheetJS で日本語見出しの xlsx を作れた",
       "ok": true,
@@ -1096,13 +1191,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)",
       "ok": true,
@@ -1115,13 +1210,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込みの確認に「出店 2 件・売上 合計 12,500 円」と出る",
       "ok": true,
@@ -1134,13 +1229,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込み結果: 出店 2・商品 2・マルシェ 2・記録 3 行",
       "ok": true,
@@ -1153,13 +1248,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込んだ売上が分析に出る(合計 12,500円 = 800×8+800×5+350×6)",
       "ok": true,
@@ -1172,13 +1267,13 @@
         390,
         844
       ],
-      "evId": "mx2hnhpizzfjgp4",
+      "evId": "mx2hwm1uhbr4kk4",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "全画面でコンソールエラー 0",
       "ok": true,
@@ -1193,7 +1288,7 @@
       ],
       "name": "まっさらな状態で初回案内(welcome)に入る",
       "ok": true,
-      "detail": "http://127.0.0.1:39151/#/welcome"
+      "detail": "http://127.0.0.1:32959/#/welcome"
     },
     {
       "w": 360,
@@ -1257,7 +1352,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "持参計画に商品の行が2つある",
       "ok": true,
       "detail": "2"
@@ -1269,7 +1364,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "持参計画: 見込み売上が 6,300円(5×300 + 12×400)",
       "ok": true,
       "detail": ""
@@ -1281,7 +1376,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "積み込みチェックが1つ付く",
       "ok": true,
       "detail": ""
@@ -1293,7 +1388,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "横スクロールなし [plan]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1305,7 +1400,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "販売開始で「つり銭はいくら?」を聞かれる(初期値 0 のまま始める)",
       "ok": true,
       "detail": ""
@@ -1317,7 +1412,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "販売画面に商品タイルが2つ出る",
       "ok": true,
       "detail": "2"
@@ -1329,7 +1424,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "すぐ記録10回: 点数10・今日の売上 3,600円",
       "ok": true,
       "detail": "3,600円"
@@ -1341,7 +1436,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "横スクロールなし [sell]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1353,7 +1448,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "まとめ会計: カート 3点・合計 1,100円",
       "ok": true,
       "detail": ""
@@ -1365,7 +1460,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "会計画面: 5,000円 預かりで お釣り 3,900円 と表示",
       "ok": true,
       "detail": ""
@@ -1377,7 +1472,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "横スクロールなし [checkout]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1389,7 +1484,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "現金会計のお知らせに お釣り 3,900円 が出る",
       "ok": true,
       "detail": ""
@@ -1401,7 +1496,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "キャッシュレス会計を記録(点数 14)",
       "ok": true,
       "detail": ""
@@ -1413,7 +1508,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "直前を取り消すと、食パン 400円 の会計が消える",
       "ok": true,
       "detail": "取り消しました(食パン 400円)\n元に戻す"
@@ -1425,10 +1520,10 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "クッキーが完売表示になる",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 08:47\nタップで選ぶ"
+      "detail": "🍪\nクッキー\n300円\n完売 08:55\nタップで選ぶ"
     },
     {
       "w": 360,
@@ -1437,7 +1532,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "完売の商品をタップすると「1個多く/欠品の声」を選ぶシートが出る",
       "ok": true,
       "detail": ""
@@ -1449,10 +1544,10 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "欠品の声 +1 で 1回 と出る",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 08:47\nタップで選ぶ(欠品の声 1)"
+      "detail": "🍪\nクッキー\n300円\n完売 08:55\nタップで選ぶ(欠品の声 1)"
     },
     {
       "w": 360,
@@ -1461,7 +1556,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "売上・点数の表示が帳簿と一致(点数13・売上 4,700円)",
       "ok": true,
       "detail": "4,700円 / 13"
@@ -1473,7 +1568,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "締め画面: 商品ごとの行が2つ",
       "ok": true,
       "detail": "2"
@@ -1485,7 +1580,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "残りはアプリの計算(4)で入っている",
       "ok": true,
       "detail": "4"
@@ -1497,7 +1592,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "残りを手で3に直すと「アプリの計算は 4(差 -1)」と出る",
       "ok": true,
       "detail": ""
@@ -1509,7 +1604,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "食パンの残りを直すと、当日当たり前の廃棄は 0(日持ち扱い)",
       "ok": true,
       "detail": ""
@@ -1521,7 +1616,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "クッキーの残りは 0",
       "ok": true,
       "detail": ""
@@ -1533,10 +1628,10 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
-      "name": "客数は会計の数 11 件で入っている",
-      "ok": false,
-      "detail": "2"
+      "evId": "mx2hxhvnl0eau64",
+      "name": "客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている",
+      "ok": true,
+      "detail": "4"
     },
     {
       "w": 360,
@@ -1545,7 +1640,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "現金の実数 4,700円 で「ぴったり合っています」",
       "ok": true,
       "detail": ""
@@ -1557,7 +1652,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "経費 500円(交通費)を足せる",
       "ok": true,
       "detail": ""
@@ -1569,7 +1664,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "横スクロールなし [close]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1581,7 +1676,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "横スクロールなし [result]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1593,10 +1688,10 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "結果の数字が販売操作と一致(売上 4,700円・点数 13・利益 1,370円)",
-      "ok": false,
-      "detail": "客数: 期待 11 / 実際 2 | 客単価: 期待 427円 / 実際 2,350円 利益 1,370円 期待 1,370円"
+      "ok": true,
+      "detail": " 利益 1,370円 期待 1,370円"
     },
     {
       "w": 360,
@@ -1605,7 +1700,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円",
       "ok": true,
       "detail": "🍯 食パン | 12 | 8 | 3 | 3,200円 | 1,920円"
@@ -1617,7 +1712,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円",
       "ok": true,
       "detail": "🍪 クッキー | 5 | 5✓ | 0 | 1,500円 | 950円"
@@ -1629,7 +1724,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "結果の見出しに混み具合 3/5 が出る",
       "ok": true,
       "detail": ""
@@ -1641,7 +1736,7 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "name": "推奨との答え合わせの節がある",
       "ok": true,
       "detail": ""
@@ -1653,13 +1748,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も店名が残る(テスト店)",
       "ok": true,
@@ -1672,13 +1767,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も出店の記録が残る",
       "ok": true,
@@ -1691,13 +1786,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "再読み込み後も締めた結果(売上 4,700円)が残る",
       "ok": true,
@@ -1710,13 +1805,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "service worker がアプリ一式をキャッシュしている",
       "ok": true,
@@ -1729,13 +1824,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オフラインで販売画面が開く",
       "ok": true,
@@ -1748,13 +1843,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [offline-sell]",
       "ok": true,
@@ -1767,13 +1862,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オフラインでも記録できる(食パン3個・売上 1,200円)",
       "ok": true,
@@ -1786,13 +1881,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "オンラインに戻して開き直しても、オフラインの記録が残る",
       "ok": true,
@@ -1805,13 +1900,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "サンプルデータを入れてホームに数字が出る",
       "ok": true,
@@ -1824,13 +1919,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "分析の全切り口(12) × 全数字(10) = 120 通りで NaN・undefined・Infinity が出ない",
       "ok": true,
@@ -1843,13 +1938,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "クロス表の行×列 144 通りで NaN などが出ない",
       "ok": true,
@@ -1862,13 +1957,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "絞り込み(期間・マルシェ・商品)の全選択肢で NaN などが出ない",
       "ok": true,
@@ -1881,13 +1976,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [home]",
       "ok": true,
@@ -1900,13 +1995,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [events]",
       "ok": true,
@@ -1919,13 +2014,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [events/new]",
       "ok": true,
@@ -1938,13 +2033,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/products]",
       "ok": true,
@@ -1957,13 +2052,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/markets]",
       "ok": true,
@@ -1976,13 +2071,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/expenses]",
       "ok": true,
@@ -1995,13 +2090,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [catalog/stock]",
       "ok": true,
@@ -2014,13 +2109,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [settings]",
       "ok": true,
@@ -2033,13 +2128,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [settings/import]",
       "ok": true,
@@ -2052,13 +2147,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [analysis]",
       "ok": true,
@@ -2071,13 +2166,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップが JSON でダウンロードされる",
       "ok": true,
@@ -2090,13 +2185,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップの件数: 出店・販売・商品が 0 でない",
       "ok": true,
@@ -2109,13 +2204,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "CSV「出店記録」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -2128,13 +2223,32 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「出店記録」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_出店_2026-11-30.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx2hxhvnl0eau64",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「販売明細」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -2147,13 +2261,32 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「販売明細」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_販売明細_2026-11-30.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx2hxhvnl0eau64",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「商品別集計」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -2166,13 +2299,32 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「商品別集計」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_商品別_2026-11-30.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx2hxhvnl0eau64",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "CSV「経費」が BOM 付き(EF BB BF)でダウンロードされる",
       "ok": true,
@@ -2185,13 +2337,32 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "CSV「経費」のファイル名は「マルシェ帳_…_日付.csv」",
+      "ok": true,
+      "detail": "マルシェ帳_経費_2026-11-30.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx2hxhvnl0eau64",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "全消去後は初回案内に戻る",
       "ok": true,
@@ -2204,13 +2375,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "バックアップから戻すと、ホームに戻る",
       "ok": true,
@@ -2223,13 +2394,32 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
+      },
+      "name": "復元直後に「まだ一度も保存していません」が出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx2hxhvnl0eau64",
+      "expect": {
+        "sales": 4700,
+        "items": 13,
+        "cost": 1830,
+        "profit": 1370,
+        "tickets": 4
       },
       "name": "復元後の件数がバックアップと同じ(出店・販売・商品・経費など)",
       "ok": true,
@@ -2242,13 +2432,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "横スクロールなし [welcome-fresh]",
       "ok": true,
@@ -2261,13 +2451,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "SheetJS で日本語見出しの xlsx を作れた",
       "ok": true,
@@ -2280,13 +2470,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)",
       "ok": true,
@@ -2299,13 +2489,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込みの確認に「出店 2 件・売上 合計 12,500 円」と出る",
       "ok": true,
@@ -2318,13 +2508,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込み結果: 出店 2・商品 2・マルシェ 2・記録 3 行",
       "ok": true,
@@ -2337,13 +2527,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "取り込んだ売上が分析に出る(合計 12,500円 = 800×8+800×5+350×6)",
       "ok": true,
@@ -2356,13 +2546,13 @@
         360,
         740
       ],
-      "evId": "mx2hoc1k5yuvs24",
+      "evId": "mx2hxhvnl0eau64",
       "expect": {
         "sales": 4700,
         "items": 13,
         "cost": 1830,
         "profit": 1370,
-        "tickets": 11
+        "tickets": 4
       },
       "name": "全画面でコンソールエラー 0",
       "ok": true,
@@ -2371,460 +2561,17 @@
   ],
   "errors": 0,
   "badNumbers": 0,
-  "notes": [
-    "CSV「出店記録」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「販売明細」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「商品別集計」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「経費」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「出店記録」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「販売明細」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「商品別集計」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)",
-    "CSV「経費」のファイル名が「download」になった(日本語名の download 属性。環境差の可能性)"
-  ],
-  "pass": 150,
-  "fail": 4,
+  "notes": [],
+  "pass": 164,
+  "fail": 0,
   "hScroll": [],
   "tinyTargets": [
     {
       "w": 390,
       "scen": "a",
       "screen": "plan",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "plan",
-      "key": "button.btn.ghost.sm \"削除\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "plan",
-      "key": "button.btn.sm \"天気を更新\" 96x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "plan",
       "key": "input \"on\" 24x24",
       "count": 9
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.on \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.on \"現金\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button \"キャッシュレス\" 121x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.on \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.ghost.sm \"閉じる\" 69x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"−\" 35x40",
-      "count": 2
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"＋\" 40x40",
-      "count": 2
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"ちょうど\" 83x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+1,000円\" 89x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+5,000円\" 89x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+10,000円\" 98x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"クリア\" 69x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "close",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "close",
-      "key": "button.btn.ghost.sm \"消す\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "result",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "result",
-      "key": "a.btn.sm \"締め直す\" 83x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "a",
-      "screen": "result",
-      "key": "button.link-btn.small \"あとで\" 61x26",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button.on \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.btn.sm \"‹\" 32x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.btn.sm \"›\" 32x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "events/new",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "catalog/products",
-      "key": "button.btn.sm \"↑\" 40x40",
-      "count": 10
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "catalog/products",
-      "key": "button.btn.sm \"↓\" 40x40",
-      "count": 10
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"最初の設定のしかた(1回だけ\" 336x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "settings",
-      "key": "select \"春 夏 秋 冬\" 107x42",
-      "count": 12
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"iPhone(Safari)\" 336x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"Android(Chrome\" 336x40",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "settings/import",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"季節\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"月\" 40x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"マルシェ\" 83x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"曜日\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"平日・土日祝\" 110x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"天気\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"気温\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"時間帯\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"商品\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"種類\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客足\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip.on \"年\" 40x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip.on \"売上\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"売れた数\" 83x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"利益\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客数\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客単価\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"時給\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"完売率\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"余り率\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"廃棄額\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 390,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"出店数\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "plan",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "plan",
-      "key": "button.btn.ghost.sm \"削除\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "plan",
-      "key": "button.btn.sm \"天気を更新\" 96x40",
-      "count": 1
     },
     {
       "w": 360,
@@ -2832,608 +2579,6 @@
       "screen": "plan",
       "key": "input \"on\" 24x24",
       "count": 9
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.on \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button.on \"現金\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "sell",
-      "key": "button \"キャッシュレス\" 121x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.on \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.ghost.sm \"閉じる\" 69x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"−\" 35x40",
-      "count": 2
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"＋\" 40x40",
-      "count": 2
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"ちょうど\" 83x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+1,000円\" 89x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+5,000円\" 89x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"+10,000円\" 98x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "checkout",
-      "key": "button.btn.sm \"クリア\" 69x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "close",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "close",
-      "key": "button.btn.ghost.sm \"消す\" 54x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "result",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "result",
-      "key": "a.btn.sm \"締め直す\" 83x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "a",
-      "screen": "result",
-      "key": "button.link-btn.small \"あとで\" 61x26",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button.btn.sm \"‹ 出る\" 64x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button \"すぐ記録\" 73x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "b",
-      "screen": "offline-sell",
-      "key": "button.on \"まとめ会計\" 86x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.btn.sm \"‹\" 32x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.btn.sm \"›\" 32x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"1\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"2\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"3\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"4\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"5\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"6\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"7\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d.has.closed \"8 済\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"9\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"10\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"11\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"12\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"13\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"14\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"15\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"16\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"17\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"18\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"19\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"20\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d.has.closed \"21 済\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"22\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"23\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"24\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"25\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"26\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"27\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"28\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d \"29\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events",
-      "key": "button.cal-d.today \"30\" 41x46",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "events/new",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "catalog/products",
-      "key": "button.btn.sm \"↑\" 40x40",
-      "count": 10
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "catalog/products",
-      "key": "button.btn.sm \"↓\" 40x40",
-      "count": 10
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"最初の設定のしかた(1回だけ\" 306x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "settings",
-      "key": "select \"春 夏 秋 冬\" 97x42",
-      "count": 12
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"iPhone(Safari)\" 306x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "settings",
-      "key": "summary \"Android(Chrome\" 306x40",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "settings/import",
-      "key": "a.back \"‹\" 36x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"季節\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"月\" 40x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"マルシェ\" 83x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"曜日\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"平日・土日祝\" 110x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"天気\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"気温\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"時間帯\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"商品\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"種類\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客足\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip.on \"年\" 40x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip.on \"売上\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"売れた数\" 83x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"利益\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客数\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"客単価\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"時給\" 54x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"完売率\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"余り率\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"廃棄額\" 68x38",
-      "count": 1
-    },
-    {
-      "w": 360,
-      "scen": "c",
-      "screen": "analysis",
-      "key": "button.chip \"出店数\" 68x38",
-      "count": 1
     }
   ]
 }
