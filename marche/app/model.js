@@ -202,6 +202,9 @@ export function historyRows() {
         productId: b.productId, category: p.category || '', price: p.price || 0, cost: p.cost || 0,
         planned: b.planned, sold: b.sold, leftover: b.leftover, waste: b.waste, soldOutAt: b.soldOutAt, asks: b.asks,
         revenue: b.revenue, profit: b.profit,
+        recommended: (db.get('lines', ev.id + ':' + b.productId) || {}).recommended ?? null,
+        customers: ev.customers ?? null, eventCost: sum.fee + sum.expenses, totalHours: sum.totalHours,
+        startTime: ev.startTime, endTime: ev.endTime,
         salesTimes: sales.filter(s => s.productId === b.productId).flatMap(s => Array(Math.max(1, s.qty)).fill(s.at)),
       });
     }
