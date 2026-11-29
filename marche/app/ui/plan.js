@@ -1,4 +1,4 @@
-import { util, db, model, forecast, settings, marketOf, linesOf, activeProducts, productOf, weatherFor, salesOf } from './api.js';
+import { util, db, model, forecast, richRows, settings, marketOf, linesOf, activeProducts, productOf, weatherFor, salesOf } from './api.js';
 import { h, yen, num, dateLong, eventTitle, go, toast, chips, field, pageHead, stepper, confirmDlg, weatherText, timeOf, empty } from './common.js';
 import { result } from './result.js';
 
@@ -12,7 +12,7 @@ export function eventDetail(root, id) {
 }
 
 async function computeRecs(ev, { setPlan }) {
-  const rows = (() => { try { return model.historyRows(); } catch (e) { return []; } })();
+  const rows = (() => { try { return richRows(); } catch (e) { return []; } })();
   const prods = activeProducts();
   await model.ensureLines(ev.id, prods.map(p => p.id));
   const market = marketOf(ev.marketId), markets = db.all('markets');

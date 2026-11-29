@@ -1,11 +1,11 @@
-import { util, db, model, analytics, forecast, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
+import { util, db, model, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
 import { h, svgEl, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
 
 export function home(root) {
   const evs = eventsSorted(), today = util.todayISO(), st = settings();
   const next = evs.find(e => e.status !== 'closed' && e.date >= today);
   const unclosed = evs.filter(e => e.status !== 'closed' && e.date < today);
-  let rows = []; try { rows = model.historyRows(); } catch (e) { rows = []; }
+  const rows = richRows();
   root.append(h('header', { class: 'page-head' }, h('h1', null, st.shopName || 'ihatov'), h('span', { class: 'sub' }, 'マルシェ帳')));
 
   // 次の出店
@@ -47,13 +47,13 @@ export function home(root) {
   }
 
   // 持って行きすぎ / 足りなかった
-  let tl = null; try { tl = analytics.topLists(rows); } catch (e) { /* */ }
+  let tl = null; try { tl = analytics.topLists(rows, { names: names() }); } catch (e) { /* */ }
   if (tl && ((tl.overPacked || []).length || (tl.short || []).length)) {
     const nm = names().product;
-    const list = (title, arr, cls) => h('div', { class: 'toplist' }, h('h3', { class: cls }, title),
+    const list = (title, arr, cls, kind) => h('div', { class: 'toplist' }, h('h3', { class: cls }, title),
       (arr || []).slice(0, 3).map((x, i) => h('div', { class: 'top-row' }, h('span', { class: 'rank' }, i + 1), h('span', { class: 'nm' }, x.name || nm[x.productId] || x.label || ''),
-        h('small', null, x.note || (x.value != null ? num(x.value) : '')))));
-    root.append(h('section', { class: 'card' }, h('h2', null, '持ち物の見直し'), list('持って行きすぎ', tl.overPacked, 'terra'), list('足りなかった', tl.short, 'green')));
+        h('small', null, kind === 'over' ? (x.avgLeftover ? `平均 ${num(x.avgLeftover)}個 余り` : '') + (x.wasteYen ? ` 廃棄 ${yen(x.wasteYen)}` : '') : `完売 ${pct(x.soldOutRate)}` + (x.asks ? ` 欠品の声 ${x.asks}` : '')))));
+    root.append(h('section', { class: 'card' }, h('h2', null, '持ち物の見直し'), list('持って行きすぎ', tl.overPacked, 'terra', 'over'), list('足りなかった', tl.short, 'green', 'short')));
   }
   if (!rows.length && !evs.length) root.append(empty('出店を記録すると、ここに数字が出ます。', h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)')));
 }

@@ -1,4 +1,4 @@
-import { util, db, model, forecast, productOf, marketOf, names } from './api.js';
+import { util, db, model, richRows, forecast, productOf, marketOf, names } from './api.js';
 import { h, yen, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg } from './common.js';
 
 export function result(root, ev) {
@@ -15,7 +15,7 @@ export function result(root, ev) {
       k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), k('廃棄', yen(s.wasteYen)),
       k('現金の差', ev.cashCounted == null ? '-' : yen(ev.cashCounted - s.cashExpected)))));
   // 商品別
-  const rows = (() => { try { return model.historyRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
+  const rows = (() => { try { return richRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
   const tr = s.byProduct.filter(b => b.planned || b.sold).map(b => {
     const p = productOf(b.productId) || { name: '?', emoji: '' };
     return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, b.waste || 0), h('td', null, yen(b.revenue)), h('td', null, yen(b.profit)));

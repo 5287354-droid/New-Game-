@@ -29,17 +29,16 @@ export const settings = () => ({ ...DEFAULT_SETTINGS, ...(db.get('settings', 'ap
 export const saveSettings = patch => db.put('settings', { ...settings(), ...patch, id: 'app' });
 
 // weather.js
-export const searchPlace = q => call(weatherNS, ['searchPlace', 'geocode', 'searchPlaces'], q);
-export const weatherFor = o => call(weatherNS, ['getWeather', 'weatherFor', 'fetchWeather'], o);
+export const searchPlace = q => weatherNS.geocode(q);
+export const weatherFor = ({ lat, lon, date }) => weatherNS.getWeather(lat, lon, date);
 // io.js
-export const csvOf = kind => call(ioNS, ['exportCSV', 'toCSV'], kind);
-export const backupText = () => call(ioNS, ['exportBackup', 'backupJSON']);
-export const restoreText = (text, mode) => call(ioNS, ['restoreBackup', 'importBackup'], text, mode);
-export const parseFile = file => call(ioNS, ['parseFile', 'readFile'], file);
-export const guessMapping = headers => (pick(ioNS, ['guessMapping']) || (() => ({})))(headers);
-export const importRows = (rows, mapping, opts) => call(ioNS, ['importRows', 'importTable'], rows, mapping, opts);
-export const sendSheet = url => call(ioNS, ['sendToSheet', 'sendSheet'], url);
-
+export const downloadCSV = kind => ioNS.downloadCSV(kind);
+export const downloadBackup = () => ioNS.downloadBackup();
+export const restoreFile = (file, mode) => ioNS.restoreFromFile(file, { mode });
+export const parseFile = (file, opt) => ioNS.parseImport(file, opt);
+export const applyImport = (rows, map) => ioNS.applyImport(rows, map);
+export const sendSheet = url => ioNS.sendToSheet(url);
+export const IMPORT_FIELDS = ioNS.IMPORT_FIELDS;
 export function loadXLSX() {
   if (window.XLSX) return Promise.resolve();
   return new Promise((res, rej) => {
@@ -60,3 +59,12 @@ export const names = () => ({
   product: Object.fromEntries(db.all('products').map(p => [p.id, p.name])),
   market: Object.fromEntries(db.all('markets').map(m => [m.id, m.name])),
 });
+
+// historyRows に、客数・出店の費用・当時の推奨数を足したもの(分析・答え合わせ用)
+export function richRows() {
+  let rows = [];
+  try { rows = model.historyRows(); } catch (e) { return []; }
+  const cache = {};
+  const evInfo = id => cache[id] || (cache[id] = (() => { try { const s = model.eventSummary(id); const e = db.get('events', id); return { customers: e && e.customers != null ? e.customers : null, eventCost: s.fee + s.expenses }; } catch (e) { return {}; } })());
+  return rows.map(r => ({ ...r, ...evInfo(r.eventId), recommended: (db.get('lines', r.eventId + ':' + r.productId) || {}).recommended }));
+}
