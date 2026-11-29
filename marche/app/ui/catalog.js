@@ -44,6 +44,7 @@ function productSheet(p0, done, asSet) {
     const cats = [...new Set(products().map(x => x.category).filter(Boolean))];
     const cat = h('input', { type: 'text', value: p.category, list: 'cat-list', placeholder: '例: 焼き菓子' });
     const price = h('input', { type: 'number', inputmode: 'numeric', value: p.price || '' }), cost = h('input', { type: 'number', inputmode: 'numeric', value: p.cost || '' });
+    const usual = h('input', { type: 'number', inputmode: 'numeric', value: p.usualQty || '', placeholder: '例: 10' });
     const emoji = h('input', { type: 'text', value: p.emoji, maxlength: 4, class: 'emoji-in' });
     const months = h('div', { class: 'chips' }); const drawM = () => { months.innerHTML = ''; for (let m = 1; m <= 12; m++) months.append(h('button', { type: 'button', class: 'chip' + (p.seasonMonths.includes(m) ? ' on' : ''), onclick: () => { p.seasonMonths = p.seasonMonths.includes(m) ? p.seasonMonths.filter(x => x !== m) : [...p.seasonMonths, m].sort((a, b) => a - b); drawM(); } }, m + '月')); }; drawM();
     const shelfIn = h('input', { type: 'number', inputmode: 'numeric', value: p.shelfDays > 0 ? p.shelfDays : '', placeholder: '日数' });
@@ -65,6 +66,7 @@ function productSheet(p0, done, asSet) {
     const body = h('div', null, h('datalist', { id: 'cat-list' }, cats.map(c => h('option', { value: c }))), field('名前', name), field('種類(カテゴリ)', cat),
       h('div', { class: 'two' }, field('値段(円)', price), field('原価(円)', cost, p.setOf ? '中身の原価の合計' : '')),
       setBox && h('div', null, h('div', { class: 'lab' }, 'セットの中身'), setBox),
+      field('いつも何個持っていく?', usual, '記録がまだ少ない最初のうちは、この数を目安にします'),
       h('div', { class: 'lab' }, '旬の月(選ばなければ通年)'), months,
       h('div', { class: 'lab' }, '日持ち'), shelfBox, shelfIn,
       h('div', { class: 'lab' }, '余ったら'), chips([{ value: 'waste', label: '捨てる' }, { value: 'next', label: '次回売る' }, { value: 'discount', label: '値引き' }], p.leftoverValue, v => { p.leftoverValue = v; showDisc(); }), discF,
@@ -72,7 +74,7 @@ function productSheet(p0, done, asSet) {
       h('div', { class: 'lab' }, '状態'), chips([{ value: 'regular', label: '通常' }, { value: 'seasonal', label: '季節商品' }, { value: 'ended', label: '終売' }], p.status, v => { p.status = v; }));
     const save = h('button', { class: 'btn primary lg block', onclick: async () => {
       if (!name.value.trim()) { toast('名前を入れてください'); return; }
-      Object.assign(p, { name: name.value.trim(), category: cat.value.trim(), price: Number(price.value) || 0, cost: Number(cost.value) || 0, emoji: emoji.value || '🧺', shelfDays: shelf === 'long' ? null : shelf === 'day' ? 0 : (Number(shelfIn.value) || 1) });
+      Object.assign(p, { name: name.value.trim(), category: cat.value.trim(), price: Number(price.value) || 0, cost: Number(cost.value) || 0, usualQty: Math.max(0, Math.round(Number(usual.value) || 0)), emoji: emoji.value || '🧺', shelfDays: shelf === 'long' ? null : shelf === 'day' ? 0 : (Number(shelfIn.value) || 1) });
       if (p.leftoverValue === 'discount') p.discountPrice = Number(disc.value) || Math.round(p.price * 0.7); else delete p.discountPrice;
       await db.put('products', p); close(); toast('保存しました'); done && done();
     } }, '保存');

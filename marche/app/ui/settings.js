@@ -1,13 +1,14 @@
-import { util, db, settings, saveSettings, downloadCSV, downloadBackup, restoreFile, sendSheet, parseFile, applyImport, loadXLSX, IMPORT_FIELDS } from './api.js';
-import { h, field, chips, pageHead, toast, confirmDlg, go, num, empty } from './common.js';
+import { util, db, model, has, settings, saveSettings, downloadCSV, backupNow, readBackupText, restoreText, inspectBackup, previewImport, sendSheet, parseFile, applyImport, loadXLSX, IMPORT_FIELDS } from './api.js';
+import { h, field, chips, pageHead, toast, confirmDlg, go, num, empty, errorDialog, getVersion } from './common.js';
+import { isIOS, isStandalone, persistState, checkPersist, storageUsage, installButton, canInstall } from './shell.js';
 import { loadSample, resetAll } from './sample.js';
-import { VERSION } from './version.js';
 
-const errMsg = e => (e && e.message) || String(e);
-async function busy(btn, label, fn) {
+async function busy(btn, label, fn, what = '処理できませんでした') {
   const old = btn.textContent; btn.disabled = true; btn.textContent = label;
-  try { return await fn(); } catch (e) { toast(errMsg(e), 4000); } finally { btn.disabled = false; btn.textContent = old; }
+  try { return await fn(); } catch (e) { await errorDialog(what, e); } finally { btn.disabled = false; btn.textContent = old; }
 }
+const dt = iso => { try { const d = new Date(iso); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; } catch (e) { return '?'; } };
+const realData = () => { try { if (has(model, 'hasRealData')) return !!model.hasRealData(); } catch (e) { /* */ } return false; };
 
 export async function runSample(btn) {
   if (db.all('events').length && !(await confirmDlg('いまのデータにサンプルが追加されます。先にバックアップを書き出しておくと安心です。', { ok: '追加する' }))) return;
@@ -29,18 +30,54 @@ export function settingsScreen(root) {
 
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
     const f = file.files[0]; if (!f) return;
-    const replace = await confirmDlg('いまのデータをすべてバックアップの内容に入れ替えます。(「足す」にしたい場合は、いったんやめて、先に書き出しておいてください)', { ok: '入れ替える', cancel: 'やめる', danger: true, title: 'バックアップから戻す' });
-    if (!replace) { file.value = ''; return; }
-    try { const r = await restoreFile(f, 'replace'); toast('戻しました'); go('#/home'); } catch (e) { toast(errMsg(e), 4000); } file.value = '';
+    try {
+      const text = await readBackupText(f), info = await inspectBackup(text);
+      const cur = db.all('events').length, n = info.counts && info.counts.events != null ? info.counts.events : 0;
+      const latest = db.all('events').reduce((a, e) => (e.date > a ? e.date : a), '');
+      const old = info.olderThanCurrent === true || (info.olderThanCurrent == null && info.newerThanCurrent === false) || (info.exportedAt && latest && info.exportedAt.slice(0, 10) < latest) || n < cur;
+      const msg = `このファイル: ${info.exportedAt ? dt(info.exportedAt) + ' 書き出し' : '書き出した日 不明'}・出店 ${n} 件\nいまのデータ: 出店 ${cur} 件` + (old ? '\n\n注意: このファイルは、いまのデータより古いようです。入れ替えると、新しい記録が消えます。' : '') + '\n\n入れ替える前に、いまの状態を自動で残します(設定の「1つ前の状態に戻す」で戻せます)。';
+      const ok = await confirmDlg(msg, { ok: '入れ替える', cancel: 'やめる', danger: true, title: 'バックアップから戻す' });
+      if (!ok) { file.value = ''; return; }
+      await restoreText(text, 'replace'); toast('戻しました'); go('#/home');
+    } catch (e) { await errorDialog('バックアップから戻せませんでした', e, { safe: 'いまのデータは入れ替わっていません(または、1つ前の状態に戻せます)。', next: '正しいバックアップのファイル(.json)を選んでいるか確かめてください。' }); }
+    file.value = '';
   } });
+  const lastB = st.lastBackupAt, days = lastB ? Math.floor((Date.now() - new Date(lastB)) / 86400000) : null;
+  let lastP;
   root.append(sec('バックアップ', h('p', { class: 'hint' }, 'データはこの端末の中にだけあります。ときどき書き出して、保存しておきましょう。'),
-    h('button', { class: 'btn primary block', onclick: e => busy(e.target, '書き出し中…', downloadBackup) }, 'バックアップを書き出す'),
+    lastP = h('p', { class: lastB && days < 14 ? '' : 'warnline' }, lastB ? `最後の書き出し: ${dt(lastB)}(${days === 0 ? '今日' : days + '日前'})` : 'まだ一度も書き出していません'),
+    h('button', { class: 'btn primary block', onclick: e => busy(e.target, '書き出し中…', async () => { await backupNow(); toast('書き出しました'); lastP.className = ''; lastP.textContent = '最後の書き出し: 今日'; }, 'バックアップを書き出せませんでした') }, 'バックアップを書き出す'),
     h('button', { class: 'btn block', onclick: () => file.click() }, 'バックアップから戻す'), file));
 
+  // 1 つ前の状態に戻す(スナップショット)
+  const snapBox = h('div');
+  if (has(db, 'listSnapshots')) {
+    Promise.resolve(db.listSnapshots()).then(list => {
+      list = (list || []).slice(0, 5);
+      snapBox.append(!list.length ? h('p', { class: 'hint' }, 'まだ戻せる状態はありません。バックアップから戻す・全部消す・取り込みの前に、自動で残ります。') :
+        list.map(sn => h('div', { class: 'list-row' }, h('span', { class: 'grow' }, h('b', null, sn.label || '自動'), h('small', null, ` ${new Date(sn.at).toLocaleString('ja-JP')}`)),
+          h('button', { class: 'btn sm', onclick: async () => {
+            if (!(await confirmDlg('この時点の状態に戻します。いまのデータは、戻す前に自動で残します。', { ok: '戻す', danger: true, title: '1つ前の状態に戻す' }))) return;
+            try { await db.restoreSnapshot(sn.id); toast('戻しました'); go('#/home'); } catch (e) { await errorDialog('戻せませんでした', e); }
+          } }, 'この状態に戻す'))));
+    }).catch(() => snapBox.append(h('p', { class: 'hint' }, '一覧を読めませんでした。')));
+  } else snapBox.append(h('p', { class: 'hint' }, 'この機能はまだ使えません。'));
+  root.append(sec('1 つ前の状態に戻す', snapBox));
+
+  // 保存の状態
+  const stBox = h('p', { class: 'hint' }, '調べています…'), useBox = h('p', { class: 'hint' });
+  root.append(sec('保存の状態', h('p', null, '保存の状態: ', stBox), useBox));
+  checkPersist().then(p => {
+    const v = p == null ? persistState : p;
+    stBox.replaceWith(h('b', { class: v ? 'ok' : 'down' }, v === true ? '守られている' : v === false ? '守られていない' : 'わからない'));
+    if (v !== true) useBox.textContent = '守られていないと、使わないまま時間がたつと端末に消されることがあります。ホーム画面に追加して使い、ときどきバックアップを書き出してください。';
+  });
+  storageUsage().then(u => { if (u) useBox.textContent = `使っている容量: ${(u.usage / 1048576).toFixed(1)} MB(上限の目安 ${Math.round(u.quota / 1048576).toLocaleString('ja-JP')} MB)。` + useBox.textContent; });
+
   const url = h('input', { type: 'url', value: st.sheetUrl || '', placeholder: 'https://script.google.com/macros/s/…/exec' });
-  root.append(sec('Google スプレッドシート', h('p', { class: 'hint' }, '自分のスプレッドシートに記録を送れます(任意)。'), field('受け取り用の URL', url),
+  root.append(sec('Google スプレッドシート', h('p', { class: 'hint' }, '自分のスプレッドシートに記録を送れます(任意)。'), field('受け取り用の URL', url), h('p', { class: 'hint' }, st.lastSheetSentAt ? `最後に送った日時: ${new Date(st.lastSheetSentAt).toLocaleString('ja-JP')}(締めたときは自動で送ります)` : 'まだ送っていません。URL を入れると、締めたときに自動で送ります。'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { await saveSettings({ sheetUrl: url.value.trim() }); toast('URL を保存しました'); } }, 'URL を保存'),
-      h('button', { class: 'btn primary', onclick: e => busy(e.target, '送っています…', async () => { await saveSettings({ sheetUrl: url.value.trim() }); await sendSheet(url.value.trim()); toast('送りました。スプレッドシートで確かめてください', 4000); }) }, 'スプレッドシートに送る')),
+      h('button', { class: 'btn primary', onclick: e => busy(e.target, '送っています…', async () => { await saveSettings({ sheetUrl: url.value.trim() }); await sendSheet(url.value.trim()); toast('送りました。スプレッドシートで確かめてください', 4000); }, 'スプレッドシートに送れませんでした') }, 'スプレッドシートに送る')),
     h('details', null, h('summary', null, '最初の設定のしかた(1回だけ)'),
       h('ol', { class: 'steps' }, ['Google にログインして sheets.google.com を開き、「空白」で新しいスプレッドシートを作る。', '「拡張機能」→「Apps Script」を開き、最初の文字をすべて消す。', 'docs/GAS.md の「貼りつけるスクリプト」をコピーして貼りつけ、保存する。',
         '「デプロイ」→「新しいデプロイ」→ 種類は「ウェブアプリ」。実行は「自分」、アクセスは「全員」にして「デプロイ」。', '初回は「アクセスを承認」→ 自分のアカウント →「詳細」→「移動」→「許可」。', '出てくる URL(…/exec)をコピーして、上の欄に貼りつけ、「URL を保存」。', '「スプレッドシートに送る」を押す。数秒後、シートに記録が入ります。']
@@ -53,15 +90,18 @@ export function settingsScreen(root) {
     h('select', { onchange: e => { Object.keys(seasons).forEach(k => { seasons[k] = seasons[k].filter(x => x !== m); }); seasons[e.target.value].push(m); } }, Object.keys(SL).map(k => h('option', { value: k, selected: monthSeason(m) === k }, SL[k]))))));
   root.append(sec('季節の区切り', h('p', { class: 'hint' }, '各月がどの季節か選びます。分析の「季節」に使います。'), grid, h('button', { class: 'btn', onclick: async () => { await saveSettings({ seasons }); toast('保存しました'); } }, '保存')));
 
-  const sBtn = h('button', { class: 'btn block', onclick: () => runSample(sBtn) }, 'サンプルデータを入れる(お試し用)');
-  root.append(sec('お試し・消去', sBtn, h('button', { class: 'btn danger block', onclick: wipe }, '全部消す')));
+  const real = realData(), samples = h('div');
+  if (!real) { const sBtn = h('button', { class: 'btn block', onclick: () => runSample(sBtn) }, 'サンプルデータを入れる(お試し用)'); samples.append(sBtn); }
+  else samples.append(h('p', { class: 'hint' }, '本物の出店の記録があるので、サンプルデータを入れるボタンは隠しています。'));
+  if (has(model, 'clearSample')) samples.append(h('button', { class: 'btn block', onclick: e => busy(e.target, '消しています…', async () => { if (!(await confirmDlg('サンプルのデータだけを消します。あなたの記録は消えません。', { ok: '消す', title: 'サンプルだけ消す' }))) return; if (has(db, 'snapshot')) await db.snapshot('サンプルを消す前'); await model.clearSample(); toast('サンプルを消しました'); go('#/home'); }) }, 'サンプルだけ消す'));
+  root.append(sec('お試し・消去', samples, h('button', { class: 'btn danger block', onclick: wipe }, '全部消す')));
 
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  root.append(sec('ホーム画面に追加', h('p', { class: 'hint' }, 'アプリのように、ホーム画面から開けます。'),
+  const ios = isIOS;
+  root.append(sec('ホーム画面に追加', h('p', { class: 'hint' }, isStandalone() ? 'すでにホーム画面のアプリとして開いています。' : 'アプリのように、ホーム画面から開けます。'), installButton(),
     h('details', { open: ios }, h('summary', null, 'iPhone(Safari)'), h('ol', { class: 'steps' }, ['Safari でこのページを開く(他のアプリ内ブラウザでは出ません)。', '画面下の共有ボタン(四角から矢印が出ているマーク)を押す。', '「ホーム画面に追加」を選ぶ。', '右上の「追加」を押す。'].map(t => h('li', null, t)))),
     h('details', { open: !ios }, h('summary', null, 'Android(Chrome)'), h('ol', { class: 'steps' }, ['Chrome でこのページを開く。', '右上の「︙」メニューを押す。', '「ホーム画面に追加」(または「アプリをインストール」)を選ぶ。', '「追加」を押す。'].map(t => h('li', null, t))))));
 
-  root.append(h('p', { class: 'ver' }, `ihatov マルシェ帳 版 ${VERSION}`));
+  const ver = h('p', { class: 'ver' }, 'ihatov マルシェ帳 版 …'); root.append(ver); getVersion().then(v => { ver.textContent = `ihatov マルシェ帳 版 ${v}`; });
 
   async function wipe() {
     if (!(await confirmDlg('すべての商品・マルシェ・出店・売上の記録が消えます。', { ok: '次へ', danger: true, title: '全部消しますか?' }))) return;
@@ -80,7 +120,7 @@ export function importScreen(root) {
   let res = null, curFile = null;
   file.onchange = async () => { curFile = file.files[0]; if (curFile) await load(); };
   async function load(sheet) {
-    try { await loadXLSX(); res = await parseFile(curFile, { sheet }); } catch (e) { toast(errMsg(e), 4000); return; }
+    try { await loadXLSX(); res = await parseFile(curFile, { sheet }); } catch (e) { await errorDialog('ファイルを読めませんでした', e, { safe: '記録は変わっていません。', next: '.xlsx か .csv のファイルを選び直してください。' }); return; }
     show();
   }
   function show() {
@@ -98,9 +138,16 @@ export function importScreen(root) {
       IMPORT_FIELDS.map(f => field(f.label, h('select', { onchange: e => { map[f.key] = e.target.value || null; drawPv(); } }, h('option', { value: '' }, '(使わない)'), res.columns.map(c => h('option', { value: c, selected: map[f.key] === c }, c)))))));
     const go_ = h('button', { class: 'btn primary lg block', onclick: async () => {
       if (!map.date) { toast('「日付」の列を選んでください'); return; }
-      await busy(go_, '取り込み中…', async () => { const r = await applyImport(res.rows, map); localStorage.setItem('marche.onboarded', '1');
+      await busy(go_, '取り込み中…', async () => {
+        const pv = previewImport(res.rows, map);
+        if (pv) {
+          const w = (pv.warnings || []).slice(0, 5).map(x => '・' + x).join('\n');
+          if (!(await confirmDlg(`出店 ${pv.events} 件・売上 合計 ${(pv.salesYen || 0).toLocaleString('ja-JP')} 円を作ります。` + (w ? '\n\n気になる点:\n' + w : '') + '\n\n取り込む前に、いまの状態を自動で残します。', { ok: '取り込む', title: '取り込みの確認' }))) return;
+        }
+        if (has(db, 'snapshot')) await db.snapshot('取り込みの前');
+        const r = await applyImport(res.rows, map); localStorage.setItem('marche.onboarded', '1');
         out.innerHTML = ''; out.append(h('section', { class: 'card' }, h('h2', null, '取り込みました'), h('p', null, `出店 ${r.events} ・商品 ${r.products} ・マルシェ ${r.markets} ・記録 ${r.lines} 行${r.skipped ? `(飛ばした行 ${r.skipped})` : ''}`),
-          h('a', { class: 'btn primary block', href: '#/home' }, 'ホームへ'), h('a', { class: 'btn block', href: '#/analysis' }, '分析を見る'))); });
+          h('a', { class: 'btn primary block', href: '#/home' }, 'ホームへ'), h('a', { class: 'btn block', href: '#/analysis' }, '分析を見る'))); }, '取り込めませんでした');
     } }, '取り込む');
     out.append(go_);
   }

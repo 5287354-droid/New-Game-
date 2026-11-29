@@ -1,5 +1,5 @@
-import { util, db, model, richRows, forecast, productOf, marketOf, names } from './api.js';
-import { h, yen, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg } from './common.js';
+import { util, db, model, settings, backupNow, richRows, forecast, productOf, marketOf, names } from './api.js';
+import { h, yen, termNote, errorDialog, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg } from './common.js';
 
 export function result(root, ev) {
   const m = marketOf(ev.marketId);
@@ -7,6 +7,22 @@ export function result(root, ev) {
   root.append(pageHead(m ? m.name : '出店', { back: '#/events', actions: h('a', { class: 'btn sm', href: '#/close/' + ev.id }, '締め直す') }),
     h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', weatherText(ev.weather), ev.crowd ? ` 混み具合 ${ev.crowd}/5` : ''));
   if (!s) { root.append(h('p', null, '集計できませんでした。')); return; }
+  if (sessionStorage.getItem('marche.justClosed') === ev.id) {
+    const st = settings(), card = h('section', { class: 'card save-card' });
+    const draw = () => {
+      card.innerHTML = '';
+      card.append(h('h2', null, '締めました。いまのうちに保存'), h('p', { class: 'hint' }, 'データはこの端末の中だけにあります。端末をなくしたり壊したりすると、記録も消えます。'),
+        h('button', { class: 'btn primary lg block bigsave', onclick: async e => {
+          e.target.disabled = true;
+          try { await backupNow(); sessionStorage.removeItem('marche.justClosed'); toast('保存しました(ダウンロードに入ります)'); card.remove(); }
+          catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x, { safe: '記録は消えていません。', next: '設定の「バックアップを書き出す」からもう一度ためしてください。' }); }
+        } }, '今日の分を保存(バックアップ)'),
+        st.sheetUrl && h('small', null, st.lastSheetSentAt ? `スプレッドシートには ${new Date(st.lastSheetSentAt).toLocaleString('ja-JP')} に送りました。` : 'スプレッドシートへの送信は、まだ終わっていません。'),
+        h('button', { class: 'link-btn small', onclick: () => { sessionStorage.removeItem('marche.justClosed'); card.remove(); } }, 'あとで'));
+    };
+    draw(); root.append(card);
+    const off = db.onChange(c => { if (c.store === 'settings') { if (!card.isConnected) off(); else draw(); } });
+  }
   const k = (lab, val, cls = '') => h('div', { class: 'kpi ' + cls }, h('small', null, lab), h('b', { class: 'num' }, val));
   root.append(h('section', { class: 'card' },
     h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),
@@ -35,6 +51,6 @@ export function result(root, ev) {
     if (cens && dem >= b.planned) { verdict = '足りなかった'; cls = 'green'; } else if (b.planned - dem >= Math.max(2, b.planned * 0.25)) { verdict = '持って行きすぎ'; cls = 'terra'; } else { verdict = 'ちょうどよい'; cls = ''; }
     return h('div', { class: 'ans-row' }, h('div', { class: 'grow' }, h('b', null, p.name), h('small', null, `推奨 ${rec ?? '-'} / 持参 ${b.planned} / 売れた ${b.sold}${cens ? '(売り切れ)' : ''} / 実需の推測 ${dem}${cens ? '以上' : ''}`)), h('span', { class: 'verdict ' + cls }, verdict));
   });
-  root.append(h('section', { class: 'card' }, h('h2', null, '推奨との答え合わせ'), lines.length ? lines : h('p', null, '記録がありません。')));
+  root.append(h('section', { class: 'card' }, h('h2', null, '推奨との答え合わせ'), termNote('demand', '「実需」は、売り切れで売れなかった分も入れた「本当はこれだけ欲しかった数」の推測です。'), lines.length ? lines : h('p', null, '記録がありません。')));
   if (ev.memo) root.append(h('section', { class: 'card' }, h('h2', null, 'メモ'), h('p', null, ev.memo)));
 }

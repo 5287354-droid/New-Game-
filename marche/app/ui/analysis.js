@@ -1,4 +1,4 @@
-import { util, db, analytics, forecast, richRows, names, products, productOf } from './api.js';
+import { util, db, model, has, analytics, forecast, richRows, names, products, productOf } from './api.js';
 import { h, svgEl, yen, num, pct, chips, field, pageHead, empty } from './common.js';
 
 const st = { dim: 'month', metric: 'revenue', period: 'all', from: '', to: '', marketId: '', productId: '', rowDim: 'product', colDim: 'season' };
@@ -7,7 +7,7 @@ const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour:
 export function analysis(root) {
   const rows = richRows();
   root.append(pageHead('分析'));
-  if (!rows.length) { root.append(empty('締めた出店がまだありません。出店を締めると、ここで売上や傾向を見られます。', h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)'))); return; }
+  if (!rows.length) { root.append(empty('締めた出店がまだありません。出店を締めると、ここで売上や傾向を見られます。', (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })() ? null : h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)'))); return; }
   const out = h('div'), nm = names();
   const dims = analytics.DIMENSIONS, metrics = analytics.METRICS;
   const sel = (opts, value, fn) => { const s = h('select', { onchange: () => fn(s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: v === value }, l))); return s; };

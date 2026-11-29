@@ -27,6 +27,20 @@ export const DEFAULT_SETTINGS = {
 };
 export const settings = () => ({ ...DEFAULT_SETTINGS, ...(db.get('settings', 'app') || {}) });
 export const saveSettings = patch => db.put('settings', { ...settings(), ...patch, id: 'app' });
+// core 班の新しい API はあれば使い、無ければ従来の動き
+export const has = (obj, name) => obj && typeof obj[name] === 'function';
+export const dbStatus = () => db.status || { mode: 'idb', ok: true };
+export const backupNow = async () => { await ioNS.downloadBackup(); await saveSettings({ lastBackupAt: new Date().toISOString() }); };
+export const readBackupText = file => (file.text ? file.text() : new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file); }));
+export const restoreText = (text, mode) => ioNS.restoreFromText(text, { mode });
+export async function inspectBackup(text) {
+  if (has(ioNS, 'inspectBackup')) return ioNS.inspectBackup(text);
+  const d = JSON.parse(String(text).replace(/^\uFEFF/, '')); if (!d || !d.data) throw new Error('バックアップの形式がちがいます');
+  const counts = Object.fromEntries(Object.entries(d.data).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+  const latest = (d.data.events || []).reduce((a, e) => (e.date > a ? e.date : a), '');
+  return { exportedAt: d.exportedAt, counts, newerThanCurrent: !!(d.exportedAt && latest && d.exportedAt.slice(0, 10) >= latest) };
+}
+export const previewImport = (rows, map) => has(ioNS, 'previewImport') ? ioNS.previewImport(rows, map) : null;
 
 // weather.js
 export const searchPlace = q => weatherNS.geocode(q);
@@ -37,7 +51,7 @@ export const downloadBackup = () => ioNS.downloadBackup();
 export const restoreFile = (file, mode) => ioNS.restoreFromFile(file, { mode });
 export const parseFile = (file, opt) => ioNS.parseImport(file, opt);
 export const applyImport = (rows, map) => ioNS.applyImport(rows, map);
-export const sendSheet = url => ioNS.sendToSheet(url);
+export const sendSheet = async url => { const r = await ioNS.sendToSheet(url); await saveSettings({ lastSheetSentAt: new Date().toISOString() }); return r; };
 export const IMPORT_FIELDS = ioNS.IMPORT_FIELDS;
 export function loadXLSX() {
   if (window.XLSX) return Promise.resolve();

@@ -45,11 +45,52 @@ export const weatherText = w => w ? `${WEATHER_EMOJI[w.label] || ''} ${w.label}$
 
 // ---- 部品 ----
 let toastTimer;
-export function toast(msg, ms = 2200) {
+// action: {label, fn} を渡すと、トーストに押せるボタンが付く(取り消しの「元に戻す」など)
+export function toast(msg, ms = 2200, action) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
+  t.classList.toggle('act', !!action);
+  if (action) t.append(h('button', { class: 'toast-act', onclick: () => { t.classList.remove('show'); try { action.fn(); } catch (e) { console.error(e); } } }, action.label));
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+// エラーは「何が起きた / データは無事か / 次に何をすれば」の3点で出す
+export function errorDialog(what, e, { safe = 'ここまでの記録は消えていません。', next = 'もう一度ためしてください。直らないときは、アプリを閉じて開き直してください。' } = {}) {
+  console.error(e);
+  return new Promise(res => {
+    const back = h('div', { class: 'sheet-back center' });
+    const done = () => { back.remove(); res(); };
+    back.append(h('div', { class: 'dialog err', role: 'alertdialog' }, h('b', null, what),
+      h('dl', null, h('dt', null, '何が起きた'), h('dd', null, humanError(e)), h('dt', null, 'データは'), h('dd', null, safe), h('dt', null, '次にすること'), h('dd', null, next)),
+      h('div', { class: 'row end' }, h('button', { class: 'btn primary', onclick: done }, 'わかった'))));
+    document.body.append(back);
+  });
+}
+export function humanError(e) {
+  const m = (e && e.message) || String(e || '');
+  if (/[ぁ-んァ-ン一-龥]/.test(m)) return m;
+  if (/quota/i.test(m)) return 'この端末の保存場所がいっぱいです。';
+  if (/network|fetch|failed to/i.test(m)) return '通信できませんでした。';
+  if (/indexeddb|transaction|database|connection/i.test(m)) return 'この端末への保存に失敗しました。';
+  return '思いがけないエラーが出ました。';
+}
+// 用語の一行説明(最初に見たときだけ)
+export function termNote(key, text) {
+  const k = 'marche.term.' + key;
+  try { if (localStorage.getItem(k)) return null; localStorage.setItem(k, '1'); } catch (e) { /* 出す */ }
+  return h('p', { class: 'term' }, h('b', null, 'メモ '), text);
+}
+// 版は sw.js の VERSION だけが正。sw に聞く(だめなら sw.js を読んで探す)
+export async function getVersion() {
+  try {
+    const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (c) {
+      const v = await new Promise(res => { const ch = new MessageChannel(); ch.port1.onmessage = ev => res(ev.data && ev.data.version); setTimeout(() => res(null), 1500); c.postMessage({ type: 'VERSION' }, [ch.port2]); });
+      if (v) return v;
+    }
+  } catch (e) { /* 次へ */ }
+  try { const t = await (await fetch('./sw.js')).text(); const m = /const VERSION = '([^']+)'/.exec(t); if (m) return m[1]; } catch (e) { /* */ }
+  return '?';
 }
 export const buzz = (n = 10) => { try { navigator.vibrate && navigator.vibrate(n); } catch (e) { /* 何もしない */ } };
 

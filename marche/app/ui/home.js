@@ -1,5 +1,6 @@
-import { util, db, model, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
-import { h, svgEl, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
+import { util, db, model, has, backupNow, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
+import { h, svgEl, toast, errorDialog, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
+import { canInstall, installButton } from './shell.js';
 
 export function home(root) {
   const evs = eventsSorted(), today = util.todayISO(), st = settings();
@@ -7,6 +8,20 @@ export function home(root) {
   const unclosed = evs.filter(e => e.status !== 'closed' && e.date < today);
   const rows = richRows();
   root.append(h('header', { class: 'page-head' }, h('h1', null, st.shopName || 'ihatov'), h('span', { class: 'sub' }, 'マルシェ帳')));
+
+  // バックアップの警告: 最後の書き出しから 14 日以上、または締めた出店が 2 回以上たまった
+  {
+    const closedEvs = evs.filter(e => e.status === 'closed'), lb = st.lastBackupAt;
+    const unsaved = closedEvs.filter(e => !lb || (e.closedAt || e.date) > lb).length;
+    const days = lb ? Math.floor((Date.now() - new Date(lb)) / 86400000) : null;
+    if (closedEvs.length && (unsaved >= 2 || (days != null && days >= 14))) {
+      const card = h('section', { class: 'card alert' }, h('h2', null, 'バックアップがまだです'),
+        h('p', null, lb ? `最後に保存してから ${days} 日、締めた出店が ${unsaved} 回あります。` : `締めた出店が ${unsaved} 回ありますが、まだ一度も保存していません。`), h('p', { class: 'hint' }, '記録はこの端末の中だけにあります。端末をなくすと消えます。'),
+        h('button', { class: 'btn primary lg block', onclick: async e => { e.target.disabled = true; try { await backupNow(); toast('保存しました'); card.remove(); } catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x); } } }, 'いま保存する'));
+      root.append(card);
+    }
+  }
+  if (canInstall()) root.append(h('section', { class: 'card' }, h('h2', null, 'アプリとして使う'), h('p', { class: 'hint' }, 'ホーム画面に追加すると、アプリのように開けて、記録も守られやすくなります。'), installButton()));
 
   // 次の出店
   if (next) {
@@ -55,7 +70,8 @@ export function home(root) {
         h('small', null, kind === 'over' ? (x.avgLeftover ? `平均 ${num(x.avgLeftover)}個 余り` : '') + (x.wasteYen ? ` 廃棄 ${yen(x.wasteYen)}` : '') : `完売 ${pct(x.soldOutRate)}` + (x.asks ? ` 欠品の声 ${x.asks}` : '')))));
     root.append(h('section', { class: 'card' }, h('h2', null, '持ち物の見直し'), list('持って行きすぎ', tl.overPacked, 'terra', 'over'), list('足りなかった', tl.short, 'green', 'short')));
   }
-  if (!rows.length && !evs.length) root.append(empty('出店を記録すると、ここに数字が出ます。', h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)')));
+  const real = (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })();
+  if (!rows.length && !evs.length && !real) root.append(empty('出店を記録すると、ここに数字が出ます。', h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)')));
 }
 
 function profitBars(data) {
@@ -73,3 +89,4 @@ function profitBars(data) {
   svg.append(svgEl('line', { x1: pad - 4, x2: W - pad + 4, y1: zero, y2: zero, class: 'bar-axis' }));
   return svg;
 }
+

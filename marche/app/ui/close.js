@@ -1,5 +1,5 @@
-import { util, db, model, productOf, marketOf, salesOf, activeProducts, linesOf } from './api.js';
-import { h, yen, num, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper } from './common.js';
+import { util, db, model, has, settings, saveSettings, sendSheet, productOf, marketOf, salesOf, activeProducts, linesOf } from './api.js';
+import { h, yen, num, termNote, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper } from './common.js';
 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
@@ -42,14 +42,21 @@ export function close(root, id) {
     const cashDiff = h('div', { class: 'cash-diff' });
     const upd = () => { const v = cashIn.value === '' ? null : Number(cashIn.value); cashDiff.className = 'cash-diff' + (v != null && v !== expected ? (v < expected ? ' short' : ' over') : ''); cashDiff.textContent = v == null ? '' : v === expected ? 'ぴったり合っています' : `差 ${v - expected > 0 ? '+' : ''}${yen(v - expected)}(${v < expected ? '足りない' : '多い'})`; };
     cashIn.addEventListener('input', upd); upd();
-    box.append(h('section', { class: 'card' }, h('h2', null, '2. 現金'), h('p', null, '計算上の現金: ', h('b', { class: 'num' }, yen(expected)), h('small', null, ` (つり銭 ${yen(ev.cashStart || 0)} + 現金売上 − 現金の経費)`)), field('財布の中の実数', cashIn), cashDiff));
+    box.append(h('section', { class: 'card' }, h('h2', null, '2. 現金'), h('p', null, '計算上の現金: ', h('b', { class: 'num' }, yen(expected)), h('small', null, ` = つり銭 ${yen(ev.cashStart || 0)} + 現金の売上 − 「現金で払った」にした経費`)), field('財布の中の実数', cashIn), cashDiff));
 
     // 客数・混み具合・メモ
     let crowd = ev.crowd || null;
-    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? tickets });
+    const tk = s0 && s0.ticketCount != null ? s0.ticketCount : tickets;
+    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? tk });
+    let mins = {}; try { mins = ev.minutes && (ev.minutes.prep || ev.minutes.travel || ev.minutes.cleanup) ? ev.minutes : (has(model, 'lastMinutes') ? model.lastMinutes(ev.marketId) || {} : {}); } catch (e) { /* */ }
+    const mIn = k => h('input', { type: 'number', inputmode: 'numeric', value: mins[k] ?? '', placeholder: '分' });
+    const mPrep = mIn('prep'), mTravel = mIn('travel'), mClean = mIn('cleanup');
     const memo = h('textarea', { rows: 3, placeholder: '気づいたこと(次回の参考に)' }, ev.memo || '');
-    box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'), field('客数', cust, `会計の数 ${tickets} 件を入れてあります`),
+    box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'), field('客数', cust, `会計 ${tk} 件を入れてあります。数えた客数があれば直してください`),
       h('div', { class: 'lab' }, '混み具合'), chips([[1, '1 すいていた'], [2, '2'], [3, '3 ふつう'], [4, '4'], [5, '5 大にぎわい']].map(([v, l]) => ({ value: v, label: l })), crowd, v => { crowd = v; }, { cls: 'crowd' }), field('メモ', memo)));
+
+    box.append(h('section', { class: 'card' }, h('h2', null, '3-2. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
+      h('div', { class: 'three' }, field('準備', mPrep), field('移動(片道)', mTravel), field('片付け', mClean))));
 
     // 経費
     const exBox = h('div'); const drawEx = () => {
@@ -57,6 +64,7 @@ export function close(root, id) {
       db.where('expenses', x => x.eventId === id).forEach(x => exBox.append(h('div', { class: 'list-row' }, h('span', { class: 'grow' }, x.category, x.memo ? ' ' + x.memo : ''), h('b', { class: 'num' }, yen(x.amount)),
         h('button', { class: 'btn ghost sm', onclick: async () => { await db.del('expenses', x.id); drawEx(); } }, '消す'))));
       if (!exBox.children.length) exBox.append(h('p', { class: 'hint' }, '経費はまだありません。出店料はマルシェの設定から自動で入ります。'));
+      try { const sm = model.eventSummary(id); if (sm.feeConflict) exBox.append(h('p', { class: 'warnline' }, `出店料が二重に入っています。マルシェ設定の出店料 ${yen(sm.fee)} と、経費の「出店料」が重なっています。どちらかを消してください。`)); } catch (e) { /* */ }
     }; drawEx();
     box.append(h('section', { class: 'card' }, h('h2', null, '4. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
@@ -66,7 +74,13 @@ export function close(root, id) {
       if (cashIn.value === '' && !(await confirmDlg('現金の実数が空です。このまま締めますか?', { ok: '締める' }))) return;
       const leftovers = {}, waste = {};
       Object.entries(calc).forEach(([pid, c]) => { leftovers[pid] = c.left; waste[pid] = Math.min(c.waste, c.left); });
-      await model.closeEvent(id, { leftovers, waste, cashCounted: cashIn.value === '' ? null : Number(cashIn.value), customers: Number(cust.value) || 0, crowd, memo: memo.value });
+      const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
+      try {
+        await model.closeEvent(id, { leftovers, waste, cashCounted: cashIn.value === '' ? null : Number(cashIn.value), customers: Number(cust.value) || 0, crowd, memo: memo.value, minutes, refreshWeather: true });
+      } catch (e) { await errorDialog('締められませんでした', e, { safe: '売上の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
+      sessionStorage.setItem('marche.justClosed', id);
+      const url = settings().sheetUrl;
+      if (url) sendSheet(url).then(() => toast('スプレッドシートにも送りました'), () => toast('スプレッドシートには送れませんでした。あとで設定から送れます', 4000));
       toast('締めました'); go('#/event/' + id);
     }
   }
@@ -77,10 +91,23 @@ export function expenseSheet(eventId, done, existing) {
     const x = existing || { eventId: eventId || null, date: eventId ? db.get('events', eventId).date : util.todayISO(), category: '交通費', amount: 0, memo: '' };
     let cat = x.category;
     const amt = h('input', { type: 'number', inputmode: 'numeric', value: x.amount || '', placeholder: '金額' }), memo = h('input', { type: 'text', value: x.memo || '', placeholder: 'メモ(任意)' }), date = h('input', { type: 'date', value: x.date });
-    return h('div', null, h('div', { class: 'lab' }, '種類'), chips(CATS, cat, v => { cat = v; }), field('金額(円)', amt), field('日付', date), field('メモ', memo),
+    const paidCash = h('input', { type: 'checkbox', checked: !!x.paidCash });
+    const warn = h('p', { class: 'warnline' });
+    const evId = x.eventId || eventId;
+    const showWarn = () => {
+      warn.textContent = ''; if (cat !== '出店料' || !evId) return;
+      let fee = 0; try { fee = model.eventSummary(evId).fee || 0; } catch (e) { /* */ }
+      if (!fee) { const ev = db.get('events', evId), mk = ev && db.get('markets', ev.marketId); fee = mk ? (mk.feeFixed || 0) : 0; }
+      if (fee > 0) warn.textContent = `マルシェ設定の出店料 ${yen(fee)} と重なります。マルシェ設定にすでに入れているなら、ここには入れないでください。`;
+    };
+    showWarn();
+    return h('div', null, h('div', { class: 'lab' }, '種類'), chips(CATS, cat, v => { cat = v; showWarn(); }), warn, field('金額(円)', amt), field('日付', date), field('メモ', memo),
+      h('label', { class: 'check big' }, paidCash, '現金で払った(財布の現金から出した)'),
       h('button', { class: 'btn primary lg block', onclick: async () => {
         if (!Number(amt.value)) { toast('金額を入れてください'); return; }
-        await db.put('expenses', { ...x, id: x.id || util.uid(), category: cat, amount: Math.round(Number(amt.value)), memo: memo.value, date: date.value || x.date }); close(); done && done();
+        try { await db.put('expenses', { ...x, id: x.id || util.uid(), category: cat, amount: Math.round(Number(amt.value)), memo: memo.value, date: date.value || x.date, paidCash: paidCash.checked }); }
+        catch (e) { await errorDialog('経費を保存できませんでした', e); return; }
+        close(); done && done();
       } }, '保存'));
-  });
+  }, {});
 }

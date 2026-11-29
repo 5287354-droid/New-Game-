@@ -26,6 +26,10 @@ const MARKETS = [
 ];
 
 export async function loadSample(progress = () => {}) {
+  db.setSampleMode(true);   // 投入するデータに sample:true を付ける
+  try { return await loadSampleInner(progress); } finally { db.setSampleMode(false); }
+}
+async function loadSampleInner(progress = () => {}) {
   const R = rng(20260101), r = () => R();
   const today = util.todayISO();
   const mk = {}, pk = {};
