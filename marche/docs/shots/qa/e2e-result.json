@@ -1,0 +1,17 @@
+{
+  "results": [
+    {
+      "w": 0,
+      "scen": "",
+      "name": "テストの実行",
+      "ok": false,
+      "detail": "Cannot read properties of undefined (reading 'launch')"
+    }
+  ],
+  "errors": 0,
+  "badNumbers": 0,
+  "pass": 0,
+  "fail": 1,
+  "hScroll": [],
+  "tinyTargets": []
+}
