@@ -147,3 +147,6 @@ body.has-errband #view{padding-top:calc(var(--sat) + 72px)}
 .extra .btn{white-space:normal;text-align:center;min-height:64px}
 .btn,.chip,.tile,.seg button{touch-action:manipulation}
 .tile{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.payrow .seg button{white-space:nowrap}.payrow .seg{flex:none}.payrow small{font-size:12px}
+#toast.act:not(.show){pointer-events:none}
+body.selling #toast{bottom:auto;top:calc(var(--sat) + 112px)}

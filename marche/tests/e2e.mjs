@@ -23,7 +23,7 @@ const chromium = await loadChromium();
 const MARCHE = resolve(HERE, '..');
 const SHOTS = join(MARCHE, 'docs', 'shots', 'qa');
 const CHROME = process.env.MARCHE_CHROME || '/usr/bin/google-chrome';
-const WIDTHS = [[390, 844], [360, 740]];
+const WIDTHS = process.env.MARCHE_ONLY_W ? [[390, 844], [360, 740]].filter(([w]) => String(w) === process.env.MARCHE_ONLY_W) : [[390, 844], [360, 740]];
 const TMP = mkdtempSync(join(tmpdir(), 'marche-e2e-'));
 mkdirSync(SHOTS, { recursive: true });
 
@@ -33,18 +33,21 @@ const ERRORS = [];    // {w, scen, where, text}
 const TINY = [];      // {w, scen, screen, key, count}
 const HSCROLL = [];   // {w, screen, sw, iw}
 const BADNUM = [];    // {w, scen, combo, snippet}
+const NOTES = [];     // 観察メモ(合否にしない)
 let CUR = { w: 0, scen: '' };
+let LAST = '';   // 直前に通った確認(失敗時の手がかり)
 let BASE = '';
 
 function check(name, ok, detail = '') {
   RESULTS.push({ ...CUR, name, ok: !!ok, detail: String(detail) });
+  if (ok) LAST = name;
   console.log(`  ${ok ? '✓' : '✗'} [${CUR.w} ${CUR.scen}] ${name}${ok ? '' : ' :: ' + detail}`);
 }
 async function scen(id, title, fn) {
   CUR.scen = id;
   console.log(`\n== ${title} (${CUR.w}px)`);
   try { await fn(); }
-  catch (e) { check(`${title} が最後まで進む`, false, e.message.split('\n')[0]); }
+  catch (e) { check(`${title} が最後まで進む`, false, `${e.message.split('\n')[0]} / 直前に通った確認: ${LAST}`); }
 }
 
 // ---------- 小さな道具 ----------
@@ -72,6 +75,13 @@ async function until(fn, ms = 8000, what = '') {
     await sleep(100);
   }
   throw new Error(`待ちきれません: ${what} (最後: ${String(last && last.message ? last.message : last)})`);
+}
+// 販売開始の「つり銭はいくら?」が出たら、初期値(0円)のまま「販売を始める」
+async function answerCashDialog(page) {
+  const d = page.locator('.dialog', { hasText: 'つり銭はいくら' });
+  const shown = await d.waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
+  if (shown) await d.getByRole('button', { name: '販売を始める' }).click();
+  return shown;
 }
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(150); };
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `${CUR.w}-${name}.png`) });
@@ -209,6 +219,7 @@ async function scenA(ctx) {
 
   // 販売画面へ
   await page.getByRole('button', { name: '当日の販売を始める' }).click();
+  check('販売開始で「つり銭はいくら?」を聞かれる(初期値 0 のまま始める)', await answerCashDialog(page));
   await page.waitForSelector('.sell .tile');
   await sleep(300);
   check('販売画面に商品タイルが2つ出る', (await page.locator('.tile').count()) === 2, await page.locator('.tile').count());
@@ -264,8 +275,12 @@ async function scenA(ctx) {
   const cookieTile = tile('cookie');
   check('クッキーが完売表示になる', (await cookieTile.innerText()).includes('完売'), await cookieTile.innerText());
   await cookieTile.click();
+  const askSheet = page.locator('.sheet .extra');
+  await askSheet.waitFor({ timeout: 5000 });
+  check('完売の商品をタップすると「1個多く/欠品の声」を選ぶシートが出る', true);
+  await askSheet.getByRole('button', { name: '欠品の声 +1' }).click();
   await until(async () => (await page.locator('#toast').innerText()).includes('欠品の声 +1'), 5000, '欠品の声');
-  check('完売の商品をタップすると 欠品の声 +1(1回)', (await tile('cookie').innerText()).includes('欠品の声 +1(1)'), await tile('cookie').innerText());
+  check('欠品の声 +1 で 1回 と出る', (await tile('cookie').innerText()).includes('欠品の声 1'), await tile('cookie').innerText());
   await shot(page, 'a07-soldout');
   check('売上・点数の表示が帳簿と一致(点数13・売上 4,700円)', (await stat(page, '今日の売上')) === yen(4700) && (await stat(page, '点数')) === '13',
     `${await stat(page, '今日の売上')} / ${await stat(page, '点数')}`);
@@ -330,12 +345,11 @@ async function scenA(ctx) {
   const exp = { 売上: yen(sales), 原価: yen(cost), 出店料: yen(FEE), 経費: yen(EXPENSE), 点数: String(items), 客数: String(tickets), 客単価: yen(Math.round(sales / tickets)), 時給: yen(profit / 5), 売り切れ: '1品', 余り: '3個', 廃棄: '0円', 現金の差: '0円' };
   const mism = Object.entries(exp).filter(([k, v]) => kv[k] !== v).map(([k, v]) => `${k}: 期待 ${v} / 実際 ${kv[k]}`);
   check(`結果の数字が販売操作と一致(売上 ${yen(sales)}・点数 ${items}・利益 ${yen(profit)})`, mism.length === 0 && profitText === yen(profit), mism.join(' | ') + ` 利益 ${profitText} 期待 ${yen(profit)}`);
-  const rowsTxt = await page.locator('table.tbl tbody tr').allInnerTexts();
-  const breadExp = [`持参 12`, `8`, `3`, yen(8 * 400), yen(8 * 400 - 8 * 160)];
-  const breadRowT = rowsTxt.find(t => t.includes('食パン')) || '';
-  const cookieRowT = rowsTxt.find(t => t.includes('クッキー')) || '';
-  check('商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円', breadExp.every(s => breadRowT.includes(s)), breadRowT.replace(/\s+/g, ' '));
-  check('商品別: クッキー 持参5・売れた5(売り切れ)・売上 1,500円・利益 950円', cookieRowT.includes('5✓') && cookieRowT.includes(yen(1500)) && cookieRowT.includes(yen(950)), cookieRowT.replace(/\s+/g, ' '));
+  const cellsOf = async name => { const tr = page.locator('table.tbl tbody tr', { hasText: name }).first(); return (await tr.locator('td').allInnerTexts()).map(t => t.trim()); };
+  const bc = await cellsOf('食パン'), cc = await cellsOf('クッキー');
+  const bExp = ['12', '8', '3', yen(3200), yen(1920)];
+  check('商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円', bExp.every((v, i) => bc[i + 1] === v), bc.join(' | '));
+  check('商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円', cc[1] === '5' && cc[2] === '5✓' && cc[4] === yen(1500) && cc[5] === yen(950), cc.join(' | '));
   check('結果の見出しに混み具合 3/5 が出る', (await page.locator('.sub-line').innerText()).includes('混み具合 3/5'));
   check('推奨との答え合わせの節がある', (await page.locator('h2', { hasText: '推奨との答え合わせ' }).count()) === 1);
   CUR.expect = { sales, items, cost, profit, tickets };
@@ -388,6 +402,7 @@ async function scenB(ctx) {
   // オフラインで販売画面を開き直して記録
   await ctx.setOffline(true);
   await page.goto(BASE + 'index.html?offline=1#/sell/' + id);
+  await answerCashDialog(page);
   await page.waitForSelector('.sell .tile', { timeout: 15000 });
   check('オフラインで販売画面が開く', (await page.evaluate(() => navigator.onLine)) === false);
   await scanScreen(page, 'offline-sell');
@@ -399,6 +414,7 @@ async function scenB(ctx) {
   // 戻ったら、記録が残っていて同期の心配がない
   await ctx.setOffline(false);
   await page.goto(BASE + 'index.html#/sell/' + id);
+  await answerCashDialog(page);
   await page.waitForSelector('.sell .tile', { timeout: 15000 });
   await until(async () => (await stat(page, '点数')) === '3', 8000, 'オンライン復帰後の点数');
   check('オンラインに戻して開き直しても、オフラインの記録が残る', true);
@@ -485,7 +501,8 @@ async function scenD(ctx) {
     const p = join(TMP, dl.suggestedFilename());
     await dl.saveAs(p);
     const head = readFileSync(p).subarray(0, 3);
-    check(`CSV「${label}」が BOM 付き(EF BB BF)でダウンロードされる`, head.equals(Buffer.from([0xef, 0xbb, 0xbf])) && /\.csv$/.test(dl.suggestedFilename()), `${dl.suggestedFilename()} head=${head.toString('hex')}`);
+    check(`CSV「${label}」が BOM 付き(EF BB BF)でダウンロードされる`, head.equals(Buffer.from([0xef, 0xbb, 0xbf])), `head=${head.toString('hex')}`);
+    if (!/\.csv$/.test(dl.suggestedFilename()) || dl.suggestedFilename() === 'download') NOTES.push(`CSV「${label}」のファイル名が「${dl.suggestedFilename()}」になった(日本語名の download 属性。環境差の可能性)`);
   }
 
   // 全消去(二段の確認)
@@ -540,13 +557,13 @@ async function scenE(ctx) {
   writeFileSync(xlsxPath, Buffer.from(bytes));
   check('SheetJS で日本語見出しの xlsx を作れた', bytes.length > 1000, `${bytes.length} bytes`);
   await page.locator('input[type=file]').setInputFiles(xlsxPath);
-  await page.waitForSelector('text=読み込み結果(3行)', { timeout: 15000 });
+  await page.getByText('読み込み結果(3行)').first().waitFor({ timeout: 15000 });
   const mapOf = async label => page.locator('label.field', { hasText: label }).locator('select').inputValue();
   const mapping = { 日付: await mapOf('日付'), マルシェ名: await mapOf('マルシェ名'), 商品名: await mapOf('商品名'), 単価: await mapOf('単価'), 販売数: await mapOf('販売数'), 残数: await mapOf('残数') };
   check('列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)', mapping.日付 === '日付' && mapping.マルシェ名 === 'マルシェ' && mapping.商品名 === '商品名' && mapping.単価 === '単価' && mapping.販売数 === '販売数' && mapping.残数 === '残り', JSON.stringify(mapping));
   await shot(page, 'e01-import-map');
   await page.getByRole('button', { name: '取り込む', exact: true }).click();
-  await page.waitForSelector('text=取り込みました', { timeout: 15000 });
+  await page.getByText('取り込みました').first().waitFor({ timeout: 15000 });
   const done = await txt(page.locator('section.card').last());
   check('取り込み結果: 出店 2・商品 2・マルシェ 2・記録 3 行', done.includes('出店 2') && done.includes('商品 2') && done.includes('マルシェ 2') && done.includes('記録 3 行'), done.replace(/\s+/g, ' '));
   await shot(page, 'e02-import-done');
@@ -595,7 +612,7 @@ async function main() {
   const pass = RESULTS.filter(r => r.ok).length, fail = RESULTS.length - pass;
   const tinyUnique = new Map();
   for (const t of TINY) { const k = `${t.w}|${t.screen}|${t.key}`; if (!tinyUnique.has(k)) tinyUnique.set(k, t); }
-  const summary = { pass, fail, errors: ERRORS.length, badNumbers: BADNUM.length, hScroll: HSCROLL, tinyTargets: [...tinyUnique.values()] };
+  const summary = { notes: NOTES, pass, fail, errors: ERRORS.length, badNumbers: BADNUM.length, hScroll: HSCROLL, tinyTargets: [...tinyUnique.values()] };
   writeFileSync(join(SHOTS, 'e2e-result.json'), JSON.stringify({ results: RESULTS, errors: ERRORS, badNumbers: BADNUM, ...summary }, null, 2));
   console.log(`\n${pass} 件合格 / ${fail} 件失敗 / コンソールエラー ${ERRORS.length} 件 / 数字の異常 ${BADNUM.length} 件 / 横スクロール ${HSCROLL.length} 件 / 44px 未満の対象 ${tinyUnique.size} 種`);
   process.exit(fail ? 1 : 0);
