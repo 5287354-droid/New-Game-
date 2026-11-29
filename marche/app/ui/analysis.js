@@ -21,8 +21,8 @@ export function analysis(root) {
     if (st.period === 'custom') box.append(h('div', { class: 'row' }, h('input', { type: 'date', value: st.from, onchange: e => { st.from = e.target.value; draw(); } }), '〜', h('input', { type: 'date', value: st.to, onchange: e => { st.to = e.target.value; draw(); } })));
   };
   drawFilter();
-  root.append(h('section', { class: 'card' }, h('div', { class: 'lab' }, '切り口'), chips(dims.map(d => ({ value: d.key, label: d.label })), st.dim, v => { st.dim = v; draw(); }),
-    h('div', { class: 'lab' }, '数字'), chips(metrics.map(d => ({ value: d.key, label: d.label })), st.metric, v => { st.metric = v; draw(); })), filterBox, out);
+  root.append(h('section', { class: 'card' }, h('div', { class: 'lab' }, '切り口'), chips(dims.map(d => ({ value: d.key, label: d.label })), st.dim, v => { st.dim = v; draw(); }, { cls: 'compact' }),
+    h('div', { class: 'lab' }, '数字'), chips(metrics.map(d => ({ value: d.key, label: d.label })), st.metric, v => { st.metric = v; draw(); }, { cls: 'compact' })), filterBox, out);
 
   function filter() {
     const f = {}, t = util.todayISO();

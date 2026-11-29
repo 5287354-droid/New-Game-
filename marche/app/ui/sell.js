@@ -122,7 +122,7 @@ export function sell(root, id) {
     }, { full: true });
   }
 
-  async function leave() { if (await canLeave()) { dispose(); go('#/event/' + id); } }
+  function leave() { go('#/event/' + id); }
   async function canLeave() {
     return confirmDlg(cart.size ? '販売画面を出ます。カートの中身は消えます(記録済みの売上は残ります)。' : '販売画面を出ます。記録した売上は残ります。', { ok: '出る', cancel: '続ける', title: '販売画面を出ますか?' });
   }

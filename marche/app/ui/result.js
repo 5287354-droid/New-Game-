@@ -18,10 +18,10 @@ export function result(root, ev) {
   const rows = (() => { try { return richRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
   const tr = s.byProduct.filter(b => b.planned || b.sold).map(b => {
     const p = productOf(b.productId) || { name: '?', emoji: '' };
-    return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, b.waste || 0), h('td', null, yen(b.revenue)), h('td', null, yen(b.profit)));
+    return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, yen(b.revenue)), h('td', null, yen(b.profit)));
   });
   root.append(h('section', { class: 'card' }, h('h2', null, '商品ごと'), h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
-    h('thead', null, h('tr', null, ['商品', '持参', '売れた', '余り', '廃棄', '売上', '利益'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))), h('tbody', null, tr))),
+    h('thead', null, h('tr', null, ['商品', '持参', '売れた', '余り', '売上', '利益'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))), h('tbody', null, tr))),
     h('small', null, '✓ は売り切れ')));
   // 答え合わせ
   const lines = s.byProduct.filter(b => b.planned || b.sold).map(b => {

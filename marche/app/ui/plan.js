@@ -99,7 +99,7 @@ async function planScreen(root, ev0) {
       const mark = () => { badge.textContent = l.recommended == null ? '' : l.planned === l.recommended ? '推奨どおり' : `推奨 ${l.recommended}`; badge.className = 'badge' + (l.planned === l.recommended ? ' ok' : ''); };
       const badge = h('span', { class: 'badge' }); mark();
       rows.append(h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'grow' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' }, l.recReason || (l.recommended == null ? '' : '')), tail), st));
+        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' }, l.recReason || '')), h('div', { class: 'ctl' }, tail, st)));
     });
     calc();
     return h('section', { class: 'card' }, h('h2', null, '持参計画'),
