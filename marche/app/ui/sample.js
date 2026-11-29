@@ -4,6 +4,7 @@ import { util, db, model } from './api.js';
 function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const addDays = (iso, n) => util.addDaysISO ? util.addDaysISO(iso, n) : iso;
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+const localISO = (date, hm) => new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), +hm.slice(0, 2), +hm.slice(3, 5)).toISOString(); // Z 付き(本番と同じ形)
 const toMin = s => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
 
 const PRODUCTS = [
@@ -93,7 +94,7 @@ export async function loadSample(progress = () => {}) {
       if (!ticket || r() > 0.3 || row.t - lastT > 4) { ticket = util.uid(); cashT = r() < 0.7; tickets++; }
       lastT = row.t;
       const hh = Math.floor(row.t / 60), mm = Math.floor(row.t % 60), ss = Math.floor(r() * 60);
-      sales.push({ id: util.uid(), eventId: ev0.id, productId: pk[row.p.key].id, qty: row.qty, unitPrice: row.p.price, pay: cashT ? 'cash' : 'cashless', ticket, at: `${date}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` });
+      sales.push({ id: util.uid(), eventId: ev0.id, productId: pk[row.p.key].id, qty: row.qty, unitPrice: row.p.price, pay: cashT ? 'cash' : 'cashless', ticket, at: new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), hh, mm, ss).toISOString() });
     }
     for (const s of sales) await db.put('sales', s);
     const cashSales = sales.filter(s => s.pay === 'cash').reduce((a, s) => a + s.qty * s.unitPrice, 0);
@@ -103,8 +104,8 @@ export async function loadSample(progress = () => {}) {
     const memo = rain ? '雨で客足が鈍かった' : crowdLevel >= 4 ? 'にぎわった。午前中に動いた' : '';
     await model.closeEvent(ev0.id, { leftovers, waste, cashCounted: 10000 + cashSales + diff, customers: Math.round(tickets * (1.05 + r() * 0.15)), crowd: crowdLevel, memo });
     for (const p of PRODUCTS) { if (!planned[p.key]) continue; const li = lineInfo[p.key], l = db.get('lines', ev0.id + ':' + pk[p.key].id);
-      await db.put('lines', { ...l, soldOutAt: li.soldOutT ? `${date}T${hhmm(li.soldOutT)}:00` : null, asks: li.asks }); }
-    const e1 = db.get('events', ev0.id); await db.put('events', { ...e1, closedAt: `${date}T${hhmm(close + 40)}:00` });
+      await db.put('lines', { ...l, soldOutAt: li.soldOutT ? localISO(date, hhmm(li.soldOutT)) : null, asks: li.asks }); }
+    const e1 = db.get('events', ev0.id); await db.put('events', { ...e1, closedAt: localISO(date, hhmm(close + 40)) });
     await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '交通費', amount: 400 + Math.round(r() * 11) * 100, memo: '電車・バス' });
     if (r() < 0.25) await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '資材', amount: 500 + Math.round(r() * 25) * 100, memo: '袋・ラベル' });
   }

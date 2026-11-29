@@ -108,12 +108,32 @@ export async function backupJSON() { return JSON.stringify(await db.exportAll())
 export async function downloadBackup() {
   return saveFile(`marche-backup_${toISODate(new Date())}.json`, await backupJSON(), 'application/json');
 }
-export async function restoreFromText(text, { mode = 'replace' } = {}) {
+function parseBackup(text) {
   let dump;
   try { dump = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { throw new Error('バックアップのファイルを読めません'); }
   if (!dump || dump.version !== 1 || !dump.data) throw new Error('マルシェ帳のバックアップではありません');
-  await db.importAll(dump, { mode });
-  return Object.fromEntries(Object.entries(dump.data).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+  return dump;
+}
+const countsOf = data => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));
+// 記録のいちばん新しい日時(ms)。出店日・締めた時刻・売上の時刻のうち最大
+function latestOf(data) {
+  let t = 0;
+  const up = v => { if (!v) return; const x = new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T00:00:00' : v).getTime(); if (x > t) t = x; };
+  for (const e of data.events || []) { up(e.date); up(e.closedAt); }
+  for (const x of data.sales || []) up(x.at);
+  return t;
+}
+// 復元の前に中身を見せる: {exportedAt, counts, current:{counts}, newerThanCurrent, olderThanCurrent}
+export async function inspectBackup(text) {
+  const dump = parseBackup(text);
+  const cur = await db.exportAll();
+  const b = latestOf(dump.data), c = latestOf(cur.data);
+  return { exportedAt: dump.exportedAt || null, counts: countsOf(dump.data), current: { counts: countsOf(cur.data) }, newerThanCurrent: b > c, olderThanCurrent: c > b };
+}
+export async function restoreFromText(text, { mode = 'replace' } = {}) {
+  const dump = parseBackup(text);
+  await db.importAll(dump, { mode });   // replace は 1 トランザクション+直前に自動スナップショット
+  return countsOf(dump.data);
 }
 export async function restoreFromFile(file, opts) { return restoreFromText(await readText(file), opts); }
 
@@ -213,69 +233,119 @@ export function parseWeatherText(v) {
   return label ? { code: WEATHER_CODE_OF_LABEL[label], label, tMax: null, tMin: null, precip: null, source: 'manual' } : null;
 }
 
-// rows: parseImport().rows(編集後でもよい)、map: {date:'列名', ...}
-export async function applyImport(rows, map) {
+// 取り込み表を 日×会場×商品 で先に合算し、既存の出店と突き合わせる(書き込みはしない)
+function planImport(rows, map) {
   const get = (r, k) => (map[k] ? r[map[k]] : null);
-  const res = { events: 0, products: 0, markets: 0, lines: 0, sales: 0, skipped: 0 };
+  const skipped = { n: 0 };
+  const groups = new Map();
+  let last = { date: null, market: null }; // 空欄は上の行と同じ(結合セル・見出し行ふうの表)
+  for (const r of rows) {
+    const date = parseDateValue(get(r, 'date')) || last.date;
+    const mname = String(get(r, 'market') ?? '').trim() || last.market || 'インポート';
+    if (!date) { skipped.n++; continue; }
+    last = { date, market: mname };
+    const ptxt = String(get(r, 'product') ?? '').trim();
+    const sold = parseNum(get(r, 'sold')), revenue = parseNum(get(r, 'revenue')), price = parseNum(get(r, 'price'));
+    const leftover = parseNum(get(r, 'leftover')), planned = parseNum(get(r, 'planned'));
+    if (!ptxt && sold === null && revenue === null) { skipped.n++; continue; }
+    const pname = ptxt || '(売上合計)';
+    const k = date + '|' + mname + '|' + pname;
+    let g = groups.get(k);
+    if (!g) { g = { date, market: mname, product: pname, sold: null, revenue: null, price: null, leftover: null, planned: null, cost: null, weather: null, memo: [], rows: 0 }; groups.set(k, g); }
+    const add = (a, b) => (b === null ? a : (a === null ? b : a + b));
+    g.sold = add(g.sold, sold); g.revenue = add(g.revenue, revenue); g.leftover = add(g.leftover, leftover); g.planned = add(g.planned, planned);
+    if (g.price === null && price !== null) g.price = price;
+    if (g.cost === null) g.cost = parseNum(get(r, 'cost'));
+    const w = parseWeatherText(get(r, 'weather')); if (w && !g.weather) g.weather = w;
+    const memo = String(get(r, 'memo') ?? '').trim(); if (memo && !g.memo.includes(memo)) g.memo.push(memo);
+    g.rows++;
+  }
+  const markets = new Map(db.all('markets').map(m => [m.name, m]));
+  const events = new Map(db.all('events').map(e => [e.marketId + '|' + e.date, e]));
+  const warnings = [];
+  const blocked = new Set(), evKeys = new Set(), newEv = new Set();
+  const products = new Map(db.all('products').map(p => [p.name, p]));
+  let salesYen = 0, dupRows = 0;
+  const out = [];
+  for (const g of groups.values()) {
+    if (g.rows > 1) dupRows += g.rows - 1;
+    if (g.sold === null && g.revenue !== null && g.price) g.sold = Math.round(g.revenue / g.price);
+    if (g.price === null && g.revenue !== null && g.sold) g.price = Math.round(g.revenue / g.sold);
+    const m = markets.get(g.market);
+    const ex = m ? events.get(m.id + '|' + g.date) : null;
+    const ek = g.market + '|' + g.date;
+    if (ex && !ex.imported) {
+      if (!blocked.has(ek)) warnings.push(`${g.date} ${g.market} はアプリで記録した出店なので、取り込みません`);
+      blocked.add(ek); continue;
+    }
+    evKeys.add(ek); if (!ex) newEv.add(ek);
+    const p = products.get(g.product);
+    const price = g.price ?? (p && p.price) ?? 0;
+    if (g.sold && g.sold > 0) salesYen += g.sold * price;
+    out.push({ g, ex, price });
+  }
+  if (dupRows) warnings.push(`同じ日・会場・商品の行が ${dupRows} 行あったので、合算します`);
+  if (skipped.n) warnings.push(`日付や商品が読めない行が ${skipped.n} 行あったので、飛ばします`);
+  return { items: out, warnings, preview: { events: evKeys.size, newEvents: newEv.size, updatedEvents: evKeys.size - newEv.size, blocked: blocked.size, salesYen, rows: rows.length, warnings }, skipped: skipped.n };
+}
+
+// 取り込む前の確認用: {events, newEvents, updatedEvents, blocked, salesYen(売上合計 円), rows, warnings}
+export function previewImport(rows, map) { return planImport(rows, map).preview; }
+
+// rows: parseImport().rows(編集後でもよい)、map: {date:'列名', ...}。直前に自動スナップショット
+export async function applyImport(rows, map) {
+  const plan = planImport(rows, map);
+  const res = { events: 0, products: 0, markets: 0, lines: 0, sales: 0, updated: 0, skipped: plan.skipped, blocked: plan.preview.blocked, warnings: plan.warnings };
+  if (!plan.items.length) return res;
+  await db.snapshot('取り込み前');
   const marketCache = new Map(), productCache = new Map(), eventCache = new Map();
   for (const m of db.all('markets')) marketCache.set(m.name, m);
   for (const p of db.all('products')) productCache.set(p.name, p);
   for (const e of db.all('events')) eventCache.set(e.marketId + '|' + e.date, e);
   const colors = ['#c8643b', '#2f6b4f', '#d9a441', '#6b5b95', '#3f7cac', '#b5485d'];
-  let last = { date: null, market: null }; // 空欄は上の行と同じ(結合セル・見出し行ふうの表)
-  for (const r of rows) {
-    const date = parseDateValue(get(r, 'date')) || last.date;
-    const mtxt = String(get(r, 'market') ?? '').trim();
-    const mname_ = mtxt || last.market || 'インポート';
-    if (!date) { res.skipped++; continue; }
-    last = { date, market: mname_ };
-    const ptxt = String(get(r, 'product') ?? '').trim();
-    let sold = parseNum(get(r, 'sold')), revenue = parseNum(get(r, 'revenue')), price = parseNum(get(r, 'price'));
-    const leftover = parseNum(get(r, 'leftover')); let planned = parseNum(get(r, 'planned'));
-    if (!ptxt && sold === null && revenue === null) { res.skipped++; continue; }
-    const pn = ptxt || '(売上合計)';
-
-    let m = marketCache.get(mname_);
+  for (const { g, price } of plan.items) {
+    let m = marketCache.get(g.market);
     if (!m) {
-      m = await db.put('markets', { id: uid(), name: mname_, address: '', lat: null, lon: null, indoor: false, openTime: '10:00', closeTime: '15:00',
+      m = await db.put('markets', { id: uid(), name: g.market, address: '', lat: null, lon: null, indoor: false, openTime: '10:00', closeTime: '15:00',
         feeType: 'fixed', feeFixed: 0, feePercent: 0, audience: '', contact: '', memo: '', checklist: [] });
-      marketCache.set(mname_, m); res.markets++;
+      marketCache.set(g.market, m); res.markets++;
     }
-    if (sold === null && revenue !== null && price) sold = Math.round(revenue / price);
-    if (price === null && revenue !== null && sold) price = Math.round(revenue / sold);
-    let p = productCache.get(pn);
+    let p = productCache.get(g.product);
     if (!p) {
-      p = await db.put('products', { id: uid(), name: pn, category: '', price: price || 0, cost: parseNum(get(r, 'cost')) || 0, seasonMonths: [], shelfDays: null,
+      p = await db.put('products', { id: uid(), name: g.product, category: '', price: price || 0, cost: g.cost || 0, seasonMonths: [], shelfDays: null,
         leftoverValue: 'waste', status: 'regular', color: colors[productCache.size % colors.length], emoji: '', order: productCache.size });
-      productCache.set(pn, p); res.products++;
-    } else if (!p.price && price) { p.price = price; await db.put('products', p); }
+      productCache.set(g.product, p); res.products++;
+    } else if (!p.price && price) { p = await db.put('products', { ...p, price }); productCache.set(g.product, p); }
 
-    const ek = m.id + '|' + date;
+    const ek = m.id + '|' + g.date;
     let ev = eventCache.get(ek);
     if (!ev) {
-      ev = await db.put('events', { id: uid(), marketId: m.id, date, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
+      ev = await db.put('events', { id: uid(), marketId: m.id, date: g.date, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
         weather: null, crowd: null, customers: null, booth: '', memo: '', photos: [], cashStart: 0, cashCounted: null,
         minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: nowISO(), imported: true });
       eventCache.set(ek, ev); res.events++;
     }
-    const w = parseWeatherText(get(r, 'weather'));
-    const memo = String(get(r, 'memo') ?? '').trim();
-    let dirty = false;
-    if (w && !ev.weather) { ev.weather = w; dirty = true; }
-    if (memo && !(ev.memo || '').includes(memo)) { ev.memo = ev.memo ? ev.memo + ' / ' + memo : memo; dirty = true; }
-    if (dirty) await db.put('events', ev);
+    const memo = g.memo.join(' / ');
+    const ev2 = { ...ev };
+    if (g.weather && !ev2.weather) ev2.weather = g.weather;
+    if (memo && !(ev2.memo || '').includes(memo)) ev2.memo = ev2.memo ? ev2.memo + ' / ' + memo : memo;
+    if (JSON.stringify(ev2) !== JSON.stringify(ev)) { ev = await db.put('events', ev2); eventCache.set(ek, ev); }
 
-    if (planned === null) planned = sold !== null ? sold + (leftover || 0) : (leftover !== null ? leftover : 0);
+    const planned = g.planned !== null ? g.planned : (g.sold !== null ? g.sold + (g.leftover || 0) : (g.leftover !== null ? g.leftover : 0));
     const lid = ev.id + ':' + p.id;
     const existing = db.get('lines', lid);
     await db.put('lines', { ...(existing || { id: lid, eventId: ev.id, productId: p.id, recommended: null, recReason: '', waste: 0, soldOutAt: null, asks: 0, discount: 0 }),
-      planned, leftover: leftover !== null ? leftover : (sold !== null ? Math.max(0, planned - sold) : null) });
+      planned, leftover: g.leftover !== null ? g.leftover : (g.sold !== null ? Math.max(0, planned - g.sold) : null) });
     res.lines++;
-    const dup = db.where('sales', s => s.eventId === ev.id && s.productId === p.id && s.imported).length > 0;
-    if (sold && sold > 0 && !dup) {
-      await db.put('sales', { id: uid(), eventId: ev.id, productId: p.id, qty: sold, unitPrice: price ?? p.price ?? 0, pay: 'cash', ticket: uid(), at: `${date}T${ev.startTime || '10:00'}:00`, imported: true });
-      res.sales++;
-    } else if (!sold) res.skipped += 0;
+    // 取り込みの売上は 1 商品 1 行。入れ直したときは同じ行を更新する(倍にも、古いままにもならない)
+    const prev = db.where('sales', s => s.eventId === ev.id && s.productId === p.id && s.imported);
+    if (g.sold && g.sold > 0) {
+      const at = `${g.date}T${ev.startTime || '10:00'}:00`;
+      if (prev.length) {
+        await db.put('sales', { ...prev[0], qty: g.sold, unitPrice: price, unitCost: p.cost || 0 }); res.updated++;
+        for (const x of prev.slice(1)) await db.del('sales', x.id);
+      } else { await db.put('sales', { id: uid(), eventId: ev.id, productId: p.id, qty: g.sold, unitPrice: price, unitCost: p.cost || 0, pay: 'cash', ticket: uid(), at, imported: true }); res.sales++; }
+    } else for (const x of prev) await db.del('sales', x.id);
   }
   return res;
 }

@@ -72,7 +72,7 @@ export function makeRow(ev, p, planned, r) {
   times.sort((a, b) => a - b);
   const sold = Math.min(D, planned);
   const used = times.slice(0, sold);
-  const iso = t => `${ev.date}T${pad(Math.floor(t / 60))}:${pad(Math.floor(t % 60))}:00`;
+  const iso = t => new Date(+ev.date.slice(0, 4), +ev.date.slice(5, 7) - 1, +ev.date.slice(8, 10), Math.floor(t / 60), Math.floor(t % 60)).toISOString(); // 本番と同じ Z 付き
   const soldOut = planned > 0 && D >= planned;
   const left = planned - sold;
   return {

@@ -1,21 +1,25 @@
 // 持参数の推奨(純関数)。DOM・保存に触れない。
-import { seasonOf, dayType, tempBand } from './util.js';
+import { seasonOf, dayType, tempBand, daysBetween } from './util.js';
 
 const DEFAULT_SEASONS = { spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11], winter: [12, 1, 2] };
 const MAX_STRETCH = 2.5;      // 実需の伸ばしすぎ防止
 const HALF_LIFE = 3;          // 回
 const SHRINK_K = 5;           // n/(n+5)
 const DEFAULT_CV = 0.35;
+const DAY_HALF_LIFE = 60;     // 日(新しさの重みに掛ける)
 const SEASON_IN = 1.15, SEASON_OUT = 0.7;
 const DAYTYPE_LABEL = { weekday: '平日', saturday: '土曜', sunday_holiday: '日祝' };
 const SEASON_JA = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
 
 // ---------- 小道具 ----------
-const mins = iso => {                       // ISO(またはHH:MM)の時刻部分 → 分
+const mins = iso => {                       // 'HH:MM' はそのまま、日時の ISO は new Date のローカル時刻(Z 付きも日本時間に)
   if (!iso) return null;
   const s = String(iso);
-  const m = s.match(/(?:T|\s|^)(\d{1,2}):(\d{2})/);
-  return m ? (+m[1]) * 60 + (+m[2]) : null;
+  const hm = s.match(/^(\d{1,2}):(\d{2})/);
+  if (hm) return (+hm[1]) * 60 + (+hm[2]);
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.getHours() * 60 + d.getMinutes();
 };
 const hhmm = iso => { const m = mins(iso); return m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -64,7 +68,7 @@ const uniformProfile = frac => clamp(frac, 0, 1);
 // ---------- 実需 ----------
 // opts: {profile, open, close} 分。無ければ一様・売った時刻から推定。
 export function trueDemand(row, opts = {}) {
-  const sold = Math.max(0, +row.sold || 0), asks = Math.max(0, +row.asks || 0);
+  const sold = Math.max(0, +(row.soldIncludingSets ?? row.sold) || 0), asks = Math.max(0, +row.asks || 0);
   const soldOut = !!row.soldOutAt || (row.leftover === 0 && (row.planned || 0) > 0 && sold > 0);
   if (!soldOut) return { demand: sold, censored: false, note: '売れ残りあり・そのまま' };
   const floor = sold + asks;
@@ -216,13 +220,25 @@ export function targetFill(product, settings) {
   return clamp(t, 0.05, cap);
 }
 
-function recencyMean(items) { // items: [{date, v}] → 新しい回ほど重い
+// items: [{date, day, v}] → 新しい回ほど重い(半減期 3 回)×日数の減衰(半減期 60 日)。
+// target(日付)があるときは、前年の同じ時期(±1 か月)の記録は日数で薄めすぎない。
+function recencyMean(items, target) {
   const s = items.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   let sw = 0, sv = 0;
-  s.forEach((x, k) => { const w = Math.pow(0.5, k / HALF_LIFE); sw += w; sv += w * x.v; });
+  s.forEach((x, k) => {
+    let w = Math.pow(0.5, k / HALF_LIFE);
+    if (target && x.day) {
+      const gap = Math.abs(daysBetween(x.day, target));
+      let dw = Math.pow(0.5, gap / DAY_HALF_LIFE);
+      if (gap > 300 && Math.abs(gap - 365) <= 45) dw = Math.max(dw, 0.5);
+      w *= dw;
+    }
+    sw += w; sv += w * x.v;
+  });
   return sw ? sv / sw : 0;
 }
 const dateKey = r => r.date + '|' + r.eventId;
+const itemOf = (r, v) => ({ date: dateKey(r), day: r.date, v });
 
 function similarity(a, b) {
   if (!a || !b) return 0.5;
@@ -232,6 +248,8 @@ function similarity(a, b) {
   if (a.crowd != null && b.crowd != null) s *= 1 / (1 + Math.abs(a.crowd - b.crowd) / 2);
   return s;
 }
+
+const place0 = (r, nSame) => (nSame ? '' : '他会場で');
 
 function weatherInfo(weather) {
   if (!weather) return null;
@@ -285,13 +303,13 @@ export function recommend(input) {
   }
 
   // 基本数(要因を取り除いた水準)
-  let base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
+  let lastRow = null, base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
   if (prows.length) {
     // 行ごとの正規化値(indexOf を避けて一度だけ作る)
     const nv = new Map(); prows.forEach((r, i) => nv.set(r, ctx.dem.get(r).demand / L.prod(i)));
     const same = prows.filter(r => r.marketId === marketId);
     nSame = same.length;
-    const baseSame = nSame ? recencyMean(same.map(r => ({ date: dateKey(r), v: nv.get(r) }))) : null;
+    const baseSame = nSame ? recencyMean(same.map(r => itemOf(r, nv.get(r))), date) : null;
     // 似たマルシェ
     let baseSim = null;
     const others = new Map();
@@ -301,7 +319,7 @@ export function recommend(input) {
       const tIdx = ctx.mIdx.get(marketId);
       let sw = 0, sv = 0;
       for (const [id, rs] of others) {
-        const b = recencyMean(rs.map(r => ({ date: dateKey(r), v: nv.get(r) })));
+        const b = recencyMean(rs.map(r => itemOf(r, nv.get(r))), date);
         const oIdx = ctx.mIdx.get(id);
         const ratio = (tIdx && oIdx) ? clamp(tIdx / oIdx, 0.4, 2.5) : 1;
         const sim = similarity(tp, ctx.mProf.get(id));
@@ -340,10 +358,12 @@ export function recommend(input) {
     else if (last.leftover != null && last.leftover > 0) prevText = `${place} ${last.sold} 個売れ・${last.leftover} 個余り`;
     else prevText = `${place} ${last.sold} 個売れ`;
     if (fromSimilar && !same.length) prevText = 'この会場は初めて・似た会場の記録から';
+    lastRow = last;
   } else {
     // 似たカテゴリの平均
     const sameCat = rows.filter(r => r.category && r.category === product.category && r.productId !== product.id);
-    if (sameCat.length) {
+    const hasOwn = (+product.usualQty > 0) || (+input.lastPlanned > 0);
+    if (sameCat.length && !hasOwn) {
       const g = new Map(); for (const r of sameCat) { if (!g.has(r.productId)) g.set(r.productId, []); g.get(r.productId).push(ctx.dem.get(r).demand); }
       const means = [...g.values()].map(a => a.reduce((x, y) => x + y, 0) / a.length);
       base = means.reduce((x, y) => x + y, 0) / means.length;
@@ -352,17 +372,24 @@ export function recommend(input) {
   }
 
   if (base == null) {
-    const qty = 10;
+    // 記録がない: いつも持っていく数 → 前回持参 → 同じ種類の平均(base) → 10
+    let qty = 10, why = '記録がないので仮の数';
+    const usual = Math.round(+product.usualQty || 0), lp = Math.round(+input.lastPlanned || 0);
+    if (usual > 0) { qty = usual; why = `記録がない・いつもの ${usual} 個から`; }
+    else if (lp > 0) { qty = lp; why = `記録がない・前回持参 ${lp} 個から`; }
     const f2 = hasShun ? todayF('shun') : 1;
     const q = Math.max(1, Math.ceil(qty * f2));
-    return { qty: q, base: null, factors: hasShun && Math.abs(f2 - 1) > 0.03 ? [{ label: labelOf('shun', today.shun), mult: round2(f2) }] : [], target: round2(target), confidence: 'low', reason: `記録がないので仮の数 → 推奨 ${q} 個`, fromSimilar: false };
+    return { qty: q, base: null, factors: hasShun && Math.abs(f2 - 1) > 0.03 ? [{ label: labelOf('shun', today.shun), mult: round2(f2) }] : [], target: round2(target), confidence: 'low', nHistory: 0, reason: `${why} → 推奨 ${q} 個`, fromSimilar: false };
+  }
+  if (lastRow && (lastRow.planned || 0) > 0 && (+(lastRow.soldIncludingSets ?? lastRow.sold) || 0) === 0 && !lastRow.soldOutAt) {
+    return { qty: 0, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason: `${place0(lastRow, nSame)}前回売れず → 推奨 0 個`, fromSimilar };
   }
   const mean = base * mult;
   const sd = mean * cv;
   const qty = Math.max(1, Math.ceil(mean + z * sd - 1e-9));
   const parts = [prevText].concat(factors.map(f => `${f.label} ×${+f.mult.toFixed(2)}`)).filter(Boolean);
   const reason = `${parts.join('・')} → 推奨 ${qty} 個`;
-  return { qty, base: round1(base), factors, target: round2(target), confidence, reason, fromSimilar };
+  return { qty, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason, fromSimilar };
 }
 
 // 全商品ぶん。input: {products, market, event, rows, markets, weather, settings}

@@ -24,7 +24,7 @@ marche/
   app/analytics.js    分析の集計 (純関数) (brain)
   app/ui/*.js         画面 (ui)
   app/main.js         起動・ルーター (ui)
-  tests/run.mjs       node テスト一括実行: `node marche/tests/run.mjs`
+  tests/run.mjs       node テスト一括実行: `TZ=Asia/Tokyo node marche/tests/run.mjs`(TZ が違えば自分で日本時間に起動し直す)
   tests/*.test.mjs    各班のテスト
   tests/e2e.mjs       Playwright 390x844 (qa)
   docs/               ARCH / DECISIONS / PROGRESS / AUDIT / QA / GAS.md
@@ -32,16 +32,17 @@ marche/
 純関数のモジュール(util, forecast, analytics, model の集計部分)は DOM を触らず、node でそのまま import できること。
 
 ## データ(db のストア名とフィールド)
-すべて `id` を主キーに持つ素のオブジェクト。日時は ISO 文字列、日付は `YYYY-MM-DD`、金額は整数の円。
+すべて `id` を主キーに持つ素のオブジェクト。日時は ISO 文字列(保存は `toISOString()` の Z 付き。読むときは必ず `new Date(iso)` のローカル時刻。`util.hourOf/hhmmOf` を使う)、日付は `YYYY-MM-DD`、金額は整数の円。
 
-- `products`: `{id, name, category, price, cost, seasonMonths:[1..12] (空=通年), shelfDays (0=当日中に廃棄, null=日持ちする), leftoverValue: 'waste'|'next'|'discount', discountPrice?, status:'regular'|'seasonal'|'ended', color, emoji, order, setOf?:[{productId, qty}]}`
+- `products`: `{id, name, category, price, cost, seasonMonths:[1..12] (空=通年), shelfDays (0=当日中に廃棄, null=日持ちする), leftoverValue: 'waste'|'next'|'discount', discountPrice?, status:'regular'|'seasonal'|'ended', color, emoji, order, setOf?:[{productId, qty}], usualQty?:いつも持っていく数, sample?:true}`
 - `markets`: `{id, name, address, lat, lon, indoor:bool, openTime:'10:00', closeTime:'15:00', feeType:'fixed'|'percent'|'both', feeFixed, feePercent, audience, contact, memo, checklist:[string]}`
-- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null, booth:string, memo, photos:[], cashStart, cashCounted, minutes:{prep, travel, sell, cleanup}, closedAt}`
+- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null, booth:string, memo, photos:[], cashStart, cashCounted, minutes:{prep, travel, sell, cleanup}, closedAt, fee?:締めた時点のマルシェ出店料(円), sample?:true}`
 - `lines` (出店×商品): `id = eventId + ':' + productId`, `{id, eventId, productId, planned, recommended, recReason, leftover (null=未入力), waste, soldOutAt (ISO|null), asks (欠品の声の回数), discount}`
-- `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, pay:'cash'|'cashless', ticket, at}` — ticket は同じ会計の行で共通
-- `expenses`: `{id, eventId|null, date, category:'出店料'|'交通費'|'駐車場'|'資材'|'仕入れ'|'その他', amount, memo, receipt?(dataURL 縮小)}`
-- `stock`: `{id, productId, qty, madeOn, bestBefore}`
-- `settings`: id 固定 `'app'`: `{seasons:{spring:[3,4,5], summer:[6,7,8], autumn:[9,10,11], winter:[12,1,2]}, sheetUrl, shopName:'ihatov', serviceLevelCap:0.95, helperMode:false}`
+- `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, unitCost, pay:'cash'|'cashless', ticket, at}`(unitCost が無い旧データは今の原価で補う) — ticket は同じ会計の行で共通
+- `expenses`: `{id, eventId|null, date, category:'出店料'|'交通費'|'駐車場'|'資材'|'仕入れ'|'その他', amount, memo, paidCash?:bool(現金で払った), receipt?(dataURL 縮小)}`
+- `stock`: `{id, productId, qty, madeOn, bestBefore, fromEvent?}`(「次回売る」の余りは締め時に id=`ev:eventId:productId` で入る)
+- `settings`: id 固定 `'app'`: `{seasons:{spring:[3,4,5], summer:[6,7,8], autumn:[9,10,11], winter:[12,1,2]}, sheetUrl, shopName:'ihatov', serviceLevelCap:0.95, helperMode:false, cashStartDefault:0}`
+- `snapshots`(DB v2): `{id, at, label, counts, dump}` 復元・取り込み前の自動退避。最新 5 件。書き出しには含めない。
 
 ## モジュールの約束(シグネチャ)
 ### util.js
@@ -49,44 +50,55 @@ marche/
 
 ### db.js
 ```
-await db.init({memory?:true})   // node では memory
-db.all(store) → 配列(同期、キャッシュから)
-db.get(store, id) → obj|undefined
-await db.put(store, obj) → obj      // 変更通知
+await db.init({memory?:true, backend?, indexedDB?, channel?})   // node のテストは {memory:true} を明示
+db.status = {mode:'idb'|'memory', ok:bool, error:string|null}   // idb が開けない時は ok:false(黙って memory に落ちない)。UI が全画面で警告
+db.onError(fn(message)) → 解除関数   // 書き込み失敗・接続切れ(onclose/onversionchange は再接続を試み、だめなら通知)
+db.all(store) / db.get(store, id) / db.where(store, fn)    // 同期・キャッシュから
+await db.put(store, obj) → obj   // 保存先に書けてからキャッシュを変える。失敗は reject(キャッシュはそのまま)
 await db.del(store, id)
-db.where(store, fn) → 配列
-db.onChange(fn) → 解除関数
-await db.exportAll() → {version:1, exportedAt, data:{store:[...]}}
-await db.importAll(dump, {mode:'replace'|'merge'})
+await db.batch([{store, put|del}])   // 1 トランザクション
+db.onChange(fn({store,id})) → 解除関数   // 他タブの書き込み(BroadcastChannel 'marche-db')を受けたときもそのストアを読み直して発火
+await db.exportAll() → {version:1, exportedAt, data}
+await db.importAll(dump, {mode:'replace'|'merge'})   // replace は 1 トランザクション+直前に自動スナップショット
+await db.snapshot(label) / db.listSnapshots() → [{id,at,label,counts}] 新しい順 / await db.restoreSnapshot(id)
+db.setSampleMode(bool)   // true の間に put したレコードに sample:true が付く(サンプル投入用)
+createDB() / createMemoryBackend()   // テスト用(2 タブの模擬など)
 ```
-起動時に全ストアを読み込みメモリに持つ(数千件規模を想定)。書き込みは IndexedDB へ即時。
+起動時に全ストアを読み込みメモリに持つ。DB_VERSION=2(snapshots ストア追加。既存データはそのまま)。
 
 ### model.js
 ```
-createEvent({marketId, date}) → event (マルシェの時刻を引き継ぐ)
-ensureLines(eventId, productIds)
-setPlanned(eventId, productId, n, {recommended, recReason})
-recordSale(eventId, productId, {qty=1, pay='cash', ticket}) → sale   // 残りが 0 になったら soldOutAt を記録
-undoLastSale(eventId) → 取り消した sale|null
-soldOf(eventId, productId) → 数
-remainingOf(eventId, productId) → planned − sold(セット商品は中身も減らす)
-addAsk(eventId, productId)
-startEvent(eventId) / closeEvent(eventId, {leftovers:{productId:n}, waste:{...}, cashCounted, customers, crowd, memo})
-eventSummary(eventId) → {sales, items, cost, fee, expenses, profit, hours, perHour, customers, perCustomer, cashExpected, soldOutCount, leftoverCount, wasteYen, byProduct:[{productId, planned, sold, leftover, waste, soldOutAt, asks, revenue, profit}]}
-historyRows() → 締め済み出店×商品の平らな行(分析・推測の入力):
-  {eventId, date, marketId, season, month, weekday, dayType, weatherLabel, tMax, precip, crowd, indoor, hours, productId, category, price, cost, planned, sold, leftover, waste, soldOutAt, asks, revenue, profit, salesTimes:[ISO...]}
+createEvent({marketId, date}) → event (マルシェの時刻を引き継ぐ。cashStart は settings.cashStartDefault)
+ensureLines(eventId, productIds) / setPlanned(eventId, productId, n, {recommended, recReason})
+recordSale(eventId, productId, {qty=1, pay='cash', ticket, extra?:true}) → sale   // extra: 残り 0 でも planned を足して記録(持参 0 も)。unitCost を保存
+undoLastSale(eventId) / soldOf / setSoldOf(eventId, productId) / addAsk
+remainingOf(eventId, productId)   // セットは中身の残りから決まる(持参 0 でも売れる)。セットが売れた分は中身も減る
+startEvent(eventId, {cashStart?})  // 渡すと event と settings.cashStartDefault に保存
+closeEvent(eventId, {leftovers, waste, cashCounted, cashStart, customers, crowd, memo, minutes:{prep,travel,sell,cleanup}, refreshWeather?})
+   // event.fee を保存。「次回売る」の余りを stock へ
+lastMinutes(marketId) → {prep,travel,sell,cleanup}|null   lastPlanned(productId, marketId?) → 数|null
+await refreshActualWeather(eventId) → weather|null   // archive の実績に取り直す。失敗なら予報のまま
+await deleteEvent(eventId)   // lines/sales/expenses/stock(fromEvent) も消す
+hasRealData() / await clearSample() → 消した件数
+eventSummary(eventId) → {sales, items, cost, fee, feeConflict, expenses, profit, hours, perHour, customers, ticketCount, perCustomer,
+   cashStart, cashSales, cashExpenses, cashExpected, cashDiff, soldOutCount, leftoverCount, wasteYen, byProduct:[...]}
+   // 出店料: マルシェ側が 0 なら経費の「出店料」を数える。両方あれば経費側は数えず feeConflict:true。
+   // cashExpected = cashStart + 現金売上 − paidCash の経費。cashDiff = cashCounted − cashExpected(未入力は null)
+historyRows() → 締め済み出店×商品の平らな行 {..., sold, setSold, soldIncludingSets, ...}  // 中身の行にセット消費分
 ```
+io.js: `inspectBackup(text)` → {exportedAt, counts, current:{counts}, newerThanCurrent, olderThanCurrent}、`previewImport(rows, map)` → {events, newEvents, updatedEvents, blocked, salesYen, rows, warnings}、`applyImport` は直前に自動スナップショット・日×会場×商品で合算・アプリの出店には書かない・入れ直しは更新。
 
 ### forecast.js (純関数)
 ```
 trueDemand(row) → {demand, censored:bool, note}   // 売り切れなら売れる速さで閉場まで延長、時間帯の偏り補正、asks を下限に
-recommend({product, market, event, rows, markets, weather?, settings}) →
-  {qty, base, factors:[{label:'雨予報', mult:0.8}], target:0.7, confidence:'high'|'mid'|'low', reason:'前回 18 個完売(13:40)・雨予報 ×0.8 → 推奨 20 個', fromSimilar:bool}
+recommend({product, market, event, rows, markets, weather?, settings, lastPlanned?}) →
+  {qty, base, nHistory(その会場での記録回数), factors:[{label:'雨予報', mult:0.8}], target:0.7, confidence:'high'|'mid'|'low', reason:'前回 18 個完売(13:40)・雨予報 ×0.8 → 推奨 20 個', fromSimilar:bool}
 recommendAll(eventId 相当の入力) → product ごとの配列
 accuracy(rows) → 推奨と実需のずれ(商品ごと)
 ```
 - 目標の充足率 = (売価−原価)/(売価−残存価値)、上限 settings.serviceLevelCap(0.95)。残存価値: waste=0, next=原価, discount=discountPrice。
-- 基本数: 同じマルシェの実需を新しい回ほど重く(半減期 3 回)平均。同マルシェ 3 回未満なら似たマルシェ(屋内外・時間・客数)を会場規模で補正して混ぜる。
+- 履歴ゼロ: product.usualQty → lastPlanned(前回持参) → 同じ種類の平均 → 10。前回 0 個売れは推奨 0(理由「前回売れず」)。
+- 基本数: 同じマルシェの実需を新しい回ほど重く(半減期 3 回)×日数の減衰(半減期 60 日。前年同時期±1 か月は 0.5 を下限に混ぜる)で平均。同マルシェ 3 回未満なら似たマルシェ(屋内外・時間・客数)を会場規模で補正して混ぜる。
 - 倍率(天気・気温帯・曜日種別・季節・旬)は rows から学習し、件数が少ないほど 1.0 に縮める(n/(n+5) で縮小)。
 - ばらつきは実需の残差から(少ないときは平均の 35%)。正規近似で目標分位を取る。整数に切り上げ。
 

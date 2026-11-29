@@ -24,7 +24,7 @@ const BAND_ORDER = ['〜10℃', '10〜20℃', '20〜25℃', '25〜30℃', '30℃
 const NATURAL = new Set(['season', 'month', 'weekday', 'hour', 'tempBand']);
 const NONE = '未入力';
 
-const hourOf = iso => { const m = String(iso || '').match(/(?:T|\s)(\d{1,2}):/); return m ? +m[1] : null; };
+const hourOf = iso => { if (!iso) return null; const d = new Date(iso); return Number.isNaN(d.getTime()) ? null : d.getHours(); }; // ローカル時刻(Z 付きも日本時間に)
 
 // 行 → [[key, count|null], ...]  count は hour だけ(その時間の売れた件数)
 function keysOf(r, dim) {

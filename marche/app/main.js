@@ -1,5 +1,7 @@
 import { db, util } from './ui/api.js';
-import { h, toast } from './ui/common.js';
+import { h, toast, humanError } from './ui/common.js';
+import { dbStatus } from './ui/api.js';
+import { showFatal, watchDbErrors, installGate, checkPersist } from './ui/shell.js';
 import { home } from './ui/home.js';
 import { events, newEvent } from './ui/events.js';
 import { eventDetail } from './ui/plan.js';
@@ -52,7 +54,7 @@ async function render() {
     if (r && r.leave) guard = r;
   } catch (e) {
     console.error(e);
-    view.append(h('div', { class: 'card' }, h('h2', null, '表示できませんでした'), h('p', null, e.message), h('a', { class: 'btn', href: '#/home' }, 'ホームへ')));
+    view.append(h('div', { class: 'card' }, h('h2', null, '表示できませんでした'), h('dl', { class: 'err' }, h('dt', null, '何が起きた'), h('dd', null, humanError(e)), h('dt', null, 'データは'), h('dd', null, 'この画面を開く前までの記録は消えていません。'), h('dt', null, '次にすること'), h('dd', null, 'ホームに戻ってもう一度ためしてください。直らないときはアプリを閉じて開き直してください。')), h('a', { class: 'btn', href: '#/home' }, 'ホームへ')));
   }
 }
 
@@ -66,25 +68,36 @@ window.addEventListener('hashchange', async () => {
   render();
 });
 
+const selling = () => /^#\/sell\//.test(location.hash);
+let pendingReg = null;
 function updateBanner(reg) {
-  if (document.getElementById('upd')) return;
+  pendingReg = reg;
+  if (document.getElementById('upd') || selling()) return; // 販売画面では出さない(カートが消えるため)
   document.body.append(h('div', { id: 'upd', class: 'upd', role: 'status' }, h('span', null, '新しい版があります'),
     h('button', { class: 'btn sm primary', onclick: () => { reg.waiting && reg.waiting.postMessage('SKIP_WAITING'); } }, '更新')));
 }
+window.addEventListener('hashchange', () => {
+  const u = document.getElementById('upd');
+  if (selling()) { u && u.remove(); } else if (pendingReg && pendingReg.waiting) updateBanner(pendingReg);
+});
 function setupSW() {
   if (!('serviceWorker' in navigator)) return;
+  const hadController = !!navigator.serviceWorker.controller; // 初回(controller なし)は再読み込みしない
   navigator.serviceWorker.register('./sw.js').then(reg => {
     if (reg.waiting && navigator.serviceWorker.controller) updateBanner(reg);
     reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) updateBanner(reg); }); });
     setInterval(() => reg.update().catch(() => {}), 3600e3);
   }).catch(() => {});
   let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; location.reload(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController || reloaded || selling()) return; reloaded = true; location.reload(); });
 }
 
 (async function boot() {
-  try { await db.init(); } catch (e) { view.textContent = '保存の準備に失敗しました: ' + e.message; return; }
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  try { await db.init(); } catch (e) { console.error(e); showFatal(); return; }
+  if (dbStatus().ok === false) { showFatal(); return; }
+  watchDbErrors();
+  checkPersist();
   setupSW();
+  await installGate();
   render();
 })();
