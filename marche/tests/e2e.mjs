@@ -83,6 +83,15 @@ async function answerCashDialog(page) {
   if (shown) await d.getByRole('button', { name: '販売を始める' }).click();
   return shown;
 }
+// 失敗したときに画面に何が出ているかを残す
+const diag = async page => {
+  const t = await page.locator('#toast').innerText().catch(() => '-');
+  const m = await page.locator('main').innerText().catch(() => '-');
+  const sb = await page.locator('.sell-bar').innerText().catch(() => '');
+  const dlg = await page.locator('.dialog').innerText().catch(() => '');
+  if (dlg) return `dialog=「${dlg.replace(/\s+/g, ' ').slice(0, 120)}」 toast=「${t}」`;
+  return `toast=「${t}」 sell-bar=「${sb.replace(/\s+/g, ' ').slice(0, 80)}」 main=「${m.replace(/\s+/g, ' ').slice(0, 120)}」 url=${page.url().split('#')[1] || ''}`;
+};
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(150); };
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `${CUR.w}-${name}.png`) });
 const txt = async (loc) => ((await loc.first().innerText().catch(() => '')) || '').trim();
@@ -407,8 +416,10 @@ async function scenB(ctx) {
   check('オフラインで販売画面が開く', (await page.evaluate(() => navigator.onLine)) === false);
   await scanScreen(page, 'offline-sell');
   await shot(page, 'b01-offline-sell');
+  await page.locator('.seg button', { hasText: 'すぐ記録' }).click();
   for (let i = 0; i < 3; i++) await page.locator('.tile', { hasText: '食パン' }).click();
-  await until(async () => (await stat(page, '点数')) === '3', 8000, 'オフラインでの記録');
+  try { await until(async () => (await stat(page, '点数')) === '3', 8000, 'オフラインでの記録'); }
+  catch (e) { check('オフラインでも記録できる(食パン3個)', false, await diag(page)); throw e; }
   check('オフラインでも記録できる(食パン3個・売上 1,200円)', (await stat(page, '今日の売上')) === yen(1200), await stat(page, '今日の売上'));
 
   // 戻ったら、記録が残っていて同期の心配がない
@@ -521,7 +532,9 @@ async function scenD(ctx) {
   await until(() => page.url().includes('#/home'), 10000, '復元後のホーム');
   await sleep(300);
   check('バックアップから戻すと、ホームに戻る', true);
-  const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'バックアップを書き出す' }).click()]);
+  await go(page, '#/settings');
+  await page.waitForSelector('button:has-text("バックアップを書き出す")');
+  const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(async e => { check('復元後に再度バックアップを書き出せる', false, await diag(page)); throw e; }), page.getByRole('button', { name: 'バックアップを書き出す' }).click()]);
   const p2 = join(TMP, 'again.json');
   await dl2.saveAs(p2);
   const dump2 = JSON.parse(readFileSync(p2, 'utf8'));
@@ -553,16 +566,21 @@ async function scenE(ctx) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '売上');
     return Array.from(new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })));
   });
-  const xlsxPath = join(TMP, '売上テスト.xlsx');
+  const xlsxPath = join(TMP, 'sales-test.xlsx');
   writeFileSync(xlsxPath, Buffer.from(bytes));
   check('SheetJS で日本語見出しの xlsx を作れた', bytes.length > 1000, `${bytes.length} bytes`);
   await page.locator('input[type=file]').setInputFiles(xlsxPath);
-  await page.getByText('読み込み結果(3行)').first().waitFor({ timeout: 15000 });
-  const mapOf = async label => page.locator('label.field', { hasText: label }).locator('select').inputValue();
+  await page.getByText('読み込み結果(3行)').first().waitFor({ timeout: 15000 }).catch(async e => { throw new Error('読み込み結果が出ない: ' + await diag(page)); });
+  const mapOf = async label => page.locator('label.field').filter({ has: page.locator('span.lab', { hasText: new RegExp('^' + label + '$') }) }).locator('select').first().inputValue();
   const mapping = { 日付: await mapOf('日付'), マルシェ名: await mapOf('マルシェ名'), 商品名: await mapOf('商品名'), 単価: await mapOf('単価'), 販売数: await mapOf('販売数'), 残数: await mapOf('残数') };
   check('列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)', mapping.日付 === '日付' && mapping.マルシェ名 === 'マルシェ' && mapping.商品名 === '商品名' && mapping.単価 === '単価' && mapping.販売数 === '販売数' && mapping.残数 === '残り', JSON.stringify(mapping));
   await shot(page, 'e01-import-map');
   await page.getByRole('button', { name: '取り込む', exact: true }).click();
+  const pvDlg = page.locator('.dialog', { hasText: '取り込みの確認' });
+  await pvDlg.waitFor({ timeout: 8000 });
+  const pvText = (await pvDlg.innerText()).replace(/\s+/g, ' ');
+  check('取り込みの確認に「出店 2 件・売上 合計 12,500 円」と出る', pvText.includes('出店 2 件') && pvText.includes('12,500 円'), pvText.slice(0, 120));
+  await pvDlg.getByRole('button', { name: '取り込む' }).click();
   await page.getByText('取り込みました').first().waitFor({ timeout: 15000 });
   const done = await txt(page.locator('section.card').last());
   check('取り込み結果: 出店 2・商品 2・マルシェ 2・記録 3 行', done.includes('出店 2') && done.includes('商品 2') && done.includes('マルシェ 2') && done.includes('記録 3 行'), done.replace(/\s+/g, ' '));
