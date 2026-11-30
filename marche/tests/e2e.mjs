@@ -284,7 +284,7 @@ async function scenA(ctx) {
   await shot(page, 'a03-today');
   await page.reload();
   await page.waitForSelector('.sell .tile');
-  check('再読み込みしても売り切れの印と欠品の声が残る', (await box('cookie').locator('.tile').innerText()).match(/完売 \d\d:\d\d/) && (await box('cookie').locator('.askbtn').innerText()).includes('2'));
+  check('再読み込みしても売り切れの印と欠品の声が残る', (await box('cookie').locator('.tile').innerText()).match(/完売 \d\d:\d\d/) && (await box('cookie').locator('.ask-badge').innerText()).includes('2回'));
 
   // ---- 締め ----
   await page.locator('.today-bar button', { hasText: '締めへ' }).click();
@@ -298,12 +298,12 @@ async function scenA(ctx) {
   await page.getByRole('button', { name: '締める', exact: true }).click();
   const unf = page.locator('.dialog', { hasText: '未入力' });
   await unf.waitFor({ timeout: 5000 });
-  check('未入力があると「1品が未入力です(0 として締めますか?)」と確認する', (await unf.innerText()).includes('1品が未入力です(0 として締めますか?)'), await unf.innerText());
+  check('未入力があると「1品が未入力です」と、売れ 0 として締める旨を確認する', (await unf.innerText()).includes('1品が未入力です') && (await unf.innerText()).includes('売れ 0'), await unf.innerText());
   await unf.getByRole('button', { name: '入力にもどる' }).click();
   check('入力にもどるを選ぶと締めない', page.url().includes('#/close/'));
   // 持参数を直す(食パン 12 → 13)
-  await page.locator('details.fix summary').click();
-  const fixIn = page.locator('.fix-row', { hasText: '食パン' }).locator('input');
+  await page.locator('details.fix summary').first().click();
+  const fixIn = page.locator('.fix-plan .fix-row', { hasText: '食パン' }).locator('input');
   await fixIn.fill('13'); await fixIn.press('Tab');
   await until(async () => (await cRow('bread').innerText()).includes('持参 13'), 5000, '持参数を直す');
   check('持参数を直すと、その行の売れた数に反映される(食パン 13個・5,200円)', (await cRow('bread').innerText()).includes('売れた 13 個・売上 5,200円'), await cRow('bread').innerText());
@@ -319,7 +319,8 @@ async function scenA(ctx) {
   await until(async () => (await page.locator('.reg-diff').innerText()).includes('+100円'), 4000, 'レジとの差');
   check('レジの合計 10,000円 を入れると、アプリの計算との差 +100円 が出る', true);
   await page.locator('label.field', { hasText: '客数' }).locator('input').fill('30');
-  await page.locator('.chips.crowd button', { hasText: '3 ふつう' }).click();
+  await page.locator('.chips.crowd button', { hasText: /^3$/ }).click();
+  check('混み具合のボタンは数字だけで、文字が折れない(高さ 60px 以下)', (await page.locator('.chips.crowd button').evaluateAll(bs => bs.every(b => b.getBoundingClientRect().height <= 60 && b.textContent.length === 1))) && (await page.locator('.crowd-ends').innerText()).includes('大にぎわい'));
   await page.getByRole('button', { name: '＋ 経費を足す' }).click();
   await page.locator('.sheet').waitFor();
   check('経費に「現金で払った」のチェックがない', (await page.locator('.sheet label.check').count()) === 0);
@@ -370,12 +371,14 @@ async function scenA(ctx) {
   await page.getByRole('button', { name: '締める', exact: true }).click();
   const unf2 = page.locator('.dialog', { hasText: '未入力' });
   await unf2.waitFor({ timeout: 5000 });
-  check('全部未入力なら「3品が未入力です(0 として締めますか?)」', (await unf2.innerText()).includes('3品が未入力です(0 として締めますか?)'), await unf2.innerText());
-  await unf2.getByRole('button', { name: '0 として締める' }).click();
+  check('全部未入力なら「3品が未入力です」と確認する', (await unf2.innerText()).includes('3品が未入力です') && (await unf2.innerText()).includes('売れ 0'), await unf2.innerText());
+  await unf2.getByRole('button', { name: '入力にもどる' }).click();
+  for (const nm of ['クッキー', 'ジャム', '食パン']) { const li = page.locator('.close-row', { hasText: nm }).locator('.left-in input'); await li.fill('0'); }
+  await page.getByRole('button', { name: '締める', exact: true }).click();
   await until(() => page.url().includes('#/event/' + ev2), 8000, '2 件目の結果');
   await page.waitForSelector('.kpi-big');
   const kv2 = await kpis(page);
-  check('0 として締めると 売れた数 = 持参(13個)・売上 7,500円', kv2['売れた数'] === '13' && kv2['売上'] === yen(7500), JSON.stringify(kv2));
+  check('全部 0 を入れて締めると 売れた数 = 持参(13個)・売上 7,500円', kv2['売れた数'] === '13' && kv2['売上'] === yen(7500), JSON.stringify(kv2));
   check('客数・レジの入力がなければ、客数・客単価・レジとの差を出さない', !('客数' in kv2) && !('客単価' in kv2) && !('レジとの差' in kv2) && !('レジの売上' in kv2), Object.keys(kv2).join(','));
   CUR.expect = { sales, items, cost, profit };
 

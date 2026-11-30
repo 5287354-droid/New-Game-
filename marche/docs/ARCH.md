@@ -141,3 +141,6 @@ hour の集計は sales の時刻(salesTimes)から。`availableDimensions(rows)
 
 ## 版の更新(S11)
 `node marche/tools/bump_version.mjs` が FILES の全ファイルの内容から SHA-256 の短いハッシュを作り、sw.js の VERSION を `1.2.0+<hash8>` に書き換える。`--check` はずれていれば exit 1。tests/version.test.mjs が同じ確認をする。ファイルを直したらデプロイ前に実行(指揮官)。
+
+## 締めの計算(2.0 監査第4回の修理で追加)
+`model.planClose(eventId, input)` / `model.previewClose(eventId, input)` が、締め画面の表示と `closeEvent` の保存の両方で使う唯一の計算。商品ごとの売れた数・売上・廃棄・売り切れ印の扱いはここで決まる。締め画面で独自に計算しないこと。テストは tests/close.test.mjs。

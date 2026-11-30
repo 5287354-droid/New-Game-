@@ -8,6 +8,7 @@ export function close(root, id) {
   const ev = db.get('events', id);
   if (!ev) { go('#/events'); return; }
   const m = marketOf(ev.marketId);
+  { const t0 = document.getElementById('toast'); if (t0) t0.classList.remove('show'); }   // 当日の画面の toast を持ち越さない
   root.append(pageHead('締め', { back: '#/event/' + id }), h('p', { class: 'sub-line' }, m ? m.name : '', ' ', ev.date));
   model.ensureLines(id, activeProducts().map(p => p.id)).then(build);
 
@@ -26,74 +27,118 @@ export function close(root, id) {
   function build() {
     const closedAlready = ev.status === 'closed';
     const lines = linesOf(id).filter(l => productOf(l.productId));
-    const calc = {};  // pid -> {p, planned, left(null=未入力), waste, touchedWaste, out}
+    const calc = {};  // pid -> {p, planned, left(null=未入力), waste, touchedWaste, out, isSet, legacy, setSold, outTime, outTouched, asks, asksTouched}
     const box = h('div'); root.append(box);
     const totalEl = h('div', { class: 'close-total' }), regDiff = h('div', { class: 'reg-diff' });
+    let cancelled = ev.cancelled === true;
 
-    const soldOf = c => (c.left == null ? null : Math.max(0, c.planned - c.left));
-    const sums = () => {
-      let rev = 0, known = 0, unknown = 0, items = 0;
-      Object.values(calc).forEach(c => { const s = soldOf(c); if (s == null) unknown++; else { known++; items += s; rev += s * c.p.price; } });
-      return { rev, known, unknown, items };
+    // 締め画面の表示と保存は、同じ model.previewClose / closeEvent の計算を使う
+    const buildInput = () => {
+      const leftovers = {}, waste = {}, setSold = {}, soldOutTimes = {}, asks = {};
+      Object.values(calc).forEach(c => {
+        const pid = c.p.id;
+        if (c.isSet && !c.legacy) setSold[pid] = c.setSold;
+        else if (c.left != null) { leftovers[pid] = c.left; if (!c.isSet) waste[pid] = Math.min(c.waste, c.left); }
+        if (c.outTouched) soldOutTimes[pid] = c.outTime || null;
+        if (c.asksTouched) asks[pid] = c.asks;
+      });
+      return { leftovers, waste, setSold, soldOutTimes, asks };
     };
+    const effOut = c => (c.outTouched ? !!c.outTime : c.out);
+    let pv = null;
     const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': 'レジの売上合計' });
+    const unfilledList = () => (pv ? pv.unfilled : []).filter(pid => calc[pid] && !calc[pid].legacy && !calc[pid].isSet);
     const refresh = () => {
-      const t = sums();
+      try { pv = model.previewClose(id, { ...buildInput(), cancelled: cancelled || undefined }); } catch (e) { console.error(e); return; }
+      const by = {}; pv.byProduct.forEach(r => { by[r.productId] = r; });
+      Object.values(calc).forEach(c => {
+        const r = by[c.p.id] || { sold: 0, revenue: 0 };
+        if (!c.isSet && c.left == null && !c.legacy) c.info.textContent = '残った数を入れてください(入れないと 売れ 0 として締めます)';
+        else c.info.textContent = `売れた ${r.sold} 個・売上 ${yen(r.revenue)}`;
+        c.warn.textContent = c.left != null && c.left > c.planned ? `持参(${c.planned})より多いです。下の「持参数を直す」で直してください`
+          : (c.left != null && c.left > 0 && effOut(c) ? `売り切れの印がありますが、残りが ${c.left} 個です。締めるときに印を外すか選びます` : '')
+          || (!c.isSet && c.left === 0 && c.planned > 0 && !effOut(c) ? '残り 0 です。売り切れの時刻が分かれば入れてください(なくても完売として扱います)' : '');
+        c.drawOut();
+      });
+      const unf = unfilledList();
       totalEl.innerHTML = '';
-      totalEl.append(h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, t.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(t.rev))),
-        t.unknown ? h('p', { class: 'warnline' }, `${t.unknown}品が未入力です`) : h('p', { class: 'hint ok' }, 'すべて入りました'));
+      totalEl.append(h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
+        unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : h('p', { class: 'hint ok' }, 'すべて入りました'),
+        pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null);
       const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
-      regDiff.className = 'reg-diff' + (v != null && v !== t.rev ? (v < t.rev ? ' short' : ' over') : '');
-      regDiff.textContent = v == null ? '' : v === t.rev ? 'アプリの計算と ぴったり合っています' :
-        `アプリの計算 ${yen(t.rev)} との差 ${v - t.rev > 0 ? '+' : ''}${yen(v - t.rev)}` + (t.unknown ? '(未入力の商品は含みません)' : '');
+      regDiff.className = 'reg-diff' + (v != null && v !== pv.sales ? (v < pv.sales ? ' short' : ' over') : '');
+      regDiff.textContent = v == null ? '' : v === pv.sales ? 'アプリの計算と ぴったり合っています' :
+        `アプリの計算 ${yen(pv.sales)} との差 ${v - pv.sales > 0 ? '+' : ''}${yen(v - pv.sales)}` + (unf.length ? '(未入力の商品は売れ 0 で計算しています)' : '');
     };
 
     // 商品ごと
-    const rows = h('div'), fixRows = h('div');
+    const rows = h('div'), fixRows = h('div', { class: 'fix-plan' }), fixAsks = [];
+    const hasLegacy = pid => db.all('sales').some(x => x.eventId === id && x.productId === pid && (!x.aggregate || x.imported));
+    const compBrought = p => (p.setOf || []).some(c2 => { const cl = db.get('lines', id + ':' + c2.productId); return cl && cl.planned > 0; });
     lines.sort((a, b) => productOf(a.productId).order - productOf(b.productId).order).forEach(l => {
       const p = productOf(l.productId);
+      const isSet = !!p.setOf, legacy = hasLegacy(p.id);
       let soldLegacy = 0; try { soldLegacy = model.soldOf(id, p.id); } catch (e) { /* */ }
-      if (!l.planned && !soldLegacy && !l.soldOutAt) return;
+      if (!l.planned && !soldLegacy && !l.soldOutAt && !(isSet && compBrought(p))) return;
       const out = !!l.soldOutAt;
       const init = typeof l.leftover === 'number' && closedAlready ? l.leftover : (out ? 0 : null);
-      const c = calc[p.id] = { p, planned: l.planned || 0, left: init, waste: l.waste ? l.waste : (p.shelfDays === 0 && init ? init : 0), touchedWaste: !!l.waste, out };
-      const info = h('small', { class: 'sold-line' }), warn = h('small', { class: 'warnline' });
+      const aggQty = db.all('sales').filter(x => x.eventId === id && x.productId === p.id && x.aggregate && !x.imported).reduce((a, x) => a + x.qty, 0);
+      const c = calc[p.id] = { p, planned: l.planned || 0, left: isSet ? null : init, waste: l.waste ? l.waste : (p.shelfDays === 0 && init ? init : 0), touchedWaste: !!l.waste, out, isSet, legacy,
+        setSold: closedAlready ? aggQty : (out ? (l.planned || 0) : 0), outTime: out ? timeOf(l.soldOutAt) : '', outTouched: false, asks: l.asks || 0, asksTouched: false };
+      c.info = h('small', { class: 'sold-line' }); c.warn = h('small', { class: 'warnline' });
       const wasteWrap = h('div', { class: 'waste-wrap' });
-      let wasteSt = null;
       const drawWaste = () => {
         wasteWrap.innerHTML = '';
-        if (!c.left) { wasteWrap.style.display = 'none'; return; }
+        if (isSet || !c.left) { wasteWrap.style.display = 'none'; return; }
         wasteWrap.style.display = '';
-        wasteSt = stepper(Math.min(c.waste, c.left), { onChange: n => { c.waste = n; c.touchedWaste = true; } });
-        wasteWrap.append(h('small', null, '廃棄'), wasteSt);
+        wasteWrap.append(h('small', null, '廃棄'), stepper(Math.min(c.waste, c.left), { onChange: n => { c.waste = n; c.touchedWaste = true; } }));
       };
-      const upd = () => {
-        const s = soldOf(c);
-        info.textContent = s == null ? '残った数を入れてください' : `売れた ${s} 個・売上 ${yen(s * p.price)}`;
-        warn.textContent = c.left != null && c.left > c.planned ? `持参(${c.planned})より多いです。下の「持参数を直す」で直してください` : '';
-        refresh();
+      // 売り切れ時刻(空 = 印なし・分からない)。印と残りの食い違いは締めるときに選ばせる
+      const outWrap = h('div', { class: 'out-time' });
+      let outInp = null;
+      c.drawOut = () => {
+        const show = !isSet && c.planned > 0 && (effOut(c) || c.left === 0);
+        if (!show) { outWrap.style.display = 'none'; return; }
+        outWrap.style.display = '';
+        if (outInp && outWrap.contains(outInp)) { if (document.activeElement !== outInp) outInp.value = effOut(c) ? c.outTime : ''; return; }
+        outInp = h('input', { type: 'time', value: c.outTime || '', 'aria-label': `${p.name} 売り切れ時刻` });
+        outInp.addEventListener('input', () => { c.outTime = outInp.value; c.outTouched = true; refresh(); });
+        outWrap.append(h('small', null, '売り切れた時刻'), outInp, h('small', { class: 'hint' }, '空 = 印なし'));
       };
-      const leftSt = leftInput(c.left, n => {
-        c.left = n;
-        if (!c.touchedWaste) c.waste = p.shelfDays === 0 && n ? n : 0;
-        drawWaste(); upd();
-      });
-      c.setPlanned = n => { c.planned = n; headSmall.textContent = headText(); upd(); };
       const headText = () => `持参 ${c.planned}` + (c.out ? ` ・ 完売 ${timeOf(l.soldOutAt)}` : '');
       const headSmall = h('small', null, headText());
-      drawWaste(); upd();
+      c.setPlanned = n => { c.planned = n; headSmall.textContent = headText(); drawWaste(); refresh(); };
+      let inputBlock;
+      if (isSet && legacy) inputBlock = h('p', { class: 'hint' }, 'セットは中身の売れ方から決まります。');
+      else if (isSet) {
+        const st = stepper(c.setSold, { onChange: n => { c.setSold = n; refresh(); } });
+        inputBlock = h('div', { class: 'two' }, h('div', null, h('small', null, '売れたセット数'), st),
+          h('p', { class: 'hint' }, '中身の「持参」と「残った数」には、セットに使った分も含めて入れてください。'));
+      } else {
+        const leftSt = leftInput(c.left, n => {
+          c.left = n;
+          if (!c.touchedWaste) c.waste = p.shelfDays === 0 && n ? n : 0;
+          drawWaste(); refresh();
+        });
+        inputBlock = h('div', { class: 'two' }, h('div', null, h('small', null, '残った数'), leftSt), wasteWrap);
+      }
+      drawWaste();
       rows.append(h('div', { class: 'close-row' + (c.out ? ' is-out' : '') }, h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'grow' }, h('div', { class: 'nm' }, p.name), headSmall, info, warn)),
-        h('div', { class: 'two' }, h('div', null, h('small', null, '残った数'), leftSt), wasteWrap)));
-      // 持参数を直す欄
-      const planSt = stepper(c.planned, { onChange: async n => {
-        try { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); c.setPlanned(n); } catch (e) { await errorDialog('持参数を直せませんでした', e); }
-      } });
-      fixRows.append(h('div', { class: 'fix-row' }, h('span', { class: 'grow' }, `${p.emoji} ${p.name}`), planSt));
+        h('div', { class: 'grow' }, h('div', { class: 'nm' }, p.name), headSmall, c.info, c.warn)), inputBlock, outWrap));
+      // 持参数・欠品の声を直す欄
+      if (!isSet) {
+        const planSt = stepper(c.planned, { onChange: async n => {
+          try { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); c.setPlanned(n); } catch (e) { await errorDialog('持参数を直せませんでした', e); }
+        } });
+        fixRows.append(h('div', { class: 'fix-row' }, h('span', { class: 'grow' }, `${p.emoji} ${p.name}`), planSt));
+      }
+      fixAsks.push(h('div', { class: 'fix-row' }, h('span', { class: 'grow' }, `${p.emoji} ${p.name}`),
+        stepper(c.asks, { onChange: n => { c.asks = n; c.asksTouched = true; } })));
     });
     box.append(h('section', { class: 'card' }, h('h2', null, '1. 残った数'),
       h('p', { class: 'hint' }, '片付けのあと、商品ごとに残った数を入れます。売れた数は「持参 − 残り」で出ます。売り切れの印がある商品は 0 から始まります。'), rows, totalEl,
-      h('details', { class: 'fix' }, h('summary', null, '持参数を直す(多く持って行っていたとき)'), h('p', { class: 'hint' }, '持って行った数がちがっていたら、ここで直します。'), fixRows)));
+      h('details', { class: 'fix' }, h('summary', null, '持参数を直す(多く持って行っていたとき)'), h('p', { class: 'hint' }, '持って行った数がちがっていたら、ここで直します。'), fixRows),
+      h('details', { class: 'fix' }, h('summary', null, '欠品の声の回数を直す'), h('p', { class: 'hint' }, 'まちがえて押したときは、回数を減らします。'), ...fixAsks)));
 
     // レジの記録から(任意)
     const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '客数' });
@@ -110,7 +155,7 @@ export function close(root, id) {
     const mPrep = mIn('prep'), mTravel = mIn('travel'), mClean = mIn('cleanup');
     const memo = h('textarea', { rows: 3, placeholder: '気づいたこと(次回の参考に)' }, ev.memo || '');
     box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'),
-      h('div', { class: 'lab' }, '混み具合'), chips([[1, '1 すいていた'], [2, '2'], [3, '3 ふつう'], [4, '4'], [5, '5 大にぎわい']].map(([v, l]) => ({ value: v, label: l })), crowd, v => { crowd = v; }, { cls: 'crowd' }), field('メモ', memo)));
+      h('div', { class: 'lab' }, '混み具合'), chips([1, 2, 3, 4, 5].map(v => ({ value: v, label: String(v) })), crowd, v => { crowd = v; }, { cls: 'crowd' }), h('div', { class: 'crowd-ends' }, h('span', null, 'すいていた'), h('span', null, 'ふつう'), h('span', null, '大にぎわい')), field('メモ', memo)));
 
     box.append(h('section', { class: 'card' }, h('h2', null, '4. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
       h('div', { class: 'three' }, field('準備', mPrep), field('移動(片道)', mTravel), field('片付け', mClean))));
@@ -126,11 +171,10 @@ export function close(root, id) {
     box.append(h('section', { class: 'card' }, h('h2', null, '5. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
     // 中止(雨など): オンなら残数を省いて締める。学習からも外れる
-    let cancelled = ev.cancelled === true;
     const canSw = h('input', { type: 'checkbox', checked: cancelled, 'aria-label': '中止だった' });
     const body = h('div'); [...box.children].forEach(c => body.append(c));
     const showBody = () => { body.style.display = cancelled ? 'none' : ''; };
-    canSw.addEventListener('change', () => { cancelled = canSw.checked; showBody(); }); showBody();
+    canSw.addEventListener('change', () => { cancelled = canSw.checked; showBody(); refresh(); }); showBody();
     box.append(h('label', { class: 'check big cancel-sw' }, canSw, '中止だった(雨など)・売らなかった'), h('p', { class: 'hint' }, '中止にすると、残りの入力はいりません。次回の推奨の学習からも外れます。'), body);
     box.append(h('button', { class: 'btn primary lg block', onclick: once(submit) }, '締める'));
 
@@ -143,15 +187,23 @@ export function close(root, id) {
     }
     async function submit() {
       if (cancelled) return submitCancelled();
-      const all = Object.values(calc), unfilled = all.filter(c => c.left == null);
+      const all = Object.values(calc);
       const over = all.filter(c => c.left != null && c.left > c.planned);
       if (over.length) { toast(`${over[0].p.name} の残りが持参より多いです。「持参数を直す」で直してください`, 4000); return; }
-      if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です(0 として締めますか?)\n残り 0 = 全部売れた、として計算します。\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '0 として締める', cancel: '入力にもどる' }))) return;
-      const leftovers = {}, waste = {};
-      all.forEach(c => { const left = c.left == null ? 0 : c.left; leftovers[c.p.id] = left; waste[c.p.id] = Math.min(c.waste, left); });
+      refresh();
+      const unfilled = unfilledList().map(pid => calc[pid]);
+      if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です。\n未入力の商品は「持って行った数のまま残った(売れ 0)」として締めます。全部売れたなら、戻って 0 を入れてください。\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '売れ 0 として締める', cancel: '入力にもどる' }))) return;
+      // 売り切れの印があるのに残りがある商品は、印を外すか選ばせる
+      for (const c of all) {
+        if (c.left != null && c.left > 0 && effOut(c)) {
+          if (!(await confirmDlg(`${c.p.name} は売り切れの印がありますが、残りが ${c.left} 個です。印を外しますか?\n(残りが 0 なら、入力にもどって 0 にしてください)`, { ok: '印を外す', cancel: '入力にもどる' }))) return;
+          c.outTime = ''; c.outTouched = true;
+        }
+      }
+      const inp = buildInput();
       const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
       try {
-        await model.closeEvent(id, { leftovers, waste, registerTotal: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), customers: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
+        await model.closeEvent(id, { ...inp, registerTotal: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), customers: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
       } catch (e) { await errorDialog('締められませんでした', e, { safe: '当日の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       const url = settings().sheetUrl;

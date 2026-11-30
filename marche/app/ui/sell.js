@@ -86,9 +86,11 @@ export function sell(root, id) {
       h('span', { class: 'rem num' }, out ? '完売 ' + timeOf(l.soldOutAt) : `持参 ${l.planned || 0}`),
       !out && h('span', { class: 'say' }, '売り切れた!'));
     const asks = l.asks || 0;
-    const askBtn = h('button', { class: 'askbtn' + (out ? ' hot' : ''), 'aria-label': `${p.name} 欠品の声 +1(いま ${asks} 回)`, onclick: () => ask(p) },
-      '欠品の声 +1', asks > 0 && h('b', { class: 'num' }, ` ${asks}`));
-    return h('div', { class: 'tile-box' }, btn, askBtn);
+    const askBtn = h('button', { class: 'askbtn' + (out ? ' hot' : ''), 'aria-label': `${p.name} 欠品の声 +1(いま ${asks} 回)`, onclick: () => ask(p) }, '欠品の声 +1');
+    const askRow = h('div', { class: 'ask-row' }, askBtn,
+      asks > 0 && h('span', { class: 'ask-badge num', 'aria-label': `欠品の声 ${asks}回` }, `${asks}回`),
+      asks > 0 && h('button', { class: 'ask-undo', 'aria-label': `${p.name} 欠品の声を 1 回取り消す`, onclick: () => unask(p) }, '−1'));
+    return h('div', { class: 'tile-box' }, btn, askRow);
   }
 
   // 失敗したら赤い帯を出す(記録は変わっていない)
@@ -123,7 +125,13 @@ export function sell(root, id) {
   async function ask(p) {
     const k = 'ask:' + p.id;
     if (busy.has(k)) return; busy.add(k); buzz(10);
-    try { await model.addAsk(id, p.id); toast(`${p.name}: 欠品の声 +1(${lineOf(p).asks || 1}回)`); } catch (e) { fail(e); } finally { busy.delete(k); draw(); }
+    try { await model.addAsk(id, p.id); toast(`${p.name}: 欠品の声 +1(${lineOf(p).asks || 1}回)`, UNDO_MS, { label: '元に戻す', fn: async () => { await unask(p); } }); } catch (e) { fail(e); } finally { busy.delete(k); draw(); }
+  }
+
+  async function unask(p) {
+    const k = 'ask:' + p.id;
+    if (busy.has(k)) return; busy.add(k);
+    try { await model.undoAsk(id, p.id); toast(`${p.name}: 欠品の声を取り消しました(${lineOf(p).asks || 0}回)`); } catch (e) { fail(e); } finally { busy.delete(k); draw(); }
   }
 
   function toClose() { go('#/close/' + id); }

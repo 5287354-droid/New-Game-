@@ -47,7 +47,7 @@ textarea{min-height:80px}input:focus,select:focus,textarea:focus{outline:3px sol
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 8px}.chip{appearance:none;font:inherit;font-weight:600;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 .chip.on{background:var(--green);border-color:var(--green);color:var(--green-ink)}
 .chips.compact .chip{min-height:44px;padding:0 12px;font-size:14px}
-.chips.crowd .chip{flex:1;padding:0 8px}
+.chips.crowd{flex-wrap:nowrap}.chips.crowd .chip{flex:1;padding:0;white-space:nowrap;min-width:0}.crowd-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted,inherit);margin:-2px 2px 8px}
 .stepper{display:flex;align-items:center;gap:4px}.stepper .btn{min-width:44px;min-height:44px;padding:0;font-size:22px}.stepper input{width:56px;text-align:center;font-weight:800;font-size:18px;padding:4px}
 .badge{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--warn-bg);color:var(--terra-ink);font-weight:700;white-space:nowrap}.badge.ok{background:var(--ok-bg);color:var(--green)}
 .subtabs{display:flex;gap:4px;margin:0 0 12px;overflow-x:auto}.subtabs a{flex:1;text-align:center;padding:10px 6px;border-radius:12px;text-decoration:none;color:var(--ink);font-weight:700;background:var(--soft);min-width:60px}.subtabs a.on{background:var(--green);color:var(--green-ink)}
@@ -194,3 +194,9 @@ h1,h2,h3,.btn,.chip,.tile .nm{word-break:keep-all;overflow-wrap:anywhere;text-wr
 .flow{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0;margin:0 0 12px}
 .flow li{background:var(--soft);border-radius:12px;padding:8px 8px;display:flex;flex-direction:column;gap:2px;font-size:12.5px;line-height:1.3}.flow b{font-size:13px;color:var(--green)}
 .cancel-sw input{width:44px;height:44px;min-width:44px;flex:none}
+
+.ask-row{display:flex;align-items:center;gap:6px}.ask-row .askbtn{flex:1;white-space:nowrap}
+.ask-badge{min-width:44px;text-align:center;font-weight:800;font-size:15px;padding:4px 6px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.ask-undo{appearance:none;font:inherit;font-weight:800;min-width:44px;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.out-time{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.out-time input{min-height:44px;width:8em}
+.mismatch{color:var(--terra-ink);font-weight:700;margin:6px 0}
