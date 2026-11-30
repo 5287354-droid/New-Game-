@@ -1,9 +1,11 @@
-import { util, db, model, settings, saveSettings, productOf, marketOf, salesOf, activeProducts } from './api.js';
+import { util, db, model, has, settings, saveSettings, productOf, marketOf, salesOf, activeProducts } from './api.js';
 import { h, yen, timeOf, toast, buzz, confirmDlg, sheet, go } from './common.js';
 import { showSaveBand } from './shell.js';
 
 const GROUP_MS = 20000;   // 前のタップから 20 秒以内は同じ会計(ticket)
-const LONG_MS = 600;      // 長押しでその商品の直前 1 件を取り消す
+const LONG_MS = 900;      // 長押しでその商品の直前 1 件を取り消す(押している間、タイルに輪が満ちる)
+const UNDO_GAP = 1000;    // 「直前を取り消す」の二度押しは 1 回にする
+const UNDO_BATCH = 6000;  // この間に続けて取り消した分は、「元に戻す」でまとめて戻る
 
 // 販売開始時の「つり銭はいくら?」。null = 出店の画面に戻る
 function askCash(init) {
@@ -27,8 +29,9 @@ export function sell(root, id) {
   const m = marketOf(ev0.marketId);
   let mode = localStorage.getItem('sellMode') || 'quick';
   const cart = new Map(); let pulse = null, queue = Promise.resolve(), wake = null, dead = false, wakeFail = false;
-  let nextPay = 'cash', lastTap = null, showOthers = false, ovr = null, pending = 0;
+  let nextPay = 'cash', lastTap = null, showOthers = false, ovr = null, pending = 0, payTimer = null, inflight = 0, skipGuard = false, lastUndoAt = 0, batch = null, redrawT = null;
   const cartTickets = new Set();
+  const enqueue = fn => { inflight++; return queue.then(fn).finally(() => { inflight--; }); };
   const el = h('div', { class: 'sell' });
   root.append(el);
   document.body.classList.add('selling');
@@ -39,7 +42,7 @@ export function sell(root, id) {
       const init = settings().cashStartDefault ?? e0.cashStart ?? 0;
       const v = await askCash(init);
       if (dead) return;
-      if (v == null) { go('#/event/' + id); return; }
+      if (v == null) { skipGuard = true; go('#/event/' + id); return; }
       if (e0.status === 'planned') await model.startEvent(id, { cashStart: v });
       const e1 = db.get('events', id); if (e1 && e1.cashStart !== v) await db.put('events', { ...e1, cashStart: v });
       await saveSettings({ cashStartDefault: v });
@@ -53,6 +56,11 @@ export function sell(root, id) {
     try { if (!dead && 'wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); else if (!('wakeLock' in navigator)) wakeFail = true; }
     catch (e) { wakeFail = true; if (!dead) draw(); }
   };
+  // 他のタブ・もう 1 台の変更で描き直す。自分の書き込み中(inflight)は無視 = 二重に描かない
+  const offChange = db.onChange(c => {
+    if (dead || inflight > 0 || pending > 0 || !['sales', 'lines', 'events', 'products', '*'].includes(c.store)) return;
+    clearTimeout(redrawT); redrawT = setTimeout(() => { if (!dead && !inflight && !pending && el.querySelector('.sell-bar')) draw(); }, 120);
+  });
   const onVis = () => getWake();
   document.addEventListener('visibilitychange', onVis); getWake();
 
@@ -77,10 +85,14 @@ export function sell(root, id) {
       h('div', { class: 'sell-title' }, m ? m.name : ''),
       h('div', { class: 'seg', role: 'group', 'aria-label': '記録のしかた' },
         ['quick', 'cart'].map(k => h('button', { class: mode === k ? 'on' : '', 'aria-pressed': mode === k, onclick: () => switchMode(k) }, k === 'quick' ? 'すぐ記録' : 'まとめ会計')))));
-    if (mode === 'quick') el.append(h('div', { class: 'payrow' },
-      h('div', { class: 'seg', role: 'group', 'aria-label': '次の1件の支払い' },
-        [['cash', '現金'], ['cashless', 'キャッシュレス']].map(([k, l]) => h('button', { class: nextPay === k ? 'on' : '', 'aria-pressed': nextPay === k, onclick: () => { nextPay = k; draw(); } }, l))),
-      h('small', null, nextPay === 'cashless' ? '次の1件だけキャッシュレス' : 'キャッシュレスは押した次の1件だけ')));
+    if (mode === 'quick') {
+      const cl = nextPay === 'cashless', n = cl && lastTap && lastTap.pay === 'cashless' ? lastTap.n : 0;
+      el.append(h('div', { class: 'payrow' + (cl ? ' cl' : '') },
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'お客さんの支払い' },
+          [['cash', '現金'], ['cashless', 'キャッシュレス']].map(([k, l]) => h('button', { class: nextPay === k ? 'on' : '', 'aria-pressed': nextPay === k, onclick: () => { if (k === nextPay) return; nextPay = k; lastTap = null; clearTimeout(payTimer); draw(); } }, l))),
+        cl ? h('div', { class: 'cl-band grow' }, h('b', null, n ? `キャッシュレスの客: ${n}点` : 'キャッシュレスの客'), h('button', { class: 'btn sm', onclick: nextCustomer }, '次の客へ'))
+          : h('small', null, 'キャッシュレスのお客さんは、先に右を押します')));
+    }
     const cols = mainList.length > 6 ? 3 : 2;
     const grid = h('div', { class: 'tiles c' + cols });
     mainList.forEach(p => grid.append(tile(p)));
@@ -92,7 +104,7 @@ export function sell(root, id) {
       const g2 = h('div', { class: 'tiles c2' }); others.forEach(p => g2.append(tile(p)));
       wrap.append(h('details', { class: 'others', open: showOthers, ontoggle: e => { showOthers = e.target.open; } }, h('summary', null, `ほかの商品(${others.length})`), h('p', { class: 'hint' }, '持参数が 0 の商品です。押すと「売れた」か「欠品の声」を選べます。'), g2));
     }
-    wrap.append(mode === 'quick' ? h('p', { class: 'tip' }, 'タップで「売れた」を記録。長押しで、その商品の直前 1 件を取り消します。') : h('p', { class: 'tip' }, '商品をタップしてカートに入れ、「会計へ」で記録します。'));
+    wrap.append(mode === 'quick' ? h('p', { class: 'tip' }, 'タップで「売れた」を記録。まちがえたら、商品を長押し(輪が満ちるまで)でその商品の直前 1 件を取り消します。') : h('p', { class: 'tip' }, '商品をタップしてカートに入れ、「会計へ」で記録します。'));
     el.append(wrap);
     if (mode === 'cart') el.append(h('div', { class: 'cartbar' + (cart.size ? ' on' : '') },
       h('div', { class: 'grow' }, h('small', null, `カート ${cartCount()}点`), h('b', { class: 'num' }, yen(cartTotal()))),
@@ -103,6 +115,9 @@ export function sell(root, id) {
       h('button', { class: 'btn undo', disabled: !(st.items > 0), onclick: undo }, '直前を\n取り消す')));
     pulse = null;
   }
+  // キャッシュレスは「この客のあいだ」続く。最後のタップから 20 秒たつか「次の客へ」で現金に戻る
+  function nextCustomer() { clearTimeout(payTimer); nextPay = 'cash'; lastTap = null; draw(); }
+  const armPayTimer = () => { clearTimeout(payTimer); payTimer = setTimeout(() => { if (nextPay === 'cashless' && !dead) nextCustomer(); }, GROUP_MS); };
   const stat = (lab, v, cls = '') => h('div', { class: 'stat ' + cls }, h('small', null, lab), h('b', { class: 'num' }, v));
 
   async function switchMode(k) {
@@ -119,15 +134,18 @@ export function sell(root, id) {
     const none = out && !l.soldOutAt && !(l.planned > 0);
     const cls = 'tile' + (out ? ' out' : low ? ' low' : '') + (pulse === p.id ? ' pulse' : '') + (inCart ? ' incart' : '');
     let timer = null, fired = false;
-    const clear = () => { clearTimeout(timer); timer = null; };
-    return h('button', { class: cls, style: { '--c': p.color || '#e9e1d0' }, 'aria-label': `${p.name} ${p.price}円 残り${rem}`,
-      onpointerdown: () => { fired = false; clear(); timer = setTimeout(() => { fired = true; buzz(30); undoProduct(p); }, LONG_MS); },
+    const ring = h('span', { class: 'ring', 'aria-hidden': 'true' });
+    ring.innerHTML = '<svg viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" pathLength="100"/></svg>';
+    const clear = () => { clearTimeout(timer); timer = null; btn.classList.remove('holding'); };
+    const btn = h('button', { class: cls, style: { '--c': p.color || '#e9e1d0' }, 'aria-label': `${p.name} ${p.price}円 残り${rem}`,
+      onpointerdown: () => { fired = false; clear(); if (mode === 'cart') return; btn.classList.add('holding'); timer = setTimeout(() => { fired = true; btn.classList.remove('holding'); buzz(30); undoProduct(p); }, LONG_MS); },
       onpointerup: clear, onpointerleave: clear, onpointercancel: clear, oncontextmenu: e => e.preventDefault(),
       onclick: () => { if (fired) { fired = false; return; } tap(p, out); } },
-      inCart > 0 && h('span', { class: 'cnt' }, '×' + inCart),
+      ring, inCart > 0 && h('span', { class: 'cnt' }, '×' + inCart),
       h('span', { class: 'em' }, p.emoji || '🧺'), h('span', { class: 'nm' }, p.name), h('span', { class: 'pr num' }, yen(p.price)),
       h('span', { class: 'rem num' }, out ? (none ? '持参なし' : l.soldOutAt ? '完売 ' + timeOf(l.soldOutAt) : '完売') : `残り ${left}`),
       out && h('span', { class: 'ask' }, 'タップで選ぶ' + (l.asks ? `(欠品の声 ${l.asks})` : '')));
+    return btn;
   }
 
   // 失敗したら画面を元に戻して赤い帯を出す
@@ -148,12 +166,13 @@ export function sell(root, id) {
     const now = Date.now(), pay = nextPay;
     const grouped = lastTap && now - lastTap.t < GROUP_MS && lastTap.pay === pay && !lastTap.cart;
     const ticket = grouped ? lastTap.ticket : util.uid();
-    lastTap = { t: now, ticket, pay };
+    lastTap = { t: now, ticket, pay, n: grouped ? lastTap.n + 1 : 1 };
+    if (pay === 'cashless') armPayTimer();
     const cur = shown();
     if (!ovr) ovr = { rem: new Map(), total: cur.total, items: cur.items, cust: cur.cust };
     ovr.rem.set(p.id, remShown(p) - 1); ovr.total += p.price; ovr.items += 1; if (!grouped) ovr.cust += 1;
-    pending++; pulse = p.id; nextPay = 'cash'; draw();
-    queue = queue.then(async () => {
+    pending++; pulse = p.id; draw();
+    queue = enqueue(async () => {
       const before = new Set(salesOf(id).map(s => s.id));
       try { await model.recordSale(id, p.id, { qty: 1, pay, ticket }); }
       catch (e) { await fail(e, before); }
@@ -165,13 +184,24 @@ export function sell(root, id) {
     const l = lineOf(p);
     sheet(p.name, close => h('div', { class: 'extra' },
       h('p', null, `持参 ${l.planned || 0}・売れた ${soldNow(p)}。いま残りがありません。`),
-      h('button', { class: 'btn primary lg block', onclick: () => { close(); recordExtra(p); } }, '1個多く持ってきていた(売れた)'),
+      h('button', { class: 'btn primary lg block', onclick: () => { close(); recordExtra(p); } }, mode === 'cart' ? '1個多く持ってきていた(カートに入れる)' : '1個多く持ってきていた(売れた)'),
       h('button', { class: 'btn lg block', onclick: () => { close(); ask(p); } }, '欠品の声 +1'),
       h('small', { class: 'hint' }, '「多く持ってきていた」を選ぶと、持参数を 1 増やして売上に入れます。')));
   }
   function recordExtra(p) {
+    if (mode === 'cart') {   // まとめ会計: 持参を 1 個増やして、カートに入れる
+      queue = enqueue(async () => {
+        try {
+          if (has(model, 'extendPlanned')) await model.extendPlanned(id, p.id, 1);
+          else { const l = lineOf(p); await model.setPlanned(id, p.id, (l.planned || 0) + 1, { recommended: l.recommended, recReason: l.recReason }); }
+          cart.set(p.id, cartQty(p.id) + 1); pulse = p.id; buzz(15); toast(`${p.name} をカートに入れました(持参数を ${lineOf(p).planned} に直しました)`);
+        } catch (e) { await fail(e); }
+        draw();
+      });
+      return;
+    }
     const pay = mode === 'quick' ? nextPay : 'cash'; if (mode === 'quick') nextPay = 'cash';
-    queue = queue.then(async () => {
+    queue = enqueue(async () => {
       const before = new Set(salesOf(id).map(s => s.id));
       try {
         await model.recordSale(id, p.id, { qty: 1, pay, ticket: util.uid(), extra: true });
@@ -183,23 +213,31 @@ export function sell(root, id) {
     });
   }
   function ask(p) {
-    queue = queue.then(async () => {
+    queue = enqueue(async () => {
       try { await model.addAsk(id, p.id); const l = db.get('lines', id + ':' + p.id); toast(`${p.name}: 欠品の声 +1(${l ? l.asks : 1}回)`); } catch (e) { await fail(e); }
       draw();
     });
   }
 
-  // 取り消し: 対象は queue の中で決める(連打しても同じ売上を2回消さない)
+  // 取り消し: 対象は queue の中で決める(連打しても同じ売上を2回消さない)。
+  // 6 秒以内に続けて取り消した分は 1 つのまとまり(batch)にして、「元に戻す」で全部戻す
   const restore = removed => async () => {
-    queue = queue.then(async () => { try { for (const s of removed) await model.recordSale(id, s.productId, { qty: s.qty, pay: s.pay, ticket: s.ticket, at: s.at, unitPrice: s.unitPrice }); toast('元に戻しました'); } catch (e) { await fail(e); } draw(); });
+    batch = null;
+    queue = enqueue(async () => { try { for (const s of removed) await model.recordSale(id, s.productId, { qty: s.qty, pay: s.pay, ticket: s.ticket, at: s.at, unitPrice: s.unitPrice }); toast('元に戻しました'); } catch (e) { await fail(e); } draw(); });
   };
   const undoneToast = removed => {
-    const f = removed[0], p = productOf(f.productId);
-    toast(`取り消しました(${p ? p.name : ''}${removed.length > 1 ? ' ほか' : ''} ${yen(removed.reduce((a, s) => a + s.unitPrice * s.qty, 0))})`, 5000, { label: '元に戻す', fn: restore(removed) });
+    const now = Date.now();
+    if (!batch || now - batch.t > UNDO_BATCH) batch = { t: now, all: [] };
+    batch.t = now; batch.all.push(...removed);
+    const all = batch.all.slice(), p = productOf(all[0].productId);
+    toast(`取り消しました(${p ? p.name : ''}${all.length > 1 ? ` ほか計 ${all.length} 点` : ''} ${yen(all.reduce((a, s) => a + s.unitPrice * s.qty, 0))})`, 5000, { label: all.length > 1 ? `元に戻す(${all.length}点)` : '元に戻す', fn: restore(all.slice().reverse()) });
   };
   function undo() {
+    const now = Date.now();
+    if (now - lastUndoAt < UNDO_GAP) return;   // 二度押しは 1 回
+    lastUndoAt = now;
     buzz(20);
-    queue = queue.then(async () => {
+    queue = enqueue(async () => {
       const sales = salesOf(id); if (!sales.length) return;
       const last = sales[sales.length - 1];
       const n = cartTickets.has(last.ticket) ? sales.filter(s => s.ticket === last.ticket).length : 1;
@@ -210,7 +248,8 @@ export function sell(root, id) {
     });
   }
   function undoProduct(p) {
-    queue = queue.then(async () => {
+    lastUndoAt = Date.now();
+    queue = enqueue(async () => {
       const mine = salesOf(id).filter(s => s.productId === p.id);
       if (!mine.length) { toast(`${p.name} の売上はまだありません`); return; }
       const target = mine[mine.length - 1], all = salesOf(id);
@@ -255,7 +294,7 @@ export function sell(root, id) {
       const pay = how => {
         const t = cartTotal(), gg = givenNum(), g = gg == null ? t : gg, items = [...cart], ticket = util.uid();
         close(); cart.clear(); cartTickets.add(ticket); lastTap = null;
-        queue = queue.then(async () => {
+        queue = enqueue(async () => {
           const before = new Set(salesOf(id).map(s => s.id));
           try {
             for (const [pid, q] of items) await model.recordSale(id, pid, { qty: q, pay: how, ticket });
@@ -272,8 +311,9 @@ export function sell(root, id) {
 
   function leave() { go('#/event/' + id); }
   async function canLeave() {
+    if (skipGuard) return true;
     return confirmDlg(cart.size ? '販売画面を出ます。カートの中身は消えます(記録済みの売上は残ります)。' : '販売画面を出ます。記録した売上は残ります。', { ok: '出る', cancel: '続ける', title: '販売画面を出ますか?' });
   }
-  function dispose() { dead = true; document.body.classList.remove('selling'); document.removeEventListener('visibilitychange', onVis); try { wake && wake.release(); } catch (e) { /* */ } }
+  function dispose() { dead = true; offChange(); clearTimeout(payTimer); clearTimeout(redrawT); document.body.classList.remove('selling'); document.removeEventListener('visibilitychange', onVis); try { wake && wake.release(); } catch (e) { /* */ } }
   return { leave: canLeave, dispose };
 }

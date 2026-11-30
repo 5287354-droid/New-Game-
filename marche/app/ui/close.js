@@ -35,14 +35,26 @@ export function close(root, id) {
     });
     box.append(h('section', { class: 'card' }, h('h2', null, '1. 残りと廃棄'), h('p', { class: 'hint' }, '残りはアプリの計算で入っています。数えて違うときだけ直します。'), rows));
 
-    // 現金
+    // 現金: 経費・つり銭・実数を変えるたびに、計算上の現金と差を取り直す(結果画面と同じ数字)
     let s0 = null; try { s0 = model.eventSummary(id); } catch (e) { /* */ }
-    const expected = s0 ? s0.cashExpected : 0;
+    const startIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.cashStart ?? 0, 'aria-label': 'つり銭' });
     const cashIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.cashCounted ?? '', placeholder: '数えた金額' });
-    const cashDiff = h('div', { class: 'cash-diff' });
-    const upd = () => { const v = cashIn.value === '' ? null : Number(cashIn.value); cashDiff.className = 'cash-diff' + (v != null && v !== expected ? (v < expected ? ' short' : ' over') : ''); cashDiff.textContent = v == null ? '' : v === expected ? 'ぴったり合っています' : `差 ${v - expected > 0 ? '+' : ''}${yen(v - expected)}(${v < expected ? '足りない' : '多い'})`; };
-    cashIn.addEventListener('input', upd); upd();
-    box.append(h('section', { class: 'card' }, h('h2', null, '2. 現金'), h('p', null, '計算上の現金: ', h('b', { class: 'num' }, yen(expected)), h('small', null, ` = つり銭 ${yen(ev.cashStart || 0)} + 現金の売上 − 「現金で払った」にした経費`)), field('財布の中の実数', cashIn), cashDiff));
+    const cashDiff = h('div', { class: 'cash-diff' }), expEl = h('b', { class: 'num' }), expNote = h('small');
+    let expected = 0;
+    const upd = () => {
+      let sm = s0; try { sm = model.eventSummary(id); } catch (e) { /* 前の値 */ }
+      s0 = sm;
+      const start = startIn.value === '' ? 0 : Math.max(0, Math.round(Number(startIn.value) || 0));
+      expected = sm ? sm.cashExpected - (sm.cashStart || 0) + start : 0;
+      expEl.textContent = yen(expected);
+      expNote.textContent = ` = つり銭 ${yen(start)} + 現金の売上 ${yen(sm ? sm.cashSales : 0)} − 「現金で払った」にした経費 ${yen(sm ? sm.cashExpenses : 0)}`;
+      const v = cashIn.value === '' ? null : Number(cashIn.value);
+      cashDiff.className = 'cash-diff' + (v != null && v !== expected ? (v < expected ? ' short' : ' over') : '');
+      cashDiff.textContent = v == null ? '' : v === expected ? 'ぴったり合っています' : `差 ${v - expected > 0 ? '+' : ''}${yen(v - expected)}(${v < expected ? '足りない' : '多い'})`;
+    };
+    cashIn.addEventListener('input', upd); startIn.addEventListener('input', upd); upd();
+    box.append(h('section', { class: 'card' }, h('h2', null, '2. 現金'), field('つり銭(最初に財布に入れてきた現金)', startIn, '入れまちがえていたら、ここで直せます'),
+      h('p', null, '計算上の現金: ', expEl, expNote), field('財布の中の実数', cashIn), cashDiff));
 
     // 客数・混み具合・メモ
     let crowd = ev.crowd || null;
@@ -55,8 +67,8 @@ export function close(root, id) {
     box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'), field('客数', cust, `会計 ${tk} 件を入れてあります。数えた客数があれば直してください`),
       h('div', { class: 'lab' }, '混み具合'), chips([[1, '1 すいていた'], [2, '2'], [3, '3 ふつう'], [4, '4'], [5, '5 大にぎわい']].map(([v, l]) => ({ value: v, label: l })), crowd, v => { crowd = v; }, { cls: 'crowd' }), field('メモ', memo)));
 
-    box.append(h('section', { class: 'card' }, h('h2', null, '3-2. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
-      h('div', { class: 'three' }, field('準備', mPrep), field('移動(片道)', mTravel), field('片付け', mClean))));
+    box.append(h('section', { class: 'card' }, h('h2', null, '4. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
+      h('div', { class: 'three' }, field('準備', mPrep), field('移動(行き+帰り)', mTravel), field('片付け', mClean))));
 
     // 経費
     const exBox = h('div'); const drawEx = () => {
@@ -65,8 +77,9 @@ export function close(root, id) {
         h('button', { class: 'btn ghost sm', onclick: async () => { await db.del('expenses', x.id); drawEx(); } }, '消す'))));
       if (!exBox.children.length) exBox.append(h('p', { class: 'hint' }, '経費はまだありません。出店料はマルシェの設定から自動で入ります。'));
       try { const sm = model.eventSummary(id); if (sm.feeConflict) exBox.append(h('p', { class: 'warnline' }, `出店料が二重に入っています。マルシェ設定の出店料 ${yen(sm.fee)} と、経費の「出店料」が重なっています。どちらかを消してください。`)); } catch (e) { /* */ }
+      upd();
     }; drawEx();
-    box.append(h('section', { class: 'card' }, h('h2', null, '4. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
+    box.append(h('section', { class: 'card' }, h('h2', null, '5. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
     box.append(h('button', { class: 'btn primary lg block', onclick: submit }, '締める'));
 
@@ -76,7 +89,7 @@ export function close(root, id) {
       Object.entries(calc).forEach(([pid, c]) => { leftovers[pid] = c.left; waste[pid] = Math.min(c.waste, c.left); });
       const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
       try {
-        await model.closeEvent(id, { leftovers, waste, cashCounted: cashIn.value === '' ? null : Number(cashIn.value), customers: Number(cust.value) || 0, crowd, memo: memo.value, minutes, refreshWeather: true });
+        await model.closeEvent(id, { leftovers, waste, cashStart: startIn.value === '' ? undefined : Math.max(0, Math.round(Number(startIn.value) || 0)), cashCounted: cashIn.value === '' ? null : Number(cashIn.value), customers: Number(cust.value) || 0, crowd, memo: memo.value, minutes, refreshWeather: true });
       } catch (e) { await errorDialog('締められませんでした', e, { safe: '売上の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       const url = settings().sheetUrl;
