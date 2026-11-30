@@ -1,5 +1,5 @@
 /* 夜空の色: 紺 #16204a / 桔梗 #5b5fc7 / 星の金 #f2d58a / 薄い藤色。中の画面は明るい地、ダークは紺の地。 */
-:root{
+:root{--app-css:"3.0.0+44fb8c5a";
   --bg:#f5f3fb;--card:#fff;--ink:#16204a;--muted:#4b5275;--line:#d9d5ec;--acc:#4b4fb8;--acc-ink:#fff;--warn:#b5452a;--warn-ink:#9c3a22;
   --gold:#f2d58a;--gold-ink:#7a5a00;--navy:#16204a;
   --soft:#eceaf8;--warn-bg:#fbe6df;--ok-bg:#e4e5fa;--radius:10px;

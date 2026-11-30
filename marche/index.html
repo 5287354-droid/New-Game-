@@ -13,13 +13,52 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3.0.0+44fb8c5a">
+<style>
+/* style.css が古い版のままでも、背景の画像が画面を覆わないための最小限(版の混ざり対策) */
+#home-bg{display:none}
+body.on-home #home-bg{display:block;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
+#recover{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:24px;background:#16204a;color:#fff;font:16px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;text-align:center}
+#recover button{margin-top:16px;min-height:48px;padding:0 24px;border:0;border-radius:12px;background:#f2d58a;color:#16204a;font:inherit;font-weight:700}
+</style>
+<script>
+// 読み込みの見張り: アプリが 8 秒たっても動き出さない(古い版のファイルが混ざった等)ときは、
+// 保存したファイルの写し(キャッシュ)だけを消して読み直す。記録(IndexedDB)は消さない。
+(function () {
+  var KEY = 'marche.recover';
+  function refreshFiles() {
+    // sw.js の FILES を読み、ブラウザに残った古い写しを新しいものに取り替える
+    return fetch('sw.js', { cache: 'reload' }).then(function (r) { return r.text(); }).then(function (t) {
+      var m = /const FILES = \[([\s\S]*?)\];/.exec(t); if (!m) return;
+      var files = (m[1].match(/'[^']+'/g) || []).map(function (s) { return s.slice(1, -1); });
+      return Promise.all(files.map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); }));
+    }).catch(function () {});
+  }
+  function show() {
+    if (document.getElementById('recover')) return;
+    var d = document.createElement('div'); d.id = 'recover';
+    d.innerHTML = '<div><b>読み込みに失敗しました</b><br>記録は消えていません。<br>電波のよいところで、下のボタンを押してください。<br><button type="button">もう一度読み込む</button></div>';
+    d.querySelector('button').onclick = function () { try { sessionStorage.removeItem(KEY); } catch (e) {} recover('button'); };
+    document.body.appendChild(d);
+  }
+  function recover(reason) {
+    try { if (sessionStorage.getItem(KEY)) { show(); return; } sessionStorage.setItem(KEY, reason || '1'); } catch (e) {}
+    var jobs = [refreshFiles()];
+    if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+    if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    Promise.all(jobs).catch(function () {}).then(function () { location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
+  }
+  window.__marcheRecover = recover;
+  window.__marcheBootOK = function () { try { sessionStorage.removeItem(KEY); } catch (e) {} };
+  setTimeout(function () { if (!window.__marcheBooted) recover('timeout'); }, 8000);
+})();
+</script>
 <script defer src="vendor/xlsx.full.min.js"></script>
 </head>
 <body>
 <img id="home-bg" class="home-bg" alt="" aria-hidden="true" src="img/home-night-sm.jpg" srcset="img/home-night-sm.jpg 470w, img/home-night.jpg 941w" sizes="100vw">
 <main id="view" aria-live="polite"></main>
 <noscript>このアプリは JavaScript が必要です。</noscript>
-<script type="module" src="app/main.js"></script>
+<script type="module" src="app/main.js?v=3.0.0+44fb8c5a"></script>
 </body>
 </html>

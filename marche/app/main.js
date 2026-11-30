@@ -97,6 +97,14 @@ function setupSW() {
 }
 
 (async function boot() {
+  window.__marcheBooted = true;   // ここまで来た = 全部のファイルが読み込めた(index.html の見張りを止める)
+  // style.css が古い版のまま(ブラウザに残った写し)なら、写しを取り替えて読み直す
+  {
+    const link = document.querySelector('link[rel=stylesheet]'), want = link && /[?&]v=([^&#]*)/.test(link.getAttribute('href')) ? decodeURIComponent(RegExp.$1) : null;   // searchParams は + を空白にするので使わない
+    const got = getComputedStyle(document.documentElement).getPropertyValue('--app-css').trim().replace(/^"|"$/g, '');
+    if (want && got !== want && window.__marcheRecover) { window.__marcheRecover('css'); return; }
+  }
+  if (window.__marcheBootOK) window.__marcheBootOK();
   watchDbErrors();   // db.init より前に(古い版の画面が開いたままだと init は待ち続けるため)
   try { await db.init(); } catch (e) { console.error(e); hideBlocked(); showFatal(); return; }
   hideBlocked();
