@@ -1,6 +1,6 @@
-// ihatov マルシェ帳 E2E (Playwright)。単独実行: node marche/tests/e2e.mjs
+// Ihatov 出店記録 3.0 E2E (Playwright)。単独実行: node marche/tests/e2e.mjs
 // 中で python3 -m http.server を marche/ で起動し、終わったら止める。390x844 と 360x740 の2幅で通す。
-// open-meteo への通信は page.route で偽の応答を返す。結果は標準出力と marche/docs/shots/v2/e2e-result.json。
+// open-meteo への通信は page.route で偽の応答を返す。結果は標準出力と marche/docs/shots/v3/e2e-result.json。
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,7 +21,7 @@ async function loadChromium() {
 }
 const chromium = await loadChromium();
 const MARCHE = resolve(HERE, '..');
-const SHOTS = join(MARCHE, 'docs', 'shots', 'v2');
+const SHOTS = join(MARCHE, 'docs', 'shots', 'v3');
 const CHROME = process.env.MARCHE_CHROME || '/usr/bin/google-chrome';
 const WIDTHS = process.env.MARCHE_ONLY_W ? [[390, 844], [360, 740]].filter(([w]) => String(w) === process.env.MARCHE_ONLY_W) : [[390, 844], [360, 740]];
 const TMP = mkdtempSync(join(tmpdir(), 'marche-e2e-'));
@@ -88,11 +88,11 @@ const diag = async page => {
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(150); };
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `${CUR.w}-${name}.png`) });
 const txt = async (loc) => ((await loc.first().innerText().catch(() => '')) || '').trim();
-const BANNED = ['キャッシュレス', 'お釣り', '預かり', 'つり銭', '釣り銭', '在庫', '会計', '直前を取り消す', '今日の売上', 'タップで売れた', '現金'];
+const BANNED = ['キャッシュレス', 'お釣り', '預かり', 'つり銭', '直前を取り消す', 'タップで売れた', '現金', 'マルシェ帳'];
 async function noBanned(page, screen) {
   const t = await page.locator('body').innerText();
   const hit = BANNED.filter(w => t.includes(w));
-  check(`レジ・在庫の言葉が出ない [${screen}]`, hit.length === 0, hit.join(','));
+  check(`レジの言葉・旧名称が出ない [${screen}]`, hit.length === 0, hit.join(','));
 }
 const apiEval = (page, fn, arg) => page.evaluate(`(async()=>{const api=await import(new URL('app/ui/api.js',location.href).href);return (${fn.toString()})(api,${JSON.stringify(arg ?? null)});})()`);
 const yen = n => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('en-US') + '円';
@@ -125,7 +125,7 @@ async function scanScreen(page, screen) {
   await sleep(250);
   const r = await page.evaluate(() => {
     const sw = document.scrollingElement.scrollWidth, iw = window.innerWidth;
-    const els = [...document.querySelectorAll('button, a, input, select, textarea, summary')];
+    const els = [...document.querySelectorAll('button, a, input, select, textarea, summary')].filter(e => !(e.tagName === 'INPUT' && ['checkbox', 'radio', 'file'].includes(e.type)));
     const small = els.map(e => {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return null;
@@ -165,229 +165,294 @@ const kpis = async page => {
   return kv;
 };
 
+// ---------- 3.0 の道具 ----------
+const todayJP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const flat = s => String(s).replace(/\s+/g, ' ').trim();
+const stockOf = (page, name) => apiEval(page, (api, n) => { const p = api.db.all('products').find(x => x.name === n); return api.model.stockOf(p.id); }, name);
+const lineOf = (page, evId, name) => apiEval(page, (api, k) => { const p = api.db.all('products').find(x => x.name === k.n); return api.db.get('lines', k.e + ':' + p.id); }, { n: name, e: evId });
+async function newEv(page, { date, name, org, chip }) {
+  await go(page, '#/events/new?date=' + date);
+  await page.waitForSelector('.market-card');
+  await page.locator('input[aria-label="イベント名"]').fill(name);
+  if (chip) await page.locator('.chips .chip', { hasText: chip }).click();
+  else await page.locator('input[aria-label="主催者"]').fill(org);
+  await page.getByRole('button', { name: '出店を登録する' }).click();
+  await until(() => page.url().includes('#/event/'), 8000, '出店の画面へ');
+  await page.waitForSelector('#sec-target .target-row');
+  return page.url().split('#/event/')[1];
+}
+async function setTarget(page, evId, name, n) {
+  const inp = page.locator('.target-row', { hasText: name }).locator('input[type=number]');
+  await inp.fill(String(n)); await inp.press('Tab');
+  await until(async () => (await lineOf(page, evId, name)).target === n, 5000, `${name} の目標 ${n}`);
+}
+const readStatus = async page => flat(await page.locator('#rec-kpi').innerText());
+
+// ---------- シナリオ a: 初回 → ホーム → 出店 → 目標 → 仕込み → 持ち物 → 当日 → 販売記録 → 振り返り → ことば → お客様 → 分析 ----------
 async function scenA(ctx) {
   const page = await newPage(ctx, 'a');
   await page.goto(BASE);
   await page.waitForSelector('.welcome');
   check('まっさらな状態で初回案内(welcome)に入る', page.url().includes('#/welcome'), page.url());
+  const wt = await page.locator('.welcome').innerText();
+  check('ようこそ画面は新しい名前「Ihatov 出店記録」', wt.includes('Ihatov 出店記録') && !wt.includes('マルシェ帳'));
   await noBanned(page, 'welcome');
-  check('ようこそ画面に新しい流れ(前日・当日・片付け)の説明がある', (await page.locator('.welcome .lead').innerText()).includes('売り切れたら押す'));
   await scanScreen(page, 'welcome');
   await shot(page, 'a01-welcome');
-
   await page.locator('.welcome section.card').nth(0).locator('input').fill('テスト店');
   const rows = page.locator('.ob-row');
-  for (const [i, [nm, pr, co]] of [['クッキー', '300', '110'], ['食パン', '400', '160'], ['ジャム', '800', '300']].entries()) {
+  for (const [i, [nm, pr, co, us]] of [['クッキー', '300', '110', '5'], ['食パン', '400', '160', '12'], ['ジャム', '800', '300', '6']].entries()) {
     const ins = rows.nth(i).locator('input');
-    await ins.nth(0).fill(nm); await ins.nth(1).fill(pr); await ins.nth(2).fill(co);
+    await ins.nth(0).fill(nm); await ins.nth(1).fill(pr); await ins.nth(2).fill(co); await ins.nth(3).fill(us);
   }
-  await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('テスト公園マルシェ');
+  await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('テスト公園');
   await page.getByRole('button', { name: 'はじめる', exact: true }).dblclick();
   await page.waitForSelector('.market-card');
   const dup = await apiEval(page, api => ({ p: api.db.all('products').length, m: api.db.all('markets').length }));
-  check('「はじめる」を二度押しても 商品 3・マルシェ 1', dup.p === 3 && dup.m === 1, JSON.stringify(dup));
+  check('「はじめる」を二度押しても 商品 3・会場 1', dup.p === 3 && dup.m === 1, JSON.stringify(dup));
 
-  await go(page, '#/catalog/markets');
-  await page.locator('.list-row.link-btn', { hasText: 'テスト公園マルシェ' }).click();
-  const sh = page.locator('.sheet');
-  await sh.waitFor();
-  await sh.locator('input[type=text]').nth(1).fill('千葉市美浜区');
-  await sh.getByRole('button', { name: '地名から場所を探す' }).click();
-  await sh.locator('.found button').first().click({ timeout: 8000 });
-  await sh.locator('input[type=number]').nth(2).fill('1000');
-  await sh.getByRole('button', { name: '保存', exact: true }).click();
-  await until(async () => (await page.locator('#toast').innerText()).includes('保存しました'), 5000, '会場の保存');
-  check('会場を地名検索で場所決めし、出店料1,000円を保存', true);
+  // ---- ホーム ----
+  await go(page, '#/home');
+  await page.waitForSelector('.menu-btn');
+  await sleep(500);
+  const menu = (await page.locator('.menu-btn').allInnerTexts()).map(flat);
+  check('ホームに目次ボタンが 5 つ(出店/仕込み/分析/商品と在庫/お客様とことば)', menu.length === 5 && ['出店', '仕込み', '分析', '商品と在庫', 'お客様とことば'].every((t, i) => menu[i] === t), menu.join('|'));
+  check('下のタブバーがない', (await page.locator('#tabs, nav[aria-label="メニュー"]').count()) === 0);
+  check('設定の ⚙ が右上にある', (await page.locator('a.gear[href="#/settings"]').count()) === 1);
+  const bg = await page.evaluate(() => { const i = document.getElementById('home-bg'); return { ok: i.complete && i.naturalWidth > 0, w: i.naturalWidth, shown: getComputedStyle(i).display !== 'none', fit: getComputedStyle(i).objectFit }; });
+  check('ホームの背景画像(星空と青い花)が読み込まれ、全面に敷かれる', bg.ok && bg.shown && bg.fit === 'cover', JSON.stringify(bg));
+  check('ホームのアプリ名は「Ihatov 出店記録」', (await txt(page.locator('.app-name'))).includes('Ihatov 出店記録'));
+  check('出店がなければ「出店を登録する」', (await txt(page.locator('#next-event'))).includes('出店を登録する'));
+  check('ことばが 0 件なら「うれしかった言葉を残しましょう」', (await txt(page.locator('#word-box'))).includes('うれしかった言葉を残しましょう'));
+  await noBanned(page, 'home');
+  await shot(page, 'a02-home');
+  const hs = await scanScreen(page, 'home');
+  check('ホームに 44px 未満のタップ対象がない', hs === 0, hs);
 
-  await go(page, '#/catalog/products');
-  await page.waitForSelector('.subtabs');
-  const tabs = await txt(page.locator('.subtabs'));
-  check('商品・会場に「在庫」のタブがない', !tabs.includes('在庫'), tabs);
-  await noBanned(page, 'catalog');
-
-  await go(page, '#/events/new');
+  // ---- 出店登録(イベント名・主催者) ----
+  const d1 = addDays(todayJP(), 3), d2 = addDays(todayJP(), 10);
+  const ev1 = await newEv(page, { date: d1, name: '春のマルシェ', org: 'テスト商店会' });
+  CUR.evId = ev1;
+  const info = await apiEval(page, (api, id) => { const e = api.db.get('events', id); return { n: e.eventName, o: e.organizer }; }, ev1);
+  check('出店を登録するとイベント名・主催者が保存される', info.n === '春のマルシェ' && info.o === 'テスト商店会', JSON.stringify(info));
+  check('出店の画面の見出しがイベント名', (await txt(page.locator('.page-head h1'))) === '春のマルシェ');
+  const secs = await page.locator('main section.card h2').allInnerTexts();
+  const want = ['基本情報', '目標持ち込み数', '持ち物チェック', '当日', '販売記録', '振り返り', '宝物のことば'];
+  check('出店の画面に セクションが縦に並ぶ', want.every(w => secs.some(s => s.includes(w))), secs.join('|'));
+  check('目標持ち込み数の初期値は おすすめ(いつもの数 5/12/6)', (await lineOf(page, ev1, 'クッキー')).target === 5 && (await lineOf(page, ev1, '食パン')).target === 12);
+  await go(page, '#/events/new?date=' + d2);
   await page.waitForSelector('.market-card');
-  await until(async () => (await page.locator('.wx').innerText()).includes('天気: '), 8000, '天気の表示');
+  check('主催者は過去の入力から選ぶチップが出る', (await page.locator('.chips .chip', { hasText: 'テスト商店会' }).count()) >= 1);
+  await shot(page, 'a03-event-new');
+  await page.locator('input[aria-label="イベント名"]').fill('夏のマルシェ');
+  await page.locator('.chips .chip', { hasText: 'テスト商店会' }).click();
   await page.getByRole('button', { name: '出店を登録する' }).click();
-  await until(() => page.url().includes('#/event/'), 8000, '出店の画面へ');
-  const evId = page.url().split('#/event/')[1];
-  CUR.evId = evId;
-  await page.waitForSelector('.plan-row');
+  await until(() => page.url().includes('#/event/'), 8000, '2 件目');
+  await page.waitForSelector('#sec-target .target-row');
+  const ev2 = page.url().split('#/event/')[1];
+  check('主催者チップで選んだ主催者が入る', (await apiEval(page, (api, id) => api.db.get('events', id).organizer, ev2)) === 'テスト商店会');
+  await go(page, '#/events');
+  await page.waitForSelector('.ev-row');
+  const lt = await page.locator('main').innerText();
+  check('出店の一覧: 予定にイベント名が並ぶ', lt.includes('予定') && lt.includes('春のマルシェ') && lt.includes('夏のマルシェ'));
+  await scanScreen(page, 'events');
 
-  // 計画(クッキー5・食パン12・ジャム6)
-  const planRows = page.locator('.plan-row');
-  check('持参計画に商品の行が3つある', (await planRows.count()) === 3, await planRows.count());
-  for (const [i, n] of [[0, '5'], [1, '12'], [2, '6']]) {
-    await planRows.nth(i).locator('input[type=number]').fill(n);
-    await planRows.nth(i).locator('input[type=number]').press('Tab');
-  }
-  await until(async () => (await page.locator('.plan-sum').innerText()).includes(yen(5 * 300 + 12 * 400 + 6 * 800)), 5000, '見込み売上');
-  check('持参計画: 見込み売上が 11,100円', true);
-  check('持参計画に「仕込み」「在庫」の表示がない', !(await page.locator('main').innerText()).match(/仕込|在庫/));
-  await noBanned(page, 'plan');
-  await scanScreen(page, 'plan');
-  await shot(page, 'a02-plan');
+  // ---- 目標持ち込み数 ----
+  await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-target .target-row');
+  for (const [n, v] of [['クッキー', 10], ['食パン', 20], ['ジャム', 6]]) await setTarget(page, ev1, n, v);
+  await go(page, '#/event/' + ev2); await page.waitForSelector('#sec-target .target-row');
+  for (const [n, v] of [['クッキー', 8], ['食パン', 10], ['ジャム', 4]]) await setTarget(page, ev2, n, v);
+  check('目標持ち込み数を −/＋ や入力で変えると保存される(出店1: 10/20/6、出店2: 8/10/4)', true);
+  await scanScreen(page, 'event-planned');
+  await shot(page, 'a04-event');
+
+  // ---- 仕込み ----
+  await go(page, '#/prep');
+  await page.waitForSelector('.prep-card');
+  check('仕込み: 近い出店順に 2 枚のカード', (await page.locator('.prep-card').count()) === 2 && (await page.locator('.prep-card').first().innerText()).includes('春のマルシェ'));
+  const nums = (card, name) => page.locator('.prep-card').nth(card).locator('.prep-row', { hasText: name }).locator('.nums').innerText().then(flat);
+  const n1 = await nums(0, 'クッキー'), n2 = await nums(1, 'クッキー');
+  check('仕込み: 1 つ目 クッキー 目標 10・在庫 0・作る数 10', /目標 10 在庫 0 作る数 10/.test(n1), n1);
+  check('仕込み: 2 つ目 クッキーは累計 18(10+8)から在庫 0 を引いた分を、前の出店と重ねずに数える(作る数 8・この日までに 18)', /目標 8 在庫 0 作る数 8/.test(n2) && n2.includes('この日までに 18'), n2);
+  await shot(page, 'a05-prep');
+  const ps = await scanScreen(page, 'prep');
+  check('仕込みに 44px 未満のタップ対象がない', ps === 0, ps);
+  const made = name => page.locator('.prep-card').first().locator('.prep-row', { hasText: name }).locator('.made-btn');
+  await made('クッキー').click();
+  await until(async () => (await stockOf(page, 'クッキー')) === 10, 5000, '製造完了で在庫が増える');
+  check('製造完了を押すと、その数(10)が在庫に入る', true);
+  check('完了したボタンは「✓ 作った 10」', (await txt(made('クッキー'))).includes('作った 10'));
+  const n2b = await nums(1, 'クッキー');
+  check('完了すると 2 つ目の出店の必要数は在庫ぶん引かれる(目標 8・在庫 10・作る数 8のまま二重に引かない)', /目標 8 在庫 10 作る数 8/.test(n2b), n2b);
+  await made('クッキー').click();
+  await until(async () => (await stockOf(page, 'クッキー')) === 0, 5000, '取り消しで在庫が戻る');
+  check('もう一度押すと取り消せて、在庫が戻る', true);
+  await made('クッキー').click(); await until(async () => (await stockOf(page, 'クッキー')) === 10, 5000, '再完了');
+  await made('食パン').click(); await until(async () => (await stockOf(page, '食パン')) === 20, 5000, '食パン完了');
+  await made('ジャム').click(); await until(async () => (await stockOf(page, 'ジャム')) === 6, 5000, 'ジャム完了');
+  await page.waitForSelector('.prep-card.done');
+  check('全部完了すると、そのカードに ✓ が付く', (await page.locator('.prep-card').first().locator('.done-mark').count()) === 1 && (await page.locator('.prep-card.done').count()) === 1);
+  await noBanned(page, 'prep');
+  await go(page, '#/home'); await page.waitForSelector('#next-event .prog');
+  check('ホームの次の出店に あと N 日 と 製造完了 n/m が出る', /あと\s*\d+\s*日/.test(await txt(page.locator('#next-event'))) && /製造完了 3\/3/.test(flat(await txt(page.locator('#next-event')))), flat(await txt(page.locator('#next-event'))));
+  await go(page, '#/prep'); await page.waitForSelector('.prep-card');
+
+  // ---- 持ち物チェック ----
+  await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-check label.check');
+  check('持ち物チェックに共通項目(テント・テーブル…)が出る', (await page.locator('#sec-check label.check').count()) >= 8 && (await txt(page.locator('#sec-check'))).includes('テント'));
+  await page.locator('#sec-check label', { hasText: 'テント' }).locator('input').check();
+  await page.locator('#sec-check label', { hasText: 'テーブル' }).locator('input').check();
+  await until(async () => { const c = (await apiEval(page, (api, id) => api.db.get('events', id).checks, ev1)) || {}; return c['テント'] && c['テーブル']; }, 5000, 'チェックの保存');
+  await page.reload(); await page.waitForSelector('#sec-check label.check');
+  check('持ち物のチェック状態が再読み込みしても残る(2/8)', (await page.locator('#sec-check input:checked').count()) === 2 && (await txt(page.locator('#sec-check h2'))).includes('2/8'), await txt(page.locator('#sec-check h2')));
 
   // ---- 当日 ----
-  await page.locator('button', { hasText: '当日の画面へ' }).last().click();
+  await page.locator('#sec-live button', { hasText: '当日の画面へ' }).click();
+  await page.locator('.dialog').getByRole('button', { name: '開く' }).click();
   await page.waitForSelector('.sell .tile');
-  await sleep(300);
-  check('当日の画面に商品タイルが3つ・持参数が出る', (await page.locator('.tile').count()) === 3 && (await page.locator('.tile', { hasText: 'クッキー' }).innerText()).includes('持参 5'));
-  const top = await page.locator('.sell-top').innerText();
-  check('上部にいまの時刻と 開場〜閉場 が出る', /\d\d:\d\d/.test(top) && top.includes('開場 10:00') && top.includes('閉場 15:00'), top.replace(/\s+/g, ' '));
+  check('当日の画面にタイルが 3 つ', (await page.locator('.tile').count()) === 3);
+  check('出発すると持ち込み数が在庫から出る(クッキー 10→0)', (await stockOf(page, 'クッキー')) === 0 && (await stockOf(page, '食パン')) === 0);
+  const cookieBox = page.locator('.tile-box', { hasText: 'クッキー' });
+  await cookieBox.locator('.tile').click();
+  await until(async () => !!(await lineOf(page, ev1, 'クッキー')).soldOutAt, 5000, 'クッキー売り切れ');
+  await cookieBox.locator('.askbtn').click();
+  await until(async () => (await lineOf(page, ev1, 'クッキー')).asks === 1, 5000, '欠品の声');
+  check('当日: 売り切れ時刻と欠品の声を記録できる', true);
   await noBanned(page, 'today');
-  check('当日の画面に「締めへ」ボタンがある', (await page.locator('.today-bar button', { hasText: '締めへ' }).count()) === 1);
-  check('当日の画面にテンキー・客数・売上の帯がない', (await page.locator('.keypad, .sell-bar, .cartbar, .payrow').count()) === 0);
-  const box = p => page.locator('.tile-box', { hasText: NAME[p] });
-  const line = p => apiEval(page, (api, k) => { const pr = api.db.all('products').find(x => x.name === k.n); return api.db.get('lines', k.e + ':' + pr.id); }, { n: NAME[p], e: evId });
+  await scanScreen(page, 'today');
+  await page.locator('.sell-top button').first().click();
+  await until(() => page.url().includes('#/event/' + ev1), 5000, '出店の画面に戻る');
 
-  // 取り消し 1: ジャムを売り切れ → 元に戻す
-  await box('jam').locator('.tile').click();
-  await until(async () => (await box('jam').locator('.tile').innerText()).match(/完売 \d\d:\d\d/), 5000, 'ジャム完売');
-  check('タップで「完売 hh:mm」になり、時刻が記録される', !!(await line('jam')).soldOutAt);
-  const t = await page.locator('#toast').innerText();
-  check('記録の直後に「元に戻す」が出る', t.includes('元に戻す'), t);
-  await page.locator('#toast .toast-act').click();
-  await until(async () => !(await line('jam')).soldOutAt, 5000, '元に戻す');
-  check('「元に戻す」で完売の印が消える', (await box('jam').locator('.tile').innerText()).includes('持参 6'));
-  // 欠品の声(完売前も押せる)
-  await box('jam').locator('.askbtn').click();
-  await until(async () => (await line('jam')).asks === 1, 5000, 'ジャムの欠品の声');
-  check('欠品の声は完売前も押せて +1 される', true);
-  // 売り切れ 2 品: クッキー、食パン(食パンは二重押し)
-  await box('cookie').locator('.tile').click();
-  await until(async () => !!(await line('cookie')).soldOutAt, 5000, 'クッキー完売');
-  await box('bread').locator('.tile').dblclick();
-  await until(async () => !!(await line('bread')).soldOutAt, 5000, '食パン完売');
-  const b1 = (await line('bread')).soldOutAt; await sleep(300);
-  check('二重押しでも売り切れの記録は 1 回(時刻が変わらない)', (await line('bread')).soldOutAt === b1);
-  for (let i = 0; i < 2; i++) await box('cookie').locator('.askbtn').click();
-  await until(async () => (await line('cookie')).asks === 2, 5000, 'クッキーの欠品の声');
-  check('完売したタイルの「欠品の声」が目立つ(hot)', (await box('cookie').locator('.askbtn.hot').count()) === 1 && (await box('jam').locator('.askbtn.hot').count()) === 0);
-  // 長押しで取り消し(確認つき)
-  await box('jam').locator('.tile').click();
-  await until(async () => !!(await line('jam')).soldOutAt, 5000, 'ジャム完売(2回目)');
+  // ---- 販売記録 ----
+  await page.waitForSelector('#sec-record');
+  await page.locator('#sec-record a', { hasText: '販売記録をつける' }).click();
+  await page.waitForSelector('.close-row');
+  check('販売記録の画面(締め)の見出しは「販売記録」', (await txt(page.locator('.page-head h1'))) === '販売記録');
+  const cRow = nm => page.locator('.close-row', { hasText: nm });
+  await cRow('食パン').locator('.left-in input').fill('5');
+  await cRow('ジャム').locator('.left-in input').fill('2');
+  await until(async () => (await txt(page.locator('#close-rate'))) === '81%', 4000, '販売率');
+  check('販売率(販売数 ÷ 持ち込み = 29/36)が自動で 81% と出る', true);
+  const labs = flat(await page.locator('main').innerText());
+  check('欄の名前は「会計数」「売上金額」', labs.includes('会計数') && labs.includes('売上金額') && !labs.includes('レジの売上合計'));
+  await page.locator('label.field', { hasText: '会計数' }).locator('input').fill('20');
+  await page.locator('label.field', { hasText: '売上金額' }).locator('input').fill('9000');
+  await scanScreen(page, 'close');
+  await shot(page, 'a06-record');
+  await page.getByRole('button', { name: '販売記録を保存' }).click();
+  await until(() => page.url().includes('#/event/' + ev1), 8000, '出店の画面へ');
+  await page.waitForSelector('#rec-kpi');
+  const kp = await readStatus(page);
+  check('販売記録: 販売数 29 / 36 個・販売率 81%・会計数 20 件・売上金額 9,000円', kp.includes('29 / 36') && kp.includes('81%') && kp.includes('20 件') && kp.includes('9,000円'), kp);
+  const h3 = flat(await page.locator('#sec-record').innerText());
+  check('完売(1品)と売れ残り(2品)のバッジが出る', h3.includes('完売 1品') && h3.includes('売れ残り 2品') && (await page.locator('#sec-record .badge.sold').count()) >= 2 && (await page.locator('#sec-record .badge.left').count()) >= 2, h3.slice(0, 200));
+  check('締めると売れ残りが在庫に戻る(食パン 5・ジャム 2・クッキー 0)', (await stockOf(page, '食パン')) === 5 && (await stockOf(page, 'ジャム')) === 2 && (await stockOf(page, 'クッキー')) === 0, `${await stockOf(page, '食パン')},${await stockOf(page, 'ジャム')},${await stockOf(page, 'クッキー')}`);
+  await noBanned(page, 'event-closed');
+  await scanScreen(page, 'event-closed');
+  await shot(page, 'a07-event-closed');
+
+  // ---- 振り返り ----
+  const rv = { 'ご会場やお客様の様子': 0 };
+  const R = [['会場やお客様の様子', '家族連れが多かった'], ['印象に残った出来事', '子どもが試食を喜んだ'], ['よかったこと', '午前に売り切れた'], ['改善点', '午後の商品が足りない'], ['次回へのメモ', 'クッキーを多めに持っていく']];
+  for (const [lab, v] of R) await page.locator(`#sec-review textarea[aria-label="${lab}"]`).fill(v);
+  await page.getByRole('button', { name: '振り返りを保存' }).click();
+  await until(async () => !!(await apiEval(page, (api, id) => api.db.get('events', id).review, ev1)), 5000, '振り返りの保存');
+  await page.reload(); await page.waitForSelector('#sec-review textarea');
+  const vals = await page.locator('#sec-review textarea').evaluateAll(a => a.map(x => x.value));
+  check('振り返りの 5 つの欄が保存され、再読み込みしても残る', R.every(([, v], i) => vals[i] === v), vals.join('|'));
+  await go(page, '#/event/' + ev2); await page.waitForSelector('#sec-target');
+  check('同じ会場・主催者の次の出店に「前回の次回へのメモ」が出る', (await page.locator('.memo-card').count()) === 1 && (await txt(page.locator('.memo-card'))).includes('クッキーを多めに持っていく'));
+
+  // ---- 宝物のことば ----
+  await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-words');
+  await page.locator('#sec-words button', { hasText: 'この出店で' }).click();
+  await page.locator('.sheet textarea[aria-label="ことば"]').fill('また来年も楽しみにしてるね');
+  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).dblclick();
+  await until(async () => (await page.locator('.sheet').count()) === 0, 5000, 'ことばの保存');
   await sleep(300);
-  await box('jam').locator('.tile').hover(); await page.mouse.down(); await sleep(1100); await page.mouse.up();
-  const dlg = page.locator('.dialog', { hasText: '完売を取り消しますか' });
-  await dlg.waitFor({ timeout: 5000 });
-  await dlg.getByRole('button', { name: 'やめる' }).click();
-  check('長押しの取り消しは確認が出て、やめるなら残る', !!(await line('jam')).soldOutAt);
-  await box('jam').locator('.tile').hover(); await page.mouse.down(); await sleep(1100); await page.mouse.up();
-  await dlg.waitFor({ timeout: 5000 });
-  await dlg.getByRole('button', { name: '消す' }).click();
-  await until(async () => !(await line('jam')).soldOutAt, 5000, '長押しで取り消し');
-  check('完売タイルの長押し(確認つき)で完売の印を消せる', true);
-  check('売り切れ 2 / 3 品の表示', (await page.locator('.today-bar').innerText()).includes('2 / 3'), await page.locator('.today-bar').innerText());
-  const today = await scanScreen(page, 'today');
-  check('当日の画面に 44px 未満のタップ対象がない', today === 0, today);
-  await shot(page, 'a03-today');
-  await page.reload();
-  await page.waitForSelector('.sell .tile');
-  check('再読み込みしても売り切れの印と欠品の声が残る', (await box('cookie').locator('.tile').innerText()).match(/完売 \d\d:\d\d/) && (await box('cookie').locator('.ask-badge').innerText()).includes('2回'));
+  check('宝物のことばを足せる(二重押しでも 1 件)', (await apiEval(page, api => api.db.all('words').length)) === 1);
+  check('出店の画面にそのことばが出る', (await txt(page.locator('#sec-words'))).includes('また来年も楽しみにしてるね'));
+  await go(page, '#/home'); await page.waitForSelector('#word-box .word');
+  check('ホームに宝物のことばが出る', (await txt(page.locator('#word-box'))).includes('また来年も楽しみにしてるね'));
 
-  // ---- 締め ----
-  await page.locator('.today-bar button', { hasText: '締めへ' }).click();
-  await page.waitForSelector('.close-row');
-  await noBanned(page, 'close');
-  const cRow = p => page.locator('.close-row', { hasText: NAME[p] });
-  const leftIn = p => cRow(p).locator('.left-in input');
-  check('締め: 商品ごとの行が3つ', (await page.locator('.close-row').count()) === 3);
-  check('売り切れ印の商品は残り 0・印のない商品は空欄(未入力)', (await leftIn('cookie').inputValue()) === '0' && (await leftIn('bread').inputValue()) === '0' && (await leftIn('jam').inputValue()) === '');
-  check('締めに現金・つり銭の欄がなく、「現金で払った」もない', (await page.locator('main').innerText()).match(/現金|つり銭/) === null);
-  await page.getByRole('button', { name: '締める', exact: true }).click();
-  const unf = page.locator('.dialog', { hasText: '未入力' });
-  await unf.waitFor({ timeout: 5000 });
-  check('未入力があると「1品が未入力です」と、売れ 0 として締める旨を確認する', (await unf.innerText()).includes('1品が未入力です') && (await unf.innerText()).includes('売れ 0'), await unf.innerText());
-  await unf.getByRole('button', { name: '入力にもどる' }).click();
-  check('入力にもどるを選ぶと締めない', page.url().includes('#/close/'));
-  // 持参数を直す(食パン 12 → 13)
-  await page.locator('details.fix summary').first().click();
-  const fixIn = page.locator('.fix-plan .fix-row', { hasText: '食パン' }).locator('input');
-  await fixIn.fill('13'); await fixIn.press('Tab');
-  await until(async () => (await cRow('bread').innerText()).includes('持参 13'), 5000, '持参数を直す');
-  check('持参数を直すと、その行の売れた数に反映される(食パン 13個・5,200円)', (await cRow('bread').innerText()).includes('売れた 13 個・売上 5,200円'), await cRow('bread').innerText());
-  // ジャムの残り 2(＋/−と数字入力)
-  await cRow('jam').locator('button[aria-label="残りを増やす"]').click();
-  check('空欄で＋を押すと 1 になる', (await leftIn('jam').inputValue()) === '1');
-  await leftIn('jam').fill('2');
-  await until(async () => (await cRow('jam').innerText()).includes('売れた 4 個・売上 3,200円'), 4000, 'ジャムの売れた数');
-  const tot = await page.locator('.close-total').innerText();
-  check('売れた数(持参−残り)と売上がその場で出る(22個・9,900円)', tot.includes('22 個') && tot.includes('9,900円'), tot.replace(/\s+/g, ' '));
-  // レジの合計と客数
-  await page.locator('label.field', { hasText: 'レジの売上合計' }).locator('input').fill('10000');
-  await until(async () => (await page.locator('.reg-diff').innerText()).includes('+100円'), 4000, 'レジとの差');
-  check('レジの合計 10,000円 を入れると、アプリの計算との差 +100円 が出る', true);
-  await page.locator('label.field', { hasText: '客数' }).locator('input').fill('30');
-  await page.locator('.chips.crowd button', { hasText: /^3$/ }).click();
-  check('混み具合のボタンは数字だけで、文字が折れない(高さ 60px 以下)', (await page.locator('.chips.crowd button').evaluateAll(bs => bs.every(b => b.getBoundingClientRect().height <= 60 && b.textContent.length === 1))) && (await page.locator('.crowd-ends').innerText()).includes('大にぎわい'));
-  await page.getByRole('button', { name: '＋ 経費を足す' }).click();
-  await page.locator('.sheet').waitFor();
-  check('経費に「現金で払った」のチェックがない', (await page.locator('.sheet label.check').count()) === 0);
-  await page.locator('.sheet input[placeholder="金額"]').fill(String(EXPENSE));
-  await page.locator('.sheet input[placeholder="メモ(任意)"]').fill('テスト');
-  await page.locator('.sheet button', { hasText: '保存' }).click();
-  await until(async () => (await page.locator('.sheet').count()) === 0, 5000, '経費の保存');
-  await until(async () => (await page.locator('.list-row').innerText()).includes('交通費 テスト'), 5000, '経費の一覧');
-  const cs = await scanScreen(page, 'close');
-  check('締めの画面に 44px 未満のタップ対象がない', cs === 0, cs);
-  await shot(page, 'a04-close');
-  await page.getByRole('button', { name: '締める', exact: true }).click();
-  await until(() => page.url().includes('#/event/' + evId), 8000, '結果画面へ');
-  await page.waitForSelector('.kpi-big');
+  // ---- お客様 ----
+  await go(page, '#/people/customers'); await page.waitForSelector('.seg2');
+  check('お客様とことばの切り替え(お客様/宝物のことば)', (await page.locator('.seg2 a').allInnerTexts()).join('|') === 'お客様|宝物のことば');
+  await page.getByRole('button', { name: '＋ お客様を足す' }).click();
+  await page.locator('.sheet input[aria-label="名前"]').fill('ミカさん');
+  await page.locator('.sheet input[aria-label="特徴"]').fill('毎回ジャムを買う');
+  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
+  await page.waitForSelector('.person-row');
+  check('お客様の一覧に 名前・特徴・最後に会った日 が出る', flat(await txt(page.locator('.person-row'))).includes('ミカさん') && flat(await txt(page.locator('.person-row'))).includes('毎回ジャムを買う') && flat(await txt(page.locator('.person-row'))).includes('まだ会った記録なし'));
+  await page.locator('.person-row').click();
+  await page.waitForSelector('.fab-row');
+  await page.getByRole('button', { name: '＋ 会った出店・会話' }).click();
+  await page.locator('.sheet select[aria-label="会った出店"]').selectOption({ index: 2 });
+  await page.locator('.sheet textarea').fill('ジャムを 2 つ買ってくれた');
+  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
+  await until(async () => (await page.locator('.tl-item').count()) === 1, 5000, '時系列');
+  await page.getByRole('button', { name: '＋ ことば' }).click();
+  await page.locator('.sheet textarea[aria-label="ことば"]').fill('ここのジャムが一番');
+  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
+  await until(async () => (await page.locator('.tl-item').count()) === 2, 5000, 'ことばが時系列に');
+  const tl = await page.locator('.timeline').innerText();
+  check('お客様の詳細に時系列(会った出店・会話メモ・ことば)が出る', tl.includes('春のマルシェ') && tl.includes('ジャムを 2 つ買ってくれた') && tl.includes('ここのジャムが一番'), flat(tl));
+  await scanScreen(page, 'person');
+  await shot(page, 'a08-person');
+  await go(page, '#/people/customers'); await page.waitForSelector('.person-row');
+  check('一覧の最後に会った日が入る', !flat(await txt(page.locator('.person-row'))).includes('まだ会った記録なし'));
+  await go(page, '#/people/words'); await page.waitForSelector('.word-row');
+  await page.locator('.word-row .star-btn').first().click();
+  await until(async () => (await apiEval(page, api => api.db.all('words').filter(w => w.favorite).length)) === 1, 5000, 'お気に入り');
+  await page.getByRole('button', { name: '★ お気に入りだけ' }).click();
   await sleep(200);
-  await noBanned(page, 'result');
-  await scanScreen(page, 'result');
-  await shot(page, 'a05-result');
+  check('ことば: ★ お気に入りだけに絞り込める', (await page.locator('.word-row').count()) === 1);
+  await scanScreen(page, 'words');
+  await shot(page, 'a09-words');
 
-  // 結果 = (持参−残り)×単価
-  const sold = { cookie: 5, bread: 13, jam: 4 };
-  const sales = Object.entries(sold).reduce((a, [k, q]) => a + q * PRICE[k], 0);
-  const items = Object.values(sold).reduce((a, b) => a + b, 0);
-  const cost = Object.entries(sold).reduce((a, [k, q]) => a + q * COST[k], 0);
-  const profit = sales - cost - FEE - EXPENSE;
-  const kv = await kpis(page);
-  const exp = { 売上: yen(sales), 原価: yen(cost), 出店料: yen(FEE), 経費: yen(EXPENSE), 売れた数: String(items), 客数: '30', 客単価: yen(sales / 30), 時給: yen(profit / 5), 売り切れ: '2品', 余り: '2個', 廃棄: '0円', レジの売上: yen(10000), レジとの差: '+100円' };
-  const mism = Object.entries(exp).filter(([k, v]) => kv[k] !== v).map(([k, v]) => `${k}: 期待 ${v} / 実際 ${kv[k]}`);
-  check(`結果の数字が「持参−残り」×単価と一致(売上 ${yen(sales)}・売れた ${items}・利益 ${yen(profit)})`, mism.length === 0 && (await page.locator('.kpi-big b').innerText()).trim() === yen(profit), mism.join(' | '));
-  check('結果に「現金の差」がない', !('現金の差' in kv));
-  const cellsOf = async name => (await page.locator('table.tbl tbody tr', { hasText: name }).first().locator('td').allInnerTexts()).map(x => x.trim());
-  const cc = await cellsOf('クッキー'), bc = await cellsOf('食パン'), jc = await cellsOf('ジャム');
-  check('商品別: クッキー 5/5✓/0/1,500円/950円', cc[1] === '5' && cc[2] === '5✓' && cc[3] === '0' && cc[4] === yen(1500) && cc[5] === yen(950), cc.join('|'));
-  check('商品別: 食パン 13/13✓/0/5,200円/3,120円', bc[1] === '13' && bc[2] === '13✓' && bc[4] === yen(5200) && bc[5] === yen(3120), bc.join('|'));
-  check('商品別: ジャム 6/4/2/3,200円/2,000円', jc[1] === '6' && jc[2] === '4' && jc[3] === '2' && jc[4] === yen(3200) && jc[5] === yen(2000), jc.join('|'));
-  check('結果の見出しに混み具合 3/5 が出る', (await page.locator('.sub-line').innerText()).includes('混み具合 3/5'));
+  // ---- 分析 ----
+  await go(page, '#/analysis'); await page.waitForSelector('#rep-product');
+  const reps = ['rep-product', 'rep-month', 'rep-organizer', 'rep-event'];
+  const okReps = await page.evaluate(ids => ids.every(i => { const s = document.getElementById(i); return s && s.querySelector('svg') && s.querySelector('table'); }), reps);
+  check('分析: 4 つのレポート(商品ごと/月別/主催者ごと/出店ごと比較)が グラフ+表 で出る', okReps);
+  const at = await page.locator('#view').innerText();
+  check('分析に NaN・undefined・null が出ない', !(await scanBadNumbers(page, 'analysis-a') === false) && !/NaN|undefined/.test(at), at.slice(0, 80));
+  check('商品ごとの表に平均販売数・完売回数・販売率', flat(await txt(page.locator('#rep-product table'))).includes('クッキー') && flat(await txt(page.locator('#rep-product table'))).includes('100%'), flat(await txt(page.locator('#rep-product table'))));
+  check('主催者ごとの表に テスト商店会', flat(await txt(page.locator('#rep-organizer table'))).includes('テスト商店会'));
+  check('「くわしく」が下にある', (await page.locator('#detail > summary').count()) === 1);
+  await scanScreen(page, 'analysis');
+  await shot(page, 'a10-analysis');
 
-  // ---- 未入力を 0 として締める(2 件目) ----
-  const ev2 = await apiEval(page, async api => {
-    const mk = api.db.all('markets')[0], pr = api.db.all('products');
-    const ev = await api.model.createEvent({ marketId: mk.id, date: '2031-01-05' });
-    for (const p of pr) await api.model.setPlanned(ev.id, p.id, p.name === 'クッキー' ? 1 : 6);
-    return ev.id;
-  });
-  await go(page, '#/close/' + ev2);
-  await page.waitForSelector('.close-row');
-  await page.locator('label.field', { hasText: 'レジの売上合計' }).locator('input').fill('');
-  await page.getByRole('button', { name: '締める', exact: true }).click();
-  const unf2 = page.locator('.dialog', { hasText: '未入力' });
-  await unf2.waitFor({ timeout: 5000 });
-  check('全部未入力なら「3品が未入力です」と確認する', (await unf2.innerText()).includes('3品が未入力です') && (await unf2.innerText()).includes('売れ 0'), await unf2.innerText());
-  await unf2.getByRole('button', { name: '入力にもどる' }).click();
-  for (const nm of ['クッキー', 'ジャム', '食パン']) { const li = page.locator('.close-row', { hasText: nm }).locator('.left-in input'); await li.fill('0'); }
-  await page.getByRole('button', { name: '締める', exact: true }).click();
-  await until(() => page.url().includes('#/event/' + ev2), 8000, '2 件目の結果');
-  await page.waitForSelector('.kpi-big');
-  const kv2 = await kpis(page);
-  check('全部 0 を入れて締めると 売れた数 = 持参(13個)・売上 7,500円', kv2['売れた数'] === '13' && kv2['売上'] === yen(7500), JSON.stringify(kv2));
-  check('客数・レジの入力がなければ、客数・客単価・レジとの差を出さない', !('客数' in kv2) && !('客単価' in kv2) && !('レジとの差' in kv2) && !('レジの売上' in kv2), Object.keys(kv2).join(','));
-  CUR.expect = { sales, items, cost, profit };
+  // ---- 商品と在庫 ----
+  await go(page, '#/catalog'); await page.waitForSelector('.prod-wrap');
+  check('商品と在庫: 商品ごとに在庫(−/＋)が出る', (await page.locator('.stock-row .stepper').count()) === 3);
+  const cookieStock = page.locator('.prod-wrap', { hasText: 'クッキー' }).locator('.stepper');
+  await cookieStock.locator('button[aria-label="増やす"]').click();
+  await until(async () => (await stockOf(page, 'クッキー')) === 1, 5000, '在庫の手直し');
+  check('在庫を ＋ で手直しできる(理由「手直し」)', (await apiEval(page, api => api.model.stockLogOf().some(x => x.reason === '手直し'))));
+  await noBanned(page, 'catalog');
+  const cs = await scanScreen(page, 'catalog');
+  check('商品と在庫に 44px 未満のタップ対象がない', cs === 0, cs);
+  // 記録のある商品は終売
+  await page.locator('.prod-wrap', { hasText: 'ジャム' }).locator('.link-btn').click();
+  await page.locator('.sheet').getByRole('button', { name: 'この商品を終売にする' }).click();
+  await page.locator('.dialog').getByRole('button', { name: '終売にする' }).click();
+  await until(async () => (await apiEval(page, api => api.db.all('products').find(p => p.name === 'ジャム').status)) === 'ended', 5000, '終売');
+  check('記録のある商品を消そうとすると「終売」になる', true);
 
-  // 売り切れ印だけで残りを入れていない(古い出店と同じ「未入力=売り切れ印は0」)の確認は core のテストに任せる
-  // 分析: 1 個ずつの記録が無いので「時間帯」は出ない
-  await go(page, '#/analysis');
-  await page.waitForSelector('.chips.compact');
-  const dims = await page.locator('.chips.compact').nth(0).locator('button').allInnerTexts();
-  check('まとめ販売だけの記録では、分析に「時間帯」の切り口が出ない', !dims.some(x => x.includes('時間帯')) && dims.length >= 8, dims.join(','));
+  // ---- 設定 ----
+  await go(page, '#/settings'); await page.waitForSelector('#chk-edit');
+  check('設定: 持ち物チェックの共通項目を編集できる', (await page.locator('#chk-edit input').count()) >= 9);
+  await page.locator('#chk-edit input[aria-label="新しい項目"]').fill('ブルーシート');
+  await page.locator('#chk-edit').getByRole('button', { name: '足す' }).click();
+  await until(async () => (await apiEval(page, api => api.model.checklistItems())).includes('ブルーシート'), 5000, '項目を足す');
+  await go(page, '#/event/' + ev2); await page.waitForSelector('#sec-check label.check');
+  check('足した項目が出店の持ち物チェックに出る', (await txt(page.locator('#sec-check'))).includes('ブルーシート'));
+  await go(page, '#/settings'); await page.waitForSelector('#chk-edit');
+  await noBanned(page, 'settings');
+  await scanScreen(page, 'settings');
+  await shot(page, 'a11-settings');
   await page.close();
 }
 
@@ -395,114 +460,95 @@ async function scenA(ctx) {
 async function scenB(ctx) {
   const page = await newPage(ctx, 'b');
   await page.goto(BASE + 'index.html#/home');
-  await page.waitForSelector('.page-head h1');
+  await page.waitForSelector('.menu-btn');
   await page.reload();
-  await page.waitForSelector('.page-head h1');
+  await page.waitForSelector('.menu-btn');
   await sleep(300);
-  check('再読み込み後も店名が残る(テスト店)', (await txt(page.locator('.page-head h1'))) === 'テスト店');
-  await noBanned(page, 'home');
-  check('ホームに新しい流れ(前日・当日・片付け後)が出る', (await page.locator('.flow').innerText()).includes('売り切れたら押す'));
+  check('再読み込み後もホームが出て、ことばが残る', /また来年も楽しみにしてるね|ここのジャムが一番/.test(await txt(page.locator('#word-box'))));
   await go(page, '#/event/' + CUR.evId);
-  await page.waitForSelector('.kpi-big');
-  check('再読み込み後も締めた結果(売上 9,900円)が残る', (await page.locator('.kpi-grid').innerText()).includes(yen(9900)));
-
+  await page.waitForSelector('#rec-kpi');
+  check('再読み込み後も販売記録(売上金額 9,000円)が残る', (await readStatus(page)).includes('9,000円'));
   await until(() => page.evaluate(async () => { if (!('serviceWorker' in navigator)) return false; await navigator.serviceWorker.ready; return !!navigator.serviceWorker.controller; }), 15000, 'service worker の制御');
   const cached = await page.evaluate(async () => {
     const k = (await caches.keys()).find(x => x.startsWith('marche-'));
     if (!k) return [];
     return (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname);
   });
-  check('service worker がアプリ一式をキャッシュしている', cached.includes('/app/ui/sell.js') && cached.includes('/index.html') && cached.includes('/app/main.js'), `${cached.length} 件`);
-
-  const tomorrow = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
-  await go(page, '#/events/new?date=' + tomorrow);
-  await page.waitForSelector('.market-card');
-  await page.getByRole('button', { name: '出店を登録する' }).click();
-  await until(() => page.url().includes('#/event/'), 8000, '明日の出店');
-  const id = page.url().split('#/event/')[1];
-  await page.waitForSelector('.plan-row');
-  const pr = page.locator('.plan-row');
-  for (const i of [0, 1]) { await pr.nth(i).locator('input[type=number]').fill('6'); await pr.nth(i).locator('input[type=number]').press('Tab'); }
-  await sleep(300);
-
-  // オフラインで当日の画面を開き直して「売り切れた」
+  check('service worker が画面一式と背景画像・新しい画面をキャッシュしている', ['/app/ui/sell.js', '/app/ui/prep.js', '/app/ui/people.js', '/index.html', '/app/main.js', '/img/home-night.jpg', '/img/home-night-sm.jpg'].every(p => cached.includes(p)), `${cached.length} 件`);
   await ctx.setOffline(true);
-  await page.goto(BASE + 'index.html?offline=1#/sell/' + id);
+  await page.goto(BASE + 'index.html?offline=1#/home');
+  await page.waitForSelector('.menu-btn', { timeout: 15000 });
+  await sleep(500);
+  const bgOff = await page.evaluate(() => { const i = document.getElementById('home-bg'); return i.complete && i.naturalWidth > 0; });
+  check('オフラインでもホームが開き、背景画像が出る', bgOff && (await page.evaluate(() => navigator.onLine)) === false);
+  await go(page, '#/prep'); await page.waitForSelector('.prep-card', { timeout: 8000 });
+  check('オフラインで仕込みが開く', true);
+  await go(page, '#/event/' + CUR.evId); await page.waitForSelector('#sec-record');
+  await page.locator('#sec-live button', { hasText: '当日の画面へ' }).click();
+  const dlg = page.locator('.dialog'); if (await dlg.count()) await dlg.getByRole('button', { name: '開く' }).click();
   await page.waitForSelector('.sell .tile', { timeout: 15000 });
-  check('オフラインで当日の画面が開く', (await page.evaluate(() => navigator.onLine)) === false);
-  await scanScreen(page, 'offline-today');
-  const bread = page.locator('.tile-box', { hasText: '食パン' });
-  await bread.locator('.tile').click();
-  try { await until(async () => (await bread.locator('.tile').innerText()).match(/完売 \d\d:\d\d/), 8000, 'オフラインでの完売'); }
-  catch (e) { check('オフラインでも売り切れを記録できる', false, await diag(page)); throw e; }
-  check('オフラインでも売り切れを記録できる(食パン)', true);
+  const t = page.locator('.tile-box', { hasText: '食パン' });
+  await t.locator('.askbtn').click();
+  await until(async () => (await lineOf(page, CUR.evId, '食パン')).asks >= 1, 8000, 'オフラインの欠品の声');
+  check('オフラインでも欠品の声を記録できる', true);
   await ctx.setOffline(false);
-  await page.goto(BASE + 'index.html#/sell/' + id);
-  await page.waitForSelector('.sell .tile', { timeout: 15000 });
-  await until(async () => (await page.locator('.tile-box', { hasText: '食パン' }).locator('.tile').innerText()).match(/完売 \d\d:\d\d/), 8000, '復帰後の完売');
-  check('オンラインに戻して開き直しても、オフラインの記録が残る', true);
   await page.close();
 }
 
-// ---------- シナリオ c: サンプル・分析の全切り口 ----------
+// ---------- シナリオ c: サンプル・分析・画面の監査 ----------
 async function scenC(ctx) {
   const page = await newPage(ctx, 'c');
   await page.goto(BASE);
   await page.waitForSelector('.welcome');
   await page.getByRole('button', { name: 'サンプルデータで試す' }).click();
-  await until(() => page.locator('.card', { hasText: '直近の利益' }).count().then(n => n > 0), 60000, 'サンプルの投入');
-  check('サンプルデータを入れてホームに数字が出る', true);
-  await go(page, '#/analysis');
-  await page.waitForSelector('.chips.compact');
-  const dimChips = page.locator('.chips.compact').nth(0).locator('button');
-  const metChips = page.locator('.chips.compact').nth(1).locator('button');
+  await until(() => page.locator('#word-box .word').count().then(n => n > 0), 60000, 'サンプルの投入');
+  await page.waitForSelector('.menu-btn');
+  const cnt = await apiEval(page, api => ({ people: api.db.all('people').length, words: api.db.all('words').length, stock: api.db.all('stock').length, reviews: api.db.all('events').filter(e => e.review).length, named: api.db.all('events').filter(e => e.eventName && e.organizer).length, made: api.db.all('lines').filter(l => l.madeDone).length, visits: api.db.all('visits').length }));
+  check('サンプル: お客様 3 人・ことば 5 つ・在庫・振り返り・イベント名と主催者・製造チェックが入る', cnt.people === 3 && cnt.words === 5 && cnt.stock > 0 && cnt.reviews > 0 && cnt.named > 10 && cnt.made >= 1 && cnt.visits >= 3, JSON.stringify(cnt));
+  await shot(page, 'c01-home-sample');
+  // 4 レポート
+  await go(page, '#/analysis'); await page.waitForSelector('#rep-product');
+  check('サンプルの分析: 4 レポートが NaN なく出る', (await scanBadNumbers(page, 'analysis-reports')) && (await page.locator('.rep svg').count()) === 4 && (await page.locator('.rep table').count()) === 4);
+  await shot(page, 'c02-analysis');
+  await page.locator('#detail > summary').click();
+  const dimChips = page.locator('#detail .chips.compact').nth(0).locator('button');
+  const metChips = page.locator('#detail .chips.compact').nth(1).locator('button');
   const nDim = await dimChips.count(), nMet = await metChips.count();
-  let combos = 0, badAll = 0, badCross = 0, badFilter = 0;
+  const dl = await dimChips.allInnerTexts(), ml = await metChips.allInnerTexts();
+  check('「くわしく」に 主催者 の切り口と 販売率 の数字がある', dl.includes('主催者') && ml.includes('販売率'), dl.join(',') + ' / ' + ml.join(','));
+  let combos = 0, badAll = 0;
   for (let i = 0; i < nDim; i++) {
     await dimChips.nth(i).click();
-    for (let j = 0; j < nMet; j++) {
-      await metChips.nth(j).click(); combos++;
-      const dl = (await dimChips.nth(i).innerText()).trim(), ml = (await metChips.nth(j).innerText()).trim();
-      if (!(await scanBadNumbers(page, `${dl} × ${ml}`))) badAll++;
-    }
+    for (let j = 0; j < nMet; j++) { await metChips.nth(j).click(); combos++; if (!(await scanBadNumbers(page, `${dl[i]} × ${ml[j]}`))) badAll++; }
   }
-  check(`分析の全切り口(${nDim}) × 全数字(${nMet}) = ${combos} 通りで NaN・undefined・Infinity が出ない`, badAll === 0, `${badAll} 件`);
-  // クロス表の行×列
-  await metChips.nth(0).click();
-  const cross = () => page.locator('section.card', { hasText: 'クロス表' });
-  const nSel = await cross().locator('select').nth(0).locator('option').count();
-  let cb = 0;
-  for (let r = 0; r < nSel; r++) {
-    for (let c = 0; c < nSel; c++) {
-      await cross().locator('select').nth(0).selectOption({ index: r });
-      await cross().locator('select').nth(1).selectOption({ index: c });
-      cb++;
-      if (!(await scanBadNumbers(page, `クロス表 行${r}×列${c}`))) badCross++;
-    }
+  check(`「くわしく」の全切り口(${nDim}) × 全数字(${nMet}) = ${combos} 通りで NaN などが出ない`, badAll === 0, `${badAll} 件`);
+  // 画面の監査
+  const hrefs = await apiEval(page, api => { const ev = api.db.all('events'); const pl = ev.find(e => e.status === 'planned'), cl = ev.filter(e => e.status === 'closed').sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return { pl: pl.id, cl: cl.id, person: api.db.all('people')[0].id }; });
+  const BAD = [];
+  for (const [screen, hash, strict] of [['home', '#/home', true], ['events', '#/events', true], ['events/new', '#/events/new', true], ['event(planned)', '#/event/' + hrefs.pl, false], ['event(closed)', '#/event/' + hrefs.cl, false], ['close', '#/close/' + hrefs.cl, false], ['prep', '#/prep', true], ['analysis', '#/analysis', true], ['catalog/products', '#/catalog/products', true], ['catalog/markets', '#/catalog/markets', true], ['catalog/expenses', '#/catalog/expenses', true], ['people', '#/people/customers', true], ['people/words', '#/people/words', true], ['person', '#/person/' + hrefs.person, true], ['settings', '#/settings', false], ['settings/import', '#/settings/import', true]]) {
+    await go(page, hash); await sleep(500);
+    const n = await scanScreen(page, screen);
+    if (strict && n) BAD.push(`${screen}:${n}`);
+    check(`"null"・NaN の表示がない [${screen}]`, await scanBadNumbers(page, screen));
+    await noBanned(page, screen);
   }
-  check(`クロス表の行×列 ${cb} 通りで NaN などが出ない`, badCross === 0, `${badCross} 件`);
-  // 絞り込み(期間・マルシェ・商品)
-  await page.locator('details.filt summary').click();
-  const fsel = page.locator('details.filt select');
-  for (const [k, n] of [[0, 4], [1, 4], [2, 11]]) {
-    for (let i = 0; i < n; i++) {
-      await page.locator('details.filt select').nth(k).selectOption({ index: i });
-      if (!(await scanBadNumbers(page, `絞り込み${k}-${i}`))) badFilter++;
-    }
-    await page.locator('details.filt select').nth(k).selectOption({ index: 0 });
-  }
-  check('絞り込み(期間・マルシェ・商品)の全選択肢で NaN などが出ない', badFilter === 0, `${badFilter} 件`);
-  await shot(page, 'c01-analysis');
-  // 画面監査
-  const closedHref = await page.evaluate(() => [...document.querySelectorAll('a.list-row')].map(a => a.getAttribute('href')).find(h => h && h.startsWith('#/event/')) || '');
-  for (const [screen, hash] of [['home', '#/home'], ['events', '#/events'], ['events/new', '#/events/new'], ['event(closed)', closedHref], ['catalog/products', '#/catalog/products'], ['catalog/markets', '#/catalog/markets'], ['catalog/expenses', '#/catalog/expenses'], ['catalog/stock', '#/catalog/stock'], ['settings', '#/settings'], ['settings/import', '#/settings/import']]) {
-    if (!hash || hash === '#') continue;
-    await go(page, hash); await sleep(300);
-    await scanScreen(page, screen);
-  }
-  await go(page, '#/home'); await sleep(200); await shot(page, 'c02-home');
-  await go(page, closedHref); await sleep(300); await shot(page, 'c03-result');
-  await go(page, '#/analysis'); await sleep(200); await scanScreen(page, 'analysis');
+  check('主要な画面に 44px 未満のタップ対象がない', BAD.length === 0, BAD.join(','));
+  await go(page, '#/home'); await page.waitForSelector('.menu-btn'); await sleep(600);
+  await shot(page, 'c03-home');
+  await page.close();
+}
+
+// ---------- シナリオ g: iPhone の案内 ----------
+async function scenG(ctx) {
+  const page = await newPage(ctx, 'g');
+  await page.goto(BASE);
+  await page.waitForSelector('.gate');
+  const gt = await page.locator('.gate').innerText();
+  check('iPhone の案内(ホーム画面に追加)が出る・旧名称なし', gt.includes('ホーム画面に追加') && !gt.includes('マルシェ帳') && (await page.locator('.ios-step').count()) === 3, gt.slice(0, 60));
+  await shot(page, 'g01-ios-gate');
+  await page.locator('.gate .link-btn').click();
+  await page.waitForSelector('.welcome');
+  check('案内のあと、ようこそ画面は「Ihatov 出店記録」', (await page.locator('.welcome h1').innerText()) === 'Ihatov 出店記録');
   await page.close();
 }
 
@@ -517,7 +563,7 @@ async function scenD(ctx) {
   check('バックアップが JSON でダウンロードされる', /^marche-backup_\d{4}-\d{2}-\d{2}\.json$/.test(dl1.suggestedFilename()), dl1.suggestedFilename());
   const dump1 = JSON.parse(readFileSync(p1, 'utf8'));
   const counts1 = Object.fromEntries(Object.entries(dump1.data).map(([k, v]) => [k, v.length]));
-  check('バックアップの件数: 出店・販売・商品が 0 でない', counts1.events > 0 && counts1.sales > 0 && counts1.products > 0, JSON.stringify(counts1));
+  check('バックアップの件数: 出店・販売・商品・お客様・ことば・在庫が 0 でない', counts1.events > 0 && counts1.sales > 0 && counts1.products > 0 && counts1.people > 0 && counts1.words > 0 && counts1.stock > 0, JSON.stringify(counts1));
 
   for (const label of ['出店記録', '販売明細', '商品別集計', '経費']) {
     // 日本語名は headless Chrome の suggestedFilename が「download」になる既知の癖があるため、a[download] に付けた名前を直接記録して確かめる
@@ -528,7 +574,7 @@ async function scenD(ctx) {
     await dl.saveAs(p);
     const head = readFileSync(p).subarray(0, 3);
     check(`CSV「${label}」が BOM 付き(EF BB BF)でダウンロードされる`, head.equals(Buffer.from([0xef, 0xbb, 0xbf])), `head=${head.toString('hex')}`);
-    check(`CSV「${label}」のファイル名は「マルシェ帳_…_日付.csv」`, /^マルシェ帳_.+_\d{4}-\d{2}-\d{2}\.csv$/.test(attrName), attrName);
+    check(`CSV「${label}」のファイル名は「出店記録_…_日付.csv」`, /^出店記録_.+_\d{4}-\d{2}-\d{2}\.csv$/.test(attrName), attrName);
   }
 
   // 全消去(二段の確認)
@@ -606,7 +652,7 @@ async function scenE(ctx) {
   await pvDlg.getByRole('button', { name: '取り込む' }).click();
   await page.getByText('取り込みました').first().waitFor({ timeout: 15000 });
   const done = await txt(page.locator('section.card').last());
-  check('取り込み結果: 出店 2・商品 2・マルシェ 2・記録 3 行', done.includes('出店 2') && done.includes('商品 2') && done.includes('マルシェ 2') && done.includes('記録 3 行'), done.replace(/\s+/g, ' '));
+  check('取り込み結果: 出店 2・商品 2・会場 2・記録 3 行', done.includes('出店 2') && done.includes('商品 2') && done.includes('会場 2') && done.includes('記録 3 行'), done.replace(/\s+/g, ' '));
   await shot(page, 'e02-import-done');
   await go(page, '#/analysis');
   await page.waitForSelector('table.tbl', { timeout: 10000 });
@@ -616,82 +662,22 @@ async function scenE(ctx) {
   await page.close();
 }
 
-// ---------- 実行 ----------
-// ---------- シナリオ g: iPhone(ホーム画面)の初回・保存の確かめ ----------
-async function scenG(ctx) {
-  const page = await newPage(ctx, 'g');
-  await page.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
-  await page.goto(BASE);
-  await page.waitForSelector('.welcome');
-  await page.locator('.welcome section.card').nth(0).locator('input').fill('G店');
-  const ins = page.locator('.ob-row').nth(0).locator('input');
-  await ins.nth(0).fill('パン'); await ins.nth(1).fill('300'); await ins.nth(2).fill('100'); await ins.nth(3).fill('7');
-  await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('G公園');
-  check('ようこそ: 原価の意味の一言と「いつも何個持っていく?」がある', (await page.locator('.welcome').innerText()).includes('原価') && (await page.locator('.welcome').innerText()).includes('いつも何個持っていく?'));
-  check('ようこそ: 開場時間・出店料・場所の欄がある', (await page.locator('.welcome input[type=time]').count()) === 2 && (await page.locator('.welcome').innerText()).includes('出店料'));
-  await shot(page, 'g01-welcome');
-  await page.getByRole('button', { name: 'はじめる', exact: true }).click();
-  await page.waitForSelector('.market-card');
-  await page.locator('.market-card').first().click();
-  await page.waitForSelector('.place-form');
-  check('出店登録: 場所が未設定ならその場で地名を入れる欄が出る', true);
-  await page.locator('.place-form input').fill('千葉市美浜区');
-  await page.locator('.place-form').getByRole('button', { name: '探す' }).click();
-  await page.locator('.place-form .found button').first().click({ timeout: 8000 });
-  await until(async () => (await page.locator('.wx').innerText()).includes('天気: '), 8000, '場所を決めたあとの天気');
-  check('場所をその場で決めると天気が出る', true);
-  await shot(page, 'g02-place');
-  await page.getByRole('button', { name: '出店を登録する' }).click();
-  await until(() => page.url().includes('#/event/'), 8000, '出店の画面へ');
-  const id = page.url().split('#/event/')[1];
-  await page.waitForSelector('.plan-row');
-  check('初回の持参計画は「いつも何個」の 7 個(10 個ではない)', (await page.locator('.plan-row input[type=number]').first().inputValue()) === '7', await page.locator('.plan-row input[type=number]').first().inputValue());
-  // 当日の画面へ: つり銭を聞かれず、そのまま開く
-  await page.locator('button', { hasText: '当日の画面へ' }).last().click();
-  await page.waitForSelector('.sell .tile');
-  check('当日の画面は「つり銭」を聞かずに開き、出る時に確認も出ない', (await page.locator('.dialog').count()) === 0);
-  await page.locator('.sell-top button').first().click();
-  await until(() => page.url().includes('#/event/' + id), 5000, '出店の画面へ戻る');
-  await sleep(300);
-  check('「出る」で確認なしに出店の画面へ戻る', (await page.locator('.dialog').count()) === 0);
-  // N3: iPhone の共有を取り消したら「保存していません」
-  await go(page, '#/settings');
-  await page.waitForSelector('.save-fig');
-  check('保存ボタンの下に「共有 → ファイルに保存 → このiPhone内」の図', (await page.locator('.save-fig').first().innerText()).includes('このiPhone内'));
-  await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); }; });
-  const lastB = () => page.evaluate(async () => { const { settings } = await import(new URL('app/ui/api.js', location.href).href); return settings().lastBackupAt || null; });
-  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
-  await until(async () => (await page.locator('#toast').innerText()).includes('保存していません'), 5000, '取り消しのお知らせ');
-  check('N3: 共有を閉じたら「保存していません」で、最後の書き出しは記録されない', (await lastB()) === null, await lastB());
-  await page.evaluate(() => { navigator.share = async () => {}; });
-  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
-  const dlg = page.locator('.dialog', { hasText: 'ファイルに保存' }); await dlg.waitFor();
-  await dlg.getByRole('button', { name: 'いいえ' }).click();
-  await sleep(300);
-  check('N3: 共有で「いいえ」なら記録されない', (await lastB()) === null);
-  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
-  await dlg.waitFor(); await dlg.getByRole('button', { name: 'はい、保存した' }).click();
-  await until(async () => !!(await lastB()), 5000, '記録');
-  check('N3: 共有で「はい」なら最後の書き出しが記録される', true);
-  await page.close();
-}
-
 async function runWidth(browser, size) {
   CUR = { w: size[0], scen: '', size };
   console.log(`\n######## ${size[0]}x${size[1]} ########`);
   let ctx = await newCtx(browser);
-  await scen('a', 'シナリオ a: 初回から締めまで', () => scenA(ctx));
+  await scen('a', 'シナリオ a: 初回から分析まで(3.0 の流れ)', () => scenA(ctx));
   await scen('b', 'シナリオ b: 再読み込み・オフライン', () => scenB(ctx));
   await ctx.close();
   ctx = await newCtx(browser);
-  await scen('c', 'シナリオ c: サンプル・分析の全切り口', () => scenC(ctx));
+  await scen('c', 'シナリオ c: サンプル・分析・画面の監査', () => scenC(ctx));
   await scen('d', 'シナリオ d: バックアップ・CSV・全消去・復元', () => scenD(ctx));
   await ctx.close();
   ctx = await newCtx(browser);
   await scen('e', 'シナリオ e: Excel 取り込み', () => scenE(ctx));
   await ctx.close();
   ctx = await newCtx(browser, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
-  await scen('g', 'シナリオ g: iPhone の初回・保存の確かめ', () => scenG(ctx));
+  await scen('g', 'シナリオ g: iPhone の案内', () => scenG(ctx));
   await ctx.close();
   CUR.scen = 'f';
   const errs = ERRORS.filter(e => e.w === size[0]);

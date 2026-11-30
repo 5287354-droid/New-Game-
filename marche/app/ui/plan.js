@@ -135,7 +135,7 @@ async function planScreen(root, ev0) {
         : h('span', { class: 'num' }, h('b', null, tgt), ' 個', l.planned !== tgt ? h('small', null, ` (持参 ${l.planned})`) : null);
       mark(); markZero();
       rows.append(h('div', { class: 'target-row', 'data-pid': p.id }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'info' }, h('div', { class: 'nm' }, h('b', null, p.name), ' ', badge, stock != null && h('small', null, ` 在庫 ${stock}`)), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, ctl)));
+        h('div', { class: 'info' }, h('div', { class: 'nm' }, h('b', null, p.name), ' ', badge, editable && stock != null && h('small', null, ` 在庫 ${stock}`)), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, ctl)));
     });
     calc();
     return h('section', { class: 'card', id: 'sec-target' }, h('h2', null, '目標持ち込み数'), termNote('rec', '「おすすめ」は、これまでの記録から計算した「持っていくとよい数」です。最初はおすすめの数が入っています。記録が少ないうちは「目安」です。'),
@@ -193,9 +193,9 @@ async function planScreen(root, ev0) {
       k('販売数', s.carried > 0 ? `${num(s.soldCount)} / ${num(s.carried)} 個` : num(s.soldCount) + ' 個'), k('販売率', pct(s.sellRate)),
       k('会計数', s.accounts != null ? num(s.accounts) + ' 件' : '-'), k('売上金額', yen(s.salesAmount) + (s.salesSource === 'calc' ? '(計算)' : ''))));
     const pr = r => { const p = productOf(r.productId) || { name: '?', emoji: '' }; return h('div', { class: 'ans-row' }, h('div', { class: 'grow' }, h('b', null, `${p.emoji} ${p.name}`), h('small', null, `販売 ${r.sold} / 持ち込み ${r.planned}` + (r.sellRate != null ? `(${pct(r.sellRate)})` : ''))), h('span', { class: 'badge ' + (r.leftover > 0 ? 'left' : 'sold') }, r.leftover > 0 ? `売れ残り ${r.leftover}` : '完売')); };
-    if (s.soldOutProducts.length) sec.append(h('h3', null, '完売 ', h('span', { class: 'badge sold' }, s.soldOutProducts.length + '品')), s.soldOutProducts.map(pr));
-    if (s.leftoverProducts.length) sec.append(h('h3', null, '売れ残り ', h('span', { class: 'badge left' }, s.leftoverProducts.length + '品')), s.leftoverProducts.map(pr));
-    sec.append(saveCard(ev), h('div', { class: 'row wrap' }, h('a', { class: 'btn', href: '#/close/' + id }, '販売記録を直す')),
+    if (s.soldOutProducts.length) sec.append(h('h3', null, '完売 ', h('span', { class: 'badge sold' }, s.soldOutProducts.length + '品')), ...s.soldOutProducts.map(pr));
+    if (s.leftoverProducts.length) sec.append(h('h3', null, '売れ残り ', h('span', { class: 'badge left' }, s.leftoverProducts.length + '品')), ...s.leftoverProducts.map(pr));
+    sec.append(...[saveCard(ev)].filter(Boolean), h('div', { class: 'row wrap' }, h('a', { class: 'btn', href: '#/close/' + id }, '販売記録を直す')),
       h('details', { class: 'fix' }, h('summary', null, 'くわしい結果(利益・おすすめの答え合わせ)'), resultDetails(ev)));
     return sec;
   }

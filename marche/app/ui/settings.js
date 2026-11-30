@@ -34,11 +34,29 @@ export async function restoreFromFile(f) {
 
 export function settingsScreen(root) {
   const st = settings();
-  root.append(pageHead('設定'));
+  root.append(pageHead('設定', { back: '#/home' }));
   const sec = (title, ...kids) => h('section', { class: 'card' }, h('h2', null, title), kids);
 
   const shop = h('input', { type: 'text', value: st.shopName || '' });
   root.append(sec('お店', field('お店の名前', shop), h('button', { class: 'btn', onclick: async () => { await saveSettings({ shopName: shop.value.trim() || 'ihatov' }); toast('保存しました'); } }, '保存')));
+
+  // 持ち物チェックの共通項目
+  const chkBox = h('div', { id: 'chk-edit' });
+  const drawChk = () => {
+    chkBox.innerHTML = '';
+    const items = has(model, 'checklistItems') ? model.checklistItems() : [];
+    items.forEach((it, i) => {
+      const inp = h('input', { type: 'text', value: it, 'aria-label': '項目 ' + (i + 1), onchange: async () => { if (inp.value.trim() && inp.value.trim() !== it) await model.renameChecklistItem(it, inp.value); drawChk(); } });
+      chkBox.append(h('div', { class: 'chk-edit' }, inp,
+        h('button', { class: 'btn sm', 'aria-label': '上へ', disabled: i === 0, onclick: async () => { await model.moveChecklistItem(it, -1); drawChk(); } }, '↑'),
+        h('button', { class: 'btn sm', 'aria-label': '下へ', disabled: i === items.length - 1, onclick: async () => { await model.moveChecklistItem(it, 1); drawChk(); } }, '↓'),
+        h('button', { class: 'btn sm danger', 'aria-label': it + ' を消す', onclick: async () => { await model.removeChecklistItem(it); drawChk(); } }, '消す')));
+    });
+    const add = h('input', { type: 'text', placeholder: '例: ブルーシート', 'aria-label': '新しい項目' });
+    chkBox.append(h('div', { class: 'chk-edit' }, add, h('button', { class: 'btn sm primary', onclick: async () => { if (!add.value.trim()) return; await model.addChecklistItem(add.value); drawChk(); } }, '足す')));
+  };
+  drawChk();
+  root.append(sec('持ち物チェックの共通項目', h('p', { class: 'hint' }, 'すべての出店の「持ち物チェック」に出ます。チェックの状態は出店ごとに残ります。'), chkBox));
 
   root.append(sec('過去の記録を入れる', h('p', { class: 'hint' }, 'Excel(.xlsx)や CSV から、これまでの出店記録を取り込めます。'), h('a', { class: 'btn primary block', href: '#/settings/import' }, 'Excel / CSV から取り込む')));
 
@@ -131,7 +149,7 @@ export function settingsScreen(root) {
 
 // ---- Excel / CSV 取り込み ----
 export function importScreen(root) {
-  root.append(pageHead('取り込み', { back: '#/settings' }));
+  root.append(pageHead('取り込み', { back: '#/settings', backLabel: '設定' }));
   const out = h('div'); root.append(out);
   const file = h('input', { type: 'file', accept: '.xlsx,.xls,.csv,.txt', hidden: true });
   out.append(h('section', { class: 'card' }, h('p', null, '1行に「日付・会場・商品・売れた数」などが入った表を選びます。次の画面で、列の対応を確かめられます。'),

@@ -38,7 +38,7 @@ export function showSaveBand() {
 let blockedGate = null;
 export function showBlocked() {
   if (blockedGate && blockedGate.isConnected) return;
-  blockedGate = gate(h('div', { class: 'gate-ico' }, '🧺'), h('h1', null, 'ほかの画面を閉じてください'),
+  blockedGate = gate(h('div', { class: 'gate-ico' }, '★'), h('h1', null, 'ほかの画面を閉じてください'),
     h('p', { class: 'lead' }, 'ほかの画面で開いている出店記録を閉じてください。'),
     h('p', { class: 'hint' }, 'ホーム画面のアプリ、ほかのタブ、Safari の別のページなど。閉じると、この画面は自動で進みます。記録は消えていません。'));
 }
@@ -68,7 +68,7 @@ function figure() {
     S('rect', { x: 7, y: 7, width: 34, height: 34, rx: 7, fill: 'none', stroke: 'currentColor', 'stroke-width': 3 }),
     S('path', { d: 'M24 15v18M15 24h18', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }));
   const done = S('svg', { viewBox: '0 0 48 48', width: 48, height: 48, 'aria-hidden': 'true' },
-    S('rect', { x: 8, y: 8, width: 32, height: 32, rx: 8, fill: '#2f6b4f' }), S('text', { x: 24, y: 31, 'text-anchor': 'middle', 'font-size': 22, fill: '#fff' }, '🧺'));
+    S('rect', { x: 8, y: 8, width: 32, height: 32, rx: 8, fill: '#16204a' }), S('text', { x: 24, y: 31, 'text-anchor': 'middle', 'font-size': 22, fill: '#f2d58a' }, '★'));
   return h('div', { class: 'ios-fig' }, step('1', isChromeIOS ? '画面の右上の「共有」' : '画面の下の「共有」', share), h('span', { class: 'arrow' }, '›'),
     step('2', '下へスクロールして「ホーム画面に追加」', add), h('span', { class: 'arrow' }, '›'), step('3', 'ホーム画面のアイコンから開く', done));
 }
@@ -86,7 +86,7 @@ export function installGate() {
     }
     if (isIOS) {
       if (sessionStorage.getItem('marche.iosSkip')) return resolve(true);
-      const g = gate(h('div', { class: 'gate-ico' }, '🧺'), h('h1', null, '先にホーム画面に追加してください'),
+      const g = gate(h('div', { class: 'gate-ico' }, '★'), h('h1', null, '先にホーム画面に追加してください'),
         h('p', { class: 'lead' }, 'Safari のまま使うと、しばらくして記録が消えることがあります。先に追加してから、アイコンを開いて使ってください。'),
         figure(),
         isChromeIOS ? h('p', { class: 'hint' }, '共有ボタンは、Chrome の画面の右上にある、四角から矢印が出ているマークです。出てきた一覧を下へスクロールすると「ホーム画面に追加」があります。')

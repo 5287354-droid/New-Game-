@@ -34,7 +34,7 @@ export function prep(root) {
       return h('div', { class: 'prep-row' }, h('div', { class: 'swatch', style: { background: pr.color } }, pr.emoji),
         h('div', { class: 'grow' }, h('b', null, pr.name),
           h('div', { class: 'nums' }, h('span', null, '目標 ', h('b', { class: 'num' }, i.target)), h('span', null, '在庫 ', h('b', { class: 'num' }, i.stock)),
-            h('span', { class: 'make' }, finished ? '' : '作る数 ', finished ? '' : h('b', { class: 'num' }, i.need)))),
+            h('span', { class: 'make' }, finished ? '' : '作る数 ', finished ? '' : h('b', { class: 'num' }, i.need)), !finished && i.needBy > 0 && h('small', null, `この日までに ${i.needBy}`))),
         i.need === 0 && !finished ? h('span', { class: 'badge ok' }, '足りている')
           : h('button', { class: 'btn made-btn' + (finished ? ' on' : ' primary'), 'data-ev': p.eventId, 'data-pid': i.productId, 'data-qty': i.need, 'data-done': finished ? '1' : '', 'aria-pressed': finished, 'aria-label': `${pr.name} 製造完了`, onclick: toggle }, label));
     });

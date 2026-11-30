@@ -115,7 +115,7 @@ export function createDB() {
   const good = () => { status.ok = true; status.error = null; status.blocked = false; };
   const blocked = () => {
     status.blocked = true;
-    for (const f of [...errListeners]) { try { f('ほかの画面のマルシェ帳が開いたままです。閉じてください', 'blocked'); } catch (x) { /* ignore */ } }
+    for (const f of [...errListeners]) { try { f('ほかの画面の出店記録が開いたままです。閉じてください', 'blocked'); } catch (x) { /* ignore */ } }
   };
   const post = msg => { try { if (channel) channel.postMessage({ ...msg, tab: tabId }); } catch (e) { /* ignore */ } };
 

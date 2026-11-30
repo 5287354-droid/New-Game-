@@ -20,7 +20,7 @@ async function call(ns, names, ...args) {
   return f(...args);
 }
 
-export const STORES = ['products', 'markets', 'events', 'lines', 'sales', 'expenses', 'stock', 'settings'];
+export const STORES = ['products', 'markets', 'events', 'lines', 'sales', 'expenses', 'stock', 'settings', 'stockLog', 'people', 'visits', 'words'];
 export const DEFAULT_SETTINGS = {
   id: 'app', shopName: 'ihatov', sheetUrl: '', serviceLevelCap: 0.95, helperMode: false,
   seasons: { spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11], winter: [12, 1, 2] },
@@ -37,6 +37,7 @@ export const readBackupText = file => (file.text ? file.text() : new Promise((re
 export const migrateAfter = async () => {
   try { if (has(model, 'migrateV2')) await model.migrateV2(); } catch (e) { console.error(e); }
   try { if (has(model, 'migrateV3')) await model.migrateV3(); } catch (e) { console.error(e); }
+  try { if (has(model, 'migrateV4')) await model.migrateV4(); } catch (e) { console.error(e); }
 };
 export const restoreText = async (text, mode) => { const r = await ioNS.restoreFromText(text, { mode }); await migrateAfter(); return r; };
 export async function inspectBackup(text) {

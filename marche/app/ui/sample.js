@@ -20,9 +20,9 @@ const PRODUCTS = [
   { key: 'ginger', name: 'ホットジンジャー', category: 'ドリンク', price: 400, cost: 110, emoji: '☕', color: '#e8b4a0', base: 10, shelfDays: 0, f: (m, t) => Math.max(0.1, 1.6 - t / 14) },
 ];
 const MARKETS = [
-  { key: 'A', name: '稲毛海岸 朝市', address: '千葉市美浜区', lat: 35.6406, lon: 140.0735, indoor: false, openTime: '09:00', closeTime: '13:00', feeType: 'fixed', feeFixed: 2000, feePercent: 0, audience: '地元の家族連れ', scale: 1, checklist: ['テント・重り', 'テーブル2台', '紙袋', '保冷バッグ', '値札・POP'] },
-  { key: 'B', name: 'みなとマルシェ', address: '横浜市中区', lat: 35.4437, lon: 139.638, indoor: false, openTime: '10:00', closeTime: '16:00', feeType: 'both', feeFixed: 1000, feePercent: 5, audience: '観光客・カップル', scale: 1.4, checklist: ['テント・重り', 'テーブル2台', '紙袋(大・小)', 'ミニ看板'] },
-  { key: 'C', name: 'ホールdeマルシェ', address: '東京都世田谷区', lat: 35.6465, lon: 139.6533, indoor: true, openTime: '10:00', closeTime: '15:00', feeType: 'percent', feeFixed: 0, feePercent: 10, audience: '近所の方・リピーター', scale: 0.8, checklist: ['テーブルクロス', 'ミニ看板', '紙袋'] },
+  { key: 'A', org: '稲毛海岸商店会', name: '稲毛海岸 朝市', address: '千葉市美浜区', lat: 35.6406, lon: 140.0735, indoor: false, openTime: '09:00', closeTime: '13:00', feeType: 'fixed', feeFixed: 2000, feePercent: 0, audience: '地元の家族連れ', scale: 1, checklist: [] },
+  { key: 'B', org: 'みなと運営協会', name: 'みなとマルシェ', address: '横浜市中区', lat: 35.4437, lon: 139.638, indoor: false, openTime: '10:00', closeTime: '16:00', feeType: 'both', feeFixed: 1000, feePercent: 5, audience: '観光客・カップル', scale: 1.4, checklist: [] },
+  { key: 'C', org: '世田谷マルシェ実行委員会', name: 'ホールdeマルシェ', address: '東京都世田谷区', lat: 35.6465, lon: 139.6533, indoor: true, openTime: '10:00', closeTime: '15:00', feeType: 'percent', feeFixed: 0, feePercent: 10, audience: '近所の方・リピーター', scale: 0.8, checklist: [] },
 ];
 
 export async function loadSample(progress = () => {}) {
@@ -41,7 +41,7 @@ async function loadSampleInner(progress = () => {}) {
     pk[p.key] = await db.put('products', o);
   }
   for (const m of MARKETS) {
-    const { key, scale, ...rest } = m;
+    const { key, scale, org, ...rest } = m;
     mk[key] = await db.put('markets', { id: util.uid(), contact: '', memo: '', ...rest });
   }
   // 日付を決める(土曜を基準に、会場ごとに間隔を変える)
@@ -69,7 +69,7 @@ async function loadSampleInner(progress = () => {}) {
     const ev0 = await model.createEvent({ marketId: market.id, date });
     const open = toMin(mdef.openTime), close = toMin(mdef.closeTime);
     const crowdLevel = Math.max(1, Math.min(5, Math.round(3 * wxF * wkF * mdef.scale * (0.8 + r() * 0.4))));
-    await db.put('events', { ...ev0, weather, crowd: crowdLevel, feePaid: true, minutes: { prep: 60, travel: 40, cleanup: 30 } });
+    await db.put('events', { ...ev0, weather, crowd: crowdLevel, feePaid: true, minutes: { prep: 60, travel: 40, cleanup: 30 }, organizer: mdef.org, eventName: `${month}月の${mdef.name.replace(/ /g, '')}`, checks: { 'テント': true, 'テーブル': true, 'レジ': true } });
     const planned = {}, demand = {};
     for (const p of PRODUCTS) {
       const f = p.f(month, tMax);
@@ -114,13 +114,44 @@ async function loadSampleInner(progress = () => {}) {
     for (const p of PRODUCTS) { if (!planned[p.key]) continue; const li = lineInfo[p.key], l = db.get('lines', ev0.id + ':' + pk[p.key].id);
       await db.put('lines', { ...l, soldOutAt: li.soldOutT ? localISO(date, hhmm(li.soldOutT)) : null, asks: li.asks }); }
     const e1 = db.get('events', ev0.id); await db.put('events', { ...e1, closedAt: localISO(date, hhmm(close + 40)) });
+    if (n % 3 === 0) await model.saveReview(ev0.id, { scene: rain ? '雨であまり人が通らなかった' : '家族連れが多く、午前中ににぎわった', moments: 'ジャムを試食した子が「おいしい」と言ってくれた', good: '午前のうちに焼き菓子が売り切れた', improve: '午後に出せる商品が少なかった', nextMemo: '焼き菓子を多めに。午後用にドリンクを足す' });
     await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '交通費', amount: 400 + Math.round(r() * 11) * 100, memo: '電車・バス' });
     if (r() < 0.25) await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '資材', amount: 500 + Math.round(r() * 25) * 100, memo: '袋・ラベル' });
   }
-  // これからの出店を1つ
+  // これからの出店を2つ(仕込みの累計が見えるように)
   let nd = addDays(today, 1); while (util.weekdayOf(nd) !== 6) nd = addDays(nd, 1);
-  const ne = await model.createEvent({ marketId: mk.A.id, date: nd });
-  await db.put('events', { ...ne, applyDeadline: addDays(today, 2), weather: { code: 0, label: '晴れ', tMax: 17, tMin: 9, precip: 0, source: 'manual' } });
+  const mkEv = async (key, date, name, extra = {}) => {
+    const ne = await model.createEvent({ marketId: mk[key].id, date, eventName: name, organizer: MARKETS.find(m => m.key === key).org });
+    await db.put('events', { ...db.get('events', ne.id), weather: { code: 0, label: '晴れ', tMax: 17, tMin: 9, precip: 0, source: 'manual' }, ...extra });
+    return db.get('events', ne.id);
+  };
+  const ne = await mkEv('A', nd, '冬のはじまり朝市', { applyDeadline: addDays(today, 2), checks: { 'テント': true } });
+  const ne2 = await mkEv('B', addDays(nd, 8), 'みなと冬のマルシェ');
+  // 在庫と目標持ち込み数
+  for (const p of PRODUCTS) { const o = pk[p.key]; await model.setStock(o.id, Math.round(p.base * 0.4), '手直し'); }
+  const ids = PRODUCTS.map(p => pk[p.key].id); await model.ensureLines(ne.id, ids); await model.ensureLines(ne2.id, ids);
+  for (const p of PRODUCTS) {
+    if (p.f(+nd.slice(5, 7), 12) <= 0.3) continue;
+    await model.setPlanned(ne.id, pk[p.key].id, Math.max(2, Math.round(p.base * 1.0)), { recommended: Math.max(2, Math.round(p.base)), recReason: 'サンプルの数字' });
+    await model.setPlanned(ne2.id, pk[p.key].id, Math.max(2, Math.round(p.base * 1.3)), { recommended: Math.max(2, Math.round(p.base * 1.3)), recReason: 'サンプルの数字' });
+  }
+  await model.markMade(ne.id, pk.cookie.id, 10);
+  // お客様 3 人・会った記録・宝物のことば 5 つ
+  const done = evs.length ? db.all('events').filter(e => e.status === 'closed' && e.sample).sort((a, b) => (a.date < b.date ? 1 : -1)) : [];
+  const pe = async (name, traits, memo) => model.addPerson({ name, traits, memo });
+  const p1 = await pe('パン屋のおばあちゃん', '毎回ジャムを買ってくれる', '孫にも食べさせたいと言っていた');
+  const p2 = await pe('近所の田中さん', '朝市の常連。クッキーが好き', '');
+  const p3 = await pe('カフェのマスター', '仕入れの相談をもらった', 'ジャムを店で使いたいとのこと');
+  const ev = k => done[k] ? done[k].id : null;
+  await model.addVisit({ personId: p1.id, eventId: ev(0), note: 'いちごジャムを2つ。次はブルーベリーも、と言ってくれた' });
+  await model.addVisit({ personId: p1.id, eventId: ev(3), note: '孫の誕生日にクッキーを買ってくれた' });
+  await model.addVisit({ personId: p2.id, eventId: ev(1), note: 'スコーンが売り切れで残念がっていた' });
+  await model.addVisit({ personId: p3.id, eventId: ev(2), note: '名刺をもらった' });
+  await model.addWord({ text: 'ここのジャムを食べないと、一年が始まらないの', personId: p1.id, eventId: ev(0), episode: 'いちごジャムを買ってくれたとき', favorite: true });
+  await model.addWord({ text: 'クッキー、孫が全部食べちゃった。また買いに来るね', personId: p1.id, eventId: ev(3) });
+  await model.addWord({ text: '毎週ここに来るのが楽しみなんです', personId: p2.id, eventId: ev(1), favorite: true });
+  await model.addWord({ text: 'うちの店でも使わせてほしい。味が本当にやさしい', personId: p3.id, eventId: ev(2) });
+  await model.addWord({ text: 'また来年も出てくださいね', personName: '通りがかりの親子連れ', eventId: ev(4) });
   return { events: evs.length };
 }
 

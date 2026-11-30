@@ -129,7 +129,7 @@ export async function downloadBackup() {
 function parseBackup(text) {
   let dump;
   try { dump = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { throw new Error('バックアップのファイルを読めません'); }
-  if (!dump || dump.version !== 1 || !dump.data) throw new Error('マルシェ帳のバックアップではありません');
+  if (!dump || dump.version !== 1 || !dump.data) throw new Error('出店記録(マルシェ帳)のバックアップではありません');
   return dump;
 }
 const countsOf = data => Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0]));

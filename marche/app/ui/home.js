@@ -1,13 +1,28 @@
-import { util, db, model, has, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
-import { h, svgEl, toast, errorDialog, backupFlow, saveFig, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
+// ホーム: 夜空の背景に、アプリ名・次の出店・宝物のことば・目次ボタン 5 つ・小さな設定。
+import { util, db, model, has, settings, marketOf, eventsSorted } from './api.js';
+import { h, svgEl, toast, errorDialog, backupFlow, saveFig, dateLong, daysUntil, eventTitle } from './common.js';
 import { canInstall, installButton } from './shell.js';
+import { wordSheet } from './people.js';
+
+const ICON = {
+  events: ['M3 5h18v16H3zM3 10h18M8 3v4M16 3v4', 'M8 14h3M13 14h3M8 17.5h3'],
+  prep: ['M8 3h8l1 3H7zM6 6h12v15H6z', 'M9.5 12l2 2 3.5-4M9 18h6'],
+  analysis: ['M4 20V10M10 20V4M16 20v-8M22 20H2'],
+  catalog: ['M3 9h18l-2 11H5z', 'M8 9l3-6M16 9l-3-6'],
+  people: ['M12 20.5s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.8a4.3 4.3 0 0 1 7.5 2.7c0 5.4-7.5 10-7.5 10z'],
+  gear: ['M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2'],
+};
+const icon = k => svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ICON[k].map(d => svgEl('path', { d })));
 
 export function home(root) {
   const evs = eventsSorted(), today = util.todayISO(), st = settings();
   const next = evs.find(e => e.status !== 'closed' && e.date >= today);
   const unclosed = evs.filter(e => e.status !== 'closed' && e.date < today);
-  const rows = richRows();
-  root.append(h('header', { class: 'page-head' }, h('h1', null, st.shopName || 'ihatov'), h('span', { class: 'sub' }, '出店記録')));
+
+  root.append(h('header', { class: 'home-top' },
+    h('h1', { class: 'app-name' }, h('small', null, 'IHATOV'), 'Ihatov 出店記録'),
+    h('a', { class: 'gear', href: '#/settings', 'aria-label': '設定' }, icon('gear'))));
+  { const g = root.querySelector('.gear svg'); g.setAttribute('width', 24); g.setAttribute('height', 24); g.style.cssText = 'fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round'; }
 
   // バックアップの警告: 最後の書き出しから 14 日以上、または締めた出店が 2 回以上たまった
   {
@@ -15,83 +30,53 @@ export function home(root) {
     const unsaved = closedEvs.filter(e => !lb || (e.closedAt || e.date) > lb).length;
     const days = lb ? Math.floor((Date.now() - new Date(lb)) / 86400000) : null;
     if (closedEvs.length && (unsaved >= 2 || (days != null && days >= 14 && unsaved >= 1))) {
-      const card = h('section', { class: 'card alert' }, h('h2', null, 'バックアップがまだです'),
-        h('p', null, lb ? `最後に保存してから ${days} 日、締めた出店が ${unsaved} 回あります。` : `締めた出店が ${unsaved} 回ありますが、まだ一度も保存していません。`), h('p', { class: 'hint' }, '記録はこの端末の中だけにあります。端末をなくすと消えます。'),
+      const card = h('section', { class: 'panel alert', id: 'backup-warn' }, h('h2', null, 'バックアップがまだです'),
+        h('p', null, lb ? `最後に保存してから ${days} 日、販売記録をつけた出店が ${unsaved} 回あります。` : `販売記録をつけた出店が ${unsaved} 回ありますが、まだ一度も保存していません。`), h('p', { class: 'hint' }, '記録はこの端末の中だけにあります。端末をなくすと消えます。'),
         h('button', { class: 'btn primary lg block', onclick: async e => { e.target.disabled = true; try { const done = await backupFlow(); e.target.disabled = false; if (done) { toast('保存しました'); card.remove(); } } catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x); } } }, 'いま保存する'), saveFig());
       root.append(card);
     }
   }
-  if (canInstall()) root.append(h('section', { class: 'card' }, h('h2', null, 'アプリとして使う'), h('p', { class: 'hint' }, 'ホーム画面に追加すると、アプリのように開けて、記録も守られやすくなります。'), installButton()));
+  if (canInstall()) root.append(h('section', { class: 'panel' }, h('h2', null, 'アプリとして使う'), h('p', { class: 'hint' }, 'ホーム画面に追加すると、アプリのように開けて、記録も守られやすくなります。'), installButton()));
+  if (unclosed.length) root.append(h('section', { class: 'panel alert' }, h('h2', null, '販売記録がまだの出店'),
+    unclosed.slice(0, 3).map(e => h('a', { class: 'list-row', style: { color: '#fff' }, href: '#/close/' + e.id }, h('span', { class: 'grow' }, e.eventName || eventTitle(e), h('small', null, eventTitle(e))), h('span', { class: 'go', style: { color: 'var(--gold)' } }, '記録する ›')))));
 
   // 次の出店
   if (next) {
     const d = daysUntil(next.date), m = marketOf(next.marketId);
-    const planned = linesOf(next.id).filter(l => l.planned > 0).length;
-    const dl = next.applyDeadline ? daysUntil(next.applyDeadline) : null;
-    root.append(h('a', { class: 'card hero', href: '#/event/' + next.id },
+    let prog = null;
+    try { const p = has(model, 'productionPlan') ? model.productionPlan().find(x => x.eventId === next.id) : null; if (p) prog = { done: p.items.filter(i => i.madeDone || i.need === 0).length, total: p.items.length }; } catch (e) { /* */ }
+    root.append(h('a', { class: 'panel next', href: '#/event/' + next.id, id: 'next-event' },
       h('div', { class: 'k' }, '次の出店'),
-      h('div', { class: 'big' }, d === 0 ? '今日' : d < 0 ? '開催中' : ['あと ', h('b', null, d), ' 日']),
-      h('div', { class: 'title' }, m ? m.name : '', ' ', dateLabel(next.date)),
-      h('div', { class: 'tags' },
-        h('span', { class: 'tag ' + (planned ? 'ok' : 'warn') }, planned ? `持参計画 ${planned}品 済` : '持参計画 まだ'),
-        next.status === 'live' && h('span', { class: 'tag ok' }, '当日'),
-        dl != null && h('span', { class: 'tag ' + (dl < 0 ? '' : dl <= 3 ? 'warn' : '') }, dl < 0 ? `申込締切 ${dateLabel(next.applyDeadline)} 過ぎ` : `申込締切 ${dateLabel(next.applyDeadline)}(あと${dl}日)`))));
+      h('div', { class: 'big' }, d === 0 ? '今日' : d < 0 ? '開催中' : ['あと ', h('b', { class: 'num' }, d), ' 日']),
+      h('p', { class: 'ttl' }, next.eventName || (m ? m.name : '出店')),
+      h('p', { class: 'meta' }, dateLong(next.date), m && next.eventName ? ' ・ ' + m.name : '', next.organizer ? ' ・ ' + next.organizer : ''),
+      prog && prog.total > 0 ? h('div', { class: 'prog' }, h('span', null, '仕込み 製造完了 ', h('b', { class: 'num' }, `${prog.done}/${prog.total}`)), h('span', { class: 'bar' }, h('i', { style: { width: Math.round(prog.done / prog.total * 100) + '%' } })))
+        : h('div', { class: 'prog' }, h('span', null, '仕込み: 目標持ち込み数をこれから決めます'))));
   } else {
-    root.append(h('div', { class: 'card hero' }, h('div', { class: 'k' }, '次の出店'), h('div', { class: 'title' }, 'まだ予定がありません'),
+    root.append(h('div', { class: 'panel next', id: 'next-event' }, h('div', { class: 'k' }, '次の出店'), h('p', { class: 'ttl' }, 'まだ予定がありません'),
       h('a', { class: 'btn primary', href: '#/events/new' }, '出店を登録する')));
   }
 
-  root.append(h('ol', { class: 'flow', 'aria-label': '使い方の流れ' },
-    h('li', null, h('b', null, '前日'), h('span', null, '持って行く数を決める')),
-    h('li', null, h('b', null, '当日'), h('span', null, '売り切れたら押す')),
-    h('li', null, h('b', null, '片付け後'), h('span', null, '残った数を入れて締める'))));
+  // 宝物のことば(タップで次)
+  const wordBox = h('div', { id: 'word-box' });
+  const drawWord = () => {
+    wordBox.innerHTML = '';
+    const w = has(model, 'randomWord') ? model.randomWord() : null;
+    if (!w) {
+      wordBox.append(h('button', { class: 'panel word', onclick: () => wordSheet({ done: drawWord }) }, h('div', { class: 'k' }, '宝物のことば'), h('span', { class: 'q' }, 'うれしかった言葉を残しましょう'), h('div', { class: 'who' }, h('span', null, 'ここを押して追加'))));
+      return;
+    }
+    wordBox.append(h('button', { class: 'panel word', 'aria-label': '宝物のことば。押すと次のことば', onclick: drawWord }, h('div', { class: 'k' }, '宝物のことば ', w.favorite ? h('span', { class: 'star' }, '★') : null),
+      h('span', { class: 'q' }, `「${w.text}」`), h('div', { class: 'who' }, h('span', null, w.personName || ''), h('span', { class: 'num' }, w.date ? dateLong(w.date).replace(/\(.\)$/, '') : ''))));
+  };
+  drawWord();
+  root.append(wordBox);
 
-  if (unclosed.length) root.append(h('section', { class: 'card alert' }, h('h2', null, '締めていない出店'),
-    unclosed.map(e => h('a', { class: 'list-row', href: '#/close/' + e.id }, h('span', null, eventTitle(e)), h('span', { class: 'go' }, '締める ›')))));
-
-  // 今月の売上
-  const ym = today.slice(0, 7);
-  let mc = null; try { mc = analytics.monthCompare(rows, ym); } catch (e) { /* ない */ }
-  const val = x => x == null ? 0 : typeof x === 'object' ? (x.revenue ?? x.value ?? 0) : x;
-  const cur = mc ? val(mc.thisMonth) : 0, ly = mc ? val(mc.lastYearSameMonth) : 0;
-  const ratio = mc && mc.ratio != null ? mc.ratio : (ly ? cur / ly : null);
-  root.append(h('section', { class: 'card' }, h('h2', null, `${+ym.slice(5)}月の売上`),
-    h('div', { class: 'kpi-row' }, h('div', { class: 'num xl' }, yen(cur)),
-      h('div', { class: 'cmp' }, ratio != null && isFinite(ratio) ? [h('span', { class: ratio >= 1 ? 'up' : 'down' }, (ratio >= 1 ? '▲ ' : '▼ ') + Math.abs(Math.round((ratio - 1) * 100)) + '%'), h('small', null, `前年同月 ${yen(ly)}`)] : h('small', null, '前年同月のデータなし')))));
-
-  // 直近5回の利益
-  const closed = evs.filter(e => e.status === 'closed').slice(-5);
-  if (closed.length) {
-    const data = closed.map(e => { let p = 0; try { p = model.eventSummary(e.id).profit; } catch (x) { /* */ } return { e, p }; });
-    root.append(h('section', { class: 'card' }, h('h2', null, '直近の利益'), profitBars(data)));
-  }
-
-  // 持って行きすぎ / 足りなかった
-  let tl = null; try { tl = analytics.topLists(rows, { names: names() }); } catch (e) { /* */ }
-  if (tl && ((tl.overPacked || []).length || (tl.short || []).length)) {
-    const nm = names().product;
-    const list = (title, arr, cls, kind) => h('div', { class: 'toplist' }, h('h3', { class: cls }, title),
-      (arr || []).slice(0, 3).map((x, i) => h('div', { class: 'top-row' }, h('span', { class: 'rank' }, i + 1), h('span', { class: 'nm' }, x.name || nm[x.productId] || x.label || ''),
-        h('small', null, kind === 'over' ? (x.avgLeftover ? `平均 ${num(x.avgLeftover)}個 余り` : '') + (x.wasteYen ? ` 廃棄 ${yen(x.wasteYen)}` : '') : `完売 ${pct(x.soldOutRate)}` + (x.asks ? ` 欠品の声 ${x.asks}` : '')))));
-    root.append(h('section', { class: 'card' }, h('h2', null, '持ち物の見直し'), list('持って行きすぎ', tl.overPacked, 'terra', 'over'), list('足りなかった', tl.short, 'green', 'short')));
-  }
+  // 目次
+  const btn = (href, key, label, wide) => h('a', { class: 'menu-btn' + (wide ? ' wide' : ''), href, 'data-menu': key }, icon(key), h('span', null, label));
+  root.append(h('nav', { class: 'menu', 'aria-label': '目次' },
+    btn('#/events', 'events', '出店'), btn('#/prep', 'prep', '仕込み'), btn('#/analysis', 'analysis', '分析'), btn('#/catalog', 'catalog', '商品と在庫'),
+    btn('#/people', 'people', 'お客様とことば', true)));
   const real = (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })();
-  if (!rows.length && !evs.length && !real) root.append(empty('出店を記録すると、ここに数字が出ます。', h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)')));
+  if (!evs.length && !real) root.append(h('p', { class: 'home-foot' }, '操作を試すなら ', h('a', { href: '#/settings', style: { color: 'var(--gold)' } }, '設定のサンプルデータ'), ' が使えます'));
 }
-
-function profitBars(data) {
-  const W = 340, H = 120, pad = 18, bw = 40;
-  const max = Math.max(1, ...data.map(d => Math.abs(d.p)));
-  const zero = data.some(d => d.p < 0) ? H * 0.65 : H - 22;
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H + 14}`, class: 'bars', role: 'img', 'aria-label': '直近の利益' });
-  const gap = (W - pad * 2) / data.length;
-  data.forEach((d, i) => {
-    const x = pad + gap * i + (gap - bw) / 2, hh = Math.max(2, Math.abs(d.p) / max * (zero - 14));
-    svg.append(svgEl('rect', { x, y: d.p >= 0 ? zero - hh : zero, width: bw, height: hh, rx: 4, class: d.p >= 0 ? 'bar-pos' : 'bar-neg' }));
-    svg.append(svgEl('text', { x: x + bw / 2, y: d.p >= 0 ? zero - hh - 4 : zero + hh + 11, 'text-anchor': 'middle', class: 'bar-val' }, Math.round(d.p / 100) / 10 + 'k'));
-    svg.append(svgEl('text', { x: x + bw / 2, y: H + 10, 'text-anchor': 'middle', class: 'bar-lab' }, dateLabel(d.e.date).replace(/\(.\)/, '')));
-  });
-  svg.append(svgEl('line', { x1: pad - 4, x2: W - pad + 4, y1: zero, y2: zero, class: 'bar-axis' }));
-  return svg;
-}
-
