@@ -9,7 +9,7 @@
       ],
       "name": "まっさらな状態で初回案内(welcome)に入る",
       "ok": true,
-      "detail": "http://127.0.0.1:39635/#/welcome"
+      "detail": "http://127.0.0.1:45219/#/welcome"
     },
     {
       "w": 390,
@@ -73,7 +73,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "持参計画に商品の行が2つある",
       "ok": true,
       "detail": "2"
@@ -85,7 +85,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "持参計画: 見込み売上が 6,300円(5×300 + 12×400)",
       "ok": true,
       "detail": ""
@@ -97,7 +97,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "積み込みチェックが1つ付く",
       "ok": true,
       "detail": ""
@@ -109,7 +109,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "横スクロールなし [plan]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -121,7 +121,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "販売開始で「つり銭はいくら?」を聞かれる(初期値 0 のまま始める)",
       "ok": true,
       "detail": ""
@@ -133,7 +133,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "販売画面に商品タイルが2つ出る",
       "ok": true,
       "detail": "2"
@@ -145,7 +145,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "すぐ記録10回: 点数10・今日の売上 3,600円",
       "ok": true,
       "detail": "3,600円"
@@ -157,7 +157,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "横スクロールなし [sell]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -169,7 +169,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "まとめ会計: カート 3点・合計 1,100円",
       "ok": true,
       "detail": ""
@@ -181,7 +181,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "会計画面: 5,000円 預かりで お釣り 3,900円 と表示",
       "ok": true,
       "detail": ""
@@ -193,7 +193,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "横スクロールなし [checkout]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -205,7 +205,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "現金会計のお知らせに お釣り 3,900円 が出る",
       "ok": true,
       "detail": ""
@@ -217,7 +217,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "キャッシュレス会計を記録(点数 14)",
       "ok": true,
       "detail": ""
@@ -229,7 +229,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "直前を取り消すと、食パン 400円 の会計が消える",
       "ok": true,
       "detail": "取り消しました(食パン 400円)\n元に戻す"
@@ -241,10 +241,10 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "キャッシュレスで 2 タップ → 2 件とも cashless・同じ ticket",
       "ok": true,
-      "detail": "[{\"pay\":\"cashless\",\"ticket\":\"mx2iq7ylu9kvoin\",\"at\":\"2026-11-30T00:16:56.014Z\",\"id\":\"mx2iq7ymvsma2qo\"},{\"pay\":\"cashless\",\"ticket\":\"mx2iq7ylu9kvoin\",\"at\":\"2026-11-30T00:16:56.113Z\",\"id\":\"mx2iq81d7xzqkbp\"}]"
+      "detail": "[{\"pay\":\"cashless\",\"ticket\":\"mx2it9aidgiehsn\",\"at\":\"2026-11-30T00:19:17.707Z\",\"id\":\"mx2it9ajnr8kr9o\"},{\"pay\":\"cashless\",\"ticket\":\"mx2it9aidgiehsn\",\"at\":\"2026-11-30T00:19:17.807Z\",\"id\":\"mx2it9dbmg1ejrp\"}]"
     },
     {
       "w": 390,
@@ -253,7 +253,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "帯に「キャッシュレスの客: 2点」と「次の客へ」が出る",
       "ok": true,
       "detail": "現金\nキャッシュレス\nキャッシュレスの客: 2点\n次の客へ"
@@ -265,7 +265,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "「直前を取り消す」の二度押しは 1 件だけ消える",
       "ok": true,
       "detail": "14"
@@ -277,7 +277,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "取り消しを続けると、元に戻すの表示が 2 点分になる",
       "ok": true,
       "detail": "取り消しました(食パン ほか計 2 点 800円)\n元に戻す(2点)"
@@ -289,7 +289,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "「元に戻す」で連続で取り消した 2 件とも戻る",
       "ok": true,
       "detail": ""
@@ -301,7 +301,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "「次の客へ」で現金に戻る",
       "ok": true,
       "detail": ""
@@ -313,10 +313,10 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "クッキーが完売表示になる",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 09:16\nタップで選ぶ"
+      "detail": "🍪\nクッキー\n300円\n完売 09:19\nタップで選ぶ"
     },
     {
       "w": 390,
@@ -325,7 +325,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "完売の商品をタップすると「1個多く/欠品の声」を選ぶシートが出る",
       "ok": true,
       "detail": ""
@@ -337,10 +337,10 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "欠品の声 +1 で 1回 と出る",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 09:16\nタップで選ぶ(欠品の声 1)"
+      "detail": "🍪\nクッキー\n300円\n完売 09:19\nタップで選ぶ(欠品の声 1)"
     },
     {
       "w": 390,
@@ -349,7 +349,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "売上・点数の表示が帳簿と一致(点数13・売上 4,700円)",
       "ok": true,
       "detail": "4,700円 / 13"
@@ -361,7 +361,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "締め画面: 商品ごとの行が2つ",
       "ok": true,
       "detail": "2"
@@ -373,7 +373,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "残りはアプリの計算(4)で入っている",
       "ok": true,
       "detail": "4"
@@ -385,7 +385,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "残りを手で3に直すと「アプリの計算は 4(差 -1)」と出る",
       "ok": true,
       "detail": ""
@@ -397,7 +397,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "食パンの残りを直すと、当日当たり前の廃棄は 0(日持ち扱い)",
       "ok": true,
       "detail": ""
@@ -409,7 +409,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "クッキーの残りは 0",
       "ok": true,
       "detail": ""
@@ -421,7 +421,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている",
       "ok": true,
       "detail": "4"
@@ -433,7 +433,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "締め: 計算上の現金は 4,700円(つり銭 0 + 現金の売上)",
       "ok": true,
       "detail": "計算上の現金: 4,700円 = つり銭 0円 + 現金の売上 4,700円 − 「現金で払った」にした経費 0円"
@@ -445,7 +445,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "経費 500円(交通費・現金で払った)を足せる",
       "ok": true,
       "detail": ""
@@ -457,7 +457,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "N2: 現金の経費を足すと、計算上の現金が 4,200円 に変わる",
       "ok": true,
       "detail": ""
@@ -469,7 +469,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "S1: 締めでつり銭を 1,000円 に直すと、計算上の現金が 5,200円 になる",
       "ok": true,
       "detail": ""
@@ -481,7 +481,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "現金の実数 5,200円 で「ぴったり合っています」",
       "ok": true,
       "detail": ""
@@ -493,7 +493,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "締めの見出しに「3-2」がない(番号の見出しを普通に)",
       "ok": true,
       "detail": ""
@@ -505,7 +505,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "横スクロールなし [close]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -517,7 +517,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "横スクロールなし [result]",
       "ok": true,
       "detail": "scrollWidth 390 > 390"
@@ -529,7 +529,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "結果の数字が販売操作と一致(売上 4,700円・点数 13・利益 1,370円)",
       "ok": true,
       "detail": " 利益 1,370円 期待 1,370円"
@@ -541,7 +541,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円",
       "ok": true,
       "detail": "🍯 食パン | 12 | 8 | 3 | 3,200円 | 1,920円"
@@ -553,7 +553,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円",
       "ok": true,
       "detail": "🍪 クッキー | 5 | 5✓ | 0 | 1,500円 | 950円"
@@ -565,7 +565,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "N2: 結果画面の「現金の差」が締め画面と同じ 0円",
       "ok": true,
       "detail": "0円"
@@ -577,7 +577,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "結果の見出しに混み具合 3/5 が出る",
       "ok": true,
       "detail": ""
@@ -589,7 +589,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "name": "推奨との答え合わせの節がある",
       "ok": true,
       "detail": ""
@@ -601,7 +601,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -620,7 +620,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -639,7 +639,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -658,7 +658,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -677,7 +677,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -696,7 +696,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -715,7 +715,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -734,7 +734,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -753,7 +753,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -772,7 +772,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -791,7 +791,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -810,7 +810,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -829,7 +829,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -848,7 +848,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -867,7 +867,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -886,7 +886,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -905,7 +905,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -924,7 +924,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -943,7 +943,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -962,7 +962,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -981,7 +981,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1000,7 +1000,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1019,7 +1019,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1038,7 +1038,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1057,7 +1057,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1076,7 +1076,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1095,7 +1095,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1114,7 +1114,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1133,7 +1133,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1152,7 +1152,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1171,7 +1171,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1190,7 +1190,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1209,7 +1209,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1228,7 +1228,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1247,7 +1247,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1266,7 +1266,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1285,7 +1285,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1304,7 +1304,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1323,7 +1323,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1342,7 +1342,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1361,7 +1361,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1380,7 +1380,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1399,7 +1399,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1418,7 +1418,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1437,7 +1437,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1456,7 +1456,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1475,7 +1475,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1494,7 +1494,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1513,7 +1513,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1532,7 +1532,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1551,7 +1551,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1570,7 +1570,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1589,7 +1589,7 @@
         390,
         844
       ],
-      "evId": "mx2ip4vydhohog4",
+      "evId": "mx2is66zmdhb0u4",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -1610,7 +1610,7 @@
       ],
       "name": "まっさらな状態で初回案内(welcome)に入る",
       "ok": true,
-      "detail": "http://127.0.0.1:39635/#/welcome"
+      "detail": "http://127.0.0.1:45219/#/welcome"
     },
     {
       "w": 360,
@@ -1674,7 +1674,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "持参計画に商品の行が2つある",
       "ok": true,
       "detail": "2"
@@ -1686,7 +1686,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "持参計画: 見込み売上が 6,300円(5×300 + 12×400)",
       "ok": true,
       "detail": ""
@@ -1698,7 +1698,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "積み込みチェックが1つ付く",
       "ok": true,
       "detail": ""
@@ -1710,7 +1710,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "横スクロールなし [plan]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1722,7 +1722,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "販売開始で「つり銭はいくら?」を聞かれる(初期値 0 のまま始める)",
       "ok": true,
       "detail": ""
@@ -1734,7 +1734,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "販売画面に商品タイルが2つ出る",
       "ok": true,
       "detail": "2"
@@ -1746,7 +1746,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "すぐ記録10回: 点数10・今日の売上 3,600円",
       "ok": true,
       "detail": "3,600円"
@@ -1758,7 +1758,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "横スクロールなし [sell]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1770,7 +1770,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "まとめ会計: カート 3点・合計 1,100円",
       "ok": true,
       "detail": ""
@@ -1782,7 +1782,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "会計画面: 5,000円 預かりで お釣り 3,900円 と表示",
       "ok": true,
       "detail": ""
@@ -1794,7 +1794,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "横スクロールなし [checkout]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -1806,7 +1806,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "現金会計のお知らせに お釣り 3,900円 が出る",
       "ok": true,
       "detail": ""
@@ -1818,7 +1818,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "キャッシュレス会計を記録(点数 14)",
       "ok": true,
       "detail": ""
@@ -1830,7 +1830,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "直前を取り消すと、食パン 400円 の会計が消える",
       "ok": true,
       "detail": "取り消しました(食パン 400円)\n元に戻す"
@@ -1842,10 +1842,10 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "キャッシュレスで 2 タップ → 2 件とも cashless・同じ ticket",
       "ok": true,
-      "detail": "[{\"pay\":\"cashless\",\"ticket\":\"mx2ir8ag72sieqn\",\"at\":\"2026-11-30T00:17:43.098Z\",\"id\":\"mx2ir8aiibm1g0o\"},{\"pay\":\"cashless\",\"ticket\":\"mx2ir8ag72sieqn\",\"at\":\"2026-11-30T00:17:43.195Z\",\"id\":\"mx2ir8d7fuatl1p\"}]"
+      "detail": "[{\"pay\":\"cashless\",\"ticket\":\"mx2iuacueoldbnn\",\"at\":\"2026-11-30T00:20:05.743Z\",\"id\":\"mx2iuacv3py3qqo\"},{\"pay\":\"cashless\",\"ticket\":\"mx2iuacueoldbnn\",\"at\":\"2026-11-30T00:20:05.840Z\",\"id\":\"mx2iuafkam0cfop\"}]"
     },
     {
       "w": 360,
@@ -1854,7 +1854,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "帯に「キャッシュレスの客: 2点」と「次の客へ」が出る",
       "ok": true,
       "detail": "現金\nキャッシュレス\nキャッシュレスの客: 2点\n次の客へ"
@@ -1866,7 +1866,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "「直前を取り消す」の二度押しは 1 件だけ消える",
       "ok": true,
       "detail": "14"
@@ -1878,7 +1878,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "取り消しを続けると、元に戻すの表示が 2 点分になる",
       "ok": true,
       "detail": "取り消しました(食パン ほか計 2 点 800円)\n元に戻す(2点)"
@@ -1890,7 +1890,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "「元に戻す」で連続で取り消した 2 件とも戻る",
       "ok": true,
       "detail": ""
@@ -1902,7 +1902,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "「次の客へ」で現金に戻る",
       "ok": true,
       "detail": ""
@@ -1914,10 +1914,10 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "クッキーが完売表示になる",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 09:17\nタップで選ぶ"
+      "detail": "🍪\nクッキー\n300円\n完売 09:20\nタップで選ぶ"
     },
     {
       "w": 360,
@@ -1926,7 +1926,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "完売の商品をタップすると「1個多く/欠品の声」を選ぶシートが出る",
       "ok": true,
       "detail": ""
@@ -1938,10 +1938,10 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "欠品の声 +1 で 1回 と出る",
       "ok": true,
-      "detail": "🍪\nクッキー\n300円\n完売 09:17\nタップで選ぶ(欠品の声 1)"
+      "detail": "🍪\nクッキー\n300円\n完売 09:20\nタップで選ぶ(欠品の声 1)"
     },
     {
       "w": 360,
@@ -1950,7 +1950,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "売上・点数の表示が帳簿と一致(点数13・売上 4,700円)",
       "ok": true,
       "detail": "4,700円 / 13"
@@ -1962,7 +1962,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "締め画面: 商品ごとの行が2つ",
       "ok": true,
       "detail": "2"
@@ -1974,7 +1974,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "残りはアプリの計算(4)で入っている",
       "ok": true,
       "detail": "4"
@@ -1986,7 +1986,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "残りを手で3に直すと「アプリの計算は 4(差 -1)」と出る",
       "ok": true,
       "detail": ""
@@ -1998,7 +1998,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "食パンの残りを直すと、当日当たり前の廃棄は 0(日持ち扱い)",
       "ok": true,
       "detail": ""
@@ -2010,7 +2010,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "クッキーの残りは 0",
       "ok": true,
       "detail": ""
@@ -2022,7 +2022,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている",
       "ok": true,
       "detail": "4"
@@ -2034,7 +2034,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "締め: 計算上の現金は 4,700円(つり銭 0 + 現金の売上)",
       "ok": true,
       "detail": "計算上の現金: 4,700円 = つり銭 0円 + 現金の売上 4,700円 − 「現金で払った」にした経費 0円"
@@ -2046,7 +2046,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "経費 500円(交通費・現金で払った)を足せる",
       "ok": true,
       "detail": ""
@@ -2058,7 +2058,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "N2: 現金の経費を足すと、計算上の現金が 4,200円 に変わる",
       "ok": true,
       "detail": ""
@@ -2070,7 +2070,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "S1: 締めでつり銭を 1,000円 に直すと、計算上の現金が 5,200円 になる",
       "ok": true,
       "detail": ""
@@ -2082,7 +2082,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "現金の実数 5,200円 で「ぴったり合っています」",
       "ok": true,
       "detail": ""
@@ -2094,7 +2094,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "締めの見出しに「3-2」がない(番号の見出しを普通に)",
       "ok": true,
       "detail": ""
@@ -2106,7 +2106,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "横スクロールなし [close]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -2118,7 +2118,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "横スクロールなし [result]",
       "ok": true,
       "detail": "scrollWidth 360 > 360"
@@ -2130,7 +2130,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "結果の数字が販売操作と一致(売上 4,700円・点数 13・利益 1,370円)",
       "ok": true,
       "detail": " 利益 1,370円 期待 1,370円"
@@ -2142,7 +2142,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円",
       "ok": true,
       "detail": "🍯 食パン | 12 | 8 | 3 | 3,200円 | 1,920円"
@@ -2154,7 +2154,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円",
       "ok": true,
       "detail": "🍪 クッキー | 5 | 5✓ | 0 | 1,500円 | 950円"
@@ -2166,7 +2166,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "N2: 結果画面の「現金の差」が締め画面と同じ 0円",
       "ok": true,
       "detail": "0円"
@@ -2178,7 +2178,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "結果の見出しに混み具合 3/5 が出る",
       "ok": true,
       "detail": ""
@@ -2190,7 +2190,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "name": "推奨との答え合わせの節がある",
       "ok": true,
       "detail": ""
@@ -2202,7 +2202,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2221,7 +2221,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2240,7 +2240,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2259,7 +2259,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2278,7 +2278,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2297,7 +2297,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2316,7 +2316,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2335,7 +2335,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2354,7 +2354,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2373,7 +2373,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2392,7 +2392,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2411,7 +2411,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2430,7 +2430,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2449,7 +2449,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2468,7 +2468,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2487,7 +2487,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2506,7 +2506,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2525,7 +2525,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2544,7 +2544,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2563,7 +2563,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2582,7 +2582,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2601,7 +2601,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2620,7 +2620,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2639,7 +2639,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2658,7 +2658,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2677,7 +2677,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2696,7 +2696,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2715,7 +2715,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2734,7 +2734,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2753,7 +2753,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2772,7 +2772,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2791,7 +2791,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2810,7 +2810,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2829,7 +2829,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2848,7 +2848,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2867,7 +2867,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2886,7 +2886,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2905,7 +2905,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2924,7 +2924,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2943,7 +2943,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2962,7 +2962,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -2981,7 +2981,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3000,7 +3000,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3019,7 +3019,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3038,7 +3038,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3057,7 +3057,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3076,7 +3076,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3095,7 +3095,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3114,7 +3114,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3133,7 +3133,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3152,7 +3152,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3171,7 +3171,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
@@ -3190,7 +3190,7 @@
         360,
         740
       ],
-      "evId": "mx2iq55g63uh6r4",
+      "evId": "mx2it78p44x3584",
       "expect": {
         "sales": 4700,
         "items": 13,
