@@ -106,9 +106,9 @@ function watch(page, where) {
 }
 
 // 天気 API の偽物(キー不要・オフライン固定)
-async function newCtx(browser) {
+async function newCtx(browser, extra = {}) {
   const [w, h] = CUR.size;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, deviceScaleFactor: 2, locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, deviceScaleFactor: 2, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', ...extra });
   await ctx.route(/open-meteo\.com/, route => {
     const url = new URL(route.request().url());
     if (url.hostname.startsWith('geocoding')) {
@@ -284,6 +284,39 @@ async function scenA(ctx) {
   check('直前を取り消すと、食パン 400円 の会計が消える', toastUndo.includes('食パン 400円'), toastUndo);
   await until(async () => (await stat(page, '点数')) === '13', 5000, '点数13');
 
+  // 4b) N1: キャッシュレスは「この客のあいだ」続く。2 タップ → 2 件とも cashless・同じ ticket
+  const salesNow = () => page.evaluate(async () => { const { db } = await import(new URL('app/ui/api.js', location.href).href); return db.all('sales').map(s => ({ pay: s.pay, ticket: s.ticket, at: s.at, id: s.id })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)); });
+  await page.locator('.seg button', { hasText: 'すぐ記録' }).click();
+  const before = (await salesNow()).length;
+  await page.locator('.payrow .seg button', { hasText: 'キャッシュレス' }).click();
+  await tile('bread').click(); await tile('bread').click();
+  await until(async () => (await stat(page, '点数')) === '15', 5000, '点数15');
+  const sn = await until(async () => { const x = await salesNow(); return x.length === before + 2 ? x : null; }, 5000, 'キャッシュレス 2 件の保存');
+  const two = sn.slice(-2);
+  check('キャッシュレスで 2 タップ → 2 件とも cashless・同じ ticket', two.every(x => x.pay === 'cashless') && two[0].ticket === two[1].ticket, JSON.stringify(two));
+  check('帯に「キャッシュレスの客: 2点」と「次の客へ」が出る', (await page.locator('.cl-band').innerText()).includes('キャッシュレスの客: 2点') && (await page.locator('.cl-band button', { hasText: '次の客へ' }).count()) === 1, await page.locator('.payrow').innerText());
+  // S3: 直前を取り消す 二度押しは 1 回。連続で取り消した分は「元に戻す」で全部戻る
+  await page.clock.fastForward(7000);
+  await page.locator('button.undo').dblclick();
+  await until(async () => (await stat(page, '点数')) === '14', 5000, '二度押しで 1 件だけ消える');
+  await sleep(300);
+  check('「直前を取り消す」の二度押しは 1 件だけ消える', (await stat(page, '点数')) === '14', await stat(page, '点数'));
+  await page.clock.fastForward(1100);
+  await page.locator('button.undo').click();
+  await until(async () => (await stat(page, '点数')) === '13', 5000, '2 回目の取り消し');
+  check('取り消しを続けると、元に戻すの表示が 2 点分になる', (await page.locator('#toast').innerText()).includes('元に戻す(2点)'), await page.locator('#toast').innerText());
+  await page.locator('#toast .toast-act').click();
+  await until(async () => (await stat(page, '点数')) === '15', 5000, '元に戻す');
+  check('「元に戻す」で連続で取り消した 2 件とも戻る', true);
+  await page.clock.fastForward(1100);
+  await page.locator('button.undo').click();
+  await until(async () => (await stat(page, '点数')) === '14', 5000, 'もう一度');
+  await page.clock.fastForward(1100);
+  await page.locator('button.undo').click();
+  await until(async () => (await stat(page, '点数')) === '13', 5000, '点数13に戻す');
+  await page.locator('.cl-band button', { hasText: '次の客へ' }).click();
+  check('「次の客へ」で現金に戻る', (await page.locator('.cl-band').count()) === 0);
+
   // 5) クッキーを売り切る(5個目は上の会計で売れた) → 完売 → 欠品の声 +1
   const cookieTile = tile('cookie');
   check('クッキーが完売表示になる', (await cookieTile.innerText()).includes('完売'), await cookieTile.innerText());
@@ -321,17 +354,26 @@ async function scenA(ctx) {
   const cust = page.locator('label.field', { hasText: '客数' }).locator('input');
   check('客数は会計の数(すぐ記録 3 会計+まとめ 1 = 4)で入っている', (await cust.inputValue()) === '4', await cust.inputValue());
   await page.locator('.chips.crowd button', { hasText: '3 ふつう' }).click();
-  await page.locator('label.field', { hasText: '財布の中の実数' }).locator('input').fill('4700');
-  await until(async () => (await page.locator('.cash-diff').innerText()).includes('ぴったり'), 4000, '現金の一致');
-  check('現金の実数 4,700円 で「ぴったり合っています」', true);
+  const expectedText = () => txt(page.locator('section.card', { hasText: '2. 現金' }).locator('p', { hasText: '計算上の現金' }));
+  check('締め: 計算上の現金は 4,700円(つり銭 0 + 現金の売上)', (await expectedText()).includes('4,700円'), await expectedText());
   await page.getByRole('button', { name: '＋ 経費を足す' }).click();
   await page.locator('.sheet').waitFor();
   await page.locator('.sheet input[placeholder="金額"]').fill(String(EXPENSE));
   await page.locator('.sheet input[placeholder="メモ(任意)"]').fill('テスト');
+  await page.locator('.sheet label.check', { hasText: '現金で払った' }).locator('input').check();
   await page.locator('.sheet button', { hasText: '保存' }).click();
   await until(async () => (await page.locator('.sheet').count()) === 0, 5000, '経費の保存');
   await until(async () => (await page.locator('.list-row').innerText()).includes('交通費 テスト'), 5000, '経費の一覧');
-  check('経費 500円(交通費)を足せる', true);
+  check('経費 500円(交通費・現金で払った)を足せる', true);
+  await until(async () => (await expectedText()).includes('4,200円'), 4000, '経費のあとの計算上の現金');
+  check('N2: 現金の経費を足すと、計算上の現金が 4,200円 に変わる', true);
+  await page.locator('label.field', { hasText: 'つり銭' }).locator('input').fill('1000');
+  await until(async () => (await expectedText()).includes('5,200円'), 4000, 'つり銭を直したあと');
+  check('S1: 締めでつり銭を 1,000円 に直すと、計算上の現金が 5,200円 になる', true);
+  await page.locator('label.field', { hasText: '財布の中の実数' }).locator('input').fill('5200');
+  await until(async () => (await page.locator('.cash-diff').innerText()).includes('ぴったり'), 4000, '現金の一致');
+  check('現金の実数 5,200円 で「ぴったり合っています」', true);
+  check('締めの見出しに「3-2」がない(番号の見出しを普通に)', !(await page.locator('main').innerText()).includes('3-2'));
   await scanScreen(page, 'close');
   await shot(page, 'a08-close');
 
@@ -363,6 +405,7 @@ async function scenA(ctx) {
   const bExp = ['12', '8', '3', yen(3200), yen(1920)];
   check('商品別: 食パン 持参12・売れた8・余り3・売上 3,200円・利益 1,920円', bExp.every((v, i) => bc[i + 1] === v), bc.join(' | '));
   check('商品別: クッキー 持参5・売れた5✓(売り切れ)・売上 1,500円・利益 950円', cc[1] === '5' && cc[2] === '5✓' && cc[4] === yen(1500) && cc[5] === yen(950), cc.join(' | '));
+  check('N2: 結果画面の「現金の差」が締め画面と同じ 0円', kv['現金の差'] === '0円', kv['現金の差']);
   check('結果の見出しに混み具合 3/5 が出る', (await page.locator('.sub-line').innerText()).includes('混み具合 3/5'));
   check('推奨との答え合わせの節がある', (await page.locator('h2', { hasText: '推奨との答え合わせ' }).count()) === 1);
   CUR.expect = { sales, items, cost, profit, tickets };
@@ -602,6 +645,64 @@ async function scenE(ctx) {
 }
 
 // ---------- 実行 ----------
+// ---------- シナリオ g: iPhone(ホーム画面)の初回・保存の確かめ・つり銭をもどる ----------
+async function scenG(ctx) {
+  const page = await newPage(ctx, 'g');
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'standalone', { value: true }); });
+  await page.goto(BASE);
+  await page.waitForSelector('.welcome');
+  await page.locator('.welcome section.card').nth(0).locator('input').fill('G店');
+  const ins = page.locator('.ob-row').nth(0).locator('input');
+  await ins.nth(0).fill('パン'); await ins.nth(1).fill('300'); await ins.nth(2).fill('100'); await ins.nth(3).fill('7');
+  await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('G公園');
+  check('ようこそ: 原価の意味の一言と「いつも何個持っていく?」がある', (await page.locator('.welcome').innerText()).includes('原価') && (await page.locator('.welcome').innerText()).includes('いつも何個持っていく?'));
+  check('ようこそ: 開場時間・出店料・場所の欄がある', (await page.locator('.welcome input[type=time]').count()) === 2 && (await page.locator('.welcome').innerText()).includes('出店料'));
+  await shot(page, 'g01-welcome');
+  await page.getByRole('button', { name: 'はじめる', exact: true }).click();
+  await page.waitForSelector('.market-card');
+  await page.locator('.market-card').first().click();
+  await page.waitForSelector('.place-form');
+  check('出店登録: 場所が未設定ならその場で地名を入れる欄が出る', true);
+  await page.locator('.place-form input').fill('千葉市美浜区');
+  await page.locator('.place-form').getByRole('button', { name: '探す' }).click();
+  await page.locator('.place-form .found button').first().click({ timeout: 8000 });
+  await until(async () => (await page.locator('.wx').innerText()).includes('天気: '), 8000, '場所を決めたあとの天気');
+  check('場所をその場で決めると天気が出る', true);
+  await shot(page, 'g02-place');
+  await page.getByRole('button', { name: '出店を登録する' }).click();
+  await until(() => page.url().includes('#/event/'), 8000, '出店の画面へ');
+  const id = page.url().split('#/event/')[1];
+  await page.waitForSelector('.plan-row');
+  check('初回の持参計画は「いつも何個」の 7 個(10 個ではない)', (await page.locator('.plan-row input[type=number]').first().inputValue()) === '7', await page.locator('.plan-row input[type=number]').first().inputValue());
+  // S4: つり銭の「もどる」で二重に聞かない
+  await page.getByRole('button', { name: '当日の販売を始める' }).or(page.locator('a', { hasText: '販売を始める' })).first().click();
+  const d = page.locator('.dialog', { hasText: 'つり銭はいくら' }); await d.waitFor();
+  await d.getByRole('button', { name: 'もどる' }).click();
+  await until(() => page.url().includes('#/event/' + id), 5000, '出店の画面へ戻る');
+  await sleep(300);
+  check('S4: つり銭の「もどる」で「販売画面を出ますか?」が出ない', (await page.locator('.dialog').count()) === 0, await page.locator('.dialog').count());
+  // N3: iPhone の共有を取り消したら「保存していません」
+  await go(page, '#/settings');
+  await page.waitForSelector('.save-fig');
+  check('保存ボタンの下に「共有 → ファイルに保存 → このiPhone内」の図', (await page.locator('.save-fig').first().innerText()).includes('このiPhone内'));
+  await page.evaluate(() => { navigator.canShare = () => true; navigator.share = async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); }; });
+  const lastB = () => page.evaluate(async () => { const { settings } = await import(new URL('app/ui/api.js', location.href).href); return settings().lastBackupAt || null; });
+  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
+  await until(async () => (await page.locator('#toast').innerText()).includes('保存していません'), 5000, '取り消しのお知らせ');
+  check('N3: 共有を閉じたら「保存していません」で、最後の書き出しは記録されない', (await lastB()) === null, await lastB());
+  await page.evaluate(() => { navigator.share = async () => {}; });
+  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
+  const dlg = page.locator('.dialog', { hasText: 'ファイルに保存' }); await dlg.waitFor();
+  await dlg.getByRole('button', { name: 'いいえ' }).click();
+  await sleep(300);
+  check('N3: 共有で「いいえ」なら記録されない', (await lastB()) === null);
+  await page.getByRole('button', { name: 'バックアップを書き出す' }).click();
+  await dlg.waitFor(); await dlg.getByRole('button', { name: 'はい、保存した' }).click();
+  await until(async () => !!(await lastB()), 5000, '記録');
+  check('N3: 共有で「はい」なら最後の書き出しが記録される', true);
+  await page.close();
+}
+
 async function runWidth(browser, size) {
   CUR = { w: size[0], scen: '', size };
   console.log(`\n######## ${size[0]}x${size[1]} ########`);
@@ -615,6 +716,9 @@ async function runWidth(browser, size) {
   await ctx.close();
   ctx = await newCtx(browser);
   await scen('e', 'シナリオ e: Excel 取り込み', () => scenE(ctx));
+  await ctx.close();
+  ctx = await newCtx(browser, { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
+  await scen('g', 'シナリオ g: iPhone の初回・保存の確かめ', () => scenG(ctx));
   await ctx.close();
   CUR.scen = 'f';
   const errs = ERRORS.filter(e => e.w === size[0]);

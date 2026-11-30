@@ -1,4 +1,4 @@
-import { util, marketOf } from './api.js';
+import { util, marketOf, backupNow, markBackedUp } from './api.js';
 
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -150,3 +150,20 @@ export function download(filename, content, mime = 'text/plain') {
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 export const empty = (msg, action) => h('div', { class: 'empty' }, h('p', null, msg), action);
+
+// ---- バックアップ(書き出し) ----
+const IOS_UA = /iPhone|iPad|iPod/.test(typeof navigator !== 'undefined' ? navigator.userAgent || '' : '');
+// 書き出して、本当に保存できたと確かめられたときだけ「最後の書き出し」を記録する。true = 記録した
+export async function backupFlow() {
+  const r = await backupNow();
+  if (r === 'cancelled') { toast('保存していません(共有を閉じました)。もう一度押してください', 4000); return false; }
+  if (r === 'shared' && !(await confirmDlg('共有のあと、「ファイルに保存」を選びましたか?', { ok: 'はい、保存した', cancel: 'いいえ', title: '保存できましたか?' }))) { toast('保存していません。もう一度押してください', 4000); return false; }
+  await markBackedUp();
+  return true;
+}
+// iPhone の共有シートで選ぶ順番の小さな図(iPhone のときだけ)
+export function saveFig() {
+  if (!IOS_UA) return null;
+  const st = (n, t) => h('span', { class: 'sf-step' }, h('i', null, n), t);
+  return h('div', { class: 'save-fig', 'aria-label': '共有、ファイルに保存、このiPhone内の順に選ぶ' }, st('1', '共有'), h('span', { class: 'sf-arrow' }, '›'), st('2', 'ファイルに保存'), h('span', { class: 'sf-arrow' }, '›'), st('3', 'このiPhone内'));
+}

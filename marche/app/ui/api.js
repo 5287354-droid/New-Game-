@@ -30,9 +30,12 @@ export const saveSettings = patch => db.put('settings', { ...settings(), ...patc
 // core 班の新しい API はあれば使い、無ければ従来の動き
 export const has = (obj, name) => obj && typeof obj[name] === 'function';
 export const dbStatus = () => db.status || { mode: 'idb', ok: true };
-export const backupNow = async () => { await ioNS.downloadBackup(); await saveSettings({ lastBackupAt: new Date().toISOString() }); };
+// 書き出す。戻り値は io.saveFile の 'downloaded' | 'shared' | 'cancelled'。記録(lastBackupAt)は呼び出し側が確かめてから markBackedUp する
+export const backupNow = () => ioNS.downloadBackup();
+export const markBackedUp = () => saveSettings({ lastBackupAt: new Date().toISOString() });
 export const readBackupText = file => (file.text ? file.text() : new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file); }));
-export const restoreText = (text, mode) => ioNS.restoreFromText(text, { mode });
+export const migrateAfter = async () => { try { if (has(model, 'migrateV2')) await model.migrateV2(); } catch (e) { console.error(e); } };
+export const restoreText = async (text, mode) => { const r = await ioNS.restoreFromText(text, { mode }); await migrateAfter(); return r; };
 export async function inspectBackup(text) {
   if (has(ioNS, 'inspectBackup')) return ioNS.inspectBackup(text);
   const d = JSON.parse(String(text).replace(/^\uFEFF/, '')); if (!d || !d.data) throw new Error('バックアップの形式がちがいます');
@@ -55,7 +58,7 @@ export const downloadCSV = kind => {
   return ioNS.saveFile(csvFileName(kind), ioNS.csvOf(k[1]()), 'text/csv');
 };
 export const downloadBackup = () => ioNS.downloadBackup();
-export const restoreFile = (file, mode) => ioNS.restoreFromFile(file, { mode });
+export const restoreFile = async (file, mode) => { const r = await ioNS.restoreFromFile(file, { mode }); await migrateAfter(); return r; };
 export const parseFile = (file, opt) => ioNS.parseImport(file, opt);
 export const applyImport = (rows, map) => ioNS.applyImport(rows, map);
 export const sendSheet = async url => { const r = await ioNS.sendToSheet(url); await saveSettings({ lastSheetSentAt: new Date().toISOString() }); return r; };

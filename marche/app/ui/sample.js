@@ -69,7 +69,7 @@ async function loadSampleInner(progress = () => {}) {
     const ev0 = await model.createEvent({ marketId: market.id, date });
     const open = toMin(mdef.openTime), close = toMin(mdef.closeTime);
     const crowdLevel = Math.max(1, Math.min(5, Math.round(3 * wxF * wkF * mdef.scale * (0.8 + r() * 0.4))));
-    await db.put('events', { ...ev0, weather, crowd: crowdLevel, cashStart: 10000, feePaid: true, minutes: { prep: 60, travel: 40, sell: close - open, cleanup: 30 } });
+    await db.put('events', { ...ev0, weather, crowd: crowdLevel, cashStart: 10000, feePaid: true, minutes: { prep: 60, travel: 40, cleanup: 30 } });
     const planned = {}, demand = {};
     for (const p of PRODUCTS) {
       const f = p.f(month, tMax);

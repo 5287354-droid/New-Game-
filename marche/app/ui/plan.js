@@ -27,7 +27,7 @@ async function computeRecs(ev, { setPlan }) {
     const planned = setPlan && (l.planned || 0) === 0 && l.recommended == null && rec != null ? rec : (l.planned || 0);
     await model.setPlanned(ev.id, p.id, planned, { recommended: rec, recReason: reason });
     const l2 = db.get('lines', ev.id + ':' + p.id);
-    if (l2) await db.put('lines', { ...l2, recN: nHist != null ? nHist : rows.filter(x => x.productId === p.id).length, recConf: r ? r.confidence || null : null }); // 画面の「目安/記録N回」用
+    if (l2) await db.put('lines', { ...l2, suggestZero: !!(r && r.suggestZero), recN: nHist != null ? nHist : rows.filter(x => x.productId === p.id).length, recConf: r ? r.confidence || null : null }); // 画面の「目安/記録N回」用
   }
 }
 
@@ -48,6 +48,7 @@ async function planScreen(root, ev0) {
     body.append(pageHead(m ? m.name : '出店', { back: '#/events', actions: h('button', { class: 'btn ghost sm', onclick: del }, '削除') }),
       h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', ev.startTime || '', '-', ev.endTime || ''));
     if (ev.status === 'live' || ev.date === today) body.append(liveCard(ev));
+    else body.append(h('div', { class: 'row end top-start' }, h('button', { class: 'btn sm', onclick: () => start(ev) }, '▶ 当日の販売画面へ')));
     body.append(infoCard(ev), planCard(ev), checkCard(ev));
     if (ev.status !== 'live') body.append(h('button', { class: 'btn primary lg block', onclick: () => start(ev) }, '当日の販売を始める'));
   }
@@ -101,12 +102,15 @@ async function planScreen(root, ev0) {
       const tail = h('small', { class: 'make' });
       const setTail = n => { const s = stockOf(p.id); tail.textContent = `仕込み ${Math.max(0, n - s)}` + (s ? `(在庫 ${s})` : ''); };
       setTail(l.planned);
-      const st = stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; setTail(n); calc(); mark(); } });
+      const st = stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; setTail(n); calc(); mark(); markZero(); } });
       const metaText = () => { const n = l.recN; if (l.recommended == null) return ''; return (n === 0 || (n == null && l.recConf === 'low')) ? ' ・目安(記録0回)' : n != null ? ` ・記録${n}回` : ''; };
       const mark = () => { badge.textContent = l.recommended == null ? '' : (l.planned === l.recommended ? '推奨どおり' : `推奨 ${l.recommended}`) + metaText(); badge.className = 'badge' + (l.planned === l.recommended ? ' ok' : '') + (metaText().includes('目安') ? ' guess' : ''); };
       const badge = h('span', { class: 'badge' }); mark();
+      const zeroNote = h('div', { class: 'zero-note' });
+      const markZero = () => { zeroNote.textContent = l.suggestZero && l.planned === 0 ? '2回続けて売れませんでした。0 個・持って行かない? 持って行くなら ＋ で戻せます' : ''; };
+      markZero();
       rows.append(h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' }, l.recReason || '')), h('div', { class: 'ctl' }, tail, st)));
+        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' }, l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, tail, st)));
     });
     calc();
     return h('section', { class: 'card' }, h('h2', null, '持参計画'), termNote('rec', '「推奨」は、これまでの記録から計算した「持っていくとよい数」です。記録が少ないうちは「目安」です。'),
@@ -119,13 +123,14 @@ async function planScreen(root, ev0) {
   function checkCard(ev) {
     const key = 'chk:' + id; let state = {}; try { state = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { /* */ }
     const items = [];
-    activeProducts().forEach(p => { const l = db.get('lines', id + ':' + p.id); if (l && l.planned > 0) items.push(`${p.emoji} ${p.name} × ${l.planned}`); });
+    const dim = new Set();
+    activeProducts().forEach(p => { const l = db.get('lines', id + ':' + p.id); if (l && l.planned > 0) items.push(`${p.emoji} ${p.name} × ${l.planned}`); else if (l && l.suggestZero) { const t = `${p.emoji} ${p.name}(持って行かない?)`; items.push(t); dim.add(t); } });
     ((m && m.checklist && m.checklist.length) ? m.checklist : DEFAULT_CHECK).forEach(x => items.push(x));
     const total = items.length;
     const head = h('h2', null, '積み込みチェック ');
     const cnt = h('small', null); head.append(cnt);
     const upd = () => { cnt.textContent = `${items.filter(x => state[x]).length}/${total}`; };
-    const list = h('div', null, items.map(x => h('label', { class: 'check big' }, h('input', { type: 'checkbox', checked: !!state[x], onchange: e => { state[x] = e.target.checked; localStorage.setItem(key, JSON.stringify(state)); upd(); } }), x)));
+    const list = h('div', null, items.map(x => h('label', { class: 'check big' + (dim.has(x) ? ' dim' : '') }, h('input', { type: 'checkbox', checked: !!state[x], onchange: e => { state[x] = e.target.checked; localStorage.setItem(key, JSON.stringify(state)); upd(); } }), x)));
     upd();
     return h('section', { class: 'card' }, head, list);
   }

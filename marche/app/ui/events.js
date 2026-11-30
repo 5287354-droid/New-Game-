@@ -1,4 +1,4 @@
-import { util, db, model, marketOf, eventsSorted, weatherFor, products } from './api.js';
+import { util, db, model, marketOf, eventsSorted, weatherFor, searchPlace, products } from './api.js';
 import { h, yen, dateLabel, dateLong, eventTitle, go, toast, chips, field, pageHead, empty, parseDate, isoDate, weatherText } from './common.js';
 
 let calMonth = null; // 'YYYY-MM'
@@ -59,10 +59,27 @@ export function newEvent(root, q) {
   async function fetchWx() {
     weather = null; const m = marketOf(marketId);
     if (!m || !date) { wBox.textContent = ''; return; }
-    if (m.lat == null) { wBox.textContent = '会場の場所が未設定なので、天気は取れません。'; return; }
+    if (m.lat == null) { wBox.textContent = ''; wBox.append(placeForm(m)); return; }
     wBox.textContent = '天気を調べています…';
     try { weather = await weatherFor({ lat: m.lat, lon: m.lon, date }); } catch (e) { weather = null; }
     wBox.textContent = weather ? '天気: ' + weatherText(weather) + (weather.source === 'forecast' ? '(予報)' : '') : '天気はまだ分かりません(約16日前から予報が出ます)。';
+  }
+  // 場所が未設定のとき、その場で地名を入れて決める
+  function placeForm(m) {
+    const q = h('input', { type: 'text', value: m.address || '', placeholder: '地名 例: 横浜市 みなとみらい', 'aria-label': '会場の地名' });
+    const found = h('div', { class: 'found' });
+    const search = async () => {
+      const t = q.value.trim() || m.name; found.textContent = '探しています…'; let r = null;
+      try { r = await searchPlace(t); } catch (e) { r = null; }
+      found.innerHTML = '';
+      if (r === null) { found.textContent = '探せませんでした。ネットにつながっているか確かめてください。あとから「商品・会場」でも決められます。'; return; }
+      if (!r.length) { found.textContent = '見つかりませんでした。市や町の名前だけで試してください。'; return; }
+      r.forEach(x => found.append(h('button', { class: 'btn block left', type: 'button', onclick: async () => {
+        await db.put('markets', { ...db.get('markets', m.id), lat: x.lat, lon: x.lon, address: db.get('markets', m.id).address || (x.address + x.name) });
+        found.textContent = `✓ ${x.address}${x.name} に決めました`; fetchWx(); } }, `${x.address}${x.name}`)));
+    };
+    return h('div', { class: 'place-form' }, h('p', null, '会場の場所が未設定なので、天気が取れません。地名を入れると決められます。'),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, q), h('button', { class: 'btn', type: 'button', onclick: search }, '探す')), found);
   }
   async function create() {
     btn.disabled = true;

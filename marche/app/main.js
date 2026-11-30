@@ -1,7 +1,7 @@
-import { db, util } from './ui/api.js';
+import { db, util, model, has, migrateAfter } from './ui/api.js';
 import { h, toast, humanError } from './ui/common.js';
 import { dbStatus } from './ui/api.js';
-import { showFatal, watchDbErrors, installGate, checkPersist } from './ui/shell.js';
+import { showFatal, watchDbErrors, hideBlocked, installGate, checkPersist } from './ui/shell.js';
 import { home } from './ui/home.js';
 import { events, newEvent } from './ui/events.js';
 import { eventDetail } from './ui/plan.js';
@@ -93,9 +93,12 @@ function setupSW() {
 }
 
 (async function boot() {
-  try { await db.init(); } catch (e) { console.error(e); showFatal(); return; }
+  watchDbErrors();   // db.init より前に(古い版の画面が開いたままだと init は待ち続けるため)
+  try { await db.init(); } catch (e) { console.error(e); hideBlocked(); showFatal(); return; }
+  hideBlocked();
   if (dbStatus().ok === false) { showFatal(); return; }
-  watchDbErrors();
+  await migrateAfter();
+  if (has(model, 'refreshPendingWeather')) { try { Promise.resolve(model.refreshPendingWeather()).catch(() => {}); } catch (e) { /* 待たない */ } }
   checkPersist();
   setupSW();
   await installGate();

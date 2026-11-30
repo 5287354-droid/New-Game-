@@ -1,5 +1,5 @@
-import { util, db, model, settings, backupNow, richRows, forecast, productOf, marketOf, names } from './api.js';
-import { h, yen, termNote, errorDialog, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg } from './common.js';
+import { util, db, model, settings, richRows, forecast, productOf, marketOf, names } from './api.js';
+import { h, yen, termNote, errorDialog, num, pct, dateLong, go, pageHead, timeOf, weatherText, toast, confirmDlg, backupFlow, saveFig } from './common.js';
 
 export function result(root, ev) {
   const m = marketOf(ev.marketId);
@@ -14,9 +14,10 @@ export function result(root, ev) {
       card.append(h('h2', null, '締めました。いまのうちに保存'), h('p', { class: 'hint' }, 'データはこの端末の中だけにあります。端末をなくしたり壊したりすると、記録も消えます。'),
         h('button', { class: 'btn primary lg block bigsave', onclick: async e => {
           e.target.disabled = true;
-          try { await backupNow(); sessionStorage.removeItem('marche.justClosed'); toast('保存しました(ダウンロードに入ります)'); card.remove(); }
+          try { const done = await backupFlow(); e.target.disabled = false; if (done) { sessionStorage.removeItem('marche.justClosed'); toast('保存しました'); card.remove(); } }
           catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x, { safe: '記録は消えていません。', next: '設定の「バックアップを書き出す」からもう一度ためしてください。' }); }
         } }, '今日の分を保存(バックアップ)'),
+        saveFig(),
         st.sheetUrl && h('small', null, st.lastSheetSentAt ? `スプレッドシートには ${new Date(st.lastSheetSentAt).toLocaleString('ja-JP')} に送りました。` : 'スプレッドシートへの送信は、まだ終わっていません。'),
         h('button', { class: 'link-btn small', onclick: () => { sessionStorage.removeItem('marche.justClosed'); card.remove(); } }, 'あとで'));
     };

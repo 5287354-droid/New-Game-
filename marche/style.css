@@ -159,3 +159,23 @@ h1,h2,h3,.btn,.chip,.tile .nm{word-break:keep-all;overflow-wrap:anywhere;text-wr
 .chip{min-width:44px}.mini select{min-height:44px}details summary{min-height:44px}
 .link-btn.small{min-height:44px;padding:0 10px}
 .check input{min-width:24px}.check{min-height:48px}
+
+/* ---- UI修理班 第2回 ---- */
+.payrow.cl{background:color-mix(in srgb,var(--green) 14%,transparent)}
+.cl-band{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}.cl-band b{color:var(--green)}.cl-band .btn{flex:none}
+.tile .ring{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}
+.tile .ring svg{width:64px;height:64px;transform:rotate(-90deg)}
+.tile .ring circle{fill:rgba(255,255,255,.55);stroke:var(--terra-ink);stroke-width:6;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100}
+.tile.holding .ring{animation:ringshow .9s linear forwards}.tile.holding .ring circle{animation:ringfill .9s linear forwards}
+@keyframes ringshow{0%,18%{opacity:0}30%,100%{opacity:1}}
+@keyframes ringfill{0%,18%{stroke-dashoffset:100}100%{stroke-dashoffset:0}}
+.save-fig{display:flex;align-items:center;justify-content:center;gap:4px;margin:2px 0 10px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.sf-step{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:999px;padding:4px 10px 4px 4px;font-weight:700;color:var(--ink)}
+.sf-step i{font-style:normal;background:var(--green);color:var(--green-ink);border-radius:50%;width:20px;height:20px;line-height:20px;text-align:center;font-size:12px}
+.zero-note{color:var(--terra-ink);font-size:13px;font-weight:700}.zero-note:empty{display:none}
+.check.dim{opacity:.55}
+.top-start{margin:-4px 0 8px}
+.place-form{background:var(--soft);border-radius:var(--radius);padding:10px;color:var(--ink)}.place-form p{margin:0 0 8px}
+.move-card{background:var(--soft);border-radius:var(--radius);padding:10px 12px;margin:10px 0;text-align:left}
+.ob-row{grid-template-columns:1fr 1fr 1fr;margin-bottom:14px}.ob-row>input:first-child{grid-column:1/-1}.ob-f{display:flex;flex-direction:column;gap:2px}.ob-f small{font-size:12px;line-height:1.25}
+.cash-diff{margin-top:0}

@@ -1,6 +1,6 @@
-import { util, db, model, has, settings, saveSettings, downloadCSV, backupNow, readBackupText, restoreText, inspectBackup, previewImport, sendSheet, parseFile, applyImport, loadXLSX, IMPORT_FIELDS } from './api.js';
-import { h, field, chips, pageHead, toast, confirmDlg, go, num, empty, errorDialog, getVersion } from './common.js';
-import { isIOS, isStandalone, persistState, checkPersist, storageUsage, installButton, canInstall } from './shell.js';
+import { util, db, model, has, settings, saveSettings, downloadCSV, readBackupText, restoreText, migrateAfter, inspectBackup, previewImport, sendSheet, parseFile, applyImport, loadXLSX, IMPORT_FIELDS } from './api.js';
+import { h, field, chips, pageHead, toast, confirmDlg, go, num, empty, errorDialog, getVersion, backupFlow, saveFig } from './common.js';
+import { isIOS, isChromeIOS, isStandalone, persistState, checkPersist, storageUsage, installButton, canInstall, hasRecords, moveRecordsCard } from './shell.js';
 import { loadSample, resetAll } from './sample.js';
 
 async function busy(btn, label, fn, what = '処理できませんでした') {
@@ -48,7 +48,7 @@ export function settingsScreen(root) {
   let lastP;
   root.append(sec('バックアップ', h('p', { class: 'hint' }, 'データはこの端末の中にだけあります。ときどき書き出して、保存しておきましょう。'),
     lastP = h('p', { class: lastB && days < 14 ? '' : 'warnline' }, lastB ? `最後の書き出し: ${dt(lastB)}(${days === 0 ? '今日' : days + '日前'})` : 'まだ一度も書き出していません'),
-    h('button', { class: 'btn primary block', onclick: e => busy(e.target, '書き出し中…', async () => { await backupNow(); toast('書き出しました'); lastP.className = ''; lastP.textContent = '最後の書き出し: 今日'; }, 'バックアップを書き出せませんでした') }, 'バックアップを書き出す'),
+    h('button', { class: 'btn primary block', onclick: e => busy(e.target, '書き出し中…', async () => { if (await backupFlow()) { toast('書き出しました'); lastP.className = ''; lastP.textContent = '最後の書き出し: 今日'; } }, 'バックアップを書き出せませんでした') }, 'バックアップを書き出す'), saveFig(),
     h('button', { class: 'btn block', onclick: () => file.click() }, 'バックアップから戻す'), file));
 
   // 1 つ前の状態に戻す(スナップショット)
@@ -60,7 +60,7 @@ export function settingsScreen(root) {
         list.map(sn => h('div', { class: 'list-row' }, h('span', { class: 'grow' }, h('b', null, sn.label || '自動'), h('small', null, ` ${new Date(sn.at).toLocaleString('ja-JP')}`)),
           h('button', { class: 'btn sm', onclick: async () => {
             if (!(await confirmDlg('この時点の状態に戻します。いまのデータは、戻す前に自動で残します。', { ok: '戻す', danger: true, title: '1つ前の状態に戻す' }))) return;
-            try { await db.restoreSnapshot(sn.id); toast('戻しました'); go('#/home'); } catch (e) { await errorDialog('戻せませんでした', e); }
+            try { await db.restoreSnapshot(sn.id); await migrateAfter(); toast('戻しました'); go('#/home'); } catch (e) { await errorDialog('戻せませんでした', e); }
           } }, 'この状態に戻す'))));
     }).catch(() => snapBox.append(h('p', { class: 'hint' }, '一覧を読めませんでした。')));
   } else snapBox.append(h('p', { class: 'hint' }, 'この機能はまだ使えません。'));
@@ -95,12 +95,23 @@ export function settingsScreen(root) {
   const real = realData(), samples = h('div');
   if (!real) { const sBtn = h('button', { class: 'btn block', onclick: () => runSample(sBtn) }, 'サンプルデータを入れる(お試し用)'); samples.append(sBtn); }
   else samples.append(h('p', { class: 'hint' }, '本物の出店の記録があるので、サンプルデータを入れるボタンは隠しています。'));
-  if (has(model, 'clearSample')) samples.append(h('button', { class: 'btn block', onclick: e => busy(e.target, '消しています…', async () => { if (!(await confirmDlg('サンプルのデータだけを消します。あなたの記録は消えません。', { ok: '消す', title: 'サンプルだけ消す' }))) return; if (has(db, 'snapshot')) await db.snapshot('サンプルを消す前'); await model.clearSample(); toast('サンプルを消しました'); go('#/home'); }) }, 'サンプルだけ消す'));
+  const hasSample = ['products', 'markets', 'events'].some(k => db.all(k).some(o => o.sample));
+  if (has(model, 'clearSample') && hasSample) samples.append(h('button', { class: 'btn block', onclick: e => busy(e.target, '消しています…', async () => {
+    if (!(await confirmDlg('サンプルのデータだけを消します。あなたが入れた記録は消えません。(本物の出店で使っている商品・会場は残します)', { ok: '消す', title: 'サンプルだけ消す' }))) return;
+    if (has(db, 'snapshot')) await db.snapshot('サンプルを消す前');
+    const r = await model.clearSample(); const kept = (r && r.kept) || [];
+    toast('サンプルを消しました'); go('#/home');
+    if (kept.length) await confirmDlg(`本物の出店の記録で使っているので、次のものは残しました。\n${kept.join('、')}`, { ok: 'わかった', cancel: 'とじる', title: '残したもの' });
+  }) }, 'サンプルだけ消す'));
   root.append(sec('お試し・消去', samples, h('button', { class: 'btn danger block', onclick: wipe }, '全部消す')));
 
   const ios = isIOS;
+  const safariSteps = ['Safari でこのページを開く(他のアプリ内ブラウザでは出ません)。', '画面下の共有ボタン(四角から矢印が出ているマーク)を押す。', '共有シートを下へスクロールして、「ホーム画面に追加」を選ぶ(いちばん下のほうにあります)。', '右上の「追加」を押す。'];
+  const chromeSteps = ['Chrome の画面右上の共有ボタン(四角から矢印が出ているマーク)を押す。', '出てきた一覧を下へスクロールして、「ホーム画面に追加」を選ぶ。', '右上の「追加」を押す。'];
   root.append(sec('ホーム画面に追加', h('p', { class: 'hint' }, isStandalone() ? 'すでにホーム画面のアプリとして開いています。' : 'アプリのように、ホーム画面から開けます。'), installButton(),
-    h('details', { open: ios }, h('summary', null, 'iPhone(Safari)'), h('ol', { class: 'steps' }, ['Safari でこのページを開く(他のアプリ内ブラウザでは出ません)。', '画面下の共有ボタン(四角から矢印が出ているマーク)を押す。', '「ホーム画面に追加」を選ぶ。', '右上の「追加」を押す。'].map(t => h('li', null, t)))),
+    !isStandalone() && ios && hasRecords() ? moveRecordsCard() : null,
+    h('details', { open: ios && !isChromeIOS }, h('summary', null, 'iPhone(Safari)'), h('ol', { class: 'steps' }, safariSteps.map(t => h('li', null, t)))),
+    h('details', { open: ios && isChromeIOS }, h('summary', null, 'iPhone(Chrome)'), h('ol', { class: 'steps' }, chromeSteps.map(t => h('li', null, t)))),
     h('details', { open: !ios }, h('summary', null, 'Android(Chrome)'), h('ol', { class: 'steps' }, ['Chrome でこのページを開く。', '右上の「︙」メニューを押す。', '「ホーム画面に追加」(または「アプリをインストール」)を選ぶ。', '「追加」を押す。'].map(t => h('li', null, t))))));
 
   const ver = h('p', { class: 'ver' }, 'ihatov マルシェ帳 版 …'); root.append(ver); getVersion().then(v => { ver.textContent = `ihatov マルシェ帳 版 ${v}`; });

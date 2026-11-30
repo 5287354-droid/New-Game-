@@ -1,5 +1,5 @@
-import { util, db, model, has, backupNow, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
-import { h, svgEl, toast, errorDialog, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
+import { util, db, model, has, analytics, richRows, settings, marketOf, linesOf, eventsSorted, names, productOf } from './api.js';
+import { h, svgEl, toast, errorDialog, backupFlow, saveFig, yen, num, dateLabel, eventTitle, daysUntil, go, empty, pct } from './common.js';
 import { canInstall, installButton } from './shell.js';
 
 export function home(root) {
@@ -14,10 +14,10 @@ export function home(root) {
     const closedEvs = evs.filter(e => e.status === 'closed'), lb = st.lastBackupAt;
     const unsaved = closedEvs.filter(e => !lb || (e.closedAt || e.date) > lb).length;
     const days = lb ? Math.floor((Date.now() - new Date(lb)) / 86400000) : null;
-    if (closedEvs.length && (unsaved >= 2 || (days != null && days >= 14))) {
+    if (closedEvs.length && (unsaved >= 2 || (days != null && days >= 14 && unsaved >= 1))) {
       const card = h('section', { class: 'card alert' }, h('h2', null, 'バックアップがまだです'),
         h('p', null, lb ? `最後に保存してから ${days} 日、締めた出店が ${unsaved} 回あります。` : `締めた出店が ${unsaved} 回ありますが、まだ一度も保存していません。`), h('p', { class: 'hint' }, '記録はこの端末の中だけにあります。端末をなくすと消えます。'),
-        h('button', { class: 'btn primary lg block', onclick: async e => { e.target.disabled = true; try { await backupNow(); toast('保存しました'); card.remove(); } catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x); } } }, 'いま保存する'));
+        h('button', { class: 'btn primary lg block', onclick: async e => { e.target.disabled = true; try { const done = await backupFlow(); e.target.disabled = false; if (done) { toast('保存しました'); card.remove(); } } catch (x) { e.target.disabled = false; await errorDialog('保存できませんでした', x); } } }, 'いま保存する'), saveFig());
       root.append(card);
     }
   }
