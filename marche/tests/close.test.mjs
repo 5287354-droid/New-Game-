@@ -129,3 +129,54 @@ test('close: 欠品の声は取り消せ、締めで回数を直せる', async (
   await M.closeEvent(ev.id, { leftovers: { a: 1 }, asks: { a: 3 } });
   eq(db.get('lines', ev.id + ':a').asks, 3);
 });
+
+// ---- 第5回の修理 ----
+async function legacyClosed() {
+  const ev = await setup(); await plan(ev, { a: 10 });
+  for (let i = 0; i < 6; i++) await db.put('sales', { id: 'l' + i, eventId: ev.id, productId: 'a', qty: 1, unitPrice: 300, unitCost: 100, pay: 'cash', at: '2026-11-15T11:00:00.000Z' });
+  const l = db.get('lines', ev.id + ':a'); await db.put('lines', { ...l, leftover: 2 });
+  await db.put('events', { ...db.get('events', ev.id), status: 'closed', fee: 0 });
+  return ev;
+}
+test('X1: 1.x で締めた出店は、何も変えずに締め直しても eventSummary が同じ', async () => {
+  const ev = await legacyClosed();
+  const before = JSON.stringify(M.eventSummary(ev.id).byProduct), s0 = M.eventSummary(ev.id).sales;
+  eq(s0, 1800);
+  eq(M.previewClose(ev.id, { leftovers: { a: 2 } }).sales, 1800);
+  await M.closeEvent(ev.id, { leftovers: { a: 2 }, crowd: 3 });
+  eq(M.eventSummary(ev.id).sales, 1800); eq(JSON.stringify(M.eventSummary(ev.id).byProduct), before);
+  await M.closeEvent(ev.id, {});
+  eq(M.eventSummary(ev.id).sales, 1800);
+  // 残りを 2 → 1 にしたときだけ +1 個
+  const r = await same(ev, { leftovers: { a: 1 } }, '残りを変更');
+  eq(r.sm.sales, 2100);
+  await M.closeEvent(ev.id, { leftovers: { a: 1 } });
+  eq(M.eventSummary(ev.id).sales, 2100);
+});
+test('W5: 持参数は締めるときにまとめて保存される(planClose の planned)', async () => {
+  const ev = await setup(); await plan(ev, { a: 10 });
+  await M.closeEvent(ev.id, { leftovers: { a: 2 } });
+  const pv = M.previewClose(ev.id, { leftovers: { a: 2 }, planned: { a: 12 } });
+  eq(pv.sales, 10 * 300); eq(db.get('lines', ev.id + ':a').planned, 10);
+  await M.closeEvent(ev.id, { leftovers: { a: 2 }, planned: { a: 12 } });
+  eq(db.get('lines', ev.id + ':a').planned, 12); eq(M.eventSummary(ev.id).sales, 3000);
+});
+test('W2: 持参ありのセットは、売れた数を入れないと未入力', async () => {
+  const ev = await setup(); await plan(ev, { a: 6, b: 6, s: 3 });
+  const pv = M.previewClose(ev.id, { leftovers: { a: 3, b: 3 } });
+  ok(pv.unfilled.includes('s'));
+});
+test('W4: セットの使いすぎを over で知らせる', async () => {
+  const ev = await setup(); await plan(ev, { a: 6, b: 6 });
+  const pv = M.previewClose(ev.id, { leftovers: { a: 3, b: 3 }, setSold: { s: 4 } });
+  ok(pv.byProduct.find(r => r.productId === 'a').over);
+  ok(!M.previewClose(ev.id, { leftovers: { a: 1, b: 1 }, setSold: { s: 4 } }).byProduct.find(r => r.productId === 'a').over);
+});
+test('W6: セットの印と残り(売れたセット < 持参)は残りが出る', async () => {
+  const ev = await setup(); await plan(ev, { a: 6, b: 6, s: 4 });
+  await M.markSoldOut(ev.id, 's');
+  const pv = M.previewClose(ev.id, { leftovers: { a: 1, b: 1 }, setSold: { s: 3 } });
+  eq(pv.byProduct.find(r => r.productId === 's').leftover, 1);
+  await M.closeEvent(ev.id, { leftovers: { a: 1, b: 1 }, setSold: { s: 3 }, soldOutTimes: { s: null } });
+  eq(db.get('lines', ev.id + ':s').soldOutAt, null);
+});
