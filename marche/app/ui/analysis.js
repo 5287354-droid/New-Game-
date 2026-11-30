@@ -57,14 +57,16 @@ export function analysis(root) {
 }
 
 function barChart(data, fmt) {
-  const rowH = 34, left = 86, W = 360, right = 8, valW = 78;
+  // 名前は棒の上の行に置く(長い商品名でも切れない)
+  const rowH = 46, left = 0, W = 360, right = 8, valW = 92;
   const max = Math.max(1e-9, ...data.map(d => Math.abs(d.value))), H = data.length * rowH + 4;
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'hbar', role: 'img', 'aria-label': '横棒グラフ' });
   data.forEach((d, i) => {
     const y = i * rowH + 4, bw = Math.max(2, Math.abs(d.value) / max * (W - left - right - valW));
-    svg.append(svgEl('text', { x: left - 6, y: y + 17, 'text-anchor': 'end', class: 'hb-lab' }, String(d.label).slice(0, 7)));
-    svg.append(svgEl('rect', { x: left, y: y + 3, width: bw, height: 20, rx: 4, class: 'hb-bar' + (d.note ? ' ref' : '') + (d.value < 0 ? ' neg' : '') }));
-    svg.append(svgEl('text', { x: left + bw + 5, y: y + 18, class: 'hb-val' }, fmt(d.value)));
+    const name = String(d.label);
+    svg.append(svgEl('text', { x: left, y: y + 13, class: 'hb-lab' }, name.length > 22 ? name.slice(0, 21) + '…' : name));
+    svg.append(svgEl('rect', { x: left, y: y + 19, width: bw, height: 20, rx: 4, class: 'hb-bar' + (d.note ? ' ref' : '') + (d.value < 0 ? ' neg' : '') }));
+    svg.append(svgEl('text', { x: left + bw + 5, y: y + 34, class: 'hb-val' }, fmt(d.value)));
   });
   return svg;
 }

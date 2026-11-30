@@ -42,4 +42,6 @@
 
 ---
 
+マニュアル(画面写真つき): https://claude.ai/artifact/9UwGN35hVRC4v5T7RQxYU2
+
 開発者向け: 設計は `docs/ARCH.md`、決めたことは `docs/DECISIONS.md`。テストは `TZ=Asia/Tokyo node marche/tests/run.mjs` と `node marche/tests/e2e.mjs`。ファイルを変えたら `node marche/tools/bump_version.mjs` で版を上げる(上げないとスマホに更新が届かない)。
