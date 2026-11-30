@@ -62,9 +62,9 @@ export function close(root, id) {
       });
       const unf = unfilledList();
       totalEl.innerHTML = '';
-      totalEl.append(h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
+      totalEl.append(...[h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
         unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : h('p', { class: 'hint ok' }, 'すべて入りました'),
-        pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null);
+        pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null].filter(Boolean));
       const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
       regDiff.className = 'reg-diff' + (v != null && v !== pv.sales ? (v < pv.sales ? ' short' : ' over') : '');
       regDiff.textContent = v == null ? '' : v === pv.sales ? 'アプリの計算と ぴったり合っています' :

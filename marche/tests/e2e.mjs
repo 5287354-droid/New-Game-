@@ -147,7 +147,7 @@ async function scanBadNumbers(page, combo) {
   const bad = await page.evaluate(() => {
     const v = document.getElementById('view');
     const html = v ? v.innerHTML : '';
-    const m = html.match(/NaN|undefined|Infinity/) || (v && v.innerText.includes('表示できませんでした') ? [' 表示できませんでした'] : null);
+    const m = html.match(/NaN|undefined|Infinity|\bnull\b/) || (v && v.innerText.includes('表示できませんでした') ? [' 表示できませんでした'] : null);
     if (!m) return null;
     return html.slice(Math.max(0, (m.index || 0) - 60), (m.index || 0) + 30);
   });
