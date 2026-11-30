@@ -24,7 +24,7 @@ function row(e) {
   const dest = e.status === 'closed' || e.status === 'planned' || e.status === 'live' ? '#/event/' + e.id : '#/event/' + e.id;
   return h('a', { class: 'list-row', href: dest }, h('span', { class: 'dot ' + e.status }),
     h('span', { class: 'grow' }, eventTitle(e), h('small', null, e.weather ? weatherText(e.weather) : '')),
-    h('span', { class: 'go' }, e.status === 'closed' ? '済' : e.status === 'live' ? '販売中' : '予定'));
+    h('span', { class: 'go' }, e.status === 'closed' ? '済' : e.status === 'live' ? '当日' : '予定'));
 }
 function calendar(today, redraw) {
   const [y, m] = calMonth.split('-').map(Number);

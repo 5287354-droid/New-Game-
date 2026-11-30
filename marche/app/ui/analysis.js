@@ -9,7 +9,16 @@ export function analysis(root) {
   root.append(pageHead('分析'));
   if (!rows.length) { root.append(empty('締めた出店がまだありません。出店を締めると、ここで売上や傾向を見られます。', (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })() ? null : h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)'))); return; }
   const out = h('div'), nm = names();
-  const dims = analytics.DIMENSIONS, metrics = analytics.METRICS;
+  // 切り口は analytics.availableDimensions(rows) から(時間帯は 1 個ずつの古い記録があるときだけ)
+  const dims = (() => {
+    let d = null; try { d = has(analytics, 'availableDimensions') ? analytics.availableDimensions(rows) : null; } catch (e) { d = null; }
+    if (!Array.isArray(d) || !d.length) return analytics.DIMENSIONS.filter(x => x.key !== 'hour');
+    return d.map(x => typeof x === 'string' ? analytics.DIMENSIONS.find(y => y.key === x) : x).filter(Boolean);
+  })();
+  const metrics = analytics.METRICS;
+  if (!dims.some(d => d.key === st.dim)) st.dim = dims[0].key;
+  if (!dims.some(d => d.key === st.rowDim)) st.rowDim = dims[0].key;
+  if (!dims.some(d => d.key === st.colDim)) st.colDim = (dims[1] || dims[0]).key;
   const sel = (opts, value, fn) => { const s = h('select', { onchange: () => fn(s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: v === value }, l))); return s; };
   const filterBox = h('details', { class: 'card filt' }, h('summary', null, '絞り込み(期間・マルシェ・商品)'),
     field('期間', sel([['all', 'ぜんぶ'], ['y1', '直近 12 か月'], ['ytd', '今年'], ['custom', '日付で決める']], st.period, v => { st.period = v; draw(); drawFilter(); })),

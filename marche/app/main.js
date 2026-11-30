@@ -72,7 +72,7 @@ const selling = () => /^#\/sell\//.test(location.hash);
 let pendingReg = null;
 function updateBanner(reg) {
   pendingReg = reg;
-  if (document.getElementById('upd') || selling()) return; // 販売画面では出さない(カートが消えるため)
+  if (document.getElementById('upd') || selling()) return; // 当日の画面では出さない(開いたまま再読み込みしないため)
   document.body.append(h('div', { id: 'upd', class: 'upd', role: 'status' }, h('span', null, '新しい版があります'),
     h('button', { class: 'btn sm primary', onclick: () => { reg.waiting && reg.waiting.postMessage('SKIP_WAITING'); } }, '更新')));
 }

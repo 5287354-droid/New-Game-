@@ -26,12 +26,16 @@ export function result(root, ev) {
   }
   if (ev.cancelled) root.append(h('section', { class: 'card cancel-card' }, h('b', null, '中止'), h('p', { class: 'hint' }, 'この日は売らなかった回として記録しています。次回の推奨の学習には入りません。')));
   const k = (lab, val, cls = '') => h('div', { class: 'kpi ' + cls }, h('small', null, lab), h('b', { class: 'num' }, val));
+  // 客数・客単価・レジとの差は、入力がある時だけ
+  const hasCust = ev.customers != null && s.customers != null && s.customers > 0;
+  const regDiff = s.registerDiff != null ? s.registerDiff : (typeof ev.registerTotal === 'number' ? ev.registerTotal - s.sales : null);
   root.append(h('section', { class: 'card' },
     h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),
     h('div', { class: 'kpi-grid' }, k('売上', yen(s.sales)), k('原価', yen(s.cost)), k('出店料', yen(s.fee)), k('経費', yen(s.expenses)),
-      k('点数', num(s.items)), k('客数', num(s.customers)), k('客単価', yen(s.perCustomer)), k('時給', yen(s.perHour)),
+      k('売れた数', num(s.items)), hasCust && k('客数', num(s.customers)), hasCust && k('客単価', yen(s.perCustomer)), k('時給', yen(s.perHour)),
       k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), k('廃棄', yen(s.wasteYen)),
-      k('現金の差', ev.cashCounted == null ? '-' : yen(ev.cashCounted - s.cashExpected)))));
+      typeof ev.registerTotal === 'number' && k('レジの売上', yen(ev.registerTotal)),
+      regDiff != null && k('レジとの差', (regDiff > 0 ? '+' : '') + yen(regDiff), regDiff === 0 ? '' : 'warn'))));
   // 商品別
   const rows = (() => { try { return richRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
   const tr = s.byProduct.filter(b => b.planned || b.sold).map(b => {

@@ -2,7 +2,7 @@ import { util, db, products, productOf, searchPlace, eventsSorted } from './api.
 import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once } from './common.js';
 import { expenseSheet } from './close.js';
 
-const TABS = [['products', '商品'], ['sets', 'セット'], ['markets', '会場'], ['expenses', '経費'], ['stock', '在庫']];
+const TABS = [['products', '商品'], ['sets', 'セット'], ['markets', '会場'], ['expenses', '経費']];
 const COLORS = ['#f2d4b8', '#f6c9c0', '#f3e2a0', '#cfe3b8', '#bfe0d6', '#c9dcf0', '#dcd0ee', '#e9e1d0', '#e8b4a0', '#a8d0a0'];
 const EMOJIS = ['🍪', '🧁', '🥐', '🍞', '🥖', '🍰', '🍩', '🍯', '🍓', '🫐', '🍋', '🍊', '🍎', '🥕', '🥬', '🍅', '🥔', '🌽', '🍆', '🥒', '🫑', '🌸', '🥛', '☕', '🍵', '🧃', '🥤', '🍶', '🧺', '🎁'];
 
@@ -10,7 +10,7 @@ export function catalog(root, tab = 'products') {
   root.append(pageHead('商品・会場'));
   root.append(h('div', { class: 'subtabs', role: 'tablist' }, TABS.map(([k, l]) => h('a', { href: '#/catalog/' + k, class: k === tab ? 'on' : '', role: 'tab', 'aria-selected': k === tab }, l))));
   const box = h('div'); root.append(box);
-  ({ products: prodTab, sets: setTab, markets: marketTab, expenses: expTab, stock: stockTab }[tab] || prodTab)(box);
+  ({ products: prodTab, sets: setTab, markets: marketTab, expenses: expTab }[tab] || prodTab)(box);
 }
 
 // ---- 商品 ----
@@ -115,7 +115,7 @@ function marketSheet(m0, done) {
     const fixedF = field('出店料(円)', fixed), perF = field('売上に対する割合(%)', per);
     const showFee = () => { fixedF.style.display = m.feeType === 'percent' ? 'none' : ''; perF.style.display = m.feeType === 'fixed' ? 'none' : ''; }; showFee();
     const aud = h('input', { type: 'text', value: m.audience, placeholder: '例: 家族連れ・観光客' }), con = h('input', { type: 'text', value: m.contact, placeholder: '主催者の連絡先' });
-    const memo = h('textarea', { rows: 2 }, m.memo), check = h('textarea', { rows: 5, placeholder: '1行に1つ\n例:\nテント\nレジ袋\n釣り銭' }, (m.checklist || []).join('\n'));
+    const memo = h('textarea', { rows: 2 }, m.memo), check = h('textarea', { rows: 5, placeholder: '1行に1つ\n例:\nテント\n紙袋' }, (m.checklist || []).join('\n'));
     const save = h('button', { class: 'btn primary lg block', onclick: once(async () => {
       if (!name.value.trim()) { toast('名前を入れてください'); return; }
       Object.assign(m, { name: name.value.trim(), address: addr.value.trim(), lat: lat.value === '' ? null : Number(lat.value), lon: lon.value === '' ? null : Number(lon.value), openTime: open.value || '10:00', closeTime: closeT.value || '15:00',
@@ -144,22 +144,3 @@ function expTab(box) {
     h('span', { class: 'grow' }, h('b', null, x.category), h('small', null, dateLabel(x.date) + (x.memo ? ' ' + x.memo : ''))), h('b', { class: 'num' }, yen(x.amount))))));
 }
 
-// ---- 在庫 ----
-function stockTab(box) {
-  const redraw = () => { box.innerHTML = ''; stockTab(box); };
-  box.append(h('button', { class: 'btn primary block', onclick: () => stockSheet(null, redraw) }, '＋ 在庫を足す(作り置き)'));
-  const list = db.all('stock');
-  if (!list.length) box.append(empty('作り置きの在庫を入れると、出店の「仕込み数」が自動で引き算されます。'));
-  else box.append(h('section', { class: 'card' }, list.map(s => { const p = productOf(s.productId) || { name: '?', emoji: '' };
-    return h('button', { class: 'list-row link-btn', onclick: () => stockSheet(s, redraw) }, h('span', { class: 'grow' }, h('b', null, `${p.emoji} ${p.name}`), h('small', null, `${s.madeOn ? '作った日 ' + dateLabel(s.madeOn) : ''}${s.bestBefore ? ' 期限 ' + dateLabel(s.bestBefore) : ''}`)), h('b', { class: 'num' }, s.qty + ' 個')); })));
-}
-function stockSheet(s0, done) {
-  const s = s0 ? { ...s0 } : { id: util.uid(), productId: (products()[0] || {}).id, qty: 0, madeOn: util.todayISO(), bestBefore: '' };
-  sheet(s0 ? '在庫を直す' : '在庫を足す', close => {
-    const sel = h('select', { onchange: e => { s.productId = e.target.value; } }, products().filter(p => p.status !== 'ended').map(p => h('option', { value: p.id, selected: p.id === s.productId }, p.emoji + ' ' + p.name)));
-    const qty = h('input', { type: 'number', inputmode: 'numeric', value: s.qty || '' }), made = h('input', { type: 'date', value: s.madeOn || '' }), best = h('input', { type: 'date', value: s.bestBefore || '' });
-    return [field('商品', sel), field('個数', qty), field('作った日', made), field('期限', best),
-      h('button', { class: 'btn primary lg block', onclick: once(async () => { s.qty = Number(qty.value) || 0; s.madeOn = made.value; s.bestBefore = best.value; await db.put('stock', s); close(); done(); }) }, '保存'),
-      s0 && h('button', { class: 'btn danger block', onclick: async () => { await db.del('stock', s.id); close(); done(); } }, '消す')];
-  });
-}

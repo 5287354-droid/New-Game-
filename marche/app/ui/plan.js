@@ -2,7 +2,7 @@ import { util, db, model, has, forecast, richRows, settings, marketOf, linesOf, 
 import { h, yen, termNote, errorDialog, num, dateLong, eventTitle, go, toast, chips, field, pageHead, stepper, confirmDlg, weatherText, timeOf, empty } from './common.js';
 import { result } from './result.js';
 
-const DEFAULT_CHECK = ['値札・POP', '釣り銭(小銭・お札)', '袋・紙袋', 'テーブルクロス', '電卓・スマホの充電', '日よけ・雨よけ'];
+const DEFAULT_CHECK = ['値札・POP', '袋・紙袋', 'テーブルクロス', 'スマホの充電', '日よけ・雨よけ'];
 
 export function eventDetail(root, id) {
   const ev = db.get('events', id);
@@ -48,13 +48,13 @@ async function planScreen(root, ev0) {
     body.append(pageHead(m ? m.name : '出店', { back: '#/events', actions: h('button', { class: 'btn ghost sm', onclick: del }, '削除') }),
       h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', ev.startTime || '', '-', ev.endTime || ''));
     if (ev.status === 'live' || ev.date === today) body.append(liveCard(ev));
-    else body.append(h('div', { class: 'row end top-start' }, h('button', { class: 'btn sm', onclick: () => start(ev) }, '▶ 当日の販売画面へ')));
+    else body.append(h('div', { class: 'row end top-start' }, h('button', { class: 'btn sm', onclick: () => start(ev) }, '▶ 当日の画面へ')));
     body.append(infoCard(ev), planCard(ev), checkCard(ev));
-    if (ev.status !== 'live') body.append(h('button', { class: 'btn primary lg block', onclick: () => start(ev) }, '当日の販売を始める'));
+    if (ev.status !== 'live') body.append(h('button', { class: 'btn primary lg block', onclick: () => start(ev) }, '当日の画面へ'));
   }
   async function start(ev) {
-    if (ev.date !== today && !(await confirmDlg(`出店日は ${dateLong(ev.date)} です。今から販売を始めますか?`, { ok: '始める' }))) return;
-    go('#/sell/' + id); // 販売画面で「つり銭」を聞いてから始める
+    if (ev.date !== today && !(await confirmDlg(`出店日は ${dateLong(ev.date)} です。今から当日の画面を開きますか?`, { ok: '始める' }))) return;
+    go('#/sell/' + id);
   }
   async function del() {
     if (!(await confirmDlg('この出店と、その持参数・売上の記録を消します。', { ok: '消す', danger: true, title: '出店を削除' }))) return;
@@ -64,11 +64,11 @@ async function planScreen(root, ev0) {
     } catch (e) { await errorDialog('削除できませんでした', e); return; } toast('削除しました'); go('#/events');
   }
   function liveCard(ev) {
-    const sales = salesOf(id), total = sales.reduce((a, s) => a + s.qty * s.unitPrice, 0);
-    return h('section', { class: 'card hero live' }, h('div', { class: 'k' }, ev.status === 'live' ? '販売中' : '今日は出店日'),
-      ev.status === 'live' && h('div', { class: 'big' }, yen(total)),
-      h('div', { class: 'row' }, h('a', { class: 'btn primary lg grow', href: '#/sell/' + id, onclick: async e => { if (ev.status !== 'live' && ev.date !== today) { e.preventDefault(); if (await confirmDlg(`出店日は ${dateLong(ev.date)} です。今から販売を始めますか?`, { ok: '始める' })) go('#/sell/' + id); } } }, ev.status === 'live' ? '販売画面へ' : '販売を始める'),
-        ev.status === 'live' && h('a', { class: 'btn lg', href: '#/close/' + id }, '締める')));
+    const outN = linesOf(id).filter(l => l.soldOutAt).length;
+    return h('section', { class: 'card hero live' }, h('div', { class: 'k' }, ev.status === 'live' ? '当日' : '今日は出店日'),
+      ev.status === 'live' && h('div', { class: 'big' }, `売り切れ ${outN} 品`),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary lg grow', href: '#/sell/' + id, onclick: async e => { if (ev.status !== 'live' && ev.date !== today) { e.preventDefault(); if (await confirmDlg(`出店日は ${dateLong(ev.date)} です。今から当日の画面を開きますか?`, { ok: '開く' })) go('#/sell/' + id); } } }, '当日の画面へ'),
+        ev.status === 'live' && h('a', { class: 'btn lg', href: '#/close/' + id }, '締めへ')));
   }
   function infoCard(ev) {
     const wx = h('div', { class: 'wx-line' }, h('b', null, weatherText(ev.weather)), ev.weather && h('small', null, { forecast: '予報', archive: '実績', manual: '手入力' }[ev.weather.source] || ''));
@@ -89,20 +89,16 @@ async function planScreen(root, ev0) {
   }
   function planCard(ev) {
     const prods = activeProducts();
-    const stockOf = pid => db.where('stock', s => s.productId === pid).reduce((a, s) => a + (s.qty || 0), 0);
     const sum = h('div', { class: 'plan-sum' });
     const rows = h('div');
     const calc = () => {
-      let rev = 0, cost = 0, make = 0;
-      prods.forEach(p => { const l = db.get('lines', id + ':' + p.id); if (!l) return; rev += l.planned * p.price; cost += l.planned * (p.cost || 0); make += Math.max(0, l.planned - stockOf(p.id)); });
-      sum.innerHTML = ''; sum.append(h('div', null, h('small', null, '見込み売上(全部売れたら)'), h('b', { class: 'num' }, yen(rev))), h('div', null, h('small', null, '仕込む数(持参−在庫)'), h('b', { class: 'num' }, make + ' 個')), h('div', null, h('small', null, '原価'), h('b', { class: 'num' }, yen(cost))));
+      let rev = 0, cost = 0;
+      prods.forEach(p => { const l = db.get('lines', id + ':' + p.id); if (!l) return; rev += l.planned * p.price; cost += l.planned * (p.cost || 0); });
+      sum.innerHTML = ''; sum.append(h('div', null, h('small', null, '見込み売上(全部売れたら)'), h('b', { class: 'num' }, yen(rev))), h('div', null, h('small', null, '原価'), h('b', { class: 'num' }, yen(cost))));
     };
     prods.forEach(p => {
       const l = db.get('lines', id + ':' + p.id); if (!l) return;
-      const tail = h('small', { class: 'make' });
-      const setTail = n => { const s = stockOf(p.id); tail.textContent = `仕込み ${Math.max(0, n - s)}` + (s ? `(在庫 ${s})` : ''); };
-      setTail(l.planned);
-      const st = stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; setTail(n); calc(); mark(); markZero(); } });
+      const st = stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; calc(); mark(); markZero(); } });
       const metaText = () => { const n = l.recN; if (l.recommended == null) return ''; return (n === 0 || (n == null && l.recConf === 'low')) ? ' ・目安(記録0回)' : n != null ? ` ・記録${n}回` : ''; };
       const mark = () => { badge.textContent = l.recommended == null ? '' : (l.planned === l.recommended ? '推奨どおり' : `推奨 ${l.recommended}`) + metaText(); badge.className = 'badge' + (l.planned === l.recommended ? ' ok' : '') + (metaText().includes('目安') ? ' guess' : ''); };
       const badge = h('span', { class: 'badge' }); mark();
@@ -110,7 +106,7 @@ async function planScreen(root, ev0) {
       const markZero = () => { zeroNote.textContent = l.suggestZero && l.planned === 0 ? '2回続けて売れませんでした。0 個・持って行かない? 持って行くなら ＋ で戻せます' : ''; };
       markZero();
       rows.append(h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, tail, st)));
+        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, st)));
     });
     calc();
     return h('section', { class: 'card' }, h('h2', null, '持参計画'), termNote('rec', '「推奨」は、これまでの記録から計算した「持っていくとよい数」です。記録が少ないうちは「目安」です。'),

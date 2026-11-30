@@ -27,7 +27,7 @@ export function welcome(root) {
   } });
   const rBtn = h('button', { class: 'btn block', onclick: () => { if (!rBtn.disabled) rFile.click(); } }, 'バックアップから戻す(前の記録がある人)');
   const labeled = (t, el) => h('label', { class: 'ob-f' }, h('small', null, t), el);
-  root.append(h('div', { class: 'welcome' }, h('div', { class: 'logo' }, '🧺'), h('h1', null, 'ihatov マルシェ帳'), h('p', { class: 'lead' }, 'マルシェの売り上げを、かんたんに記録して、次の持っていく数まで教えてくれます。'),
+  root.append(h('div', { class: 'welcome' }, h('div', { class: 'logo' }, '🧺'), h('h1', null, 'ihatov マルシェ帳'), h('p', { class: 'lead' }, '前日は持って行く数を決める。当日は売り切れたら押す。片付けのあとに残った数を入れて締める。それだけで、次に持って行く数まで教えてくれます。'),
     h('section', { class: 'card' }, h('h2', null, '1. お店の名前'), field('名前', shop)),
     h('section', { class: 'card' }, h('h2', null, '2. 商品(あとから増やせます)'),
       h('p', { class: 'hint' }, '「原価」= 材料や仕入れにかかった、1 個あたりのお金。わからなければ空でも大丈夫です。「いつも何個」は、これまで 1 回に持っていった数です。空だと 10 個から始まります。'),

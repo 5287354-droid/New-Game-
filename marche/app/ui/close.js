@@ -1,8 +1,9 @@
-import { util, db, model, has, settings, saveSettings, sendSheet, productOf, marketOf, salesOf, activeProducts, linesOf } from './api.js';
-import { h, yen, num, termNote, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper, once } from './common.js';
+import { util, db, model, has, settings, sendSheet, productOf, marketOf, activeProducts, linesOf } from './api.js';
+import { h, yen, timeOf, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper, once } from './common.js';
 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
+// 片付けのあと、残った数を入れて締める。売れた数 = 持参 − 残り。レジの売上合計と客数は任意(レジの記録から)。
 export function close(root, id) {
   const ev = db.get('events', id);
   if (!ev) { go('#/events'); return; }
@@ -10,61 +11,105 @@ export function close(root, id) {
   root.append(pageHead('締め', { back: '#/event/' + id }), h('p', { class: 'sub-line' }, m ? m.name : '', ' ', ev.date));
   model.ensureLines(id, activeProducts().map(p => p.id)).then(build);
 
+  // 残った数の入力(空欄 = 未入力 / −と＋ / 数字)
+  function leftInput(value, onChange) {
+    let v = value;
+    const inp = h('input', { type: 'number', inputmode: 'numeric', min: 0, value: v == null ? '' : v, placeholder: '—', 'aria-label': '残った数' });
+    const set = n => { v = n == null || n === '' ? null : Math.max(0, Math.min(9999, Math.round(Number(n) || 0))); inp.value = v == null ? '' : v; onChange(v); };
+    inp.addEventListener('input', () => { v = inp.value === '' ? null : Math.max(0, Math.round(Number(inp.value) || 0)); onChange(v); });
+    inp.addEventListener('focus', () => inp.select());
+    return h('div', { class: 'stepper left-in' },
+      h('button', { type: 'button', class: 'btn', 'aria-label': '残りを減らす', onclick: () => set(v == null ? 0 : v - 1) }, '−'), inp,
+      h('button', { type: 'button', class: 'btn', 'aria-label': '残りを増やす', onclick: () => set(v == null ? 1 : v + 1) }, '＋'));
+  }
+
   function build() {
+    const closedAlready = ev.status === 'closed';
     const lines = linesOf(id).filter(l => productOf(l.productId));
-    const calc = {};  // pid -> {left, waste}
-    const sales = salesOf(id), tickets = new Set(sales.map(s => s.ticket || s.id)).size;
+    const calc = {};  // pid -> {p, planned, left(null=未入力), waste, touchedWaste, out}
     const box = h('div'); root.append(box);
+    const totalEl = h('div', { class: 'close-total' }), regDiff = h('div', { class: 'reg-diff' });
+
+    const soldOf = c => (c.left == null ? null : Math.max(0, c.planned - c.left));
+    const sums = () => {
+      let rev = 0, known = 0, unknown = 0, items = 0;
+      Object.values(calc).forEach(c => { const s = soldOf(c); if (s == null) unknown++; else { known++; items += s; rev += s * c.p.price; } });
+      return { rev, known, unknown, items };
+    };
+    const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': 'レジの売上合計' });
+    const refresh = () => {
+      const t = sums();
+      totalEl.innerHTML = '';
+      totalEl.append(h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, t.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(t.rev))),
+        t.unknown ? h('p', { class: 'warnline' }, `${t.unknown}品が未入力です`) : h('p', { class: 'hint ok' }, 'すべて入りました'));
+      const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
+      regDiff.className = 'reg-diff' + (v != null && v !== t.rev ? (v < t.rev ? ' short' : ' over') : '');
+      regDiff.textContent = v == null ? '' : v === t.rev ? 'アプリの計算と ぴったり合っています' :
+        `アプリの計算 ${yen(t.rev)} との差 ${v - t.rev > 0 ? '+' : ''}${yen(v - t.rev)}` + (t.unknown ? '(未入力の商品は含みません)' : '');
+    };
 
     // 商品ごと
-    const rows = h('div');
+    const rows = h('div'), fixRows = h('div');
     lines.sort((a, b) => productOf(a.productId).order - productOf(b.productId).order).forEach(l => {
-      const p = productOf(l.productId), sold = model.soldOf(id, p.id);
-      if (!l.planned && !sold) return;
-      const auto = l.leftover != null && ev.status === 'closed' ? l.leftover : Math.max(0, model.remainingOf(id, p.id));
-      const defWaste = l.waste ? l.waste : (p.shelfDays === 0 ? auto : 0);
-      const c = calc[p.id] = { left: auto, waste: defWaste, touchedWaste: !!l.waste };
-      const wasteSt = stepper(c.waste, { onChange: n => { c.waste = n; c.touchedWaste = true; } });
-      const leftSt = stepper(c.left, { onChange: n => { c.left = n; if (!c.touchedWaste) { c.waste = p.shelfDays === 0 ? n : 0; wasteSt.querySelector('input').value = c.waste; } diff(); } });
-      const dif = h('small', { class: 'diff' });
-      const diff = () => { const calcLeft = Math.max(0, model.remainingOf(id, p.id)); dif.textContent = c.left === calcLeft ? '' : `アプリの計算は ${calcLeft}(差 ${c.left - calcLeft > 0 ? '+' : ''}${c.left - calcLeft})`; };
-      diff();
-      rows.append(h('div', { class: 'close-row' }, h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'grow' }, h('div', { class: 'nm' }, p.name), h('small', null, `持参 ${l.planned} / 売れた ${sold}`), dif)),
-        h('div', { class: 'two' }, h('div', null, h('small', null, '残り(実数)'), leftSt), h('div', null, h('small', null, '廃棄'), wasteSt))));
+      const p = productOf(l.productId);
+      let soldLegacy = 0; try { soldLegacy = model.soldOf(id, p.id); } catch (e) { /* */ }
+      if (!l.planned && !soldLegacy && !l.soldOutAt) return;
+      const out = !!l.soldOutAt;
+      const init = typeof l.leftover === 'number' && closedAlready ? l.leftover : (out ? 0 : null);
+      const c = calc[p.id] = { p, planned: l.planned || 0, left: init, waste: l.waste ? l.waste : (p.shelfDays === 0 && init ? init : 0), touchedWaste: !!l.waste, out };
+      const info = h('small', { class: 'sold-line' }), warn = h('small', { class: 'warnline' });
+      const wasteWrap = h('div', { class: 'waste-wrap' });
+      let wasteSt = null;
+      const drawWaste = () => {
+        wasteWrap.innerHTML = '';
+        if (!c.left) { wasteWrap.style.display = 'none'; return; }
+        wasteWrap.style.display = '';
+        wasteSt = stepper(Math.min(c.waste, c.left), { onChange: n => { c.waste = n; c.touchedWaste = true; } });
+        wasteWrap.append(h('small', null, '廃棄'), wasteSt);
+      };
+      const upd = () => {
+        const s = soldOf(c);
+        info.textContent = s == null ? '残った数を入れてください' : `売れた ${s} 個・売上 ${yen(s * p.price)}`;
+        warn.textContent = c.left != null && c.left > c.planned ? `持参(${c.planned})より多いです。下の「持参数を直す」で直してください` : '';
+        refresh();
+      };
+      const leftSt = leftInput(c.left, n => {
+        c.left = n;
+        if (!c.touchedWaste) c.waste = p.shelfDays === 0 && n ? n : 0;
+        drawWaste(); upd();
+      });
+      c.setPlanned = n => { c.planned = n; headSmall.textContent = headText(); upd(); };
+      const headText = () => `持参 ${c.planned}` + (c.out ? ` ・ 完売 ${timeOf(l.soldOutAt)}` : '');
+      const headSmall = h('small', null, headText());
+      drawWaste(); upd();
+      rows.append(h('div', { class: 'close-row' + (c.out ? ' is-out' : '') }, h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
+        h('div', { class: 'grow' }, h('div', { class: 'nm' }, p.name), headSmall, info, warn)),
+        h('div', { class: 'two' }, h('div', null, h('small', null, '残った数'), leftSt), wasteWrap)));
+      // 持参数を直す欄
+      const planSt = stepper(c.planned, { onChange: async n => {
+        try { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); c.setPlanned(n); } catch (e) { await errorDialog('持参数を直せませんでした', e); }
+      } });
+      fixRows.append(h('div', { class: 'fix-row' }, h('span', { class: 'grow' }, `${p.emoji} ${p.name}`), planSt));
     });
-    box.append(h('section', { class: 'card' }, h('h2', null, '1. 残りと廃棄'), h('p', { class: 'hint' }, '残りはアプリの計算で入っています。数えて違うときだけ直します。'), rows));
+    box.append(h('section', { class: 'card' }, h('h2', null, '1. 残った数'),
+      h('p', { class: 'hint' }, '片付けのあと、商品ごとに残った数を入れます。売れた数は「持参 − 残り」で出ます。売り切れの印がある商品は 0 から始まります。'), rows, totalEl,
+      h('details', { class: 'fix' }, h('summary', null, '持参数を直す(多く持って行っていたとき)'), h('p', { class: 'hint' }, '持って行った数がちがっていたら、ここで直します。'), fixRows)));
 
-    // 現金: 経費・つり銭・実数を変えるたびに、計算上の現金と差を取り直す(結果画面と同じ数字)
-    let s0 = null; try { s0 = model.eventSummary(id); } catch (e) { /* */ }
-    const startIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.cashStart ?? 0, 'aria-label': 'つり銭' });
-    const cashIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.cashCounted ?? '', placeholder: '数えた金額' });
-    const cashDiff = h('div', { class: 'cash-diff' }), expEl = h('b', { class: 'num' }), expNote = h('small');
-    let expected = 0;
-    const upd = () => {
-      let sm = s0; try { sm = model.eventSummary(id); } catch (e) { /* 前の値 */ }
-      s0 = sm;
-      const start = startIn.value === '' ? 0 : Math.max(0, Math.round(Number(startIn.value) || 0));
-      expected = sm ? sm.cashExpected - (sm.cashStart || 0) + start : 0;
-      expEl.textContent = yen(expected);
-      expNote.textContent = ` = つり銭 ${yen(start)} + 現金の売上 ${yen(sm ? sm.cashSales : 0)} − 「現金で払った」にした経費 ${yen(sm ? sm.cashExpenses : 0)}`;
-      const v = cashIn.value === '' ? null : Number(cashIn.value);
-      cashDiff.className = 'cash-diff' + (v != null && v !== expected ? (v < expected ? ' short' : ' over') : '');
-      cashDiff.textContent = v == null ? '' : v === expected ? 'ぴったり合っています' : `差 ${v - expected > 0 ? '+' : ''}${yen(v - expected)}(${v < expected ? '足りない' : '多い'})`;
-    };
-    cashIn.addEventListener('input', upd); startIn.addEventListener('input', upd); upd();
-    box.append(h('section', { class: 'card' }, h('h2', null, '2. 現金'), field('つり銭(最初に財布に入れてきた現金)', startIn, '入れまちがえていたら、ここで直せます'),
-      h('p', null, '計算上の現金: ', expEl, expNote), field('財布の中の実数', cashIn), cashDiff));
+    // レジの記録から(任意)
+    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '客数' });
+    regIn.addEventListener('input', refresh);
+    box.append(h('section', { class: 'card' }, h('h2', null, '2. レジの記録から(あれば)'),
+      h('p', { class: 'hint' }, '入れなくても締められます。レジの合計を入れると、アプリの計算との差が分かります。'),
+      field('レジの売上合計(円)', regIn), regDiff, field('客数(レジの記録から)', cust)));
+    refresh();
 
-    // 客数・混み具合・メモ
+    // 混み具合・メモ
     let crowd = ev.crowd || null;
-    const tk = s0 && s0.ticketCount != null ? s0.ticketCount : tickets;
-    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? tk });
     let mins = {}; try { mins = ev.minutes && (ev.minutes.prep || ev.minutes.travel || ev.minutes.cleanup) ? ev.minutes : (has(model, 'lastMinutes') ? model.lastMinutes(ev.marketId) || {} : {}); } catch (e) { /* */ }
     const mIn = k => h('input', { type: 'number', inputmode: 'numeric', value: mins[k] ?? '', placeholder: '分' });
     const mPrep = mIn('prep'), mTravel = mIn('travel'), mClean = mIn('cleanup');
     const memo = h('textarea', { rows: 3, placeholder: '気づいたこと(次回の参考に)' }, ev.memo || '');
-    box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'), field('客数', cust, `会計 ${tk} 件を入れてあります。数えた客数があれば直してください`),
+    box.append(h('section', { class: 'card' }, h('h2', null, '3. 今日のようす'),
       h('div', { class: 'lab' }, '混み具合'), chips([[1, '1 すいていた'], [2, '2'], [3, '3 ふつう'], [4, '4'], [5, '5 大にぎわい']].map(([v, l]) => ({ value: v, label: l })), crowd, v => { crowd = v; }, { cls: 'crowd' }), field('メモ', memo)));
 
     box.append(h('section', { class: 'card' }, h('h2', null, '4. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
@@ -77,7 +122,6 @@ export function close(root, id) {
         h('button', { class: 'btn ghost sm', onclick: async () => { await db.del('expenses', x.id); drawEx(); } }, '消す'))));
       if (!exBox.children.length) exBox.append(h('p', { class: 'hint' }, '経費はまだありません。出店料はマルシェの設定から自動で入ります。'));
       try { const sm = model.eventSummary(id); if (sm.feeConflict) exBox.append(h('p', { class: 'warnline' }, `出店料が二重に入っています。マルシェ設定の出店料 ${yen(sm.fee)} と、経費の「出店料」が重なっています。どちらかを消してください。`)); } catch (e) { /* */ }
-      upd();
     }; drawEx();
     box.append(h('section', { class: 'card' }, h('h2', null, '5. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
@@ -92,21 +136,23 @@ export function close(root, id) {
 
     async function submitCancelled() {
       if (!(await confirmDlg('中止として締めます。売上は 0 円で、次回の推奨の学習には入りません。', { ok: '中止で締める' }))) return;
-      try {
-        if (has(model, 'closeEvent')) await model.closeEvent(id, { cancelled: true, memo: memo.value, crowd, refreshWeather: true });
-      } catch (e) { await errorDialog('締められませんでした', e, { safe: '記録は残っています。', next: 'もう一度「締める」を押してください。' }); return; }
+      try { await model.closeEvent(id, { cancelled: true, memo: memo.value, crowd, refreshWeather: true }); }
+      catch (e) { await errorDialog('締められませんでした', e, { safe: '記録は残っています。', next: 'もう一度「締める」を押してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       toast('中止として締めました'); go('#/event/' + id);
     }
     async function submit() {
       if (cancelled) return submitCancelled();
-      if (cashIn.value === '' && !(await confirmDlg('現金の実数が空です。このまま締めますか?', { ok: '締める' }))) return;
+      const all = Object.values(calc), unfilled = all.filter(c => c.left == null);
+      const over = all.filter(c => c.left != null && c.left > c.planned);
+      if (over.length) { toast(`${over[0].p.name} の残りが持参より多いです。「持参数を直す」で直してください`, 4000); return; }
+      if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です(0 として締めますか?)\n残り 0 = 全部売れた、として計算します。\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '0 として締める', cancel: '入力にもどる' }))) return;
       const leftovers = {}, waste = {};
-      Object.entries(calc).forEach(([pid, c]) => { leftovers[pid] = c.left; waste[pid] = Math.min(c.waste, c.left); });
+      all.forEach(c => { const left = c.left == null ? 0 : c.left; leftovers[c.p.id] = left; waste[c.p.id] = Math.min(c.waste, left); });
       const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
       try {
-        await model.closeEvent(id, { leftovers, waste, cashStart: startIn.value === '' ? undefined : Math.max(0, Math.round(Number(startIn.value) || 0)), cashCounted: cashIn.value === '' ? null : Number(cashIn.value), customers: Number(cust.value) || 0, crowd, memo: memo.value, minutes, refreshWeather: true });
-      } catch (e) { await errorDialog('締められませんでした', e, { safe: '売上の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
+        await model.closeEvent(id, { leftovers, waste, registerTotal: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), customers: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
+      } catch (e) { await errorDialog('締められませんでした', e, { safe: '当日の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       const url = settings().sheetUrl;
       if (url) sendSheet(url).then(() => toast('スプレッドシートにも送りました'), () => toast('スプレッドシートには送れませんでした。あとで設定から送れます', 4000));
@@ -120,7 +166,6 @@ export function expenseSheet(eventId, done, existing) {
     const x = existing || { eventId: eventId || null, date: eventId ? db.get('events', eventId).date : util.todayISO(), category: '交通費', amount: 0, memo: '' };
     let cat = x.category;
     const amt = h('input', { type: 'number', inputmode: 'numeric', value: x.amount || '', placeholder: '金額' }), memo = h('input', { type: 'text', value: x.memo || '', placeholder: 'メモ(任意)' }), date = h('input', { type: 'date', value: x.date });
-    const paidCash = h('input', { type: 'checkbox', checked: !!x.paidCash });
     const warn = h('p', { class: 'warnline' });
     const evId = x.eventId || eventId;
     const showWarn = () => {
@@ -131,10 +176,9 @@ export function expenseSheet(eventId, done, existing) {
     };
     showWarn();
     return h('div', null, h('div', { class: 'lab' }, '種類'), chips(CATS, cat, v => { cat = v; showWarn(); }), warn, field('金額(円)', amt), field('日付', date), field('メモ', memo),
-      h('label', { class: 'check big' }, paidCash, '現金で払った(財布の現金から出した)'),
       h('button', { class: 'btn primary lg block', onclick: once(async () => {
         if (!Number(amt.value)) { toast('金額を入れてください'); return; }
-        try { await db.put('expenses', { ...x, id: x.id || util.uid(), category: cat, amount: Math.round(Number(amt.value)), memo: memo.value, date: date.value || x.date, paidCash: paidCash.checked }); }
+        try { await db.put('expenses', { ...x, id: x.id || util.uid(), category: cat, amount: Math.round(Number(amt.value)), memo: memo.value, date: date.value || x.date }); }
         catch (e) { await errorDialog('経費を保存できませんでした', e); return; }
         close(); done && done();
       }) }, '保存'));

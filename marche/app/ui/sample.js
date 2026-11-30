@@ -20,9 +20,9 @@ const PRODUCTS = [
   { key: 'ginger', name: 'ホットジンジャー', category: 'ドリンク', price: 400, cost: 110, emoji: '☕', color: '#e8b4a0', base: 10, shelfDays: 0, f: (m, t) => Math.max(0.1, 1.6 - t / 14) },
 ];
 const MARKETS = [
-  { key: 'A', name: '稲毛海岸 朝市', address: '千葉市美浜区', lat: 35.6406, lon: 140.0735, indoor: false, openTime: '09:00', closeTime: '13:00', feeType: 'fixed', feeFixed: 2000, feePercent: 0, audience: '地元の家族連れ', scale: 1, checklist: ['テント・重り', 'テーブル2台', 'レジ袋', '釣り銭(千円札10枚)', '保冷バッグ', '値札・POP'] },
-  { key: 'B', name: 'みなとマルシェ', address: '横浜市中区', lat: 35.4437, lon: 139.638, indoor: false, openTime: '10:00', closeTime: '16:00', feeType: 'both', feeFixed: 1000, feePercent: 5, audience: '観光客・カップル', scale: 1.4, checklist: ['テント・重り', 'テーブル2台', '紙袋(大・小)', '釣り銭', 'キャッシュレス端末'] },
-  { key: 'C', name: 'ホールdeマルシェ', address: '東京都世田谷区', lat: 35.6465, lon: 139.6533, indoor: true, openTime: '10:00', closeTime: '15:00', feeType: 'percent', feeFixed: 0, feePercent: 10, audience: '近所の方・リピーター', scale: 0.8, checklist: ['テーブルクロス', 'ミニ看板', '釣り銭', '紙袋'] },
+  { key: 'A', name: '稲毛海岸 朝市', address: '千葉市美浜区', lat: 35.6406, lon: 140.0735, indoor: false, openTime: '09:00', closeTime: '13:00', feeType: 'fixed', feeFixed: 2000, feePercent: 0, audience: '地元の家族連れ', scale: 1, checklist: ['テント・重り', 'テーブル2台', '紙袋', '保冷バッグ', '値札・POP'] },
+  { key: 'B', name: 'みなとマルシェ', address: '横浜市中区', lat: 35.4437, lon: 139.638, indoor: false, openTime: '10:00', closeTime: '16:00', feeType: 'both', feeFixed: 1000, feePercent: 5, audience: '観光客・カップル', scale: 1.4, checklist: ['テント・重り', 'テーブル2台', '紙袋(大・小)', 'ミニ看板'] },
+  { key: 'C', name: 'ホールdeマルシェ', address: '東京都世田谷区', lat: 35.6465, lon: 139.6533, indoor: true, openTime: '10:00', closeTime: '15:00', feeType: 'percent', feeFixed: 0, feePercent: 10, audience: '近所の方・リピーター', scale: 0.8, checklist: ['テーブルクロス', 'ミニ看板', '紙袋'] },
 ];
 
 export async function loadSample(progress = () => {}) {
@@ -69,7 +69,7 @@ async function loadSampleInner(progress = () => {}) {
     const ev0 = await model.createEvent({ marketId: market.id, date });
     const open = toMin(mdef.openTime), close = toMin(mdef.closeTime);
     const crowdLevel = Math.max(1, Math.min(5, Math.round(3 * wxF * wkF * mdef.scale * (0.8 + r() * 0.4))));
-    await db.put('events', { ...ev0, weather, crowd: crowdLevel, cashStart: 10000, feePaid: true, minutes: { prep: 60, travel: 40, cleanup: 30 } });
+    await db.put('events', { ...ev0, weather, crowd: crowdLevel, feePaid: true, minutes: { prep: 60, travel: 40, cleanup: 30 } });
     const planned = {}, demand = {};
     for (const p of PRODUCTS) {
       const f = p.f(month, tMax);
@@ -100,13 +100,17 @@ async function loadSampleInner(progress = () => {}) {
       const hh = Math.floor(row.t / 60), mm = Math.floor(row.t % 60), ss = Math.floor(r() * 60);
       sales.push({ id: util.uid(), eventId: ev0.id, productId: pk[row.p.key].id, qty: row.qty, unitPrice: row.p.price, pay: cashT ? 'cash' : 'cashless', ticket, at: new Date(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), hh, mm, ss).toISOString() });
     }
-    for (const s of sales) await db.put('sales', s);
-    const cashSales = sales.filter(s => s.pay === 'cash').reduce((a, s) => a + s.qty * s.unitPrice, 0);
+    // 半分は古い形(1個ずつの記録)、半分は新しい形(まとめ販売 + 売り切れ時刻)で作る。古い形も読めることの確認用
+    const legacy = n % 2 === 1;
+    if (legacy) for (const s of sales) await db.put('sales', s);
+    const soldYen = PRODUCTS.reduce((a, p) => a + (lineInfo[p.key] ? lineInfo[p.key].sold * p.price : 0), 0);
     const leftovers = {}, waste = {};
     for (const p of PRODUCTS) { if (!planned[p.key]) continue; const li = lineInfo[p.key], left = planned[p.key] - li.sold; leftovers[pk[p.key].id] = left; waste[pk[p.key].id] = (p.shelfDays === 0 && p.leftoverValue !== 'next') ? left : (r() < 0.2 ? Math.min(left, 1) : 0); }
-    const diff = r() < 0.3 ? Math.round((r() - 0.5) * 600) : 0;
     const memo = rain ? '雨で客足が鈍かった' : crowdLevel >= 4 ? 'にぎわった。午前中に動いた' : '';
-    await model.closeEvent(ev0.id, { leftovers, waste, cashCounted: 10000 + cashSales + diff, customers: Math.round(tickets * (1.05 + r() * 0.15)), crowd: crowdLevel, memo });
+    const custN = Math.max(1, Math.round(tickets * (1.05 + r() * 0.15)));
+    await model.closeEvent(ev0.id, legacy
+      ? { leftovers, waste, customers: custN, crowd: crowdLevel, memo }
+      : { leftovers, waste, customers: r() < 0.6 ? custN : null, registerTotal: r() < 0.7 ? soldYen + (r() < 0.3 ? Math.round((r() - 0.5) * 6) * 100 : 0) : null, crowd: crowdLevel, memo });
     for (const p of PRODUCTS) { if (!planned[p.key]) continue; const li = lineInfo[p.key], l = db.get('lines', ev0.id + ':' + pk[p.key].id);
       await db.put('lines', { ...l, soldOutAt: li.soldOutT ? localISO(date, hhmm(li.soldOutT)) : null, asks: li.asks }); }
     const e1 = db.get('events', ev0.id); await db.put('events', { ...e1, closedAt: localISO(date, hhmm(close + 40)) });
@@ -117,7 +121,6 @@ async function loadSampleInner(progress = () => {}) {
   let nd = addDays(today, 1); while (util.weekdayOf(nd) !== 6) nd = addDays(nd, 1);
   const ne = await model.createEvent({ marketId: mk.A.id, date: nd });
   await db.put('events', { ...ne, applyDeadline: addDays(today, 2), weather: { code: 0, label: '晴れ', tMax: 17, tMin: 9, precip: 0, source: 'manual' } });
-  await db.put('stock', { id: util.uid(), productId: pk.cookie.id, qty: 4, madeOn: today, bestBefore: addDays(today, 10) });
   return { events: evs.length };
 }
 

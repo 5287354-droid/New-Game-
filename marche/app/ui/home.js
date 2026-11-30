@@ -34,12 +34,17 @@ export function home(root) {
       h('div', { class: 'title' }, m ? m.name : '', ' ', dateLabel(next.date)),
       h('div', { class: 'tags' },
         h('span', { class: 'tag ' + (planned ? 'ok' : 'warn') }, planned ? `持参計画 ${planned}品 済` : '持参計画 まだ'),
-        next.status === 'live' && h('span', { class: 'tag ok' }, '販売中'),
+        next.status === 'live' && h('span', { class: 'tag ok' }, '当日'),
         dl != null && h('span', { class: 'tag ' + (dl < 0 ? '' : dl <= 3 ? 'warn' : '') }, dl < 0 ? `申込締切 ${dateLabel(next.applyDeadline)} 過ぎ` : `申込締切 ${dateLabel(next.applyDeadline)}(あと${dl}日)`))));
   } else {
     root.append(h('div', { class: 'card hero' }, h('div', { class: 'k' }, '次の出店'), h('div', { class: 'title' }, 'まだ予定がありません'),
       h('a', { class: 'btn primary', href: '#/events/new' }, '出店を登録する')));
   }
+
+  root.append(h('ol', { class: 'flow', 'aria-label': '使い方の流れ' },
+    h('li', null, h('b', null, '前日'), h('span', null, '持って行く数を決める')),
+    h('li', null, h('b', null, '当日'), h('span', null, '売り切れたら押す')),
+    h('li', null, h('b', null, '片付け後'), h('span', null, '残った数を入れて締める'))));
 
   if (unclosed.length) root.append(h('section', { class: 'card alert' }, h('h2', null, '締めていない出店'),
     unclosed.map(e => h('a', { class: 'list-row', href: '#/close/' + e.id }, h('span', null, eventTitle(e)), h('span', { class: 'go' }, '締める ›')))));
