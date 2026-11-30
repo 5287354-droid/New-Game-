@@ -237,6 +237,7 @@ function recencyMean(items, target) {
   });
   return sw ? sv / sw : 0;
 }
+const GROW_CAP = 1.5, GROW_MIN_ADD = 3;
 const dateKey = r => r.date + '|' + r.eventId;
 const itemOf = (r, v) => ({ date: dateKey(r), day: r.date, v });
 
@@ -303,7 +304,7 @@ export function recommend(input) {
   }
 
   // 基本数(要因を取り除いた水準)
-  let lastRow = null, base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
+  let lastRow = null, zeroTwice = false, capRow = null, base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
   if (prows.length) {
     // 行ごとの正規化値(indexOf を避けて一度だけ作る)
     const nv = new Map(); prows.forEach((r, i) => nv.set(r, ctx.dem.get(r).demand / L.prod(i)));
@@ -359,6 +360,10 @@ export function recommend(input) {
     else prevText = `${place} ${last.sold} 個売れ`;
     if (fromSimilar && !same.length) prevText = 'この会場は初めて・似た会場の記録から';
     lastRow = last;
+    // 0 個は 1 回だけなら普通の記録。同じ会場で連続 2 回(持参>0・売れ 0・完売でない)で初めて「推奨 0」
+    const two = same.slice().sort((a, b) => (dateKey(a) < dateKey(b) ? 1 : -1)).slice(0, 2);
+    zeroTwice = two.length === 2 && two.every(r => (r.planned || 0) > 0 && (+(r.soldIncludingSets ?? r.sold) || 0) === 0 && !r.soldOutAt);
+    if (same.length && last === two[0] && last.planned > 0 && ctx.dem.get(last).censored) capRow = last;
   } else {
     // 似たカテゴリの平均
     const sameCat = rows.filter(r => r.category && r.category === product.category && r.productId !== product.id);
@@ -381,14 +386,25 @@ export function recommend(input) {
     const q = Math.max(1, Math.ceil(qty * f2));
     return { qty: q, base: null, factors: hasShun && Math.abs(f2 - 1) > 0.03 ? [{ label: labelOf('shun', today.shun), mult: round2(f2) }] : [], target: round2(target), confidence: 'low', nHistory: 0, reason: `${why} → 推奨 ${q} 個`, fromSimilar: false };
   }
-  if (lastRow && (lastRow.planned || 0) > 0 && (+(lastRow.soldIncludingSets ?? lastRow.sold) || 0) === 0 && !lastRow.soldOutAt) {
-    return { qty: 0, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason: `${place0(lastRow, nSame)}前回売れず → 推奨 0 個`, fromSimilar };
+  if (zeroTwice) {
+    return { qty: 0, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason: '2回続けて売れず → 推奨 0 個', fromSimilar, suggestZero: true };
   }
   const mean = base * mult;
   const sd = mean * cv;
-  const qty = Math.max(1, Math.ceil(mean + z * sd - 1e-9));
+  let qty = Math.max(1, Math.ceil(mean + z * sd - 1e-9));
   const parts = [prevText].concat(factors.map(f => `${f.label} ×${+f.mult.toFixed(2)}`)).filter(Boolean);
-  const reason = `${parts.join('・')} → 推奨 ${qty} 個`;
+  let reason = `${parts.join('・')} → 推奨 ${qty} 個`;
+  // 早い完売で実需が膨らんでも、前回持参の 1.5 倍(最低 +3)までにとどめる
+  if (capRow) {
+    const lp = Math.round(capRow.planned);
+    const cap = Math.max(Math.ceil(lp * GROW_CAP - 1e-9), lp + GROW_MIN_ADD);
+    if (qty > cap) {
+      const was = qty;
+      qty = cap;
+      factors.push({ label: `前回持参 ${lp} 個の${GROW_CAP}倍以上は急なので控えめに`, mult: round2(cap / was), cap: true });
+      reason = `${parts.join('・')} → 推奨 ${qty} 個(前回の${GROW_CAP}倍以上は急なので控えめに)`;
+    }
+  }
   return { qty, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason, fromSimilar };
 }
 

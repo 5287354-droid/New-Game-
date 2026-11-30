@@ -79,7 +79,7 @@ test('A2: idb が開けないとき memory に黙って落ちず status.ok=false
   await d.init({ indexedDB: { open() { const r = {}; setTimeout(() => r.onerror && r.onerror(), 0); r.error = new Error('denied'); return r; } } });
   eq(d.status.ok, false); eq(d.status.mode, 'memory'); ok(d.status.error);
   let err = null; try { await d.put('products', { id: 'x' }); } catch (e) { err = e; } ok(err, '保存できない状態では put が失敗する');
-  const d2 = createDB(); await d2.init({ memory: true }); eq(d2.status, { mode: 'memory', ok: true, error: null });
+  const d2 = createDB(); await d2.init({ memory: true }); eq(d2.status, { mode: 'memory', ok: true, error: null, blocked: false });
 });
 test('A2: モデルは保存に失敗してもキャッシュの記録を書き換えない', async () => {
   const d = db; const be = flaky(); await d.init({ backend: be });
@@ -236,7 +236,7 @@ test('B7: サンプルだけ消せる・本物のデータがあるか分かる'
   eq(M.hasRealData(), false);
   await db.put('products', prod('real'));
   eq(M.hasRealData(), true);
-  const n = await M.clearSample();
+  const n = (await M.clearSample()).removed;
   ok(n >= 5); eq(db.all('events').length, 0); eq(db.all('sales').length, 0); eq(db.all('lines').length, 0);
   eq(db.all('products').map(p => p.id), ['real']); ok(db.get('settings', 'app'));
 });
@@ -266,7 +266,7 @@ test('B11: 締めで minutes を受け、前回値を返す', async () => {
   eq(M.lastMinutes('m1'), null);
   await M.closeEvent(ev.id, { minutes: { prep: 60, travel: 40, cleanup: 20 } });
   eq(M.lastMinutes('m1'), { prep: 60, travel: 40, sell: 0, cleanup: 20 });
-  near(M.eventSummary(ev.id).totalHours, 5 + 2);
+  near(M.eventSummary(ev.id).totalHours, 5 + (60 + 80 + 20) / 60);   // 移動は片道 ×2
 });
 test('B12: セット持参 0 でも中身があれば売れる・中身の実需にセット分が入る', async () => {
   const ev = await fresh();
@@ -299,10 +299,24 @@ test('B13: 履歴ゼロは usualQty → 前回持参 → カテゴリ平均 → 
   const h = recommend({ ...baseIn(PRODUCTS[0], rows, { market: MARKETS[0], event: { date: '2026-11-28', marketId: 'mA' } }), markets: MARKETS });
   eq(h.nHistory, 24); ok(h.confidence === 'high');
 });
-test('C: 前回 0 個売れは推奨 0・理由「前回売れず」', () => {
-  const row = { eventId: 'e1', date: '2026-10-01', marketId: 'm1', productId: 'z', category: 'x', season: 'autumn', month: 10, weekday: 4, dayType: 'weekday', price: 300, cost: 100, planned: 6, sold: 0, leftover: 6, waste: 0, soldOutAt: null, asks: 0, hours: 5, salesTimes: [] };
-  const r = recommend(baseIn(prod('z'), [row]));
-  eq(r.qty, 0); ok(r.reason.includes('前回売れず'));
+test('N4: 0 個が 1 回だけなら普通の記録(推奨 0 にならない)・連続 2 回で推奨 0 + suggestZero', () => {
+  const mk = (id, date, planned, sold) => ({ eventId: id, date, marketId: 'm1', productId: 'z', category: 'x', season: 'autumn', month: +date.slice(5, 7), weekday: 4, dayType: 'weekday', price: 300, cost: 100, planned, sold, leftover: planned - sold, waste: 0, soldOutAt: null, asks: 0, hours: 5, salesTimes: [] });
+  const base = [mk('a', '2026-09-01', 20, 18), mk('b', '2026-09-15', 20, 17), mk('c', '2026-10-01', 20, 19)];
+  const once = recommend(baseIn(prod('z'), [...base, mk('d', '2026-10-15', 20, 0)]));
+  ok(once.qty > 0 && !once.suggestZero, '1 回の 0 は平均に入る ' + once.reason);
+  const twice = recommend(baseIn(prod('z'), [...base, mk('d', '2026-10-15', 20, 0), mk('e', '2026-10-29', 20, 0)]));
+  eq(twice.qty, 0); eq(twice.suggestZero, true); ok(twice.reason.includes('2回続けて売れず'));
+  const rec = recommend(baseIn(prod('z'), [...base, mk('d', '2026-10-15', 20, 0), mk('e', '2026-10-29', 20, 0), mk('f', '2026-11-12', 20, 15)]));
+  ok(rec.qty > 0 && !rec.suggestZero, '間に売れた回があれば戻る');
+});
+test('あるとよい: 早い完売で実需が膨らんでも推奨は前回持参×1.5(最低 +3)まで', () => {
+  const mk = (id, date, planned, sold, out) => ({ eventId: id, date, marketId: 'm1', productId: 'q', category: 'x', season: 'autumn', month: +date.slice(5, 7), weekday: 6, dayType: 'saturday', price: 300, cost: 100, planned, sold, leftover: planned - sold, waste: 0, soldOutAt: out || null, asks: 0, hours: 5, salesTimes: out ? ['2026-11-14T01:00:00.000Z', out] : [] });
+  const rows = [mk('a', '2026-11-14', 11, 11, '2026-11-14T03:00:00.000Z')];   // 12:00 完売(開場 10:00・5 時間の 2 時間目)
+  const r = recommend(baseIn(prod('q'), rows));
+  ok(r.qty <= 17, 'cap 17 以下 ' + r.qty + ' ' + r.reason);
+  ok(r.factors.some(f => f.cap) && r.reason.includes('急なので控えめに'), r.reason);
+  const small = recommend(baseIn(prod('q'), [mk('a', '2026-11-14', 2, 2, '2026-11-14T01:30:00.000Z')]));
+  ok(small.qty <= 5, '最低 +3: ' + small.qty);
 });
 test('C: 古い記録は日数で薄まり、前年同時期の記録は残る', () => {
   const mk = (id, date, sold) => ({ eventId: id, date, marketId: 'm1', productId: 'q', category: 'x', season: 'autumn', month: +date.slice(5, 7), weekday: 6, dayType: 'saturday', price: 300, cost: 100, planned: 50, sold, leftover: 50 - sold, waste: 0, soldOutAt: null, asks: 0, hours: 5, salesTimes: [] });

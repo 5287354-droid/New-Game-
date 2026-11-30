@@ -43,25 +43,26 @@ export function createMemoryBackend() {
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const txDone = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('transaction aborted')); });
 
-function openIDB(factory, onLost) {
+function openIDB(factory, onLost, onBlocked) {
   return new Promise((res, rej) => {
     const r = factory.open(DB_NAME, DB_VERSION);
     r.onupgradeneeded = () => { for (const s of ALL_STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
     r.onsuccess = () => {
       const d = r.result;
       d.onclose = () => onLost(d, 'close');
+      // 新しい版が開こうとしている: 自分の接続を閉じて道をあける(古い版のタブが新しい版を止めない)。開き直しはしない
       d.onversionchange = () => { try { d.close(); } catch (e) { /* ignore */ } onLost(d, 'versionchange'); };
       res(d);
     };
     r.onerror = () => rej(r.error || new Error('IndexedDB を開けません'));
-    r.onblocked = () => rej(new Error('IndexedDB が別の画面で使われています'));
+    r.onblocked = () => { if (onBlocked) onBlocked(); };   // 待つ(ほかの画面が閉じれば onsuccess が来る)
   });
 }
 
-export function createIdbBackend(factory, { onLost } = {}) {
+export function createIdbBackend(factory, { onLost, onBlocked } = {}) {
   let d = null;
   const lost = (x, why) => { if (d === x) d = null; if (onLost) onLost(why); };
-  const open = async () => { d = await openIDB(factory, lost); return d; };
+  const open = async () => { d = await openIDB(factory, lost, onBlocked); return d; };
   const getDB = async () => d || open();
   const be = {
     kind: 'idb',
@@ -100,7 +101,7 @@ export function createDB() {
   let sampleMode = false;
   let dead = false;          // 保存先がない(開けなかった)
   const tabId = rid();
-  const status = { mode: 'memory', ok: true, error: null };
+  const status = { mode: 'memory', ok: true, error: null, blocked: false };
   const resetCache = () => { cache = {}; for (const s of STORES) cache[s] = new Map(); };
   resetCache();
 
@@ -109,7 +110,11 @@ export function createDB() {
     status.ok = false; status.error = errText(e);
     for (const f of [...errListeners]) { try { f(status.error, ctx); } catch (x) { /* ignore */ } }
   };
-  const good = () => { status.ok = true; status.error = null; };
+  const good = () => { status.ok = true; status.error = null; status.blocked = false; };
+  const blocked = () => {
+    status.blocked = true;
+    for (const f of [...errListeners]) { try { f('ほかの画面のマルシェ帳が開いたままです。閉じてください', 'blocked'); } catch (x) { /* ignore */ } }
+  };
   const post = msg => { try { if (channel) channel.postMessage({ ...msg, tab: tabId }); } catch (e) { /* ignore */ } };
 
   async function reload(store) {
@@ -137,7 +142,7 @@ export function createDB() {
   async function init(opts = {}) {
     if (backend) { try { backend.close(); } catch (e) { /* ignore */ } }
     if (channel) { try { channel.close(); } catch (e) { /* ignore */ } channel = null; }
-    resetCache(); backend = null; dead = false; status.mode = 'memory'; status.ok = true; status.error = null;
+    resetCache(); backend = null; dead = false; status.mode = 'memory'; status.ok = true; status.error = null; status.blocked = false;
     const factory = opts.indexedDB || (typeof indexedDB !== 'undefined' ? indexedDB : null);
     if (opts.backend) { backend = opts.backend; status.mode = backend.kind === 'memory' ? 'memory' : 'idb'; }
     else if (opts.memory) { backend = createMemoryBackend(); }
@@ -145,8 +150,9 @@ export function createDB() {
     else {
       status.mode = 'idb';
       try {
-        const b = createIdbBackend(factory, { onLost: why => { reconnect(why); } });
+        const b = createIdbBackend(factory, { onBlocked: blocked, onLost: why => { if (why !== 'versionchange') reconnect(why); } });
         await b.open();
+        status.blocked = false;
         backend = b;
       } catch (e) {
         backend = createMemoryBackend(); status.mode = 'memory'; dead = true;

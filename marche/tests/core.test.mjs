@@ -118,7 +118,7 @@ test('closeEvent と eventSummary の金額', async () => {
   eq([l1.leftover, l1.waste, l2.leftover, l2.waste], [1, 1, 6, 0]); // パンは当日廃棄
   const s = M.eventSummary(ev.id);
   eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 400, 1000, 500, -500]);
-  near(s.hours, 5); near(s.timeWage, -500 / 7); near(s.perHour, -500 / 7); near(s.perOpenHour, -100);
+  near(s.hours, 5); near(s.timeWage, -500 / 7.5); near(s.perHour, -500 / 7.5); near(s.perOpenHour, -100);
   eq([s.customers, s.perCustomer, s.cashExpected, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 5600, 7, 100, 0]);
   const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 600]);
 });

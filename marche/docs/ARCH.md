@@ -51,8 +51,9 @@ marche/
 ### db.js
 ```
 await db.init({memory?:true, backend?, indexedDB?, channel?})   // node のテストは {memory:true} を明示
-db.status = {mode:'idb'|'memory', ok:bool, error:string|null}   // idb が開けない時は ok:false(黙って memory に落ちない)。UI が全画面で警告
-db.onError(fn(message)) → 解除関数   // 書き込み失敗・接続切れ(onclose/onversionchange は再接続を試み、だめなら通知)
+db.status = {mode:'idb'|'memory', ok:bool, error:string|null, blocked:bool}   // idb が開けない時は ok:false(黙って memory に落ちない)。UI が全画面で警告
+db.onError(fn(message, kind)) → 解除関数   // 書き込み失敗・接続切れ(onclose は再接続を試み、だめなら通知)。kind='blocked' は「ほかの画面が古い版で開いたまま」(エラーではなく待ち)
+db.status.blocked   // true の間は init が待っている(reject しない)。開けたら false になり続行。旧版のタブは onversionchange で自分の接続を閉じる(再接続しない)
 db.all(store) / db.get(store, id) / db.where(store, fn)    // 同期・キャッシュから
 await db.put(store, obj) → obj   // 保存先に書けてからキャッシュを変える。失敗は reject(キャッシュはそのまま)
 await db.del(store, id)
@@ -75,11 +76,15 @@ undoLastSale(eventId) / soldOf / setSoldOf(eventId, productId) / addAsk
 remainingOf(eventId, productId)   // セットは中身の残りから決まる(持参 0 でも売れる)。セットが売れた分は中身も減る
 startEvent(eventId, {cashStart?})  // 渡すと event と settings.cashStartDefault に保存
 closeEvent(eventId, {leftovers, waste, cashCounted, cashStart, customers, crowd, memo, minutes:{prep,travel,sell,cleanup}, refreshWeather?})
-   // event.fee を保存。「次回売る」の余りを stock へ
+   // event.fee を保存(すでに数値なら締め直しでも変えない)。lines.wasteUnitCost(廃棄金額用の原価)も保存。「次回売る」の余りを stock へ
+   // minutes.travel の意味は「片道」。時給の分は prep + travel×2 + cleanup(sell は足さない。開場時間は hours)
+await extendPlanned(eventId, productId, n=1) → line   // まとめ会計用。売れた数は足さず持参だけ +n(セットは中身の不足ぶんも)
+await migrateV2() → {skipped, changed}   // 起動時に 1 回。締め済み出店に fee・sales に unitCost・lines に wasteUnitCost。settings.migrations に 'v2'
+await refreshPendingWeather() → 取り直した件数   // 締めて 3 日以上・archive でない出店を最大 10 件。起動時に ui が呼ぶ。失敗は黙って次回
 lastMinutes(marketId) → {prep,travel,sell,cleanup}|null   lastPlanned(productId, marketId?) → 数|null
 await refreshActualWeather(eventId) → weather|null   // archive の実績に取り直す。失敗なら予報のまま
 await deleteEvent(eventId)   // lines/sales/expenses/stock(fromEvent) も消す
-hasRealData() / await clearSample() → 消した件数
+hasRealData() / await clearSample() → {removed, kept:[名前]}   // 本物の記録が使っている商品・会場(セットの中身も)は sample 印を外して残す
 eventSummary(eventId) → {sales, items, cost, fee, feeConflict, expenses, profit, hours, perHour, customers, ticketCount, perCustomer,
    cashStart, cashSales, cashExpenses, cashExpected, cashDiff, soldOutCount, leftoverCount, wasteYen, byProduct:[...]}
    // 出店料: マルシェ側が 0 なら経費の「出店料」を数える。両方あれば経費側は数えず feeConflict:true。
@@ -97,7 +102,8 @@ recommendAll(eventId 相当の入力) → product ごとの配列
 accuracy(rows) → 推奨と実需のずれ(商品ごと)
 ```
 - 目標の充足率 = (売価−原価)/(売価−残存価値)、上限 settings.serviceLevelCap(0.95)。残存価値: waste=0, next=原価, discount=discountPrice。
-- 履歴ゼロ: product.usualQty → lastPlanned(前回持参) → 同じ種類の平均 → 10。前回 0 個売れは推奨 0(理由「前回売れず」)。
+- 履歴ゼロ: product.usualQty → lastPlanned(前回持参) → 同じ種類の平均 → 10。0 個は 1 回だけなら普通の記録として平均に入る。同じ会場で連続 2 回(持参>0・売れ 0)で推奨 0・理由「2回続けて売れず」・返り値に suggestZero:true(ui は計画に「0 個・持って行かない?」と残す)。
+- 早い完売で実需が膨らむとき、推奨は前回持参×1.5(最低 +3)で頭打ち。factors に {cap:true, label:'前回持参 N 個の1.5倍以上は急なので控えめに'}、理由にも同じ一文。
 - 基本数: 同じマルシェの実需を新しい回ほど重く(半減期 3 回)×日数の減衰(半減期 60 日。前年同時期±1 か月は 0.5 を下限に混ぜる)で平均。同マルシェ 3 回未満なら似たマルシェ(屋内外・時間・客数)を会場規模で補正して混ぜる。
 - 倍率(天気・気温帯・曜日種別・季節・旬)は rows から学習し、件数が少ないほど 1.0 に縮める(n/(n+5) で縮小)。
 - ばらつきは実需の残差から(少ないときは平均の 35%)。正規近似で目標分位を取る。整数に切り上げ。
@@ -124,3 +130,6 @@ hour の集計は sales の時刻(salesTimes)から。
 - main へ push しない。コミットは指揮官がする(各班はファイルを作るだけ)。
 - 報告は 200 字以内の要約+成果物パス。
 - 自分の担当外のファイルは書き換えない。必要なら報告に「〜が必要」と書く。
+
+## 版の更新(S11)
+`node marche/tools/bump_version.mjs` が FILES の全ファイルの内容から SHA-256 の短いハッシュを作り、sw.js の VERSION を `1.2.0+<hash8>` に書き換える。`--check` はずれていれば exit 1。tests/version.test.mjs が同じ確認をする。ファイルを直したらデプロイ前に実行(指揮官)。
