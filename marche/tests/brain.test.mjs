@@ -62,7 +62,7 @@ test('打ち切り補正: 売り切れ行の実需が真の需要に近づく', 
   const free = rows.find(x => !x.soldOutAt);
   eq(trueDemand(free).demand, free.sold); eq(trueDemand(free).censored, false);
 });
-test('打ち切り補正: asks が下限・上限は sold×2.5', () => {
+test('打ち切り補正: asks が下限・上限は sold×1.6(過去の完売でない回の最大があればそれも許す)', () => {
   const row = { sold: 10, asks: 6, planned: 10, leftover: 0, soldOutAt: '2025-05-03T10:20:00', hours: 5, salesTimes: ['2025-05-03T10:05:00'] };
   const t = trueDemand(row, { open: 600, close: 900 });
   ok(t.demand >= 16, 'sold+asks 以上 ' + t.demand);

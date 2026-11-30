@@ -185,7 +185,7 @@ function marketFee(m, total) {
   return fee;
 }
 
-export async function closeEvent(eventId, { leftovers = {}, waste = {}, cashCounted, cashStart, customers, crowd, memo, minutes, refreshWeather = false } = {}) {
+export async function closeEvent(eventId, { leftovers = {}, waste = {}, cashCounted, cashStart, customers, crowd, memo, minutes, refreshWeather = false, cancelled } = {}) {
   const ev = cp(db.get('events', eventId));
   const ids = new Set([...linesOf(eventId).map(l => l.productId), ...Object.keys(leftovers), ...Object.keys(waste)]);
   await ensureLines(eventId, [...ids]);
@@ -216,6 +216,8 @@ export async function closeEvent(eventId, { leftovers = {}, waste = {}, cashCoun
   const total = salesOf(eventId).reduce((a, s) => a + s.qty * s.unitPrice, 0);
   // すでに数値の fee があれば(締め直し)そのまま使う
   if (typeof ev.fee !== 'number') ev.fee = marketFee(db.get('markets', ev.marketId) || {}, total);
+  // 中止: 明示(cancelled)か、全商品の売れ数が 0 なら中止とみなす(締め直しで売れていれば外れる)
+  ev.cancelled = typeof cancelled === 'boolean' ? cancelled : salesOf(eventId).reduce((a, x) => a + (+x.qty || 0), 0) === 0;
   ev.status = 'closed';
   ev.closedAt = nowISO();
   const saved = await db.put('events', ev);
@@ -312,6 +314,22 @@ export async function migrateV2({ force = false } = {}) {
   return { skipped: false, changed: ops.length - 1 };
 }
 
+// 取り込みの出店に fee が無いものへ、取り込んだ時点(=今)のマルシェ出店料を書く。settings.migrations に 'v3'
+export async function migrateV3({ force = false } = {}) {
+  const st = db.get('settings', 'app');
+  if (!st) return { skipped: true, changed: 0 };
+  const done = Array.isArray(st.migrations) ? st.migrations : [];
+  if (done.includes('v3') && !force) return { skipped: true, changed: 0 };
+  const ops = [];
+  for (const ev of db.where('events', e => e.imported && typeof e.fee !== 'number')) {
+    const total = salesOf(ev.id).reduce((a, x) => a + x.qty * x.unitPrice, 0);
+    ops.push({ store: 'events', put: { ...ev, fee: marketFee(db.get('markets', ev.marketId) || {}, total) } });
+  }
+  ops.push({ store: 'settings', put: { ...st, migrations: [...new Set([...done, 'v3'])] } });
+  await db.batch(ops);
+  return { skipped: false, changed: ops.length - 1 };
+}
+
 // 締めて 3 日以上たち、天気が実績(archive)でない出店を取り直す。1 回に最大 10 件。失敗は黙って次回。
 export async function refreshPendingWeather({ now = Date.now(), max = 10 } = {}) {
   let n = 0;
@@ -382,10 +400,17 @@ export function eventSummary(eventId) {
   };
 }
 
+// 中止の回か。cancelled が無い古い記録は、売れ数が全部 0 なら中止とみなす
+export function isCancelled(ev) {
+  if (typeof ev.cancelled === 'boolean') return ev.cancelled;
+  return salesOf(ev.id).reduce((a, x) => a + (+x.qty || 0), 0) === 0;
+}
+
 export function historyRows() {
   const st = settings();
   const rows = [];
   for (const ev of db.where('events', e => e.status === 'closed')) {
+    if (isCancelled(ev)) continue;
     const m = db.get('markets', ev.marketId) || {};
     const hours = minutesBetween(ev.startTime, ev.endTime) / 60;
     const sum = eventSummary(ev.id);

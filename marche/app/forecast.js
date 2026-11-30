@@ -2,7 +2,7 @@
 import { seasonOf, dayType, tempBand, daysBetween } from './util.js';
 
 const DEFAULT_SEASONS = { spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11], winter: [12, 1, 2] };
-const MAX_STRETCH = 2.5;      // 実需の伸ばしすぎ防止
+const MAX_STRETCH = 1.6;      // 実需の伸ばしすぎ防止(売れた数の倍率。過去の完売でない回の最大売れ数があればそちらも許す)
 const HALF_LIFE = 3;          // 回
 const SHRINK_K = 5;           // n/(n+5)
 const DEFAULT_CV = 0.35;
@@ -67,9 +67,14 @@ const uniformProfile = frac => clamp(frac, 0, 1);
 
 // ---------- 実需 ----------
 // opts: {profile, open, close} 分。無ければ一様・売った時刻から推定。
+const isSoldOut = row => {
+  const sold = Math.max(0, +(row.soldIncludingSets ?? row.sold) || 0);
+  return !!row.soldOutAt || (row.leftover === 0 && (row.planned || 0) > 0 && sold > 0);
+};
+const soldOf = row => Math.max(0, +(row.soldIncludingSets ?? row.sold) || 0);
 export function trueDemand(row, opts = {}) {
-  const sold = Math.max(0, +(row.soldIncludingSets ?? row.sold) || 0), asks = Math.max(0, +row.asks || 0);
-  const soldOut = !!row.soldOutAt || (row.leftover === 0 && (row.planned || 0) > 0 && sold > 0);
+  const sold = soldOf(row), asks = Math.max(0, +row.asks || 0);
+  const soldOut = isSoldOut(row);
   if (!soldOut) return { demand: sold, censored: false, note: '売れ残りあり・そのまま' };
   const floor = sold + asks;
   const tOut = mins(row.soldOutAt);
@@ -86,7 +91,7 @@ export function trueDemand(row, opts = {}) {
   const frac = clamp((tOut - open) / (close - open), 0, 1);
   const share = Math.max(0.12, prof(frac));
   let d = sold / share;
-  d = Math.min(d, sold * MAX_STRETCH);
+  d = Math.min(d, Math.max(sold * MAX_STRETCH, +opts.pastMax || 0));
   d = Math.max(d, floor);
   d = Math.round(d * 10) / 10;
   return { demand: d, censored: true, note: `${hhmm(row.soldOutAt)}完売・閉場まで伸ばした(通常その時点で${Math.round(share * 100)}%)` };
@@ -117,10 +122,20 @@ function getCtx(rows, markets) {
     profiles.set(id, { open: o, close: c, f: buildProfile(rs, o, c) });
   }
   const dem = new Map(); // row -> demand
-  const info = new Map();
+  // 同じ会場・商品の、その回より前の「完売でない回」の最大売れ数(実需の伸ばしの上限に使う)
+  const pastMax = new Map();
+  const grp = new Map();
+  for (const r of rows) { const k = r.productId + '|' + r.marketId; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(r); }
+  for (const rs of grp.values()) {
+    let mx = 0;
+    for (const r of rs.slice().sort((a, b) => (dateKey(a) < dateKey(b) ? -1 : dateKey(a) > dateKey(b) ? 1 : 0))) {
+      pastMax.set(r, mx);
+      if (!isSoldOut(r)) mx = Math.max(mx, soldOf(r));
+    }
+  }
   for (const r of rows) {
     const p = profiles.get(r.marketId);
-    const t = trueDemand(r, { profile: p && p.f, open: p && p.open, close: p && p.close });
+    const t = trueDemand(r, { profile: p && p.f, open: p && p.open, close: p && p.close, pastMax: pastMax.get(r) || 0 });
     dem.set(r, t);
   }
   // 商品ごと・マルシェごとの文脈
@@ -224,9 +239,11 @@ export function targetFill(product, settings) {
 // target(日付)があるときは、前年の同じ時期(±1 か月)の記録は日数で薄めすぎない。
 function recencyMean(items, target) {
   const s = items.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  let sw = 0, sv = 0;
+  let sw = 0, sv = 0, newerLeft = false;   // newerLeft: これより新しい「完売でなく余りのある回」がある
   s.forEach((x, k) => {
     let w = Math.pow(0.5, k / HALF_LIFE);
+    if (x.censored && newerLeft) w *= 0.5;   // 完売の回のあとに余った回が来たら、その完売の回は軽く
+    if (!x.censored && x.left) newerLeft = true;
     if (target && x.day) {
       const gap = Math.abs(daysBetween(x.day, target));
       let dw = Math.pow(0.5, gap / DAY_HALF_LIFE);
@@ -239,7 +256,7 @@ function recencyMean(items, target) {
 }
 const GROW_CAP = 1.5, GROW_MIN_ADD = 3;
 const dateKey = r => r.date + '|' + r.eventId;
-const itemOf = (r, v) => ({ date: dateKey(r), day: r.date, v });
+const itemOf = (r, v, ctx) => ({ date: dateKey(r), day: r.date, v, censored: !!(ctx && ctx.dem.get(r).censored), left: (+r.leftover || 0) > 0 });
 
 function similarity(a, b) {
   if (!a || !b) return 0.5;
@@ -304,13 +321,13 @@ export function recommend(input) {
   }
 
   // 基本数(要因を取り除いた水準)
-  let lastRow = null, zeroTwice = false, capRow = null, base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
+  let capMax = 0, lastRow = null, zeroTwice = false, capRow = null, base = null, fromSimilar = false, nSame = 0, confidence = 'low', prevText = '', cv = DEFAULT_CV, basis = '';
   if (prows.length) {
     // 行ごとの正規化値(indexOf を避けて一度だけ作る)
     const nv = new Map(); prows.forEach((r, i) => nv.set(r, ctx.dem.get(r).demand / L.prod(i)));
     const same = prows.filter(r => r.marketId === marketId);
     nSame = same.length;
-    const baseSame = nSame ? recencyMean(same.map(r => itemOf(r, nv.get(r))), date) : null;
+    const baseSame = nSame ? recencyMean(same.map(r => itemOf(r, nv.get(r), ctx)), date) : null;
     // 似たマルシェ
     let baseSim = null;
     const others = new Map();
@@ -320,7 +337,7 @@ export function recommend(input) {
       const tIdx = ctx.mIdx.get(marketId);
       let sw = 0, sv = 0;
       for (const [id, rs] of others) {
-        const b = recencyMean(rs.map(r => itemOf(r, nv.get(r))), date);
+        const b = recencyMean(rs.map(r => itemOf(r, nv.get(r), ctx)), date);
         const oIdx = ctx.mIdx.get(id);
         const ratio = (tIdx && oIdx) ? clamp(tIdx / oIdx, 0.4, 2.5) : 1;
         const sim = similarity(tp, ctx.mProf.get(id));
@@ -363,7 +380,7 @@ export function recommend(input) {
     // 0 個は 1 回だけなら普通の記録。同じ会場で連続 2 回(持参>0・売れ 0・完売でない)で初めて「推奨 0」
     const two = same.slice().sort((a, b) => (dateKey(a) < dateKey(b) ? 1 : -1)).slice(0, 2);
     zeroTwice = two.length === 2 && two.every(r => (r.planned || 0) > 0 && (+(r.soldIncludingSets ?? r.sold) || 0) === 0 && !r.soldOutAt);
-    if (same.length && last === two[0] && last.planned > 0 && ctx.dem.get(last).censored) capRow = last;
+    if (same.length && last === two[0] && last.planned > 0) { capRow = last; capMax = Math.max(...same.map(soldOf)); }
   } else {
     // 似たカテゴリの平均
     const sameCat = rows.filter(r => r.category && r.category === product.category && r.productId !== product.id);
@@ -394,15 +411,20 @@ export function recommend(input) {
   let qty = Math.max(1, Math.ceil(mean + z * sd - 1e-9));
   const parts = [prevText].concat(factors.map(f => `${f.label} ×${+f.mult.toFixed(2)}`)).filter(Boolean);
   let reason = `${parts.join('・')} → 推奨 ${qty} 個`;
-  // 早い完売で実需が膨らんでも、前回持参の 1.5 倍(最低 +3)までにとどめる
+  // 頭打ち: 前回持参の 1.5 倍(最低 +3)か、この会場での最大売れ数の大きい方まで。前回が完売でなくても常に
   if (capRow) {
     const lp = Math.round(capRow.planned);
-    const cap = Math.max(Math.ceil(lp * GROW_CAP - 1e-9), lp + GROW_MIN_ADD);
+    const cap = Math.max(Math.ceil(lp * GROW_CAP - 1e-9), lp + GROW_MIN_ADD, Math.ceil(capMax));
     if (qty > cap) {
       const was = qty;
       qty = cap;
       factors.push({ label: `前回持参 ${lp} 個の${GROW_CAP}倍以上は急なので控えめに`, mult: round2(cap / was), cap: true });
       reason = `${parts.join('・')} → 推奨 ${qty} 個(前回の${GROW_CAP}倍以上は急なので控えめに)`;
+    }
+    // 前回余りが多い(持参の 40% 以上)のに前回持参以上を勧めるとき
+    if (!capRow.soldOutAt && capRow.leftover != null && capRow.leftover >= lp * 0.4 && lp > 0 && qty >= lp) {
+      factors.push({ label: '前回は余りが多かったので注意', mult: 1, warn: true });
+      reason += '(前回は余りが多かったので注意)';
     }
   }
   return { qty, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason, fromSimilar };

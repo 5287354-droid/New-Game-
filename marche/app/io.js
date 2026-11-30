@@ -160,6 +160,7 @@ export const IMPORT_FIELDS = [
   { key: 'revenue', label: '売上', re: /売上|売り上げ|金額|収入|合計|revenue|sales|total/ },
   { key: 'cost', label: '原価', re: /原価|仕入値|仕入れ値|cost/ },
   { key: 'weather', label: '天気', re: /天気|天候|weather/ },
+  { key: 'fee', label: '出店料', re: /出店料|参加費|参加料|fee/ },
   { key: 'memo', label: 'メモ', re: /メモ|備考|コメント|感想|ひとこと|note|memo|remark/ },
 ];
 export function guessColumns(columns) {
@@ -251,11 +252,12 @@ function planImport(rows, map) {
     const pname = ptxt || '(売上合計)';
     const k = date + '|' + mname + '|' + pname;
     let g = groups.get(k);
-    if (!g) { g = { date, market: mname, product: pname, sold: null, revenue: null, price: null, leftover: null, planned: null, cost: null, weather: null, memo: [], rows: 0 }; groups.set(k, g); }
+    if (!g) { g = { date, market: mname, product: pname, sold: null, revenue: null, price: null, leftover: null, planned: null, cost: null, fee: null, weather: null, memo: [], rows: 0 }; groups.set(k, g); }
     const add = (a, b) => (b === null ? a : (a === null ? b : a + b));
     g.sold = add(g.sold, sold); g.revenue = add(g.revenue, revenue); g.leftover = add(g.leftover, leftover); g.planned = add(g.planned, planned);
     if (g.price === null && price !== null) g.price = price;
     if (g.cost === null) g.cost = parseNum(get(r, 'cost'));
+    if (g.fee === null) g.fee = parseNum(get(r, 'fee'));
     const w = parseWeatherText(get(r, 'weather')); if (w && !g.weather) g.weather = w;
     const memo = String(get(r, 'memo') ?? '').trim(); if (memo && !g.memo.includes(memo)) g.memo.push(memo);
     g.rows++;
@@ -322,12 +324,14 @@ export async function applyImport(rows, map) {
     if (!ev) {
       ev = await db.put('events', { id: uid(), marketId: m.id, date: g.date, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
         weather: null, crowd: null, customers: null, booth: '', memo: '', photos: [], cashStart: 0, cashCounted: null,
-        minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: nowISO(), imported: true });
+        minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: nowISO(), imported: true, fee: g.fee !== null ? Math.max(0, g.fee) : 0 });
       eventCache.set(ek, ev); res.events++;
     }
     const memo = g.memo.join(' / ');
     const ev2 = { ...ev };
     if (g.weather && !ev2.weather) ev2.weather = g.weather;
+    if (g.fee !== null) ev2.fee = Math.max(0, g.fee);
+    else if (typeof ev2.fee !== 'number') ev2.fee = 0;
     if (memo && !(ev2.memo || '').includes(memo)) ev2.memo = ev2.memo ? ev2.memo + ' / ' + memo : memo;
     if (JSON.stringify(ev2) !== JSON.stringify(ev)) { ev = await db.put('events', ev2); eventCache.set(ek, ev); }
 

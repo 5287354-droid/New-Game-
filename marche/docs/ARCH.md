@@ -36,7 +36,7 @@ marche/
 
 - `products`: `{id, name, category, price, cost, seasonMonths:[1..12] (空=通年), shelfDays (0=当日中に廃棄, null=日持ちする), leftoverValue: 'waste'|'next'|'discount', discountPrice?, status:'regular'|'seasonal'|'ended', color, emoji, order, setOf?:[{productId, qty}], usualQty?:いつも持っていく数, sample?:true}`
 - `markets`: `{id, name, address, lat, lon, indoor:bool, openTime:'10:00', closeTime:'15:00', feeType:'fixed'|'percent'|'both', feeFixed, feePercent, audience, contact, memo, checklist:[string]}`
-- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null, booth:string, memo, photos:[], cashStart, cashCounted, minutes:{prep, travel, sell, cleanup}, closedAt, fee?:締めた時点のマルシェ出店料(円), sample?:true}`
+- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null, booth:string, memo, photos:[], cashStart, cashCounted, minutes:{prep, travel, sell, cleanup}, closedAt, fee?:締めた時点のマルシェ出店料(円), cancelled?:bool 中止(全商品の売れ 0。historyRows・学習から外れる), imported?:true, sample?:true}`
 - `lines` (出店×商品): `id = eventId + ':' + productId`, `{id, eventId, productId, planned, recommended, recReason, leftover (null=未入力), waste, soldOutAt (ISO|null), asks (欠品の声の回数), discount}`
 - `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, unitCost, pay:'cash'|'cashless', ticket, at}`(unitCost が無い旧データは今の原価で補う) — ticket は同じ会計の行で共通
 - `expenses`: `{id, eventId|null, date, category:'出店料'|'交通費'|'駐車場'|'資材'|'仕入れ'|'その他', amount, memo, paidCash?:bool(現金で払った), receipt?(dataURL 縮小)}`
@@ -79,6 +79,8 @@ closeEvent(eventId, {leftovers, waste, cashCounted, cashStart, customers, crowd,
    // event.fee を保存(すでに数値なら締め直しでも変えない)。lines.wasteUnitCost(廃棄金額用の原価)も保存。「次回売る」の余りを stock へ
    // minutes.travel の意味は「片道」。時給の分は prep + travel×2 + cleanup(sell は足さない。開場時間は hours)
 await extendPlanned(eventId, productId, n=1) → line   // まとめ会計用。売れた数は足さず持参だけ +n(セットは中身の不足ぶんも)
+await migrateV3() → {skipped, changed}   // 起動時に migrateV2 のあと 1 回。fee の無い取り込み出店に「今のマルシェ出店料」を書く。'v3'
+closedEvent: closeEvent(id, {…, cancelled?:bool})  // 省略時は売れ数が全部 0 なら true
 await migrateV2() → {skipped, changed}   // 起動時に 1 回。締め済み出店に fee・sales に unitCost・lines に wasteUnitCost。settings.migrations に 'v2'
 await refreshPendingWeather() → 取り直した件数   // 締めて 3 日以上・archive でない出店を最大 10 件。起動時に ui が呼ぶ。失敗は黙って次回
 lastMinutes(marketId) → {prep,travel,sell,cleanup}|null   lastPlanned(productId, marketId?) → 数|null

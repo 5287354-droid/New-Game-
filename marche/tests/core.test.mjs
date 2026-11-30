@@ -178,7 +178,7 @@ test('取り込み: 見出しの揺れ', () => {
   // 「持参個数」は planned、「売れた数」は sold
   eq([g.date, g.market, g.product, g.price, g.sold, g.revenue, g.weather, g.memo], ['出店日', '会場', '品名', '販売単価', '売れた数', '売上金額', '天候', '備考']);
   const g2 = IO.guessColumns(['日付', 'マルシェ名', '商品名', '持参数', '販売数', '残数', '売上', '単価', '天気', 'メモ']);
-  eq(g2, { date: '日付', market: 'マルシェ名', product: '商品名', price: '単価', planned: '持参数', sold: '販売数', leftover: '残数', revenue: '売上', cost: null, weather: '天気', memo: 'メモ' });
+  eq(g2, { date: '日付', market: 'マルシェ名', product: '商品名', price: '単価', planned: '持参数', sold: '販売数', leftover: '残数', revenue: '売上', cost: null, weather: '天気', fee: null, memo: 'メモ' });
 });
 test('取り込み: xlsx / CSV(Shift_JIS) から適用', async () => {
   await db.init({ memory: true });
