@@ -68,7 +68,7 @@ export function sell(root, id) {
     el.append(wrap);
     el.append(h('div', { class: 'today-bar' },
       h('div', { class: 'grow' }, h('small', null, '売り切れ'), h('b', { class: 'num' }, `${outN} / ${mainList.length} 品`)),
-      h('button', { class: 'btn primary lg', onclick: toClose }, '締めへ')));
+      h('button', { class: 'btn primary lg', onclick: toClose }, '販売記録へ')));
     pulse = null;
   }
 
