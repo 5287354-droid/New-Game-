@@ -35,7 +35,7 @@ test('S11: 内容が 1 バイト変わるとハッシュが変わり、--check �
   eq(run('--check').status, 1);
   eq(run().status, 0);
   eq(run('--check').status, 0);
-  ok(/const VERSION = '1\.2\.0\+[0-9a-f]{8}'/.test(fs.readFileSync(path.join(tmp, 'sw.js'), 'utf8')));
+  ok(/const VERSION = '\d+\.\d+\.\d+\+[0-9a-f]{8}'/.test(fs.readFileSync(path.join(tmp, 'sw.js'), 'utf8')));
   fs.writeFileSync(path.join(tmp, 'app/a.js'), 'a3');
   eq(run('--check').status, 1);
   fs.rmSync(tmp, { recursive: true, force: true });
