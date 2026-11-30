@@ -45,7 +45,7 @@ export function home(root) {
   if (next) {
     const d = daysUntil(next.date), m = marketOf(next.marketId);
     let prog = null;
-    try { const p = has(model, 'productionPlan') ? model.productionPlan().find(x => x.eventId === next.id) : null; if (p) prog = { done: p.items.filter(i => i.madeDone || i.needBy === 0).length, total: p.items.length }; } catch (e) { /* */ }
+    try { const p = has(model, 'productionPlan') ? model.productionPlan().find(x => x.eventId === next.id) : null; if (p) prog = { done: p.items.filter(i => i.needBy === 0).length, total: p.items.length }; } catch (e) { /* */ }
     root.append(h('a', { class: 'panel next', href: '#/event/' + next.id, id: 'next-event' },
       h('div', { class: 'k' }, '次の出店'),
       h('div', { class: 'big' }, d === 0 ? '今日' : d < 0 ? '開催中' : ['あと ', h('b', { class: 'num' }, d), ' 日']),

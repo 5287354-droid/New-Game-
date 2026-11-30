@@ -141,7 +141,7 @@ test('N3: 売上金額だけ入れて締めても中止にしない', async () =
   eq(M.previewClose(e.id, {}).cancelled, true);
   await M.closeEvent(e.id, { salesAmount: 30000, accounts: 40 });
   eq(db.get('events', e.id).cancelled, false);
-  eq(M.historyRows().length > 0, true);
+  eq(M.historyRows().length > 0, true);   // 行は残る(学習からは unknownSold で外れる)
   eq(M.isCancelled(db.get('events', e.id)), false);
   const f = await M.createEvent({ marketId: 'm1', date: '2026-12-02' });
   await M.setPlanned(f.id, 'a', 10);

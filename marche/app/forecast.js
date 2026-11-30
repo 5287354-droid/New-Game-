@@ -106,6 +106,14 @@ function marketTimes(m) {
   const o = mins(m && m.openTime), c = mins(m && m.closeTime);
   return (o != null && c != null && c > o) ? [o, c] : [null, null];
 }
+// 売れた数がわからないまま締めた行(残り未入力)は学習に入れない。同じ rows には同じ結果を返す(キャッシュを効かせる)
+const CLEAN = new WeakMap();
+function learnable(rows) {
+  if (!rows.some(r => r.unknownSold)) return rows;
+  let c = CLEAN.get(rows);
+  if (!c || c.n !== rows.length) { c = { n: rows.length, v: rows.filter(r => !r.unknownSold) }; CLEAN.set(rows, c); }
+  return c.v;
+}
 function getCtx(rows, markets) {
   const key = rows;
   const hit = CTX.get(key);
@@ -283,7 +291,8 @@ function weatherInfo(weather) {
 }
 
 export function recommend(input) {
-  const { product, market, event, rows = [], markets = [], weather, settings = {} } = input;
+  const { product, market, event, markets = [], weather, settings = {} } = input;
+  const rows = learnable(input.rows || []);
   const seasons = settings.seasons || DEFAULT_SEASONS;
   const date = (event && event.date) || input.date || null;
   const marketId = (market && market.id) || (event && event.marketId) || null;
@@ -445,7 +454,8 @@ export function recommendAll(input) {
 }
 
 // ---------- 推奨の振り返り ----------
-export function accuracy(rows) {
+export function accuracy(rows0) {
+  const rows = learnable(rows0);
   const ctx = getCtx(rows, []);
   const out = new Map();
   for (const r of rows) {

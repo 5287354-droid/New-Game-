@@ -305,3 +305,6 @@ h2 small{font-weight:600}
 .stock-log{padding:0 0 8px 56px}.stock-log .log-row{display:flex;gap:10px;font-size:13px;color:var(--muted);padding:2px 0}.stock-log .log-row b{color:var(--ink)}.stock-ctl select{width:auto;min-height:44px;padding:4px 8px}
 .alert-note{border-color:var(--acc)}
 @media (max-height:780px){body.on-home #view{padding-bottom:calc(var(--sab) + 48px)}.menu-btn{min-height:76px;gap:4px}.menu-btn.wide{min-height:60px}.menu-btn svg{width:26px;height:26px}.home-top{padding-bottom:6px}.panel{padding:10px 14px;margin-bottom:8px}.word{min-height:72px}.next .big{font-size:26px}.next .big b{font-size:36px}}
+.dialog.choice{max-height:88vh;overflow:auto}.dialog.choice .choices{display:flex;flex-direction:column;gap:8px;width:100%}.dialog.choice .choices .btn{margin:0;width:100%}.dialog.choice .btn{white-space:normal;text-align:left;height:auto;min-height:48px;padding:10px 14px;line-height:1.4}
+/* ことばは日本語の禁則で自然に折る(keep-all だと「。」が行頭に来る) */
+.word-q,.panel.word{word-break:normal;overflow-wrap:normal;line-break:strict}

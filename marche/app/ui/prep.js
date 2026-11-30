@@ -25,7 +25,7 @@ export function prep(root) {
   });
   function card(p) {
     const items = p.items || [];
-    const done = items.length > 0 && items.every(i => i.madeDone || i.needBy === 0);
+    const done = items.length > 0 && items.every(i => i.needBy === 0);
     const d = daysUntil(p.date);
     const rows = items.map(i => {
       const pr = productOf(i.productId) || { name: '?', emoji: '', color: '#e9e1d0' };
@@ -37,7 +37,7 @@ export function prep(root) {
       return h('div', { class: 'prep-row' }, h('div', { class: 'swatch', style: { background: pr.color } }, pr.emoji),
         h('div', { class: 'grow' }, h('b', null, pr.name),
           h('div', { class: 'nums' }, h('span', null, '目標 ', h('b', { class: 'num' }, i.target)), h('span', null, '在庫 ', h('b', { class: 'num' }, i.stock)),
-            !finished && i.needBy > 0 && h('span', { class: 'make' }, '作る数 ', h('b', { class: 'num' }, i.needBy)), !finished && i.needBy > 0 && h('small', null, `この出店のぶん ${i.need}`)), short),
+            !finished && i.needBy > 0 && h('span', { class: 'make' }, '作る数 ', h('b', { class: 'num' }, i.needBy)), !finished && i.needBy > 0 && h('small', null, `この出店のぶん ${i.need}`), !finished && i.needBy > 0 && i.needBy - i.need > 0 && h('small', { class: 'carry' }, `(前の出店のぶん ${i.needBy - i.need} を含みます)`)), short),
         i.needBy === 0 && !finished ? h('span', { class: 'badge ok' }, '足りている') : btn, ctl);
     });
     return h('section', { class: 'card prep-card' + (done ? ' done' : ''), 'data-ev': p.eventId },

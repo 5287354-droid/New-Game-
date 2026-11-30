@@ -97,8 +97,8 @@ function computeMetric(entries, metric) {
     if (cnt != null) { it = cnt; rev = cnt * (r.price || 0); pf = cnt * ((r.price || 0) - (r.cost || 0)); }
     revenue += rev; items += it; profit += pf;
     lines++; if (r.soldOutAt) soldOut++;
-    soldAll += r.soldIncludingSets ?? r.sold ?? 0;
-    planned += r.planned || 0; leftover += r.leftover || 0; waste += (r.waste || 0) * (r.cost || 0);
+    if (!r.unknownSold) { soldAll += r.soldIncludingSets ?? r.sold ?? 0; planned += r.planned || 0; leftover += r.leftover || 0; }   // 残りがわからない行は販売率・余り率から外す
+    waste += (r.waste || 0) * (r.cost || 0);
     let e = ev.get(r.eventId);
     if (!e) { e = { profit: 0, hours: r.hours || 0, customers: r.customers ?? null, cost: r.eventCost || 0, rev: 0 }; ev.set(r.eventId, e); }
     e.profit += pf; e.rev += rev;
@@ -247,14 +247,16 @@ const soldOf = r => r.soldIncludingSets ?? r.sold ?? 0;
 export function productReport(rows) {
   const g = new Map();
   for (const r of rows || []) { if (!g.has(r.productId)) g.set(r.productId, []); g.get(r.productId).push(r); }
-  return [...g].map(([productId, rs]) => {
+  return [...g].map(([productId, rs0]) => {
+    const rs = rs0.filter(r => !r.unknownSold);   // 残りがわからないまま締めた回は、平均販売数にも入れない
+    if (!rs.length) return null;
     const events = new Set(rs.map(r => r.eventId)).size;
     const sold = rs.reduce((a, r) => a + soldOf(r), 0), planned = rs.reduce((a, r) => a + (r.planned || 0), 0);
     const soldOutCount = rs.filter(r => r.soldOutAt || (r.planned > 0 && r.leftover === 0)).length;
     // 販売率は、残りがわかっている回だけで出す(取り込みで「残り」の列が無い回は、完売や 100% として数えない)
     const known = rs.filter(r => r.leftover !== null), kp = known.reduce((a, r) => a + (r.planned || 0), 0), ks = known.reduce((a, r) => a + soldOf(r), 0);
     return { productId, events, sold, planned, avgSold: events ? sold / events : 0, soldOutCount, sellRate: kp > 0 ? ks / kp : null };
-  }).sort((a, b) => b.avgSold - a.avgSold);
+  }).filter(Boolean).sort((a, b) => b.avgSold - a.avgSold);
 }
 // 月別(古い順): 売上・会計数・出店回数
 export function monthlyReport(rows) {

@@ -1,6 +1,6 @@
 // Ihatov 出店記録 Service Worker。版を上げると古いキャッシュが消える。
 // 版はこのファイルの VERSION だけが正(画面の版表示は sw に問い合わせる)。ファイルを足したら FILES にも足す(tests/sw.test.mjs が確かめる)。
-const VERSION = '3.0.0+a8405bbc';
+const VERSION = '3.0.0+f7f7db8b';
 const CACHE = 'marche-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',

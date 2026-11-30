@@ -1,5 +1,5 @@
 import { util, db, model, has, settings, sendSheet, productOf, marketOf, activeProducts, linesOf } from './api.js';
-import { h, yen, timeOf, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper, once } from './common.js';
+import { h, yen, timeOf, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, choiceDlg, stepper, once } from './common.js';
 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
@@ -48,15 +48,18 @@ export function close(root, id) {
     };
     const effOut = c => (c.outTouched ? !!c.outTime : c.out);
     let pv = null;
+    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '会計数' });
     const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': '売上金額' });
-    const unfilledList = () => (pv ? pv.unfilled : []).filter(pid => calc[pid] && !calc[pid].legacy);
+    let leftMode = null;   // 売れ残り数が 1 つも未入力のとき選んだ答え: 'allSold' | 'unknown'
+    const unfilledList = () => (pv ? pv.unfilled.filter(pid => !pv.unknown.includes(pid)) : []).filter(pid => calc[pid] && !calc[pid].legacy);
     const refresh = () => {
-      try { pv = model.previewClose(id, { ...buildInput(), salesAmount: regIn.value === '' ? null : Number(regIn.value) || 0, cancelled: cancelled || undefined }); } catch (e) { console.error(e); return; }
+      try { pv = model.previewClose(id, { ...buildInput(), salesAmount: regIn.value === '' ? null : Number(regIn.value) || 0, accounts: cust.value === '' ? null : Number(cust.value) || 0, cancelled: cancelled || undefined, ...(leftMode ? { leftoverMode: leftMode } : {}) }); } catch (e) { console.error(e); return; }
       const by = {}; pv.byProduct.forEach(r => { by[r.productId] = r; });
       Object.values(calc).forEach(c => {
         const r = by[c.p.id] || { sold: 0, revenue: 0 };
         c.eleft = c.isSet ? r.leftover : c.left;
-        if (c.isSet && !c.legacy && r.unfilled) c.info.textContent = '売れたセット数を入れてください(入れないと 売れ 0 として締めます)';
+        if (r.unknown) c.info.textContent = '残りはわからないまま締めます(売れた数は不明・在庫は戻しません)';
+        else if (c.isSet && !c.legacy && r.unfilled) c.info.textContent = '売れたセット数を入れてください(入れないと 売れ 0 として締めます)';
         else if (!c.isSet && c.left == null && !c.legacy && r.unfilled) c.info.textContent = '残った数を入れてください(入れないと 売れ 0 として締めます)';
         else if (!c.isSet && c.left == null && !c.legacy) c.info.textContent = `空欄なので 残り ${r.leftover} 個として締めます ・ 売れた ${r.sold} 個・売上 ${yen(r.revenue)}`;
         else c.info.textContent = `売れた ${r.sold} 個・売上 ${yen(r.revenue)}`;
@@ -68,7 +71,8 @@ export function close(root, id) {
       const unf = unfilledList();
       totalEl.innerHTML = '';
       totalEl.append(...[h('div', null, h('small', null, '販売数'), h('b', { class: 'num', id: 'close-sold' }, pv.soldCount + ' 個')), h('div', null, h('small', null, '販売率'), h('b', { class: 'num', id: 'close-rate' }, pv.sellRate != null ? Math.round(pv.sellRate * 100) + '%' : '-')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
-        unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : h('p', { class: 'hint ok' }, 'すべて入りました'),
+        pv.needsLeftover ? h('p', { class: 'warnline' }, '売れ残り数が未入力です(「販売記録を保存」を押すと、どうするか選べます)') : null,
+        unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : pv.unknown.length || pv.needsLeftover ? null : h('p', { class: 'hint ok' }, 'すべて入りました'),
         pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null].filter(Boolean));
       const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
       regDiff.className = 'reg-diff' + (v != null && v !== pv.sales ? (v < pv.sales ? ' short' : ' over') : '') + (v == null ? ' plain' : '');
@@ -146,7 +150,6 @@ export function close(root, id) {
       h('details', { class: 'fix' }, h('summary', null, '欠品の声の回数を直す'), h('p', { class: 'hint' }, 'まちがえて押したときは、回数を減らします。'), ...fixAsks)));
 
     // レジの記録から(任意)
-    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '会計数' });
     regIn.addEventListener('input', refresh);
     box.append(h('section', { class: 'card' }, h('h2', null, '2. 会計数・売上金額'),
       h('p', { class: 'hint' }, 'レジの記録から入れます。空でも保存できます。売上金額が空なら、アプリの計算を使います。'),
@@ -195,7 +198,14 @@ export function close(root, id) {
       const all = Object.values(calc);
       const over = all.filter(c => c.left != null && c.left > c.planned);
       if (over.length) { toast(`${over[0].p.name} の残りが持参より多いです。「持参数を直す」で直してください`, 4000); return; }
-      refresh();
+      leftMode = null; refresh();
+      if (pv.needsLeftover) {   // 売れ残り数が 1 つも入っていないのに、売上金額か会計数がある
+        const pick = await choiceDlg('売れ残り数が未入力です。\n黙って在庫に戻すと、持ち込みが全部売れ残ったことになってしまいます。どうしますか?', [
+          { label: '売れ残りを入れる', value: 'enter', primary: true }, { label: '全部売れた(売れ残り 0)', value: 'allSold' },
+          { label: 'このまま(在庫は動かさず、販売数は不明として学習から外す)', value: 'unknown' }]);
+        if (pick === 'enter') { const f = box.querySelector('.left-in input'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } return; }
+        leftMode = pick; refresh();
+      }
       const unfilled = unfilledList().map(pid => calc[pid]);
       if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です。\n未入力の商品は「持って行った数のまま残った(売れ 0)」として締めます。全部売れたなら、戻って 0 を入れてください。${pv && pv.cancelled ? '\n売れた数が 0 で売上金額もないので、中止として記録されます。' : ''}\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '売れ 0 として締める', cancel: '入力にもどる' }))) return;
       // 売り切れの印があるのに残りがある商品は、印を外すか選ばせる
@@ -210,7 +220,7 @@ export function close(root, id) {
       const inp = buildInput();
       const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
       try {
-        await model.closeEvent(id, { ...inp, salesAmount: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), accounts: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
+        await model.closeEvent(id, { ...inp, ...(leftMode ? { leftoverMode: leftMode } : {}), salesAmount: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), accounts: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
       } catch (e) { await errorDialog('締められませんでした', e, { safe: '当日の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       const url = settings().sheetUrl;

@@ -352,6 +352,25 @@ async function scenA(ctx) {
   await scanScreen(page, 'event-closed');
   await shot(page, 'a07-event-closed');
 
+  // ---- 売上金額だけで締める(S7-1): 売れ残り未入力の確認 ----
+  const s71 = await apiEval(page, async api => { const mk = api.db.all('markets')[0], p = api.db.all('products').find(x => x.name === 'クッキー'); const e = await api.model.createEvent({ marketId: mk.id, date: '2030-01-05' }); await api.model.setPlanned(e.id, p.id, 4); return { id: e.id, pid: p.id }; });
+  await go(page, '#/close/' + s71.id); await page.waitForSelector('.close-row');
+  await page.locator('label.field', { hasText: '売上金額' }).locator('input').fill('5000');
+  await page.getByRole('button', { name: '販売記録を保存' }).click();
+  await page.waitForSelector('.dialog.choice');
+  const chTxt = flat(await page.locator('.dialog.choice').innerText());
+  check('売上金額だけだと「売れ残り数が未入力です」と 3 つの選択肢が出る', chTxt.includes('売れ残り数が未入力です') && chTxt.includes('全部売れた') && chTxt.includes('売れ残りを入れる') && chTxt.includes('このまま') && (await page.locator('.dialog.choice button').count()) === 3, chTxt);
+  await page.locator('.dialog.choice [data-choice="enter"]').click();
+  await sleep(300);
+  check('「売れ残りを入れる」を選ぶと締めずに入力へ戻る', (await apiEval(page, (api, id) => api.db.get('events', id).status, s71.id)) !== 'closed');
+  await page.getByRole('button', { name: '販売記録を保存' }).click();
+  await page.waitForSelector('.dialog.choice'); await page.locator('.dialog.choice [data-choice="unknown"]').click();
+  await until(() => page.url().includes('#/event/' + s71.id), 8000, '出店の画面へ');
+  const s71r = await apiEval(page, (api, k) => ({ left: api.db.get('lines', k.id + ':' + k.pid).leftover, stock: api.model.stockOf(k.pid), rate: api.model.eventSummary(k.id).sellRate }), s71);
+  check('「このまま」は在庫を動かさず、販売率 0% にもしない(残り null・在庫 0・販売率なし)', s71r.left === null && s71r.stock === 0 && s71r.rate === null, JSON.stringify(s71r));
+  await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-review');
+  await apiEval(page, (api, id) => api.model.deleteEvent(id), s71.id);
+
   // ---- 振り返り ----
   const rv = { 'ご会場やお客様の様子': 0 };
   const R = [['会場やお客様の様子', '家族連れが多かった'], ['印象に残った出来事', '子どもが試食を喜んだ'], ['よかったこと', '午前に売り切れた'], ['改善点', '午後の商品が足りない'], ['次回へのメモ', 'クッキーを多めに持っていく']];
@@ -484,8 +503,8 @@ async function scenB(ctx) {
   await go(page, '#/prep'); await page.waitForSelector('.prep-card', { timeout: 8000 });
   check('オフラインで仕込みが開く', true);
   await go(page, '#/event/' + CUR.evId); await page.waitForSelector('#sec-record');
-  await page.locator('#sec-live button', { hasText: '当日の画面へ' }).click();
-  const dlg = page.locator('.dialog'); if (await dlg.count()) await dlg.getByRole('button', { name: '開く' }).click();
+  check('締めた出店には「当日」のカード(当日の画面へ)が出ない(N7-6)', (await page.locator('#sec-live').count()) === 0);
+  await go(page, '#/sell/' + CUR.evId);
   await page.waitForSelector('.sell .tile', { timeout: 15000 });
   const t = page.locator('.tile-box', { hasText: '食パン' });
   await t.locator('.askbtn').click();

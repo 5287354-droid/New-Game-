@@ -123,6 +123,16 @@ export function confirmDlg(message, { ok = 'はい', cancel = 'やめる', dange
     document.body.append(back);
   });
 }
+// 3 つ以上から選ぶ確認。options = [{label, value, primary}]。戻り値は選んだ value(外をタップしても閉じない)
+export function choiceDlg(message, options, { title = '' } = {}) {
+  return new Promise(res => {
+    const back = h('div', { class: 'sheet-back center' });
+    const done = v => { back.remove(); res(v); };
+    back.append(h('div', { class: 'dialog choice', role: 'alertdialog' }, title && h('b', null, title), h('p', { style: { whiteSpace: 'pre-line' } }, message),
+      h('div', { class: 'choices' }, ...options.map(o => h('button', { class: 'btn block' + (o.primary ? ' primary' : ''), 'data-choice': o.value, onclick: () => done(o.value) }, o.label)))));
+    document.body.append(back);
+  });
+}
 export function chips(options, value, onSelect, { cls = '' } = {}) {
   const wrap = h('div', { class: 'chips ' + cls, role: 'group' });
   const draw = v => { wrap.innerHTML = ''; options.forEach(o => {
