@@ -51,7 +51,7 @@ export function close(root, id) {
     const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': '売上金額' });
     const unfilledList = () => (pv ? pv.unfilled : []).filter(pid => calc[pid] && !calc[pid].legacy);
     const refresh = () => {
-      try { pv = model.previewClose(id, { ...buildInput(), cancelled: cancelled || undefined }); } catch (e) { console.error(e); return; }
+      try { pv = model.previewClose(id, { ...buildInput(), salesAmount: regIn.value === '' ? null : Number(regIn.value) || 0, cancelled: cancelled || undefined }); } catch (e) { console.error(e); return; }
       const by = {}; pv.byProduct.forEach(r => { by[r.productId] = r; });
       Object.values(calc).forEach(c => {
         const r = by[c.p.id] || { sold: 0, revenue: 0 };
@@ -67,8 +67,7 @@ export function close(root, id) {
       });
       const unf = unfilledList();
       totalEl.innerHTML = '';
-      const carried = pv.byProduct.reduce((a, r) => a + (r.planned || 0), 0), soldN = pv.byProduct.reduce((a, r) => a + (r.sold || 0), 0);
-      totalEl.append(...[h('div', null, h('small', null, '販売数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '販売率'), h('b', { class: 'num', id: 'close-rate' }, carried > 0 ? Math.round(soldN / carried * 100) + '%' : '-')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
+      totalEl.append(...[h('div', null, h('small', null, '販売数'), h('b', { class: 'num', id: 'close-sold' }, pv.soldCount + ' 個')), h('div', null, h('small', null, '販売率'), h('b', { class: 'num', id: 'close-rate' }, pv.sellRate != null ? Math.round(pv.sellRate * 100) + '%' : '-')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
         unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : h('p', { class: 'hint ok' }, 'すべて入りました'),
         pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null].filter(Boolean));
       const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
@@ -198,7 +197,7 @@ export function close(root, id) {
       if (over.length) { toast(`${over[0].p.name} の残りが持参より多いです。「持参数を直す」で直してください`, 4000); return; }
       refresh();
       const unfilled = unfilledList().map(pid => calc[pid]);
-      if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です。\n未入力の商品は「持って行った数のまま残った(売れ 0)」として締めます。全部売れたなら、戻って 0 を入れてください。\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '売れ 0 として締める', cancel: '入力にもどる' }))) return;
+      if (unfilled.length && !(await confirmDlg(`${unfilled.length}品が未入力です。\n未入力の商品は「持って行った数のまま残った(売れ 0)」として締めます。全部売れたなら、戻って 0 を入れてください。${pv && pv.cancelled ? '\n売れた数が 0 で売上金額もないので、中止として記録されます。' : ''}\n${unfilled.map(c => c.p.name).join('、')}`, { ok: '売れ 0 として締める', cancel: '入力にもどる' }))) return;
       // 売り切れの印があるのに残りがある商品は、印を外すか選ばせる
       const strip = [];
       for (const c of all) {

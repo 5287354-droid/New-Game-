@@ -96,8 +96,8 @@ function wordsTab(box) {
     const e = w.eventId ? db.get('events', w.eventId) : null;
     return h('div', { class: 'word-row', 'data-word': w.id },
       h('button', { class: 'star-btn' + (w.favorite ? ' on' : ''), 'aria-pressed': !!w.favorite, 'aria-label': w.favorite ? 'お気に入りを外す' : 'お気に入りにする', onclick: async () => { try { await model.toggleFavoriteWord(w.id); } catch (x) { await errorDialog('保存できませんでした', x); } redraw(); } }, w.favorite ? '★' : '☆'),
-      h('button', { class: 'grow link-btn', onclick: () => wordSheet({ word: w, done: redraw }) }, h('span', { class: 'word-q' }, `「${w.text}」`),
-        h('small', null, [w.personName, dateLabel(w.date), e ? evLabel(e) : ''].filter(Boolean).join(' ・ ')), w.episode && h('small', null, w.episode)));
+      h('button', { class: 'grow link-btn', onclick: () => wordSheet({ word: w, done: redraw }) }, h('span', { class: 'word-q' }, `「${w.text}\u2060」`),
+        h('small', null, [w.personName, e && e.date === w.date ? '' : dateLabel(w.date), e ? evLabel(e) : ''].filter(Boolean).join(' ・ ')), w.episode && h('small', null, w.episode)));
   })));
 }
 

@@ -52,7 +52,8 @@ async function planScreen(root, ev0) {
     body.innerHTML = '';
     body.append(pageHead(ev.eventName || (m ? m.name : '出店'), { back: '#/events', actions: h('button', { class: 'btn ghost sm', onclick: del }, '削除') }),
       h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', m ? m.name : '', ev.status === 'closed' ? ' ・済' : ev.status === 'live' ? ' ・当日' : ''));
-    body.append(infoCard(ev), memoBox(ev), targetCard(ev), checkCard(ev), liveCard(ev), recordCard(ev), reviewCard(ev), wordsCard(ev));
+    if (ev.status === 'closed') body.append(recordCard(ev), reviewCard(ev), wordsCard(ev), infoCard(ev), memoBox(ev), targetCard(ev), checkCard(ev), liveCard(ev));   // 締めた出店は、結果と振り返りを先頭に
+    else body.append(infoCard(ev), memoBox(ev), targetCard(ev), checkCard(ev), liveCard(ev), recordCard(ev), reviewCard(ev), wordsCard(ev));
   }
   async function del() {
     if (!(await confirmDlg('この出店と、その持参数・売上の記録を消します。', { ok: '消す', danger: true, title: '出店を削除' }))) return;
@@ -169,7 +170,7 @@ async function planScreen(root, ev0) {
   function liveCard(ev) {
     const outN = linesOf(id).filter(l => l.soldOutAt).length;
     return h('section', { class: 'card', id: 'sec-live' }, h('h2', null, '当日'),
-      h('p', { class: 'hint' }, '売り切れた時刻と、欠品の声を押して残します。' + (outN ? `(いま売り切れ ${outN} 品)` : '')),
+      h('p', { class: 'hint' }, '売り切れた時刻と、欠品の声を押して残します。当日の画面を開くと、持ち込み数が在庫から引かれ、目標の数は直せなくなります。' + (outN ? `(いま売り切れ ${outN} 品)` : '')),
       h('div', { class: 'row end' }, h('button', { class: 'btn sm', onclick: () => start(ev) }, '当日の画面へ ›')));
   }
   async function start(ev) {

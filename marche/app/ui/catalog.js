@@ -1,4 +1,4 @@
-import { util, db, model, has, products, productOf, searchPlace, eventsSorted } from './api.js';
+import { util, db, model, has, products, productOf, searchPlace, eventsSorted, settings, saveSettings } from './api.js';
 import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once, stepper, errorDialog } from './common.js';
 import { expenseSheet } from './close.js';
 
@@ -21,18 +21,35 @@ function prodRow(p, list, i, redraw) {
     await db.put('products', { ...a, order: ob === oa ? ob + d : ob }); await db.put('products', { ...b, order: oa }); redraw();
   };
   const stock = has(model, 'stockOf') ? model.stockOf(p.id) : 0;
+  // 在庫の手直し: 押し終わって少したってから 1 回だけ保存する(押すたびに記録しない)。理由は「手直し」か「廃棄」
+  let reason = '手直し', timer = null, pending = null;
+  const flush = async () => { clearTimeout(timer); timer = null; if (pending === null) return; const n = pending; pending = null; try { await model.setStock(p.id, n, reason); toast(`${p.name} の在庫 ${n}`); } catch (e) { await errorDialog('在庫を直せませんでした', e); } };
+  const logBox = h('div', { class: 'stock-log' });
+  const drawLog = () => {
+    logBox.innerHTML = '';
+    const rows = has(model, 'stockLogOf') ? model.stockLogOf(p.id).slice(0, 12) : [];
+    if (!rows.length) { logBox.append(h('p', { class: 'hint' }, 'まだ在庫の動きはありません。')); return; }
+    rows.forEach(x => { const ev = x.eventId && db.get('events', x.eventId); logBox.append(h('div', { class: 'log-row' }, h('span', { class: 'num' }, String(x.at || '').slice(5, 10).replace('-', '/')), h('span', { class: 'grow' }, x.reason + (ev ? ' ・ ' + (ev.eventName || ev.date) : '')), h('b', { class: 'num' }, (x.delta > 0 ? '+' : '') + x.delta))); });
+  };
   const stockCtl = p.setOf ? null : h('div', { class: 'stock-ctl' }, h('small', null, '在庫'),
-    stepper(stock, { onChange: async n => { try { await model.setStock(p.id, n, '手直し'); toast(`${p.name} の在庫 ${n}`); } catch (e) { await errorDialog('在庫を直せませんでした', e); } } }));
+    stepper(stock, { onChange: n => { pending = n; clearTimeout(timer); timer = setTimeout(flush, 700); } }),
+    h('select', { 'aria-label': '在庫を変える理由', onchange: e => { reason = e.target.value; } }, ['手直し', '廃棄'].map(r => h('option', { value: r }, r))),
+    h('button', { class: 'btn ghost sm', type: 'button', 'aria-expanded': 'false', onclick: e => { const open = logBox.style.display !== 'block'; logBox.style.display = open ? 'block' : 'none'; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) { flush().then(drawLog); } } }, '動き'));
+  logBox.style.display = 'none'; drawLog();
   return h('div', { class: 'prod-wrap' + (p.status === 'ended' ? ' ended' : '') },
     h('div', { class: 'list-row prod' },
       h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
       h('button', { class: 'grow link-btn', onclick: () => productSheet(p, redraw) }, h('b', null, p.name), h('small', null, `${yen(p.price)} / 原価 ${yen(p.cost)}${p.status === 'ended' ? ' ・終売' : p.status === 'seasonal' ? ' ・季節' : ''}`)),
       h('div', { class: 'mv' }, h('button', { class: 'btn sm', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'), h('button', { class: 'btn sm', 'aria-label': '下へ', onclick: () => move(1) }, '↓'))),
-    stockCtl && p.status !== 'ended' && h('div', { class: 'row end stock-row' }, stockCtl));
+    stockCtl && p.status !== 'ended' && h('div', { class: 'row end stock-row' }, stockCtl), stockCtl && p.status !== 'ended' && logBox);
 }
 function prodTab(box, sets = false) {
   const redraw = () => { box.innerHTML = ''; prodTab(box, sets); };
   const all = products().filter(p => sets ? p.setOf : !p.setOf);
+  if (!sets && settings().stockNotice === true) {
+    saveSettings({ stockNotice: false }).catch(() => {});   // 案内は一度だけ
+    box.append(h('section', { class: 'card alert-note', id: 'stock-notice' }, h('h2', null, '在庫は 0 から始まります'), h('p', null, '前の版の「余りの在庫」は、日持ちの終わったものが混ざるため、在庫には入れていません。いまある分を、商品ごとの在庫(＋−)で入れ直してください。')));
+  }
   box.append(h('button', { class: 'btn primary block', onclick: () => productSheet(null, redraw, sets) }, sets ? '＋ セット商品を足す' : '＋ 商品を足す'));
   if (!all.length) box.append(empty(sets ? 'セット商品はまだありません。(例: クッキー3枚入りの詰め合わせ)' : '商品がありません。'));
   const act = all.filter(p => p.status !== 'ended'), end = all.filter(p => p.status === 'ended');

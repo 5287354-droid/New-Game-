@@ -248,7 +248,10 @@ function stockSyncOps(ev, lines, { back }) {
     for (const l of lines) { ev.stockOut[l.productId] = l.planned || 0; ev.stockBack[l.productId] = Math.max(0, (typeof l.leftover === 'number' ? l.leftover : 0) - (l.waste || 0)); }
     return ops;
   }
+  // stockOut / stockBack = 実際に在庫が動いた数。stockAsk / stockAskBack = 引こうとした(戻そうとした)数。
+  // 差分は「引こうとした数」どうしで取り、在庫は実際に動いた分だけ記録する(0 で止めた引き残しを借りにしない)
   const out = { ...(ev.stockOut || {}) }, bk = { ...(ev.stockBack || {}) };
+  const ask = { ...(ev.stockAsk || out) }, askB = { ...(ev.stockAskBack || bk) };
   const qty = {};
   const q = pid => (pid in qty ? qty[pid] : (qty[pid] = stockOf(pid)));
   const move = (pid, delta, reason) => {   // 在庫は 0 を下回らない。実際に動いた数を返す
@@ -261,16 +264,22 @@ function stockSyncOps(ev, lines, { back }) {
   };
   for (const l of lines) {
     const pid = l.productId;
-    const want = l.planned || 0, have = out[pid] || 0;
-    if (want !== have) out[pid] = have - move(pid, have - want, '持ち出し');   // 引くのは -(want-have)
+    const want = l.planned || 0, have = ask[pid] !== undefined ? ask[pid] : (out[pid] || 0);
+    if (want > have) out[pid] = (out[pid] || 0) - move(pid, have - want, '持ち出し');   // 実際に引けた数だけ
+    else if (want < have) { const r = Math.min(have - want, out[pid] || 0); if (r) { move(pid, r, '持ち出し'); out[pid] -= r; } }   // 減らしたぶんは、実際に引いた数まで戻す
+    ask[pid] = want;
     if (back) {
-      const wantB = typeof l.leftover === 'number' ? Math.max(0, l.leftover - (l.waste || 0)) : 0, haveB = bk[pid] || 0;
-      if (wantB !== haveB) bk[pid] = haveB + move(pid, wantB - haveB, '販売の残り');
+      let wantB = typeof l.leftover === 'number' ? Math.max(0, l.leftover - (l.waste || 0)) : 0;
+      if (ev.cancelled === true) wantB = Math.min(wantB, out[pid] || 0);   // 中止: 実際に持ち出した数までしか戻さない
+      const haveB = askB[pid] !== undefined ? askB[pid] : (bk[pid] || 0);
+      if (wantB > haveB) bk[pid] = (bk[pid] || 0) + move(pid, wantB - haveB, '販売の残り');
+      else if (wantB < haveB) { const r = Math.min(haveB - wantB, bk[pid] || 0); if (r) bk[pid] += move(pid, -r, '販売の残り'); }
+      askB[pid] = wantB;
     }
   }
   for (const pid of Object.keys(qty)) if (qty[pid] !== stockOf(pid)) ops.push({ store: 'stock', put: stockRow(pid, qty[pid], sample || !!(db.get('products', pid) || {}).sample) });
-  ev.stockOut = out;
-  if (back || ev.stockBack === undefined) ev.stockBack = bk;
+  ev.stockOut = out; ev.stockAsk = ask;
+  if (back || ev.stockBack === undefined) { ev.stockBack = bk; ev.stockAskBack = askB; }
   return ops;
 }
 
@@ -307,7 +316,17 @@ export async function unmarkMade(eventId, productId) {
 //   madeBefore それより前の出店ぶんですでに完了した製造数(在庫に入っているので、ここでは引かない。表示用)
 //   madeDone / madeQty  この出店の製造完了チェック
 export function productionPlan({ today = todayISO() } = {}) {
-  const evs = db.where('events', e => e.status !== 'closed' && e.date >= today)
+  // 当日の画面を開いた出店(live)は、持ち込み数をすでに在庫から引いているので累計に入れない。
+  // まだ引かれていない出店(締めていない過去の出店・live で増やしたぶん)は、在庫から先に差し引いて数える
+  const pendingOut = new Map();
+  for (const e of db.where('events', x => x.status !== 'closed' && (x.status === 'live' || x.date < today))) {
+    const ask = e.stockAsk || e.stockOut || {};
+    for (const l of linesOf(e.id)) {
+      const n = (l.planned || 0) - (ask[l.productId] || 0);
+      if (n > 0) pendingOut.set(l.productId, (pendingOut.get(l.productId) || 0) + n);
+    }
+  }
+  const evs = db.where('events', e => e.status !== 'closed' && e.status !== 'live' && e.date >= today)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.startTime || '') < (b.startTime || '') ? -1 : (a.startTime || '') > (b.startTime || '') ? 1 : (a.id < b.id ? -1 : 1)));
   const cum = new Map(), prevNeed = new Map(), made = new Map();
   const targetOf = l => (typeof l.target === 'number' ? l.target : (l.planned || 0));
@@ -319,7 +338,7 @@ export function productionPlan({ today = todayISO() } = {}) {
       if (!(target > 0) && !l.madeDone) continue;
       const cumulative = (cum.get(pid) || 0) + target;
       cum.set(pid, cumulative);
-      const stock = stockOf(pid);
+      const stock = Math.max(0, stockOf(pid) - (pendingOut.get(pid) || 0));
       const needBy = Math.max(0, cumulative - stock);
       const need = Math.max(0, needBy - (prevNeed.get(pid) || 0));
       prevNeed.set(pid, needBy);
@@ -328,13 +347,13 @@ export function productionPlan({ today = todayISO() } = {}) {
       items.push({ productId: pid, target, cumulative, stock, needBy, need, madeBefore, madeDone: !!l.madeDone, madeQty: l.madeQty || 0 });
     }
     return { eventId: ev.id, date: ev.date, eventName: ev.eventName || '', marketId: ev.marketId, marketName: m.name || '', organizer: ev.organizer || '', items,
-      doneCount: items.filter(i => i.madeDone || i.need === 0).length, total: items.length };
+      doneCount: items.filter(i => i.madeDone || i.needBy === 0).length, total: items.length };
   });
 }
 // 次の出店の仕込みの進み(ホーム用)。{eventId, done, total}。出店が無ければ null
 export function nextProgress({ today = todayISO() } = {}) {
   const p = productionPlan({ today })[0];
-  return p ? { eventId: p.eventId, done: p.items.filter(i => i.madeDone || i.need === 0).length, total: p.items.length } : null;
+  return p ? { eventId: p.eventId, done: p.items.filter(i => i.madeDone || i.needBy === 0).length, total: p.items.length } : null;
 }
 
 // この会場で前回入れた 準備・移動・片付け(分)。無ければ null
@@ -444,14 +463,17 @@ export function planClose(eventId, input = {}) {
     const kept = mine.filter(s => !gone.has(s.id));
     const sold = kept.reduce((a, s) => a + s.qty, 0) + qty;
     const revenue = kept.reduce((a, s) => a + s.qty * s.unitPrice, 0) + qty * price;
-    items.push({ productId: pid, planned, over, left, waste: w, qty, price, cost, del, unfilled, sold, revenue, mark, markSet: timeKey,
+    items.push({ productId: pid, isSet, consume, planned, over, left, waste: w, qty, price, cost, del, unfilled, sold, revenue, mark, markSet: timeKey,
       asks: has(asks[pid]) ? Math.max(0, Math.round(Number(asks[pid]) || 0)) : null, at: mark || closeTimeISO(ev) });
   }
   // 画面に出ない(行のない)商品の販売も、保存後の集計には入る
   const covered = new Set(ids);
   const other = sales.filter(s => !covered.has(s.productId));
+  // 販売率 = (セット以外の商品の 販売数 + セットに使った数) ÷ 持ち込み数。締め画面も保存後の eventSummary も同じ式
+  let carried = 0, soldAll = 0;
+  for (const i of items) { if (i.isSet) continue; const sold = i.sold + i.consume; if (!i.planned && !sold) continue; carried += i.planned; soldAll += sold; }
   return {
-    items,
+    items, carried, soldCount: soldAll, sellRate: carried > 0 ? soldAll / carried : null,
     sales: items.reduce((a, i) => a + i.revenue, 0) + other.reduce((a, s) => a + s.qty * s.unitPrice, 0),
     soldItems: items.reduce((a, i) => a + i.sold, 0) + other.reduce((a, s) => a + s.qty, 0),
   };
@@ -461,8 +483,8 @@ export function planClose(eventId, input = {}) {
 export function previewClose(eventId, input = {}) {
   const plan = planClose(eventId, input);
   return {
-    sales: plan.sales, items: plan.soldItems,
-    cancelled: typeof input.cancelled === 'boolean' ? input.cancelled : plan.soldItems === 0,
+    sales: plan.sales, items: plan.soldItems, carried: plan.carried, soldCount: plan.soldCount, sellRate: plan.sellRate,
+    cancelled: typeof input.cancelled === 'boolean' ? input.cancelled : plan.soldItems === 0 && !(Number(input.salesAmount !== undefined ? input.salesAmount : input.registerTotal !== undefined ? input.registerTotal : (db.get('events', eventId) || {}).registerTotal) > 0),
     unfilled: plan.items.filter(i => i.unfilled).map(i => i.productId),
     byProduct: plan.items.map(i => ({ productId: i.productId, planned: i.planned, leftover: i.left, over: i.over, sold: i.sold, revenue: i.revenue, unfilled: i.unfilled })),
   };
@@ -504,7 +526,8 @@ export async function closeEvent(eventId, input = {}) {
   // すでに数値の fee があれば(締め直し)そのまま使う
   if (typeof ev.fee !== 'number') ev.fee = marketFee(db.get('markets', ev.marketId) || {}, total);
   // 中止: 明示(cancelled)か、全商品の売れ数が 0 なら中止とみなす(締め直しで売れていれば外れる)
-  ev.cancelled = typeof cancelled === 'boolean' ? cancelled : salesOf(eventId).reduce((a, x) => a + (+x.qty || 0), 0) === 0;
+  // (売上金額が 1 円以上入っていれば、売れ残りを入れていなくても中止にしない)
+  ev.cancelled = typeof cancelled === 'boolean' ? cancelled : salesOf(eventId).reduce((a, x) => a + (+x.qty || 0), 0) === 0 && !(ev.registerTotal > 0);
   ev.status = 'closed';
   ev.closedAt = nowISO();
   // 在庫: 持ち込み数を引く(出発時に引いていなければここで。引いてあれば差分だけ)+ 売れ残りのうち廃棄でない分を戻す(差分だけ)
@@ -633,7 +656,7 @@ export async function migrateV3({ force = false } = {}) {
 }
 
 // 3.0 の移行(DB v3)。何度走らせても同じ結果。settings.migrations に 'v4'。
-//  - 旧 stock 行(id が商品 id でないもの)を商品ごとに合算して {id: productId, productId, qty, updatedAt} 1 行にする(旧 fromEvent 行は消す)
+//  - 旧 stock 行(id が商品 id でないもの。1.x の余りの在庫行)は足さずに捨てる(3.0 の在庫は 0 から始め、手で入れ直す)。捨てたら settings.stockNotice
 //  - 3.0 より前に締めた出店は ev.stockOut/stockBack を「反映済み」で埋める(締め直しても在庫が動かない)
 //  - market.checklist の項目を共通の settings.checklistItems に合流する
 //  - events に eventName / organizer / checks / review、lines に target / madeDone / madeQty の既定値
@@ -643,17 +666,11 @@ export async function migrateV4({ force = false } = {}) {
   const done = Array.isArray(st.migrations) ? st.migrations : [];
   if (done.includes('v4') && !force) return { skipped: true, changed: 0 };
   const ops = [];
-  // 在庫
-  const sum = new Map(), legacy = [];
-  for (const r of db.all('stock')) {
-    if (r.productId && r.id === r.productId) { sum.set(r.id, (sum.get(r.id) || 0) + (Number(r.qty) || 0)); continue; }
-    legacy.push(r);
-    if (r.productId) sum.set(r.productId, (sum.get(r.productId) || 0) + (Number(r.qty) || 0));
-  }
-  if (legacy.length) {
-    for (const r of legacy) ops.push({ store: 'stock', del: r.id });
-    for (const [pid, q] of sum) ops.push({ store: 'stock', put: stockRow(pid, Math.max(0, Math.round(q)), false) });
-  }
+  // 在庫: 3.0 の在庫は、利用者が仕込み・手直しで入れた数だけ。1.x の「余りの在庫行」(id が商品 id でない行)は足し上げず、捨てる
+  //   (期限切れや何か月も前の余りが在庫になるのを防ぐ)。捨てた行があれば settings.stockNotice を立て、「商品と在庫」で一度だけ案内する
+  const legacy = db.all('stock').filter(r => !(r.productId && r.id === r.productId));
+  for (const r of legacy) ops.push({ store: 'stock', del: r.id });
+  const notice = legacy.some(r => (Number(r.qty) || 0) > 0);
   // 出店・行
   const linesBy = new Map();
   for (const l of db.all('lines')) { (linesBy.get(l.eventId) || linesBy.set(l.eventId, []).get(l.eventId)).push(l); }
@@ -677,7 +694,7 @@ export async function migrateV4({ force = false } = {}) {
   // 持ち物
   const items = Array.isArray(st.checklistItems) ? st.checklistItems.slice() : defaultChecklist();
   for (const m of db.all('markets')) for (const it of (m.checklist || [])) { const t = String(it || '').trim(); if (t && !items.includes(t)) items.push(t); }
-  ops.push({ store: 'settings', put: { ...st, checklistItems: items, migrations: [...new Set([...done, 'v4'])] } });
+  ops.push({ store: 'settings', put: { ...st, checklistItems: items, ...(notice ? { stockNotice: true } : {}), migrations: [...new Set([...done, 'v4'])] } });
   await db.batch(ops);
   return { skipped: false, changed: ops.length - 1 };
 }
@@ -745,7 +762,7 @@ export function eventSummary(eventId) {
     const sold = b.sold + setSoldOf(eventId, b.productId, lines);
     const l = lines.find(x => x.productId === b.productId);
     if (!b.planned && !sold) continue;
-    carried += b.planned; soldAll += sold;
+    if (!(db.get('products', b.productId) || {}).setOf && !(ev.status === 'closed' && typeof b.leftover !== 'number')) { carried += b.planned; soldAll += sold; }   // セットは別に数える(中身の販売に含まれる)
     const row = { productId: b.productId, planned: b.planned, sold, leftover: b.leftover, soldOutAt: b.soldOutAt || null, sellRate: b.planned > 0 ? sold / b.planned : null };
     if (b.soldOutAt || (l && typeof b.leftover === 'number' && b.leftover <= 0 && b.planned > 0)) soldOutProducts.push(row);
     else if (b.leftover > 0) leftoverProducts.push(row);
@@ -765,7 +782,7 @@ export function eventSummary(eventId) {
 // 中止の回か。cancelled が無い古い記録は、売れ数が全部 0 なら中止とみなす
 export function isCancelled(ev) {
   if (typeof ev.cancelled === 'boolean') return ev.cancelled;
-  return salesOf(ev.id).reduce((a, x) => a + (+x.qty || 0), 0) === 0;
+  return salesOf(ev.id).reduce((a, x) => a + (+x.qty || 0), 0) === 0 && !(ev.registerTotal > 0);
 }
 
 export function historyRows() {
@@ -794,7 +811,7 @@ export function historyRows() {
         recommended: (db.get('lines', ev.id + ':' + b.productId) || {}).recommended ?? null,
         organizer: ev.organizer || '', eventName: ev.eventName || '', accounts: ev.customers ?? null,
         eventSalesAmount: sum.salesAmount, eventSalesSource: sum.salesSource,
-        sellRate: b.planned > 0 ? (b.sold + setSold) / b.planned : null,
+        sellRate: b.planned > 0 && typeof b.leftover === 'number' ? (b.sold + setSold) / b.planned : null,
         customers: ev.customers ?? null, eventCost: sum.fee + sum.expenses, totalHours: sum.totalHours,
         startTime: ev.startTime, endTime: ev.endTime,
         salesTimes, hasTimes: salesTimes.length > 0,

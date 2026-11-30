@@ -32,7 +32,7 @@ export function welcome(root) {
   root.append(h('div', { class: 'welcome' }, h('div', { class: 'logo' }, logo()), h('h1', null, 'Ihatov 出店記録'), h('p', { class: 'lead' }, '出店の準備から仕込み、販売の記録、振り返りまでをひとつに。目標の数を決める。作ったらチェックする。売れ残りを入れる。それだけで、次に持って行く数まで教えてくれます。'),
     h('section', { class: 'card' }, h('h2', null, '1. お店の名前'), field('名前', shop)),
     h('section', { class: 'card' }, h('h2', null, '2. 商品(あとから増やせます)'),
-      h('p', { class: 'hint' }, '「原価」= 材料や仕入れにかかった、1 個あたりのお金。わからなければ空でも大丈夫です。「いつも何個」は、これまで 1 回に持っていった数です。空だと 10 個から始まります。'),
+      h('p', { class: 'hint' }, '「原価」= 材料や仕入れにかかった、1個あたりのお金。わからなければ空でも大丈夫です。「いつも何個」は、これまで 1回に持っていった数です。空だと 10個から始まります。'),
       rows.map(r => h('div', { class: 'ob-row' }, r.name, labeled('値段(円)', r.price), labeled('原価(円)', r.cost), labeled('いつも何個持っていく?', r.usual)))),
     h('section', { class: 'card' }, h('h2', null, '3. 会場'), field('出店する会場の名前', mName),
       h('div', { class: 'two' }, field('開場', mOpen), field('閉場', mClose)), field('出店料(円・わからなければ空)', mFee),

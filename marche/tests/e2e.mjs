@@ -47,7 +47,7 @@ async function scen(id, title, fn) {
   CUR.scen = id;
   console.log(`\n== ${title} (${CUR.w}px)`);
   try { await fn(); }
-  catch (e) { check(`${title} が最後まで進む`, false, `${e.message.split('\n')[0]} / 直前に通った確認: ${LAST}`); }
+  catch (e) { check(`${title} が最後まで進む`, false, `${e.message.split("\n").slice(0,12).join(" | ")} / 直前に通った確認: ${LAST}`); }
 }
 
 // ---------- 小さな道具 ----------
@@ -274,7 +274,7 @@ async function scenA(ctx) {
   const nums = (card, name) => page.locator('.prep-card').nth(card).locator('.prep-row', { hasText: name }).locator('.nums').innerText().then(flat);
   const n1 = await nums(0, 'クッキー'), n2 = await nums(1, 'クッキー');
   check('仕込み: 1 つ目 クッキー 目標 10・在庫 0・作る数 10', /目標 10 在庫 0 作る数 10/.test(n1), n1);
-  check('仕込み: 2 つ目 クッキーは累計 18(10+8)から在庫 0 を引いた分を、前の出店と重ねずに数える(作る数 8・この日までに 18)', /目標 8 在庫 0 作る数 8/.test(n2) && n2.includes('この日までに 18'), n2);
+  check('仕込み: 2 つ目 クッキーは累計 18(10+8)− 在庫 0 を大きく「作る数 18」、その出店だけのぶんを小さく 8', /目標 8 在庫 0 作る数 18 この出店のぶん 8/.test(n2), n2);
   await shot(page, 'a05-prep');
   const ps = await scanScreen(page, 'prep');
   check('仕込みに 44px 未満のタップ対象がない', ps === 0, ps);
@@ -284,7 +284,7 @@ async function scenA(ctx) {
   check('製造完了を押すと、その数(10)が在庫に入る', true);
   check('完了したボタンは「✓ 作った 10」', (await txt(made('クッキー'))).includes('作った 10'));
   const n2b = await nums(1, 'クッキー');
-  check('完了すると 2 つ目の出店の必要数は在庫ぶん引かれる(目標 8・在庫 10・作る数 8のまま二重に引かない)', /目標 8 在庫 10 作る数 8/.test(n2b), n2b);
+  check('完了すると 2 つ目の出店の作る数は在庫ぶん引かれる(目標 8・在庫 10・累計 18 − 10 = 8。二重に引かない)', /目標 8 在庫 10 作る数 8 この出店のぶん 8/.test(n2b), n2b);
   await made('クッキー').click();
   await until(async () => (await stockOf(page, 'クッキー')) === 0, 5000, '取り消しで在庫が戻る');
   check('もう一度押すと取り消せて、在庫が戻る', true);
@@ -535,6 +535,34 @@ async function scenC(ctx) {
   check('主要な画面に 44px 未満のタップ対象がない', BAD.length === 0, BAD.join(','));
   await go(page, '#/home'); await page.waitForSelector('.menu-btn'); await sleep(600);
   await shot(page, 'c03-home');
+  // N8: 警告は小さな帯で目次ボタンのあと。板は半透明(.45〜.55)・ぼかしあり。白文字のコントラスト 4.5:1 を保つ
+  const warnN = await page.locator('#backup-warn').count();
+  const hm = await page.evaluate(() => {
+    const q = s => document.querySelector(s), r = el => el.getBoundingClientRect();
+    const w = q('#backup-warn'), menu = q('.menu'), last = menu.lastElementChild;
+    const cs = el => getComputedStyle(el);
+    const alpha = c => { const m = c.match(/rgba?\(([^)]+)\)/); const a = m[1].split(',').map(Number); return a.length > 3 ? a[3] : 1; };
+    return { warnBelowMenu: w ? r(w).top >= r(menu).bottom - 1 : null, warnH: w ? Math.round(r(w).height) : null, menuInView: r(last).bottom <= innerHeight, btnAlpha: alpha(cs(q('.menu-btn')).backgroundColor), panelAlpha: alpha(cs(q('.panel')).backgroundColor), blur: cs(q('.menu-btn')).backdropFilter || cs(q('.menu-btn')).webkitBackdropFilter, bottomGap: innerHeight - r(last).bottom };
+  });
+  check('ホーム: 板とボタンの不透明度は .45〜.55 前後でぼかしがある', hm.btnAlpha >= .45 && hm.btnAlpha <= .56 && hm.panelAlpha <= .6 && /blur\(6px\)/.test(hm.blur), JSON.stringify(hm));
+  check('ホーム: 目次ボタンが全部画面に入り、下に余白(青い花)を残す', hm.menuInView && hm.bottomGap >= 40, JSON.stringify(hm));
+  if (warnN) check('ホーム: バックアップの警告は小さな帯(目次の下・高さ 96px 以下)', hm.warnBelowMenu === true && hm.warnH <= 96, JSON.stringify(hm));
+  await shot(page, 'home-warn');
+  await apiEval(page, async api => { await api.saveSettings({ lastBackupAt: new Date().toISOString() }); });
+  await go(page, '#/events'); await sleep(300); await go(page, '#/home'); await page.waitForSelector('.menu-btn'); await sleep(600);
+  check('ホーム: 保存すると警告が消える', (await page.locator('#backup-warn').count()) === 0);
+  await shot(page, 'home');
+  // 在庫の動きと廃棄(N7)・仕込みの数(N2)
+  await go(page, '#/catalog'); await page.waitForSelector('.stock-row');
+  await page.locator('.stock-row').first().locator('select').selectOption('廃棄');
+  await page.locator('.stock-row').first().locator('.stepper button').nth(1).click(); await page.locator('.stock-row').first().locator('.stepper button').nth(1).click();
+  await sleep(1200);
+  const nLog = await apiEval(page, api => api.db.all('stockLog').filter(x => x.reason === '廃棄').length);
+  check('商品と在庫: ＋を 2 回押しても保存は 1 回(まとめて保存)・理由は「廃棄」', nLog === 1, nLog);
+  await page.locator('.stock-row').first().getByRole('button', { name: '動き' }).click();
+  check('商品と在庫: 「動き」で在庫の動きの一覧が出る', (await page.locator('.stock-log .log-row').count()) >= 1);
+  await go(page, '#/prep'); await page.waitForSelector('.prep-card');
+  check('仕込み: 大きい数字は「作る数」(累計 − 在庫)、小さく「この出店のぶん」、作った数のステッパーがある', (await page.locator('.prep-row .made-qty .stepper').count()) >= 1 && (await page.locator('.prep-row .nums small', { hasText: 'この出店のぶん' }).count()) >= 1);
   await page.close();
 }
 

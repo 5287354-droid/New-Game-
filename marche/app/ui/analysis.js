@@ -18,9 +18,9 @@ export function analysis(root) {
       table(['商品', '平均販売数', '完売回数', '販売率'], pr.map(r => [nm.product[r.productId] || '?', num(fin(r.avgSold)), num(r.soldOutCount) + '回', r.sellRate == null ? '-' : pct(r.sellRate)]))] : h('p', null, 'データがありません。')));
   // 2. 月別
   let mo = []; try { mo = analytics.monthlyReport(rows); } catch (e) { console.error(e); }
-  root.append(h('section', { class: 'card rep', id: 'rep-month' }, h('h2', null, '月別'), h('p', { class: 'lead2' }, '売上・会計数・出店回数'),
+  root.append(h('section', { class: 'card rep', id: 'rep-month' }, h('h2', null, '月別'), h('p', { class: 'lead2' }, '売上・会計数・出店回数(会計数は、入力した出店だけの合計です。中止の回は出店回数に入りません)'),
     mo.length ? [cols(mo.slice(-12).map(r => ({ label: (+r.month.slice(5)) + '月', value: fin(r.revenue) })), v => yen(v)),
-      table(['月', '売上', '会計数', '出店'], mo.slice().reverse().map(r => [r.month.replace('-', '年') + '月', yen(fin(r.revenue)), r.accounts > 0 ? num(r.accounts) : '-', num(r.events) + '回']))] : h('p', null, 'データがありません。')));
+      table(['月', '売上', '会計数(入力分)', '出店'], mo.slice().reverse().map(r => [r.month.replace('-', '年') + '月', yen(fin(r.revenue)), r.accounts > 0 ? num(r.accounts) : '-', num(r.events) + '回']))] : h('p', null, 'データがありません。')));
   // 3. 主催者ごと
   let og = []; try { og = analytics.organizerReport(rows); } catch (e) { console.error(e); }
   root.append(h('section', { class: 'card rep', id: 'rep-organizer' }, h('h2', null, '主催者ごと'), h('p', { class: 'lead2' }, '平均売上・平均会計数'),

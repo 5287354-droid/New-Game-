@@ -367,7 +367,7 @@ export async function applyImport(rows, map) {
     const lid = ev.id + ':' + p.id;
     const existing = db.get('lines', lid);
     await db.put('lines', { ...(existing || { id: lid, eventId: ev.id, productId: p.id, recommended: null, recReason: '', waste: 0, soldOutAt: null, asks: 0, discount: 0 }),
-      planned, leftover: g.leftover !== null ? g.leftover : (g.sold !== null ? Math.max(0, planned - g.sold) : null) });
+      planned, leftover: g.leftover !== null ? g.leftover : (g.sold !== null && g.planned !== null ? Math.max(0, planned - g.sold) : null) });   // 持ち込みも残りも無い行は、残りは「わからない」(完売にしない)
     res.lines++;
     // 取り込みの売上は 1 商品 1 行。入れ直したときは同じ行を更新する(倍にも、古いままにもならない)
     const prev = db.where('sales', s => s.eventId === ev.id && s.productId === p.id && s.imported);

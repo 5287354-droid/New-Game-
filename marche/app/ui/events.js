@@ -26,7 +26,7 @@ export function events(root) {
 }
 function row(e) {
   const m = marketOf(e.marketId), d = parseDate(e.date);
-  let sales = null; if (e.status === 'closed' && !e.cancelled) { try { sales = model.eventSummary(e.id).sales; } catch (x) { /* */ } }
+  let sales = null; if (e.status === 'closed' && !e.cancelled) { try { sales = model.eventSummary(e.id).salesAmount; } catch (x) { /* */ } }
   return h('a', { class: 'ev-row', href: '#/event/' + e.id },
     h('span', { class: 'd' }, h('b', { class: 'num' }, d.getDate()), h('small', null, dateLabel(e.date).replace(/^\d+\/\d+/, '').replace(/[()]/g, '') + '曜')),
     h('span', { class: 'grow' }, h('b', null, e.eventName || (m ? m.name : '(会場なし)')),

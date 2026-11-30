@@ -251,7 +251,9 @@ export function productReport(rows) {
     const events = new Set(rs.map(r => r.eventId)).size;
     const sold = rs.reduce((a, r) => a + soldOf(r), 0), planned = rs.reduce((a, r) => a + (r.planned || 0), 0);
     const soldOutCount = rs.filter(r => r.soldOutAt || (r.planned > 0 && r.leftover === 0)).length;
-    return { productId, events, sold, planned, avgSold: events ? sold / events : 0, soldOutCount, sellRate: planned > 0 ? sold / planned : null };
+    // 販売率は、残りがわかっている回だけで出す(取り込みで「残り」の列が無い回は、完売や 100% として数えない)
+    const known = rs.filter(r => r.leftover !== null), kp = known.reduce((a, r) => a + (r.planned || 0), 0), ks = known.reduce((a, r) => a + soldOf(r), 0);
+    return { productId, events, sold, planned, avgSold: events ? sold / events : 0, soldOutCount, sellRate: kp > 0 ? ks / kp : null };
   }).sort((a, b) => b.avgSold - a.avgSold);
 }
 // 月別(古い順): 売上・会計数・出店回数

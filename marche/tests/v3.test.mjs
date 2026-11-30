@@ -256,7 +256,8 @@ test('3.0 移行: 旧 stock 行を商品ごとに合算、旧締め出店は在�
   await db.put('settings', rest);
   const r = await M.migrateV4();
   eq(r.skipped, false);
-  eq(db.all('stock').map(x => [x.id, x.productId, x.qty]).sort(), [['a', 'a', 7], ['b', 'b', 2]]);
+  eq(db.all('stock').map(x => [x.id, x.productId, x.qty]).sort(), []);   // 1.x の余りの在庫行は足し上げない(第6回 S2)
+  eq(db.get('settings', 'app').stockNotice, true);
   const o = db.get('events', 'old');
   eq([o.eventName, o.organizer, o.checks, o.review, o.stockOut, o.stockBack], ['', '', {}, null, { a: 10 }, { a: 2 }]);
   eq(M.checklistItems().slice(-1), ['旗']); eq(M.checklistItems().filter(x => x === 'テント').length, 1);
@@ -265,11 +266,11 @@ test('3.0 移行: 旧 stock 行を商品ごとに合算、旧締め出店は在�
   eq((await M.migrateV4()).skipped, true);
   // 旧い締め出店を締め直しても在庫は動かない
   await M.closeEvent('old', { leftovers: { a: 3 }, waste: { a: 1 } });
-  eq(M.stockOf('a'), 7);
+  eq(M.stockOf('a'), 0);
   // 2.x のバックアップを復元 → 3.0 の形になる
   const old2 = { version: 1, exportedAt: '2026-11-30T00:00:00.000Z', data: { products: [prod('z')], markets: [], events: [], lines: [], sales: [], expenses: [], stock: [{ id: 'q1', productId: 'z', qty: 2 }, { id: 'q2', productId: 'z', qty: 5 }], settings: [{ id: 'app' }] } };
   await IO.restoreFromText(JSON.stringify(old2));
-  eq([db.all('stock').length, M.stockOf('z')], [1, 7]);
+  eq([db.all('stock').length, M.stockOf('z')], [0, 0]);   // 旧在庫行は足さない
   ok(M.checklistItems().length >= 8, '設定に共通項目が補われる');
 });
 

@@ -203,30 +203,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku
 .home-bg{display:none}
 body.on-home{background:#0c1233;color:#f4f5ff}
 body.on-home .home-bg{display:block;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 50%;z-index:-2}
-body.on-home::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(12,18,51,.05) 0%,rgba(12,18,51,.18) 35%,rgba(12,18,51,.62) 100%)}
-body.on-home #view{padding-top:calc(var(--sat) + 10px);min-height:100dvh;display:flex;flex-direction:column}
+body.on-home::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(12,18,51,.05) 0%,rgba(12,18,51,.12) 40%,rgba(12,18,51,.22) 100%)}
+body.on-home #view{padding-top:calc(var(--sat) + 10px);padding-bottom:calc(var(--sab) + 120px);min-height:100dvh;display:flex;flex-direction:column}
 .home-top{display:flex;align-items:flex-start;gap:8px;padding:6px 0 14px}
 .app-name{flex:1;margin:0;font-family:"Hiragino Mincho ProN","Hiragino Mincho Pro","Noto Serif JP","Yu Mincho",serif;font-weight:400;font-size:28px;letter-spacing:.08em;line-height:1.3;color:#fff;text-shadow:0 1px 8px rgba(8,12,40,.7)}
 .app-name small{display:block;font-family:inherit;font-size:12px;letter-spacing:.2em;color:var(--gold);margin-bottom:2px}
-.gear{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;color:#fff;text-decoration:none;background:rgba(22,32,74,.55);border:1px solid rgba(255,255,255,.28)}
-.panel{display:block;color:#f4f5ff;text-decoration:none;background:rgba(22,32,74,.72);border:1px solid rgba(190,196,255,.28);border-radius:var(--radius);padding:14px 16px;margin:0 0 12px;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);text-align:left;font:inherit;width:100%}
+.gear{flex:none;min-width:44px;height:44px;padding:0 12px;gap:6px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;line-height:1;color:#fff;text-decoration:none;background:rgba(22,32,74,.55);border:1px solid rgba(255,255,255,.28)}
+.panel{display:block;color:#f4f5ff;text-decoration:none;background:rgba(22,32,74,.55);border:1px solid rgba(190,196,255,.28);border-radius:var(--radius);padding:14px 16px;margin:0 0 12px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);text-align:left;font:inherit;width:100%}
 .panel .k{font-size:12px;letter-spacing:.12em;color:var(--gold);font-weight:700}
 .panel h2{color:#fff}
-.panel.alert{border-color:#f0a58c;background:rgba(66,28,36,.82)}
+.panel.alert{border-color:#f0a58c;background:rgba(66,28,36,.62)}
+.panel.band{padding:8px 12px;margin:0 0 8px;font-size:14px}.panel.band p{margin:0;flex:1}.panel.band#backup-warn{display:flex;align-items:center;gap:10px}.panel.band .btn{min-height:44px;font-size:14px;padding:0 12px}.panel.band h2{font-size:15px;margin:0 0 4px}
 .panel .btn{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}.panel .btn.primary{background:#8a8ee8;border-color:#8a8ee8;color:#0e1440}
-.panel .hint,.panel small{color:#c9cef0}
+.panel .hint,.panel small{color:#e0e3fb}
 .next .big{font-size:30px;font-weight:800;line-height:1.2;margin:2px 0}.next .big b{font-size:44px;color:var(--gold);font-weight:800}
 .next .ttl{font-size:19px;font-weight:700;margin:0}.next .meta{color:#d7dbf7;font-size:14px;margin:2px 0 8px}
 .next .prog{display:flex;align-items:center;gap:10px;font-weight:700}.next .bar{flex:1;height:8px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}.next .bar i{display:block;height:100%;background:var(--gold)}
 .word{cursor:pointer;min-height:96px;display:block}.word .q{font-family:"Hiragino Mincho ProN","Noto Serif JP","Yu Mincho",serif;font-size:21px;line-height:1.6;color:#fff;margin:4px 0 6px;display:block}
-.word .who{font-size:13px;color:#c9cef0;display:flex;justify-content:space-between;gap:8px}.word .star{color:var(--gold)}
+.word .who{font-size:13px;color:#e0e3fb;display:flex;justify-content:space-between;gap:8px}.word .star{color:var(--gold)}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:auto 0 8px;padding-top:6px}
-.menu-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:96px;padding:10px 6px;border-radius:var(--radius);text-decoration:none;color:#fff;font-weight:800;font-size:17px;text-align:center;line-height:1.3;background:rgba(22,32,74,.72);border:1px solid rgba(190,196,255,.35);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.menu-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:96px;padding:10px 6px;border-radius:var(--radius);text-decoration:none;color:#fff;font-weight:800;font-size:17px;text-align:center;line-height:1.3;background:rgba(22,32,74,.5);border:1px solid rgba(190,196,255,.4);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .menu-btn svg{width:30px;height:30px;fill:none;stroke:var(--gold);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .menu-btn:active{background:rgba(91,95,199,.7)}
 .menu-btn.wide{grid-column:1/-1;flex-direction:row;gap:12px;min-height:72px}
 .menu-btn.wide svg{width:28px;height:28px}
-.home-foot{text-align:center;color:#b9bfe6;font-size:12px;padding:6px 0 0}
+.home-foot{text-align:center;color:#e0e3fb;font-size:12px;padding:6px 0 0}
 
 /* 中の画面 */
 .page-head{display:block;padding:2px 0 8px;min-height:0}
@@ -299,3 +300,8 @@ h2 small{font-weight:600}
 @media (prefers-color-scheme:dark){.btn.primary{color:var(--acc-ink)}}
 .prod-wrap{border-top:1px solid var(--line)}.prod-wrap:first-child{border-top:0}.prod-wrap .list-row{border-top:0}
 .prod-wrap.ended{opacity:.55}.stock-row{padding:0 0 8px 56px}.stock-ctl{display:flex;align-items:center;gap:8px}
+.prep-row .made-qty{grid-column:2 / 4;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+
+.stock-log{padding:0 0 8px 56px}.stock-log .log-row{display:flex;gap:10px;font-size:13px;color:var(--muted);padding:2px 0}.stock-log .log-row b{color:var(--ink)}.stock-ctl select{width:auto;min-height:44px;padding:4px 8px}
+.alert-note{border-color:var(--acc)}
+@media (max-height:780px){body.on-home #view{padding-bottom:calc(var(--sab) + 48px)}.menu-btn{min-height:76px;gap:4px}.menu-btn.wide{min-height:60px}.menu-btn svg{width:26px;height:26px}.home-top{padding-bottom:6px}.panel{padding:10px 14px;margin-bottom:8px}.word{min-height:72px}.next .big{font-size:26px}.next .big b{font-size:36px}}
