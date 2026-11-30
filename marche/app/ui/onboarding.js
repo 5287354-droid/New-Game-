@@ -1,6 +1,6 @@
 import { util, db, products, saveSettings, settings, searchPlace } from './api.js';
-import { h, field, toast, go } from './common.js';
-import { runSample } from './settings.js';
+import { h, field, toast, go, once } from './common.js';
+import { runSample, restoreFromFile } from './settings.js';
 
 const EM = ['🍪', '🍯', '🥬', '🍞', '🍋', '🧁', '🍓', '🥕'], COL = ['#f2d4b8', '#f6c9c0', '#cfe3b8', '#e9e1d0', '#f3e2a0', '#dcd0ee', '#c9dcf0', '#bfe0d6'];
 
@@ -21,6 +21,11 @@ export function welcome(root) {
     r.forEach(x => found.append(h('button', { class: 'btn block left', type: 'button', onclick: () => { lat = x.lat; lon = x.lon; if (!mAddr.value) mAddr.value = x.address + x.name; found.innerHTML = ''; found.append(h('p', { class: 'ok' }, `✓ ${x.address}${x.name} に決めました`)); } }, `${x.address}${x.name}`)));
   } }, '地名から場所を探す');
   const sBtn = h('button', { class: 'btn block', onclick: () => runSample(sBtn) }, 'サンプルデータで試す');
+  const rFile = h('input', { type: 'file', accept: '.json,application/json', hidden: true, 'aria-label': 'バックアップのファイル', onchange: async () => {
+    const f = rFile.files[0]; if (!f) return; rBtn.disabled = true;
+    try { await restoreFromFile(f); } finally { rBtn.disabled = false; rFile.value = ''; }
+  } });
+  const rBtn = h('button', { class: 'btn block', onclick: () => { if (!rBtn.disabled) rFile.click(); } }, 'バックアップから戻す(前の記録がある人)');
   const labeled = (t, el) => h('label', { class: 'ob-f' }, h('small', null, t), el);
   root.append(h('div', { class: 'welcome' }, h('div', { class: 'logo' }, '🧺'), h('h1', null, 'ihatov マルシェ帳'), h('p', { class: 'lead' }, 'マルシェの売り上げを、かんたんに記録して、次の持っていく数まで教えてくれます。'),
     h('section', { class: 'card' }, h('h2', null, '1. お店の名前'), field('名前', shop)),
@@ -30,8 +35,8 @@ export function welcome(root) {
     h('section', { class: 'card' }, h('h2', null, '3. マルシェ'), field('出店するマルシェの名前', mName),
       h('div', { class: 'two' }, field('開場', mOpen), field('閉場', mClose)), field('出店料(円・わからなければ空)', mFee),
       field('場所(地名・天気の予報に使います)', mAddr), search, found),
-    h('button', { class: 'btn primary lg block', onclick: start }, 'はじめる'),
-    h('div', { class: 'or' }, 'または'), h('a', { class: 'btn block', href: '#/settings/import' }, 'Excel から取り込む'), sBtn));
+    h('button', { class: 'btn primary lg block', onclick: once(start) }, 'はじめる'),
+    h('div', { class: 'or' }, 'または'), h('a', { class: 'btn block', href: '#/settings/import' }, 'Excel から取り込む'), rBtn, rFile, sBtn));
   async function start() {
     await saveSettings({ shopName: shop.value.trim() || 'ihatov' });
     let i = products().length;

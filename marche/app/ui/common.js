@@ -28,6 +28,12 @@ export const svgEl = (tag, attrs, ...kids) => {
   return el;
 };
 
+// 保存ボタンの二重送信を止める共通の仕組み: 押したらすぐ disabled にして、終わるまで入れない
+export const once = fn => async function (ev) {
+  const b = ev && ev.currentTarget; if (!b || b.disabled || b.dataset.busy) return;
+  b.dataset.busy = '1'; b.disabled = true;
+  try { return await fn.call(this, ev); } finally { delete b.dataset.busy; b.disabled = false; }
+};
 export const go = hash => { location.hash = hash; };
 export const yen = n => (n == null || isNaN(n)) ? '-' : (util.yen ? util.yen(Math.round(n)) : Math.round(n).toLocaleString('ja-JP') + '円');
 export const num = n => (n == null || isNaN(n)) ? '-' : Math.round(n * 10) / 10 === Math.round(n) ? Math.round(n).toLocaleString('ja-JP') : (Math.round(n * 10) / 10).toLocaleString('ja-JP');

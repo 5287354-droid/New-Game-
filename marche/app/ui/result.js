@@ -5,7 +5,7 @@ export function result(root, ev) {
   const m = marketOf(ev.marketId);
   let s = null; try { s = model.eventSummary(ev.id); } catch (e) { /* */ }
   root.append(pageHead(m ? m.name : '出店', { back: '#/events', actions: h('a', { class: 'btn sm', href: '#/close/' + ev.id }, '締め直す') }),
-    h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', weatherText(ev.weather), ev.crowd ? ` 混み具合 ${ev.crowd}/5` : ''));
+    h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', weatherText(ev.weather), ev.cancelled ? ' ・中止' : '', ev.crowd ? ` 混み具合 ${ev.crowd}/5` : ''));
   if (!s) { root.append(h('p', null, '集計できませんでした。')); return; }
   if (sessionStorage.getItem('marche.justClosed') === ev.id) {
     const st = settings(), card = h('section', { class: 'card save-card' });
@@ -24,6 +24,7 @@ export function result(root, ev) {
     draw(); root.append(card);
     const off = db.onChange(c => { if (c.store === 'settings') { if (!card.isConnected) off(); else draw(); } });
   }
+  if (ev.cancelled) root.append(h('section', { class: 'card cancel-card' }, h('b', null, '中止'), h('p', { class: 'hint' }, 'この日は売らなかった回として記録しています。次回の推奨の学習には入りません。')));
   const k = (lab, val, cls = '') => h('div', { class: 'kpi ' + cls }, h('small', null, lab), h('b', { class: 'num' }, val));
   root.append(h('section', { class: 'card' },
     h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),

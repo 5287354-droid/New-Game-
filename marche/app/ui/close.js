@@ -1,5 +1,5 @@
 import { util, db, model, has, settings, saveSettings, sendSheet, productOf, marketOf, salesOf, activeProducts, linesOf } from './api.js';
-import { h, yen, num, termNote, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper } from './common.js';
+import { h, yen, num, termNote, errorDialog, toast, field, chips, pageHead, sheet, go, confirmDlg, stepper, once } from './common.js';
 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
@@ -81,9 +81,25 @@ export function close(root, id) {
     }; drawEx();
     box.append(h('section', { class: 'card' }, h('h2', null, '5. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
-    box.append(h('button', { class: 'btn primary lg block', onclick: submit }, '締める'));
+    // 中止(雨など): オンなら残数を省いて締める。学習からも外れる
+    let cancelled = ev.cancelled === true;
+    const canSw = h('input', { type: 'checkbox', checked: cancelled, 'aria-label': '中止だった' });
+    const body = h('div'); [...box.children].forEach(c => body.append(c));
+    const showBody = () => { body.style.display = cancelled ? 'none' : ''; };
+    canSw.addEventListener('change', () => { cancelled = canSw.checked; showBody(); }); showBody();
+    box.append(h('label', { class: 'check big cancel-sw' }, canSw, '中止だった(雨など)・売らなかった'), h('p', { class: 'hint' }, '中止にすると、残りの入力はいりません。次回の推奨の学習からも外れます。'), body);
+    box.append(h('button', { class: 'btn primary lg block', onclick: once(submit) }, '締める'));
 
+    async function submitCancelled() {
+      if (!(await confirmDlg('中止として締めます。売上は 0 円で、次回の推奨の学習には入りません。', { ok: '中止で締める' }))) return;
+      try {
+        if (has(model, 'closeEvent')) await model.closeEvent(id, { cancelled: true, memo: memo.value, crowd, refreshWeather: true });
+      } catch (e) { await errorDialog('締められませんでした', e, { safe: '記録は残っています。', next: 'もう一度「締める」を押してください。' }); return; }
+      sessionStorage.setItem('marche.justClosed', id);
+      toast('中止として締めました'); go('#/event/' + id);
+    }
     async function submit() {
+      if (cancelled) return submitCancelled();
       if (cashIn.value === '' && !(await confirmDlg('現金の実数が空です。このまま締めますか?', { ok: '締める' }))) return;
       const leftovers = {}, waste = {};
       Object.entries(calc).forEach(([pid, c]) => { leftovers[pid] = c.left; waste[pid] = Math.min(c.waste, c.left); });
@@ -116,11 +132,11 @@ export function expenseSheet(eventId, done, existing) {
     showWarn();
     return h('div', null, h('div', { class: 'lab' }, '種類'), chips(CATS, cat, v => { cat = v; showWarn(); }), warn, field('金額(円)', amt), field('日付', date), field('メモ', memo),
       h('label', { class: 'check big' }, paidCash, '現金で払った(財布の現金から出した)'),
-      h('button', { class: 'btn primary lg block', onclick: async () => {
+      h('button', { class: 'btn primary lg block', onclick: once(async () => {
         if (!Number(amt.value)) { toast('金額を入れてください'); return; }
         try { await db.put('expenses', { ...x, id: x.id || util.uid(), category: cat, amount: Math.round(Number(amt.value)), memo: memo.value, date: date.value || x.date, paidCash: paidCash.checked }); }
         catch (e) { await errorDialog('経費を保存できませんでした', e); return; }
         close(); done && done();
-      } }, '保存'));
+      }) }, '保存'));
   }, {});
 }

@@ -29,7 +29,7 @@ export function sell(root, id) {
   const m = marketOf(ev0.marketId);
   let mode = localStorage.getItem('sellMode') || 'quick';
   const cart = new Map(); let pulse = null, queue = Promise.resolve(), wake = null, dead = false, wakeFail = false;
-  let nextPay = 'cash', lastTap = null, showOthers = false, ovr = null, pending = 0, payTimer = null, inflight = 0, skipGuard = false, lastUndoAt = 0, batch = null, redrawT = null;
+  let nextPay = 'cash', paySince = 0, lastTap = null, showOthers = false, ovr = null, pending = 0, payTimer = null, inflight = 0, skipGuard = false, lastUndoAt = 0, batch = null, redrawT = null;
   const cartTickets = new Set();
   const enqueue = fn => { inflight++; return queue.then(fn).finally(() => { inflight--; }); };
   const el = h('div', { class: 'sell' });
@@ -61,7 +61,7 @@ export function sell(root, id) {
     if (dead || inflight > 0 || pending > 0 || !['sales', 'lines', 'events', 'products', '*'].includes(c.store)) return;
     clearTimeout(redrawT); redrawT = setTimeout(() => { if (!dead && !inflight && !pending && el.querySelector('.sell-bar')) draw(); }, 120);
   });
-  const onVis = () => getWake();
+  const onVis = () => { getWake(); if (document.visibilityState === 'visible' && expireCashless()) draw(); };
   document.addEventListener('visibilitychange', onVis); getWake();
 
   const lineOf = p => db.get('lines', id + ':' + p.id) || { planned: 0, asks: 0 };
@@ -89,7 +89,7 @@ export function sell(root, id) {
       const cl = nextPay === 'cashless', n = cl && lastTap && lastTap.pay === 'cashless' ? lastTap.n : 0;
       el.append(h('div', { class: 'payrow' + (cl ? ' cl' : '') },
         h('div', { class: 'seg', role: 'group', 'aria-label': 'お客さんの支払い' },
-          [['cash', '現金'], ['cashless', 'キャッシュレス']].map(([k, l]) => h('button', { class: nextPay === k ? 'on' : '', 'aria-pressed': nextPay === k, onclick: () => { if (k === nextPay) return; nextPay = k; lastTap = null; clearTimeout(payTimer); draw(); } }, l))),
+          [['cash', '現金'], ['cashless', 'キャッシュレス']].map(([k, l]) => h('button', { class: nextPay === k ? 'on' : '', 'aria-pressed': nextPay === k, onclick: () => { if (k === nextPay) return; nextPay = k; paySince = Date.now(); lastTap = null; clearTimeout(payTimer); if (k === 'cashless') armPayTimer(); draw(); } }, l))),
         cl ? h('div', { class: 'cl-band grow' }, h('b', null, n ? `キャッシュレスの客: ${n}点` : 'キャッシュレスの客'), h('button', { class: 'btn sm', onclick: nextCustomer }, '次の客へ'))
           : h('small', null, 'キャッシュレスのお客さんは、先に右を押します')));
     }
@@ -117,6 +117,23 @@ export function sell(root, id) {
   }
   // キャッシュレスは「この客のあいだ」続く。最後のタップから 20 秒たつか「次の客へ」で現金に戻る
   function nextCustomer() { clearTimeout(payTimer); nextPay = 'cash'; lastTap = null; draw(); }
+  // タイマーが遅れても(画面を消した・別のアプリにいた)、時刻で確かめて現金に戻す
+  function expireCashless() {
+    if (nextPay !== 'cashless') return false;
+    const now = Date.now(), base = lastTap && lastTap.pay === 'cashless' ? lastTap.t : paySince;
+    if (now - base < GROUP_MS) return false;
+    clearTimeout(payTimer); nextPay = 'cash'; lastTap = null; return true;
+  }
+  // すぐ記録の会計まとめ(tap と 1 個多く で共通): 同じ客なら同じ ticket
+  function account() {
+    expireCashless();
+    const now = Date.now(), pay = nextPay;
+    const grouped = !!(lastTap && now - lastTap.t < GROUP_MS && lastTap.pay === pay && !lastTap.cart);
+    const ticket = grouped ? lastTap.ticket : util.uid();
+    lastTap = { t: now, ticket, pay, n: grouped ? lastTap.n + 1 : 1 };
+    if (pay === 'cashless') armPayTimer();
+    return { pay, ticket, grouped };
+  }
   const armPayTimer = () => { clearTimeout(payTimer); payTimer = setTimeout(() => { if (nextPay === 'cashless' && !dead) nextCustomer(); }, GROUP_MS); };
   const stat = (lab, v, cls = '') => h('div', { class: 'stat ' + cls }, h('small', null, lab), h('b', { class: 'num' }, v));
 
@@ -163,11 +180,7 @@ export function sell(root, id) {
       cart.set(p.id, cartQty(p.id) + 1); pulse = p.id; draw(); return;
     }
     // すぐ記録: 画面は先に更新し(楽観更新)、保存に失敗したら戻す
-    const now = Date.now(), pay = nextPay;
-    const grouped = lastTap && now - lastTap.t < GROUP_MS && lastTap.pay === pay && !lastTap.cart;
-    const ticket = grouped ? lastTap.ticket : util.uid();
-    lastTap = { t: now, ticket, pay, n: grouped ? lastTap.n + 1 : 1 };
-    if (pay === 'cashless') armPayTimer();
+    const { pay, ticket, grouped } = account();
     const cur = shown();
     if (!ovr) ovr = { rem: new Map(), total: cur.total, items: cur.items, cust: cur.cust };
     ovr.rem.set(p.id, remShown(p) - 1); ovr.total += p.price; ovr.items += 1; if (!grouped) ovr.cust += 1;
@@ -200,11 +213,11 @@ export function sell(root, id) {
       });
       return;
     }
-    const pay = mode === 'quick' ? nextPay : 'cash'; if (mode === 'quick') nextPay = 'cash';
+    const { pay, ticket } = account();
     queue = enqueue(async () => {
       const before = new Set(salesOf(id).map(s => s.id));
       try {
-        await model.recordSale(id, p.id, { qty: 1, pay, ticket: util.uid(), extra: true });
+        await model.recordSale(id, p.id, { qty: 1, pay, ticket, extra: true });
         const l = lineOf(p), sold = soldNow(p);
         if (sold > (l.planned || 0)) await model.setPlanned(id, p.id, sold, { recommended: l.recommended, recReason: l.recReason }); // 持参数が売れた数に追いつく
         buzz(15); toast(`${p.name} 売れた(持参数を ${soldNow(p)} に直しました)`);

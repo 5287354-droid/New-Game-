@@ -1,5 +1,5 @@
 import { util, db, products, productOf, searchPlace, eventsSorted } from './api.js';
-import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel } from './common.js';
+import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once } from './common.js';
 import { expenseSheet } from './close.js';
 
 const TABS = [['products', '商品'], ['sets', 'セット'], ['markets', '会場'], ['expenses', '経費'], ['stock', '在庫']];
@@ -72,12 +72,12 @@ function productSheet(p0, done, asSet) {
       h('div', { class: 'lab' }, '余ったら'), chips([{ value: 'waste', label: '捨てる' }, { value: 'next', label: '次回売る' }, { value: 'discount', label: '値引き' }], p.leftoverValue, v => { p.leftoverValue = v; showDisc(); }), discF,
       h('div', { class: 'lab' }, '色'), colorBox, field('絵文字', emoji), emojiBox,
       h('div', { class: 'lab' }, '状態'), chips([{ value: 'regular', label: '通常' }, { value: 'seasonal', label: '季節商品' }, { value: 'ended', label: '終売' }], p.status, v => { p.status = v; }));
-    const save = h('button', { class: 'btn primary lg block', onclick: async () => {
+    const save = h('button', { class: 'btn primary lg block', onclick: once(async () => {
       if (!name.value.trim()) { toast('名前を入れてください'); return; }
       Object.assign(p, { name: name.value.trim(), category: cat.value.trim(), price: Number(price.value) || 0, cost: Number(cost.value) || 0, usualQty: Math.max(0, Math.round(Number(usual.value) || 0)), emoji: emoji.value || '🧺', shelfDays: shelf === 'long' ? null : shelf === 'day' ? 0 : (Number(shelfIn.value) || 1) });
       if (p.leftoverValue === 'discount') p.discountPrice = Number(disc.value) || Math.round(p.price * 0.7); else delete p.discountPrice;
       await db.put('products', p); close(); toast('保存しました'); done && done();
-    } }, '保存');
+    }) }, '保存');
     const del = !isNew && h('button', { class: 'btn danger block', onclick: async () => {
       if (!(await confirmDlg('売った記録がある商品は、消さずに「終売」にするのがおすすめです。本当に消しますか?', { ok: '消す', danger: true }))) return;
       await db.del('products', p.id); close(); done && done(); } }, 'この商品を消す');
@@ -116,12 +116,12 @@ function marketSheet(m0, done) {
     const showFee = () => { fixedF.style.display = m.feeType === 'percent' ? 'none' : ''; perF.style.display = m.feeType === 'fixed' ? 'none' : ''; }; showFee();
     const aud = h('input', { type: 'text', value: m.audience, placeholder: '例: 家族連れ・観光客' }), con = h('input', { type: 'text', value: m.contact, placeholder: '主催者の連絡先' });
     const memo = h('textarea', { rows: 2 }, m.memo), check = h('textarea', { rows: 5, placeholder: '1行に1つ\n例:\nテント\nレジ袋\n釣り銭' }, (m.checklist || []).join('\n'));
-    const save = h('button', { class: 'btn primary lg block', onclick: async () => {
+    const save = h('button', { class: 'btn primary lg block', onclick: once(async () => {
       if (!name.value.trim()) { toast('名前を入れてください'); return; }
       Object.assign(m, { name: name.value.trim(), address: addr.value.trim(), lat: lat.value === '' ? null : Number(lat.value), lon: lon.value === '' ? null : Number(lon.value), openTime: open.value || '10:00', closeTime: closeT.value || '15:00',
         feeFixed: Number(fixed.value) || 0, feePercent: Number(per.value) || 0, audience: aud.value, contact: con.value, memo: memo.value, checklist: check.value.split('\n').map(s => s.trim()).filter(Boolean) });
       await db.put('markets', m); close(); toast('保存しました'); done && done();
-    } }, '保存');
+    }) }, '保存');
     const del = !isNew && h('button', { class: 'btn danger block', onclick: async () => {
       if (db.all('events').some(e => e.marketId === m.id)) { toast('このマルシェの出店記録があるので消せません'); return; }
       if (await confirmDlg('このマルシェを消します。', { ok: '消す', danger: true })) { await db.del('markets', m.id); close(); done && done(); } } }, 'このマルシェを消す');
@@ -159,7 +159,7 @@ function stockSheet(s0, done) {
     const sel = h('select', { onchange: e => { s.productId = e.target.value; } }, products().filter(p => p.status !== 'ended').map(p => h('option', { value: p.id, selected: p.id === s.productId }, p.emoji + ' ' + p.name)));
     const qty = h('input', { type: 'number', inputmode: 'numeric', value: s.qty || '' }), made = h('input', { type: 'date', value: s.madeOn || '' }), best = h('input', { type: 'date', value: s.bestBefore || '' });
     return [field('商品', sel), field('個数', qty), field('作った日', made), field('期限', best),
-      h('button', { class: 'btn primary lg block', onclick: async () => { s.qty = Number(qty.value) || 0; s.madeOn = made.value; s.bestBefore = best.value; await db.put('stock', s); close(); done(); } }, '保存'),
+      h('button', { class: 'btn primary lg block', onclick: once(async () => { s.qty = Number(qty.value) || 0; s.madeOn = made.value; s.bestBefore = best.value; await db.put('stock', s); close(); done(); }) }, '保存'),
       s0 && h('button', { class: 'btn danger block', onclick: async () => { await db.del('stock', s.id); close(); done(); } }, '消す')];
   });
 }

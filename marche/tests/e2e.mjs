@@ -177,8 +177,10 @@ async function scenA(ctx) {
   }
   await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('テスト公園マルシェ');
   await shot(page, 'a02-welcome-filled');
-  await page.getByRole('button', { name: 'はじめる', exact: true }).click();
+  await page.getByRole('button', { name: 'はじめる', exact: true }).dblclick();
   await page.waitForSelector('.market-card');
+  const dup = await page.evaluate(async () => { const { db } = await import(new URL('app/ui/api.js', location.href).href); return { p: db.all('products').length, m: db.all('markets').length }; });
+  check('T3: 「はじめる」を二度押しても 商品 2・マルシェ 1', dup.p === 2 && dup.m === 1, JSON.stringify(dup));
   check('初回案内で商品2つ・マルシェ1つが入り、出店の登録へ進む', (await page.locator('.market-card').count()) === 1, 'market-card');
 
   // 会場に場所(緯度経度)と出店料を入れる
@@ -409,6 +411,51 @@ async function scenA(ctx) {
   check('結果の見出しに混み具合 3/5 が出る', (await page.locator('.sub-line').innerText()).includes('混み具合 3/5'));
   check('推奨との答え合わせの節がある', (await page.locator('h2', { hasText: '推奨との答え合わせ' }).count()) === 1);
   CUR.expect = { sales, items, cost, profit, tickets };
+
+  // ---- 第3回 T1・T2: キャッシュレスの会計まとめと、タイマー任せにしない現金への復帰 ----
+  const evId2 = await page.evaluate(async () => {
+    const { db, model } = await import(new URL('app/ui/api.js', location.href).href);
+    const mk = db.all('markets')[0], pr = db.all('products');
+    const ev = await model.createEvent({ marketId: mk.id, date: '2031-01-05' });
+    await model.startEvent(ev.id, { cashStart: 0 });
+    for (const p of pr) await model.setPlanned(ev.id, p.id, p.name === 'クッキー' ? 1 : 6);
+    return ev.id;
+  });
+  await go(page, '#/sell/' + evId2);
+  await page.waitForSelector('.sell .tile');
+  const sales2 = () => page.evaluate(async id => { const { db } = await import(new URL('app/ui/api.js', location.href).href); return db.all('sales').filter(s => s.eventId === id).map(s => ({ pay: s.pay, ticket: s.ticket, at: s.at, pid: s.productId })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)); }, evId2);
+  const cnt2 = async n => until(async () => { const x = await sales2(); return x.length === n ? x : null; }, 5000, `売上 ${n} 件`);
+  const t2 = p => page.locator('.tile', { hasText: NAME[p] });
+  await page.locator('.payrow .seg button', { hasText: 'キャッシュレス' }).click();
+  await t2('bread').click();           // 通常
+  await t2('cookie').click();          // クッキー 1 個 → 完売
+  await cnt2(2);
+  await t2('cookie').click();          // 完売 → 1個多く
+  await page.locator('.sheet .extra').getByRole('button', { name: /1個多く持ってきていた/ }).click();
+  await cnt2(3);
+  await t2('bread').click();           // 通常
+  const x1 = await cnt2(4);
+  check('T1: キャッシュレスで 通常→1個多く→通常 が同じ ticket・全部 cashless', x1.every(x => x.pay === 'cashless') && new Set(x1.map(x => x.ticket)).size === 1, JSON.stringify(x1));
+  check('T1: 1個多くのあとも帯は「キャッシュレスの客: 4点」', (await page.locator('.cl-band').innerText()).includes('キャッシュレスの客: 4点'), await page.locator('.cl-band').innerText());
+  // T2: 時計だけ 90 秒進める(タイマーは動かさない)→ 次のタップは現金・別会計
+  const nowMs = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(new Date(nowMs + 90000));
+  await t2('bread').click();
+  const x2 = await cnt2(5);
+  check('T2: 時計だけ進んでタイマーが動かなくても、次のタップは cash・別の会計', x2[4].pay === 'cash' && x2[4].ticket !== x2[3].ticket, JSON.stringify(x2.slice(3)));
+  check('T2: 現金に戻ると帯が消える', (await page.locator('.cl-band').count()) === 0);
+  // 押しただけで何もタップしない場合
+  await page.locator('.payrow .seg button', { hasText: 'キャッシュレス' }).click();
+  await page.clock.setSystemTime(new Date(nowMs + 90000 + 120000));
+  await t2('bread').click();
+  const x3 = await cnt2(6);
+  check('T2: キャッシュレスを押して 2 分タップしなければ、次のタップは cash', x3[5].pay === 'cash', JSON.stringify(x3.slice(4)));
+  // visibilitychange で戻ったとき
+  await page.locator('.payrow .seg button', { hasText: 'キャッシュレス' }).click();
+  await page.clock.setSystemTime(new Date(nowMs + 90000 + 120000 + 60000));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await until(async () => (await page.locator('.cl-band').count()) === 0, 3000, '戻ったとき現金に');
+  check('T2: 画面に戻ったとき(visibilitychange)、20 秒以上たっていれば現金に戻る', true);
   await page.close();
 }
 
@@ -573,6 +620,13 @@ async function scenD(ctx) {
   await until(() => page.url().includes('#/welcome'), 8000, '全消去後の案内');
   await page.waitForSelector('.welcome');
   check('全消去後は初回案内に戻る', true);
+  // T7: ようこそ画面からバックアップを戻す
+  check('T7: ようこそ画面に「バックアップから戻す」がある', (await page.getByRole('button', { name: /バックアップから戻す/ }).count()) === 1);
+  await page.locator('.welcome input[type=file][accept*="json"]').setInputFiles(p1);
+  await page.locator('.dialog').getByRole('button', { name: '入れ替える' }).click();
+  await until(() => page.url().includes('#/home'), 10000, 'ようこそから復元後のホーム');
+  const cnt0 = await page.evaluate(async () => { const { db } = await import(new URL('app/ui/api.js', location.href).href); return { events: db.all('events').length, sales: db.all('sales').length, products: db.all('products').length, onboarded: localStorage.getItem('marche.onboarded') }; });
+  check('T7: ようこそ画面から戻すと件数が戻り、onboarded が立ってホームへ', cnt0.events === counts1.events && cnt0.sales === counts1.sales && cnt0.products === counts1.products && cnt0.onboarded === '1', JSON.stringify(cnt0) + JSON.stringify(counts1));
 
   // 復元
   await go(page, '#/settings');

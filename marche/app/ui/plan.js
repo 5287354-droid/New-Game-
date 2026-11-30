@@ -27,7 +27,7 @@ async function computeRecs(ev, { setPlan }) {
     const planned = setPlan && (l.planned || 0) === 0 && l.recommended == null && rec != null ? rec : (l.planned || 0);
     await model.setPlanned(ev.id, p.id, planned, { recommended: rec, recReason: reason });
     const l2 = db.get('lines', ev.id + ':' + p.id);
-    if (l2) await db.put('lines', { ...l2, suggestZero: !!(r && r.suggestZero), recN: nHist != null ? nHist : rows.filter(x => x.productId === p.id).length, recConf: r ? r.confidence || null : null }); // 画面の「目安/記録N回」用
+    if (l2) await db.put('lines', { ...l2, suggestZero: !!(r && r.suggestZero), recN: nHist != null ? nHist : rows.filter(x => x.productId === p.id).length, recConf: r ? r.confidence || null : null, recWarn: !!(r && Array.isArray(r.factors) && r.factors.some(f => f && f.warn)) }); // 画面の「目安/記録N回」用
   }
 }
 
@@ -110,7 +110,7 @@ async function planScreen(root, ev0) {
       const markZero = () => { zeroNote.textContent = l.suggestZero && l.planned === 0 ? '2回続けて売れませんでした。0 個・持って行かない? 持って行くなら ＋ で戻せます' : ''; };
       markZero();
       rows.append(h('div', { class: 'plan-row' }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' }, l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, tail, st)));
+        h('div', { class: 'info' }, h('div', { class: 'nm' }, p.name, ' ', badge), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, tail, st)));
     });
     calc();
     return h('section', { class: 'card' }, h('h2', null, '持参計画'), termNote('rec', '「推奨」は、これまでの記録から計算した「持っていくとよい数」です。記録が少ないうちは「目安」です。'),

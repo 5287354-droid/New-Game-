@@ -34,7 +34,10 @@ export const dbStatus = () => db.status || { mode: 'idb', ok: true };
 export const backupNow = () => ioNS.downloadBackup();
 export const markBackedUp = () => saveSettings({ lastBackupAt: new Date().toISOString() });
 export const readBackupText = file => (file.text ? file.text() : new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file); }));
-export const migrateAfter = async () => { try { if (has(model, 'migrateV2')) await model.migrateV2(); } catch (e) { console.error(e); } };
+export const migrateAfter = async () => {
+  try { if (has(model, 'migrateV2')) await model.migrateV2(); } catch (e) { console.error(e); }
+  try { if (has(model, 'migrateV3')) await model.migrateV3(); } catch (e) { console.error(e); }
+};
 export const restoreText = async (text, mode) => { const r = await ioNS.restoreFromText(text, { mode }); await migrateAfter(); return r; };
 export async function inspectBackup(text) {
   if (has(ioNS, 'inspectBackup')) return ioNS.inspectBackup(text);

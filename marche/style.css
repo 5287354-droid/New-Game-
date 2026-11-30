@@ -179,3 +179,5 @@ h1,h2,h3,.btn,.chip,.tile .nm{word-break:keep-all;overflow-wrap:anywhere;text-wr
 .move-card{background:var(--soft);border-radius:var(--radius);padding:10px 12px;margin:10px 0;text-align:left}
 .ob-row{grid-template-columns:1fr 1fr 1fr;margin-bottom:14px}.ob-row>input:first-child{grid-column:1/-1}.ob-f{display:flex;flex-direction:column;gap:2px}.ob-f small{font-size:12px;line-height:1.25}
 .cash-diff{margin-top:0}
+.why.warn{color:var(--terra-ink);font-weight:700}
+.cancel-sw{margin:12px 0 4px}.cancel-card{border-color:var(--terra);color:var(--terra-ink)}

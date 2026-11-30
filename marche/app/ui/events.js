@@ -1,5 +1,5 @@
 import { util, db, model, marketOf, eventsSorted, weatherFor, searchPlace, products } from './api.js';
-import { h, yen, dateLabel, dateLong, eventTitle, go, toast, chips, field, pageHead, empty, parseDate, isoDate, weatherText } from './common.js';
+import { h, yen, dateLabel, dateLong, eventTitle, go, toast, chips, field, pageHead, empty, parseDate, isoDate, weatherText, once } from './common.js';
 
 let calMonth = null; // 'YYYY-MM'
 
@@ -50,7 +50,7 @@ export function newEvent(root, q) {
   root.append(pageHead('新しい出店', { back: '#/events' }));
   if (!ms.length) { root.append(empty('先にマルシェ(会場)を登録します。', h('a', { class: 'btn primary', href: '#/catalog/markets' }, '会場を登録する'))); return; }
   let marketId = q.market || (ms.length === 1 ? ms[0].id : null), date = q.date || util.todayISO(), weather = null;
-  const wBox = h('div', { class: 'wx' }), btn = h('button', { class: 'btn primary lg', onclick: create }, '出店を登録する');
+  const wBox = h('div', { class: 'wx' }), btn = h('button', { class: 'btn primary lg', onclick: once(create) }, '出店を登録する');
   const marketBox = h('div', { class: 'market-pick' });
   const drawMarkets = () => { marketBox.innerHTML = ''; ms.forEach(m => marketBox.append(h('button', { class: 'market-card' + (m.id === marketId ? ' on' : ''), onclick: () => { marketId = m.id; drawMarkets(); fetchWx(); check(); } },
     h('b', null, m.name), h('small', null, `${m.indoor ? '屋内' : '屋外'} ${m.openTime}-${m.closeTime}`)))); };
@@ -82,7 +82,6 @@ export function newEvent(root, q) {
       h('div', { class: 'row' }, h('div', { class: 'grow' }, q), h('button', { class: 'btn', type: 'button', onclick: search }, '探す')), found);
   }
   async function create() {
-    btn.disabled = true;
     const dup = db.all('events').find(e => e.marketId === marketId && e.date === date);
     if (dup) { toast('同じ日の出店がすでにあります'); go('#/event/' + dup.id); return; }
     const ev = await model.createEvent({ marketId, date });

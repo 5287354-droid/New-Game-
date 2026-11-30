@@ -15,6 +15,23 @@ export async function runSample(btn) {
   await busy(btn, '作っています…', async () => { await loadSample(t => { btn.textContent = t; }); localStorage.setItem('marche.onboarded', '1'); toast('サンプルを入れました'); go('#/home'); });
 }
 
+// バックアップのファイルから戻す(設定・ようこそ画面で共通)。確認 → 入れ替え → 移行。入れ替えたら true
+export async function restoreFromFile(f) {
+  try {
+    const text = await readBackupText(f), info = await inspectBackup(text);
+      const cur = db.all('events').length, n = info.counts && info.counts.events != null ? info.counts.events : 0;
+      const latest = db.all('events').reduce((a, e) => (e.date > a ? e.date : a), '');
+      const old = info.olderThanCurrent === true || (info.olderThanCurrent == null && info.newerThanCurrent === false) || (info.exportedAt && latest && info.exportedAt.slice(0, 10) < latest) || n < cur;
+      const msg = `このファイル: ${info.exportedAt ? dt(info.exportedAt) + ' 書き出し' : '書き出した日 不明'}・出店 ${n} 件\nいまのデータ: 出店 ${cur} 件` + (old ? '\n\n注意: このファイルは、いまのデータより古いようです。入れ替えると、新しい記録が消えます。' : '') + '\n\n入れ替える前に、いまの状態を自動で残します(設定の「1つ前の状態に戻す」で戻せます)。';
+      const ok = await confirmDlg(msg, { ok: '入れ替える', cancel: 'やめる', danger: true, title: 'バックアップから戻す' });
+      if (!ok) return false;
+      await restoreText(text, 'replace');
+      if (info.exportedAt) await saveSettings({ lastBackupAt: info.exportedAt }); // 復元したファイルの書き出し日を「最後のバックアップ」とみなす
+      localStorage.setItem('marche.onboarded', '1'); toast('戻しました'); go('#/home'); return true;
+  } catch (e) { await errorDialog('バックアップから戻せませんでした', e, { safe: 'いまのデータは入れ替わっていません(または、1つ前の状態に戻せます)。', next: '正しいバックアップのファイル(.json)を選んでいるか確かめてください。' }); }
+  return false;
+}
+
 export function settingsScreen(root) {
   const st = settings();
   root.append(pageHead('設定'));
@@ -30,18 +47,7 @@ export function settingsScreen(root) {
 
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
     const f = file.files[0]; if (!f) return;
-    try {
-      const text = await readBackupText(f), info = await inspectBackup(text);
-      const cur = db.all('events').length, n = info.counts && info.counts.events != null ? info.counts.events : 0;
-      const latest = db.all('events').reduce((a, e) => (e.date > a ? e.date : a), '');
-      const old = info.olderThanCurrent === true || (info.olderThanCurrent == null && info.newerThanCurrent === false) || (info.exportedAt && latest && info.exportedAt.slice(0, 10) < latest) || n < cur;
-      const msg = `このファイル: ${info.exportedAt ? dt(info.exportedAt) + ' 書き出し' : '書き出した日 不明'}・出店 ${n} 件\nいまのデータ: 出店 ${cur} 件` + (old ? '\n\n注意: このファイルは、いまのデータより古いようです。入れ替えると、新しい記録が消えます。' : '') + '\n\n入れ替える前に、いまの状態を自動で残します(設定の「1つ前の状態に戻す」で戻せます)。';
-      const ok = await confirmDlg(msg, { ok: '入れ替える', cancel: 'やめる', danger: true, title: 'バックアップから戻す' });
-      if (!ok) { file.value = ''; return; }
-      await restoreText(text, 'replace');
-      if (info.exportedAt) await saveSettings({ lastBackupAt: info.exportedAt }); // 復元したファイルの書き出し日を「最後のバックアップ」とみなす
-      toast('戻しました'); go('#/home');
-    } catch (e) { await errorDialog('バックアップから戻せませんでした', e, { safe: 'いまのデータは入れ替わっていません(または、1つ前の状態に戻せます)。', next: '正しいバックアップのファイル(.json)を選んでいるか確かめてください。' }); }
+    await restoreFromFile(f);
     file.value = '';
   } });
   const lastB = st.lastBackupAt, days = lastB ? Math.floor((Date.now() - new Date(lastB)) / 86400000) : null;
