@@ -31,14 +31,14 @@ export function tableEvents() {
       date: ev.date, wd: WEEKDAY_LABEL[weekdayOf(ev.date)], market: mname(ev.marketId), start: ev.startTime, end: ev.endTime,
       status: { planned: '予定', live: '出店中', closed: '締め済み' }[ev.status] || ev.status,
       weather: w.label || '', tMax: w.tMax ?? '', tMin: w.tMin ?? '', precip: w.precip ?? '', crowd: ev.crowd ?? '', customers: ev.customers ?? '',
-      sales: s.sales, cost: s.cost, fee: s.fee, expenses: s.expenses, profit: s.profit,
+      sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', cost: s.cost, fee: s.fee, expenses: s.expenses, profit: s.profit,
       wage: s.timeWage === null ? '' : Math.round(s.timeWage), memo: ev.memo || '',
     };
   });
   return { name: '出店', rows, columns: [
     { key: 'date', label: '日付' }, { key: 'wd', label: '曜日' }, { key: 'market', label: 'マルシェ' }, { key: 'start', label: '開始' }, { key: 'end', label: '終了' },
     { key: 'status', label: '状態' }, { key: 'weather', label: '天気' }, { key: 'tMax', label: '最高気温' }, { key: 'tMin', label: '最低気温' }, { key: 'precip', label: '降水量' },
-    { key: 'crowd', label: '人出' }, { key: 'customers', label: '客数' }, { key: 'sales', label: '売上' }, { key: 'cost', label: '原価' }, { key: 'fee', label: '出店料' },
+    { key: 'crowd', label: '人出' }, { key: 'customers', label: '客数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'cost', label: '原価' }, { key: 'fee', label: '出店料' },
     { key: 'expenses', label: '経費' }, { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'memo', label: 'メモ' }] };
 }
 export function tableSales() {
@@ -46,11 +46,11 @@ export function tableSales() {
   for (const ev of db.all('events').sort((a, b) => (a.date < b.date ? -1 : 1))) {
     for (const s of salesOf(ev.id)) rows.push({
       at: s.at, date: ev.date, time: hhmmOf(s.at), market: mname(ev.marketId), product: pname(s.productId), qty: s.qty, unitPrice: s.unitPrice,
-      amount: s.qty * s.unitPrice, pay: s.pay === 'cash' ? '現金' : 'キャッシュレス', ticket: s.ticket });
+      amount: s.qty * s.unitPrice, kind: s.aggregate ? 'まとめ(締め)' : '1個ずつ' });
   }
   return { name: '販売明細', rows, columns: [
     { key: 'date', label: '日付' }, { key: 'time', label: '時刻' }, { key: 'market', label: 'マルシェ' }, { key: 'product', label: '商品' }, { key: 'qty', label: '数量' },
-    { key: 'unitPrice', label: '単価' }, { key: 'amount', label: '金額' }, { key: 'pay', label: '支払' }, { key: 'ticket', label: '会計番号' }] };
+    { key: 'unitPrice', label: '単価' }, { key: 'amount', label: '金額' }, { key: 'kind', label: '記録' }] };
 }
 export function tableProducts() {
   const rows = [];
@@ -323,7 +323,7 @@ export async function applyImport(rows, map) {
     let ev = eventCache.get(ek);
     if (!ev) {
       ev = await db.put('events', { id: uid(), marketId: m.id, date: g.date, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
-        weather: null, crowd: null, customers: null, booth: '', memo: '', photos: [], cashStart: 0, cashCounted: null,
+        weather: null, crowd: null, customers: null, booth: '', memo: '', photos: [], registerTotal: null,
         minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: nowISO(), imported: true, fee: g.fee !== null ? Math.max(0, g.fee) : 0 });
       eventCache.set(ek, ev); res.events++;
     }
@@ -348,7 +348,7 @@ export async function applyImport(rows, map) {
       if (prev.length) {
         await db.put('sales', { ...prev[0], qty: g.sold, unitPrice: price, unitCost: p.cost || 0 }); res.updated++;
         for (const x of prev.slice(1)) await db.del('sales', x.id);
-      } else { await db.put('sales', { id: uid(), eventId: ev.id, productId: p.id, qty: g.sold, unitPrice: price, unitCost: p.cost || 0, pay: 'cash', ticket: uid(), at, imported: true }); res.sales++; }
+      } else { await db.put('sales', { id: uid(), eventId: ev.id, productId: p.id, qty: g.sold, unitPrice: price, unitCost: p.cost || 0, pay: 'cash', at, aggregate: true, imported: true }); res.sales++; }
     } else for (const x of prev) await db.del('sales', x.id);
   }
   return res;

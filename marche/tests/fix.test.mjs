@@ -140,20 +140,18 @@ test('A5: 旧データ(snapshots なし)でも開ける — DB_VERSION 2 の移�
 });
 
 // ---------- A7 現金 / A8 出店料 ----------
-test('A7: 現金照合 = つり銭 + 現金売上 − 現金で払った経費', async () => {
+test('A7(旧): 古い出店のつり銭・支払は無視される。現金の項目は返さない', async () => {
   const ev = await fresh();
   await M.setPlanned(ev.id, 'p1', 10);
-  await M.startEvent(ev.id, { cashStart: 5000 });
-  eq(db.get('events', ev.id).cashStart, 5000); eq(db.get('settings', 'app').cashStartDefault, 5000);
+  await M.startEvent(ev.id, { cashStart: 5000 });   // 引数は無視
+  eq(db.get('events', ev.id).status, 'live');
   await M.recordSale(ev.id, 'p1', { qty: 2, pay: 'cash' });
   await M.recordSale(ev.id, 'p1', { qty: 1, pay: 'cashless' });
-  await db.put('expenses', { id: 'x1', eventId: ev.id, date: '2026-11-28', category: '駐車場', amount: 500, memo: '', paidCash: true });
-  await db.put('expenses', { id: 'x2', eventId: ev.id, date: '2026-11-28', category: '資材', amount: 300, memo: '', paidCash: false });
+  await db.put('events', { ...db.get('events', ev.id), cashStart: 5000, cashCounted: 5100 });   // 古いデータ
   await M.closeEvent(ev.id, { cashCounted: 5100 });
   const s = M.eventSummary(ev.id);
-  eq([s.cashStart, s.cashSales, s.cashExpenses, s.cashExpected, s.cashDiff], [5000, 600, 500, 5100, 0]);
-  const ev2 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
-  eq(db.get('events', ev2.id).cashStart, 5000, '次の出店の初期値');
+  eq([s.sales, s.cashExpected, s.cashDiff, s.ticketCount], [900, undefined, undefined, undefined]);
+  eq([s.registerTotal, s.registerDiff], [null, null]);
 });
 test('A8: 出店料 0 なら経費の出店料を数える。両方あれば数えず feeConflict', async () => {
   const ev = await fresh({ market: { feeFixed: 0 } });
@@ -256,11 +254,6 @@ test('B9: 他タブの書き込みを通知して読み直す', async () => {
 });
 
 // ---------- B10-B12 ----------
-test('B10: ticketCount を返す', async () => {
-  const ev = await fresh(); await M.setPlanned(ev.id, 'p1', 10);
-  await M.recordSale(ev.id, 'p1', { ticket: 't1' }); await M.recordSale(ev.id, 'p2', { ticket: 't1' }); await M.recordSale(ev.id, 'p1', { ticket: 't2' });
-  eq(M.eventSummary(ev.id).ticketCount, 2);
-});
 test('B11: 締めで minutes を受け、前回値を返す', async () => {
   const ev = await fresh();
   eq(M.lastMinutes('m1'), null);
@@ -336,13 +329,11 @@ test('C: 古い記録は日数で薄まり、前年同時期の記録は残る',
 });
 
 // ---------- C 模型まわり ----------
-test('C: 次回売る商品の余りが stock へ・廃棄分は除く・再締めで二重にならない', async () => {
+test('C(旧): 締めても stock には入らない(在庫管理は外した)', async () => {
   const ev = await fresh();
   await M.setPlanned(ev.id, 'p2', 10); await M.recordSale(ev.id, 'p2', { qty: 4 });
   await M.closeEvent(ev.id, { waste: { p2: 1 } });
-  const st = db.all('stock'); eq(st.length, 1); eq([st[0].productId, st[0].qty, st[0].madeOn, st[0].bestBefore], ['p2', 5, '2026-11-28', '2026-12-03']);
-  await M.closeEvent(ev.id, { waste: { p2: 1 } }); eq(db.all('stock').length, 1);
-  eq(db.all('stock').filter(s => s.productId === 'p1').length, 0);
+  eq(db.all('stock').length, 0);
 });
 test('C: 出店を消すと行・売上・経費・在庫も消える', async () => {
   const ev = await fresh();

@@ -36,12 +36,12 @@ marche/
 
 - `products`: `{id, name, category, price, cost, seasonMonths:[1..12] (空=通年), shelfDays (0=当日中に廃棄, null=日持ちする), leftoverValue: 'waste'|'next'|'discount', discountPrice?, status:'regular'|'seasonal'|'ended', color, emoji, order, setOf?:[{productId, qty}], usualQty?:いつも持っていく数, sample?:true}`
 - `markets`: `{id, name, address, lat, lon, indoor:bool, openTime:'10:00', closeTime:'15:00', feeType:'fixed'|'percent'|'both', feeFixed, feePercent, audience, contact, memo, checklist:[string]}`
-- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null, booth:string, memo, photos:[], cashStart, cashCounted, minutes:{prep, travel, sell, cleanup}, closedAt, fee?:締めた時点のマルシェ出店料(円), cancelled?:bool 中止(全商品の売れ 0。historyRows・学習から外れる), imported?:true, sample?:true}`
-- `lines` (出店×商品): `id = eventId + ':' + productId`, `{id, eventId, productId, planned, recommended, recReason, leftover (null=未入力), waste, soldOutAt (ISO|null), asks (欠品の声の回数), discount}`
-- `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, unitCost, pay:'cash'|'cashless', ticket, at}`(unitCost が無い旧データは今の原価で補う) — ticket は同じ会計の行で共通
+- `events` (出店): `{id, marketId, date, startTime, endTime, status:'planned'|'live'|'closed', applyDeadline?, feePaid:bool, weather:{code, label, tMax, tMin, precip, source:'forecast'|'archive'|'manual'}|null, crowd:1..5|null, customers:int|null(締めで入れる・任意), registerTotal:int|null(レジの売上合計・締めで入れる・任意), booth:string, memo, photos:[], minutes:{prep, travel, sell, cleanup}, closedAt, fee?:締めた時点のマルシェ出店料(円), cancelled?:bool 中止(全商品の売れ 0。historyRows・学習から外れる), imported?:true, sample?:true}`
+- `lines` (出店×商品): `id = eventId + ':' + productId`, `{id, eventId, productId, planned, recommended, recReason, leftover (null=未入力), waste, soldOutAt (ISO|null), asks (欠品の声の回数), discount, soldOutManual?:bool(売り切れ印を手で付けた。自動で外れない)}`
+- `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, unitCost, at, aggregate?:true, pay?, ticket?}`(unitCost が無い旧データは今の原価で補う)。新仕様の出店は締めで商品ごとに 1 件の **まとめ販売** `{id:'agg:'+lineId, aggregate:true, qty=持参−残り, at=売り切れ時刻 or 閉場時刻}` だけ。1 個ずつの記録(pay/ticket つき)は古い出店にだけ残り、集計はそのまま使う。取り込みの販売も aggregate:true+imported:true
 - `expenses`: `{id, eventId|null, date, category:'出店料'|'交通費'|'駐車場'|'資材'|'仕入れ'|'その他', amount, memo, paidCash?:bool(現金で払った), receipt?(dataURL 縮小)}`
-- `stock`: `{id, productId, qty, madeOn, bestBefore, fromEvent?}`(「次回売る」の余りは締め時に id=`ev:eventId:productId` で入る)
-- `settings`: id 固定 `'app'`: `{seasons:{spring:[3,4,5], summer:[6,7,8], autumn:[9,10,11], winter:[12,1,2]}, sheetUrl, shopName:'ihatov', serviceLevelCap:0.95, helperMode:false, cashStartDefault:0}`
+- `stock`: 在庫管理は外した(2026-11-30)。ストアは残すが使わない。締めても入れない。古い記録は消さない
+- `settings`: id 固定 `'app'`: `{seasons:{spring:[3,4,5], summer:[6,7,8], autumn:[9,10,11], winter:[12,1,2]}, sheetUrl, shopName:'ihatov', serviceLevelCap:0.95, helperMode:false}`(古い cashStartDefault は残っていても使わない)`
 - `snapshots`(DB v2): `{id, at, label, counts, dump}` 復元・取り込み前の自動退避。最新 5 件。書き出しには含めない。
 
 ## モジュールの約束(シグネチャ)
@@ -69,14 +69,18 @@ createDB() / createMemoryBackend()   // テスト用(2 タブの模擬など)
 
 ### model.js
 ```
-createEvent({marketId, date}) → event (マルシェの時刻を引き継ぐ。cashStart は settings.cashStartDefault)
+createEvent({marketId, date}) → event (マルシェの時刻を引き継ぐ)
 ensureLines(eventId, productIds) / setPlanned(eventId, productId, n, {recommended, recReason})
-recordSale(eventId, productId, {qty=1, pay='cash', ticket, extra?:true}) → sale   // extra: 残り 0 でも planned を足して記録(持参 0 も)。unitCost を保存
+recordSale(...) / undoLastSale / extendPlanned   // 古い出店の互換のために残す。新しい画面は使わない
+markSoldOut(eventId, productId, {at}) / unmarkSoldOut(eventId, productId)   // 当日「売り切れたら押す」。line.soldOutAt(+soldOutManual)を書く・消す
+recordSale の旧説明: extra: 残り 0 でも planned を足して記録(持参 0 も)。unitCost を保存
 undoLastSale(eventId) / soldOf / setSoldOf(eventId, productId) / addAsk
 remainingOf(eventId, productId)   // セットは中身の残りから決まる(持参 0 でも売れる)。セットが売れた分は中身も減る
-startEvent(eventId, {cashStart?})  // 渡すと event と settings.cashStartDefault に保存
-closeEvent(eventId, {leftovers, waste, cashCounted, cashStart, customers, crowd, memo, minutes:{prep,travel,sell,cleanup}, refreshWeather?})
-   // event.fee を保存(すでに数値なら締め直しでも変えない)。lines.wasteUnitCost(廃棄金額用の原価)も保存。「次回売る」の余りを stock へ
+startEvent(eventId)  // 状態を live にするだけ(つり銭は扱わない)
+closeEvent(eventId, {leftovers, waste, customers, registerTotal, crowd, memo, minutes:{prep,travel,sell,cleanup}, cancelled?, refreshWeather?})
+   // 1 個ずつの販売が無い(or 取り込みでない)商品は、売れた数 = max(0, 持参 − 残り)(セットを使った分は中身から引く)で 1 件のまとめ販売を作る。
+   // 残り未入力: 売り切れ印あり → 0、締め直しなら前回の残り、それ以外は持参のまま(売れ 0)。締め直しで古いまとめ販売は消して作り直す(単価・原価は最初の値を保つ)。
+   // 1 個ずつの販売がある古い出店は従来どおり(残り = 持参 − 売れ)。event.fee を保存(すでに数値なら変えない)。lines.wasteUnitCost も保存。stock には入れない
    // minutes.travel の意味は「片道」。時給の分は prep + travel×2 + cleanup(sell は足さない。開場時間は hours)
 await extendPlanned(eventId, productId, n=1) → line   // まとめ会計用。売れた数は足さず持参だけ +n(セットは中身の不足ぶんも)
 await migrateV3() → {skipped, changed}   // 起動時に migrateV2 のあと 1 回。fee の無い取り込み出店に「今のマルシェ出店料」を書く。'v3'
@@ -87,17 +91,19 @@ lastMinutes(marketId) → {prep,travel,sell,cleanup}|null   lastPlanned(productI
 await refreshActualWeather(eventId) → weather|null   // archive の実績に取り直す。失敗なら予報のまま
 await deleteEvent(eventId)   // lines/sales/expenses/stock(fromEvent) も消す
 hasRealData() / await clearSample() → {removed, kept:[名前]}   // 本物の記録が使っている商品・会場(セットの中身も)は sample 印を外して残す
-eventSummary(eventId) → {sales, items, cost, fee, feeConflict, expenses, profit, hours, perHour, customers, ticketCount, perCustomer,
-   cashStart, cashSales, cashExpenses, cashExpected, cashDiff, soldOutCount, leftoverCount, wasteYen, byProduct:[...]}
+eventSummary(eventId) → {sales, items, cost, fee, feeConflict, expenses, profit, hours, perHour, customers(未入力は null), perCustomer, registerTotal(null可), registerDiff(レジ合計 − アプリの売上。未入力は null),
+   soldOutCount, leftoverCount, wasteYen, byProduct:[...]}
    // 出店料: マルシェ側が 0 なら経費の「出店料」を数える。両方あれば経費側は数えず feeConflict:true。
-   // cashExpected = cashStart + 現金売上 − paidCash の経費。cashDiff = cashCounted − cashExpected(未入力は null)
-historyRows() → 締め済み出店×商品の平らな行 {..., sold, setSold, soldIncludingSets, ...}  // 中身の行にセット消費分
+   // 現金の照合(cashExpected など)・ticketCount は廃止。古い cashStart/cashCounted は残っていても読まない
+historyRows() → 締め済み出店×商品の平らな行 {..., sold, setSold, soldIncludingSets, hasTimes, salesTimes, ...}  // 中身の行にセット消費分。salesTimes は aggregate を除く 1 個ずつの時刻。hasTimes = その時刻が 1 件以上
 ```
+io.js: CSV は現金・支払・会計番号の列なし。出店に「レジ合計」「レジとの差」、販売明細に「記録(まとめ(締め)/1個ずつ)」。
 io.js: `inspectBackup(text)` → {exportedAt, counts, current:{counts}, newerThanCurrent, olderThanCurrent}、`previewImport(rows, map)` → {events, newEvents, updatedEvents, blocked, salesYen, rows, warnings}、`applyImport` は直前に自動スナップショット・日×会場×商品で合算・アプリの出店には書かない・入れ直しは更新。
 
 ### forecast.js (純関数)
 ```
 trueDemand(row) → {demand, censored:bool, note}   // 売り切れなら売れる速さで閉場まで延長、時間帯の偏り補正、asks を下限に
+   // 時間帯プロファイル: その会場の時刻つき記録(1 個ずつの販売)があればそれ → 無ければ全会場の割合で作った全体 → それも無ければ一様。まとめ販売(aggregate)だけの出店でも、売り切れ時刻と開場・閉場から伸ばせる
 recommend({product, market, event, rows, markets, weather?, settings, lastPlanned?}) →
   {qty, base, nHistory(その会場での記録回数), factors:[{label:'雨予報', mult:0.8}], target:0.7, confidence:'high'|'mid'|'low', reason:'前回 18 個完売(13:40)・雨予報 ×0.8 → 推奨 20 個', fromSimilar:bool}
 recommendAll(eventId 相当の入力) → product ごとの配列
@@ -119,7 +125,7 @@ pivot(rows, {rowDim, colDim, metric}) → {rows, cols, cells}
 topLists(rows) → {overPacked:[...3], short:[...3], best:[...]}   // 持って行きすぎ・足りなかった
 monthCompare(rows, ym) → {thisMonth, lastYearSameMonth, ratio}
 ```
-hour の集計は sales の時刻(salesTimes)から。
+hour の集計は sales の時刻(salesTimes)から。`availableDimensions(rows)` は hasTimes の行が 1 件も無ければ hour を外した DIMENSIONS を返す。customers/perCustomer は客数入力のある出店だけで計算(結果に customerEvents、それが 3 未満なら note:'参考値')。
 
 ## 見た目(ui)
 - マルシェらしい、あたたかく清潔な見た目。生成り色の地(#faf6ef)、墨色の文字、アクセントは深い緑(#2f6b4f)とテラコッタ(#c8643b)。ダークモード対応。

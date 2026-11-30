@@ -1,6 +1,6 @@
 // model.js — 記録の操作と出店の集計
 import { db } from './db.js';
-import { uid, nowISO, minutesBetween, seasonOf, weekdayOf, monthOf, dayType, addDaysISO } from './util.js';
+import { uid, nowISO, minutesBetween, seasonOf, weekdayOf, monthOf, dayType } from './util.js';
 import { getWeather } from './weather.js';
 
 const lineId = (eventId, productId) => eventId + ':' + productId;
@@ -12,7 +12,7 @@ export function createEvent({ marketId, date }) {
   const ev = {
     id: uid(), marketId, date, startTime: m.openTime || '10:00', endTime: m.closeTime || '15:00',
     status: 'planned', applyDeadline: null, feePaid: false, weather: null, crowd: null, customers: null,
-    booth: '', memo: '', photos: [], cashStart: settings().cashStartDefault || 0, cashCounted: null,
+    booth: '', memo: '', photos: [], registerTotal: null,
     minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: null,
   };
   return db.put('events', ev);
@@ -88,7 +88,7 @@ async function refreshSoldOut(eventId, at) {
     const rem = remainingOf(eventId, cur.productId);
     const had = cur.planned > 0 || soldOf(eventId, cur.productId) > 0;
     if (had && rem <= 0 && !cur.soldOutAt) await db.put('lines', { ...cur, soldOutAt: at || nowISO() });
-    else if (rem > 0 && cur.soldOutAt && cur.leftover === null) await db.put('lines', { ...cur, soldOutAt: null });
+    else if (rem > 0 && cur.soldOutAt && cur.leftover === null && !cur.soldOutManual) await db.put('lines', { ...cur, soldOutAt: null });
   }
 }
 
@@ -151,15 +151,21 @@ export async function addAsk(eventId, productId) {
   return db.put('lines', { ...l, asks: (l.asks || 0) + 1 });
 }
 
-// つり銭 cashStart を渡すと出店に記録。渡さなければ今の値(出店作成時に settings.cashStartDefault が入る)
-export async function startEvent(eventId, { cashStart } = {}) {
+// 「売り切れ」印(時刻つき)。当日の画面はこれと addAsk だけ。売れた数は締めで 持参 − 残り から出す
+export async function markSoldOut(eventId, productId, { at } = {}) {
+  const [l] = await ensureLines(eventId, [productId]);
+  return db.put('lines', { ...l, soldOutAt: at || nowISO(), soldOutManual: true });
+}
+export async function unmarkSoldOut(eventId, productId) {
+  const l = db.get('lines', lineId(eventId, productId));
+  if (!l) return null;
+  return db.put('lines', { ...l, soldOutAt: null, soldOutManual: false });
+}
+
+// 出店を「出店中」にする(つり銭は扱わない。cashStart は古い互換のため無視)
+export async function startEvent(eventId) {
   const ev = cp(db.get('events', eventId));
   ev.status = 'live';
-  if (cashStart !== undefined) {
-    ev.cashStart = Math.max(0, Math.round(Number(cashStart) || 0));
-    const st = settings();
-    if (st.id) await db.put('settings', { ...st, cashStartDefault: ev.cashStart });
-  }
   return db.put('events', ev);
 }
 
@@ -185,30 +191,52 @@ function marketFee(m, total) {
   return fee;
 }
 
-export async function closeEvent(eventId, { leftovers = {}, waste = {}, cashCounted, cashStart, customers, crowd, memo, minutes, refreshWeather = false, cancelled } = {}) {
+const isAgg = s => !!s.aggregate;
+// 1 個ずつの記録(古い出店)か、取り込みの記録がある商品は、まとめ販売を作り直さない
+const hasIndividual = (eventId, pid) => db.all('sales').some(s => s.eventId === eventId && s.productId === pid && (!s.aggregate || s.imported));
+function closeTimeISO(ev) {
+  const [y, mo, d] = String(ev.date).split('-').map(Number);
+  const [h, mi] = String(ev.endTime || '15:00').split(':').map(Number);
+  return new Date(y, mo - 1, d, h || 0, mi || 0).toISOString();
+}
+
+export async function closeEvent(eventId, { leftovers = {}, waste = {}, registerTotal, customers, crowd, memo, minutes, refreshWeather = false, cancelled } = {}) {
   const ev = cp(db.get('events', eventId));
   const ids = new Set([...linesOf(eventId).map(l => l.productId), ...Object.keys(leftovers), ...Object.keys(waste)]);
   await ensureLines(eventId, [...ids]);
-  for (const pid of ids) {
+  // セットを先に(中身の売れた数からセット消費分を引くため)
+  const order = [...ids].sort((a, b) => ((db.get('products', b) || {}).setOf ? 1 : 0) - ((db.get('products', a) || {}).setOf ? 1 : 0));
+  for (const pid of order) {
     const cur = db.get('lines', lineId(eventId, pid));
     const l = cp(cur);
     const p = db.get('products', pid) || {};
-    const rem = p.setOf && !(l.planned > 0) ? 0 : Math.max(0, remainingOf(eventId, pid));
-    l.leftover = leftovers[pid] !== undefined ? leftovers[pid] : rem;
+    const indiv = hasIndividual(eventId, pid);
+    let left;
+    if (leftovers[pid] !== undefined && leftovers[pid] !== null) left = Math.max(0, Math.round(Number(leftovers[pid]) || 0));
+    else if (indiv) left = p.setOf && !(l.planned > 0) ? 0 : Math.max(0, remainingOf(eventId, pid));
+    else if (typeof cur.leftover === 'number') left = cur.leftover;   // 締め直し
+    else if (l.soldOutAt) left = 0;                       // 売り切れ印があり未入力 → 0
+    else left = Math.max(0, remainingOf(eventId, pid));
+    l.leftover = left;
     if (waste[pid] !== undefined) l.waste = waste[pid];
     else l.waste = p.shelfDays === 0 ? l.leftover : 0;
     if (typeof l.wasteUnitCost !== 'number') l.wasteUnitCost = p.cost || 0;   // 廃棄の金額は締めた時の原価で残す
     await db.put('lines', l);
-    // 「次回売る」商品の余りは在庫へ(廃棄にした分は除く)
-    const sid = 'ev:' + eventId + ':' + pid;
-    const keep = Math.max(0, (l.leftover || 0) - (l.waste || 0));
-    if (p.leftoverValue === 'next' && keep > 0) {
-      await db.put('stock', { id: sid, productId: pid, qty: keep, madeOn: ev.date, bestBefore: p.shelfDays != null && p.shelfDays > 0 ? addDaysISO(ev.date, p.shelfDays) : null, fromEvent: eventId });
-    } else if (db.get('stock', sid)) await db.del('stock', sid);
+    if (!indiv) {
+      // 売れた数 = 持参 − 残り(セットで使われた分は中身から引く)
+      const old = db.where('sales', s => s.eventId === eventId && s.productId === pid && isAgg(s));
+      for (const o of old) await db.del('sales', o.id);
+      let qty = Math.max(0, (l.planned || 0) - left);
+      if (!p.setOf) qty = Math.max(0, qty - setSoldOf(eventId, pid));
+      if (qty > 0) {
+        const o = old[0];
+        await db.put('sales', { id: 'agg:' + lineId(eventId, pid), eventId, productId: pid, aggregate: true, qty,
+          unitPrice: o ? o.unitPrice : (p.price || 0), unitCost: o ? o.unitCost : (p.cost || 0), pay: 'cash', at: l.soldOutAt || closeTimeISO(ev) });
+      }
+    }
   }
-  if (cashCounted !== undefined) ev.cashCounted = cashCounted;
-  if (cashStart !== undefined) ev.cashStart = cashStart;
-  if (customers !== undefined) ev.customers = customers;
+  if (registerTotal !== undefined) ev.registerTotal = registerTotal === null || registerTotal === '' ? null : Math.max(0, Math.round(Number(registerTotal) || 0));
+  if (customers !== undefined) ev.customers = customers === null || customers === '' ? null : Math.max(0, Math.round(Number(customers) || 0));
   if (crowd !== undefined) ev.crowd = crowd;
   if (memo !== undefined) ev.memo = memo;
   if (minutes) ev.minutes = { ...(ev.minutes || {}), ...minutes };
@@ -354,15 +382,12 @@ export function eventSummary(eventId) {
     return by.get(pid);
   };
   for (const l of lines) Object.assign(ensure(l.productId), { planned: l.planned, leftover: l.leftover, waste: l.waste, soldOutAt: l.soldOutAt, asks: l.asks });
-  let total = 0, items = 0, cost = 0, cashSales = 0;
-  const tickets = new Set();
+  let total = 0, items = 0, cost = 0;
   for (const s of sales) {
     const p = db.get('products', s.productId) || {};
     const uc = s.unitCost !== undefined && s.unitCost !== null ? s.unitCost : (p.cost || 0);   // 古い記録は今の原価で補う
     const amt = s.qty * s.unitPrice;
     total += amt; items += s.qty; cost += s.qty * uc;
-    if (s.pay === 'cash') cashSales += amt;
-    if (s.ticket) tickets.add(s.ticket);
     const b = ensure(s.productId);
     b.sold += s.qty; b.revenue += amt; b.profit += amt - s.qty * uc; b.costTotal += s.qty * uc;
   }
@@ -373,7 +398,6 @@ export function eventSummary(eventId) {
   const feeConflict = fee > 0 && feeExps.some(e => (e.amount || 0) > 0);
   const countedExps = exps.filter(e => e.category !== '出店料' || fee === 0);
   const expenses = countedExps.reduce((a, e) => a + (e.amount || 0), 0);
-  const cashExpenses = exps.filter(e => e.paidCash === true).reduce((a, e) => a + (e.amount || 0), 0);
   const profit = total - cost - fee - expenses;
   const hours = minutesBetween(ev.startTime, ev.endTime) / 60;
   // 準備 + 移動(片道なので往復 ×2) + 片付け。sell(開場時間)は hours で数えるので足さない
@@ -388,13 +412,12 @@ export function eventSummary(eventId) {
     if (l.soldOutAt) soldOutCount++;
     leftoverCount += l.leftover || 0;
   }
-  const cashStart = ev.cashStart || 0;
-  const cashExpected = cashStart + cashSales - cashExpenses;
+  const registerTotal = typeof ev.registerTotal === 'number' ? ev.registerTotal : null;
   return {
     sales: total, items, cost, fee, feeConflict, expenses, profit, hours,
     perHour: timeWage, timeWage, perOpenHour: hours > 0 ? profit / hours : null, totalHours,
-    customers: ev.customers, ticketCount: tickets.size, perCustomer: ev.customers ? Math.round(total / ev.customers) : null,
-    cashStart, cashSales, cashExpenses, cashExpected, cashDiff: ev.cashCounted != null ? ev.cashCounted - cashExpected : null,
+    customers: ev.customers ?? null, perCustomer: ev.customers ? Math.round(total / ev.customers) : null,
+    registerTotal, registerDiff: registerTotal !== null ? registerTotal - total : null,
     soldOutCount, leftoverCount, wasteYen,
     byProduct: [...by.values()],
   };
@@ -420,6 +443,7 @@ export function historyRows() {
       const setSold = setSoldOf(ev.id, b.productId, evLines);
       if (!b.planned && !b.sold && !setSold) continue;
       const p = db.get('products', b.productId) || {};
+      const salesTimes = sales.filter(s => s.productId === b.productId && !s.aggregate).flatMap(s => Array(Math.max(1, s.qty)).fill(s.at));
       rows.push({
         eventId: ev.id, date: ev.date, marketId: ev.marketId,
         season: seasonOf(ev.date, st.seasons), month: monthOf(ev.date), weekday: weekdayOf(ev.date), dayType: dayType(ev.date),
@@ -431,7 +455,7 @@ export function historyRows() {
         recommended: (db.get('lines', ev.id + ':' + b.productId) || {}).recommended ?? null,
         customers: ev.customers ?? null, eventCost: sum.fee + sum.expenses, totalHours: sum.totalHours,
         startTime: ev.startTime, endTime: ev.endTime,
-        salesTimes: sales.filter(s => s.productId === b.productId).flatMap(s => Array(Math.max(1, s.qty)).fill(s.at)),
+        salesTimes, hasTimes: salesTimes.length > 0,
       });
     }
   }

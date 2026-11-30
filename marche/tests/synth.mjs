@@ -83,3 +83,6 @@ export function makeRow(ev, p, planned, r) {
     salesTimes: used.map(iso), customers: Math.round(ev.D[PRODUCTS[0].id] * 1.2), eventCost: 1000, trueDemand: D,
   };
 }
+
+// 「まとめ販売+売り切れ時刻だけ」の行(当日1個ずつ記録しない新しい使い方)。時刻つきの記録は無い
+export function toAggRow(row) { return { ...row, salesTimes: [], hasTimes: false }; }

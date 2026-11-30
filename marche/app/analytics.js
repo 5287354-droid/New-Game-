@@ -8,6 +8,11 @@ export const DIMENSIONS = [
   { key: 'tempBand', label: '気温' }, { key: 'hour', label: '時間帯' }, { key: 'product', label: '商品' },
   { key: 'category', label: '種類' }, { key: 'crowd', label: '客足' }, { key: 'year', label: '年' },
 ];
+// 分析で選べる切り口。時間帯は、1個ずつの記録(hasTimes)が1件でもあるときだけ
+export function availableDimensions(rows) {
+  const has = (rows || []).some(r => r.hasTimes);
+  return DIMENSIONS.filter(d => d.key !== 'hour' || has);
+}
 export const METRICS = [
   { key: 'revenue', label: '売上', unit: '円' }, { key: 'items', label: '売れた数', unit: '個' }, { key: 'profit', label: '利益', unit: '円' },
   { key: 'customers', label: '客数', unit: '人' }, { key: 'perCustomer', label: '客単価', unit: '円' }, { key: 'perHour', label: '時給', unit: '円' },
@@ -42,6 +47,7 @@ function keysOf(r, dim) {
     case 'year': return [[r.date ? +r.date.slice(0, 4) : NONE, null]];
     case 'hour': {
       const c = new Map();
+      if (r.hasTimes === false) return [];
       for (const t of (r.salesTimes || [])) { const h = hourOf(t); if (h != null) c.set(h, (c.get(h) || 0) + 1); }
       return [...c];
     }
@@ -101,7 +107,7 @@ function computeMetric(entries, metric) {
     case 'items': return items;
     case 'profit': return profit;
     case 'events': return ev.size;
-    case 'customers': return evs.reduce((a, e) => a + (e.customers || 0), 0);
+    case 'customers': return evs.reduce((a, e) => a + (e.customers > 0 ? e.customers : 0), 0);   // 入力のある出店だけ
     case 'perCustomer': {
       const w = evs.filter(e => e.customers > 0);
       const c = w.reduce((a, e) => a + e.customers, 0);
@@ -134,6 +140,11 @@ export function aggregate(rows, { dim, metric, filter, names } = {}) {
     const events = eventCount(entries);
     const o = { key, label: labelOf(dim, key, names), value: computeMetric(entries, metric), events };
     if (events < 3) o.note = '参考値';
+    if (metric === 'customers' || metric === 'perCustomer') {   // 客数の入力がある出店だけで計算。その件数が少なければ参考値
+      const ce = new Set(entries.filter(e => e.row.customers > 0).map(e => e.row.eventId)).size;
+      o.customerEvents = ce;
+      if (ce < 3) o.note = '参考値';
+    }
     return o;
   });
   if (NATURAL.has(dim)) {

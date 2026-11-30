@@ -111,7 +111,7 @@ test('closeEvent と eventSummary の金額', async () => {
   await db.put('expenses', { id: 'e1', eventId: ev.id, date: '2026-11-28', category: '駐車場', amount: 500, memo: '' });
   await db.put('expenses', { id: 'e2', eventId: ev.id, date: '2026-11-28', category: '出店料', amount: 1000, memo: '' });
   const e = db.get('events', ev.id); e.cashStart = 5000; e.minutes = { prep: 60, travel: 30, sell: 0, cleanup: 30 }; await db.put('events', e);
-  await M.closeEvent(ev.id, { leftovers: { p2: 6 }, cashCounted: 5600, customers: 5, crowd: 3, memo: 'よい' });
+  await M.closeEvent(ev.id, { leftovers: { p2: 6 }, registerTotal: 1500, customers: 5, crowd: 3, memo: 'よい' });
   const c = db.get('events', ev.id);
   eq(c.status, 'closed'); ok(c.closedAt);
   const l1 = db.get('lines', ev.id + ':p1'), l2 = db.get('lines', ev.id + ':p2');
@@ -119,7 +119,7 @@ test('closeEvent と eventSummary の金額', async () => {
   const s = M.eventSummary(ev.id);
   eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 400, 1000, 500, -500]);
   near(s.hours, 5); near(s.timeWage, -500 / 7.5); near(s.perHour, -500 / 7.5); near(s.perOpenHour, -100);
-  eq([s.customers, s.perCustomer, s.cashExpected, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 5600, 7, 100, 0]);
+  eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, 100, 0]);
   const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 600]);
 });
 test('出店料 percent / both', async () => {
@@ -155,7 +155,7 @@ test('CSV: 書き出し4種', async () => {
   await M.closeEvent(ev.id, {});
   for (const f of [IO.eventsCSV, IO.salesCSV, IO.productsCSV, IO.expensesCSV]) ok(f().startsWith('﻿'));
   ok(IO.eventsCSV().includes('朝市,10:00,15:00,締め済み'));
-  ok(IO.salesCSV().includes('2026-11-28,10:30,朝市,パン,2,300,600,現金'));
+  ok(IO.salesCSV().includes('2026-11-28,10:30,朝市,パン,2,300,600,1個ずつ'));
   ok(IO.productsCSV().includes('パン'));
   const p = IO.sheetPayload(await db.exportAll());
   eq(Object.keys(p.tables), ['出店', '商品別', '販売明細', '経費']); ok(JSON.parse(p.backup).version === 1);

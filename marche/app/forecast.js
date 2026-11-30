@@ -44,14 +44,17 @@ export function normInv(p) {
 // ---------- 時間帯プロファイル ----------
 const BINS = 10;
 // 開場〜閉場を 0..1 としたときの累積の売れ方。salesTimes が足りなければ一様。
-export function buildProfile(rows, open, close) {
-  const span = close - open;
+// oc: 行ごとの [開場, 閉場](全体のプロファイルで会場ごとの時間を割合にそろえるとき)
+export function buildProfile(rows, open, close, oc) {
   const h = new Array(BINS).fill(0);
   let n = 0;
-  if (span > 0) {
-    for (const r of rows) for (const t of (r.salesTimes || [])) {
+  for (const r of rows) {
+    const [o, c] = oc ? oc(r) : [open, close];
+    const span = c - o;
+    if (!(span > 0)) continue;
+    for (const t of (r.salesTimes || [])) {
       const m = mins(t); if (m == null) continue;
-      h[clamp(Math.floor((m - open) / span * BINS), 0, BINS - 1)]++; n++;
+      h[clamp(Math.floor((m - o) / span * BINS), 0, BINS - 1)]++; n++;
     }
   }
   // 一様な事前分布を少し足して滑らかに(サンプルが少ないと一様に近づく)
@@ -112,6 +115,9 @@ function getCtx(rows, markets) {
   const byMarket = new Map();
   for (const r of rows) { if (!byMarket.has(r.marketId)) byMarket.set(r.marketId, []); byMarket.get(r.marketId).push(r); }
   const profiles = new Map();
+  // 全体の時間帯プロファイル(その会場に時刻つき記録が無いときの代わり)。会場ごとの開場〜閉場の割合でそろえる
+  const ocOf = r => { const [o, c] = marketTimes(mk.get(r.marketId)); return o != null ? [o, c] : [10 * 60, 10 * 60 + Math.max(1, r.hours || 5) * 60]; };
+  const globalF = buildProfile(rows, 0, 0, ocOf);
   for (const [id, rs] of byMarket) {
     let [o, c] = marketTimes(mk.get(id));
     if (o == null) { // 売上時刻の最小〜最大から推定
@@ -119,7 +125,9 @@ function getCtx(rows, markets) {
       if (ts.length) { o = Math.floor(Math.min(...ts) / 60) * 60; c = Math.ceil((Math.max(...ts) + 1) / 60) * 60; if (c <= o) c = o + 300; }
       else { o = 10 * 60; c = 15 * 60; }
     }
-    profiles.set(id, { open: o, close: c, f: buildProfile(rs, o, c) });
+    // プロファイル = その会場の時刻つき記録 → 無ければ全体 → それも無ければ一様
+    const own = buildProfile(rs, o, c);
+    profiles.set(id, { open: o, close: c, f: own.n > 0 ? own : (globalF.n > 0 ? globalF : uniformProfile) });
   }
   const dem = new Map(); // row -> demand
   // 同じ会場・商品の、その回より前の「完売でない回」の最大売れ数(実需の伸ばしの上限に使う)

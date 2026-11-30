@@ -1,14 +1,14 @@
 import { test, eq, ok, near } from './harness.mjs';
 import { trueDemand, buildProfile, recommend, recommendAll, accuracy, targetFill } from '../app/forecast.js';
-import { aggregate, pivot, topLists, monthCompare, DIMENSIONS, METRICS } from '../app/analytics.js';
-import { genEvents, makeRow, rng, PRODUCTS, MARKETS, weatherOf } from './synth.mjs';
+import { aggregate, pivot, topLists, monthCompare, DIMENSIONS, METRICS, availableDimensions } from '../app/analytics.js';
+import { genEvents, makeRow, toAggRow, rng, PRODUCTS, MARKETS, weatherOf } from './synth.mjs';
 
 const settings = { serviceLevelCap: 0.95 };
 const salv = p => (p.leftoverValue === 'next' ? p.cost : p.leftoverValue === 'discount' ? p.discountPrice : 0);
 const mm = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
 
 // 履歴に沿った逐次シミュレーション(推奨→持参→結果→履歴に追加)
-export function simulate(seed = 7, noise = 0.2, fromDate = '2025-01-01') {
+export function simulate(seed = 7, noise = 0.2, fromDate = '2025-01-01', aggOnly = false) {
   const evs = genEvents({ seed, noise }); const r = rng(seed + 100);
   const hist = [];
   const mk = () => ({ n: 0, fill: 0, left: 0, sold: 0, profit: 0, tgt: 0 });
@@ -17,7 +17,7 @@ export function simulate(seed = 7, noise = 0.2, fromDate = '2025-01-01') {
     const rows = [];
     for (const p of PRODUCTS) {
       const rec = recommend({ product: p, market: ev.market, event: { date: ev.date, marketId: ev.marketId }, rows: hist, markets: MARKETS, weather: weatherOf(ev), settings });
-      const row = makeRow(ev, p, rec.qty, r); row.recommended = rec.qty; rows.push(row);
+      const row = aggOnly ? toAggRow(makeRow(ev, p, rec.qty, r)) : makeRow(ev, p, rec.qty, r); row.recommended = rec.qty; rows.push(row);
       if (ev.date >= fromDate) {
         const D = ev.D[p.id];
         const lp = hist.filter(h => h.marketId === ev.marketId && h.productId === p.id).pop();
@@ -34,6 +34,13 @@ if (process.env.BRAIN_REPORT) {
   SIMS.forEach(({ st }, i) => {
     const f = s => ({ 充足率: (s.fill / s.n).toFixed(3), 平均余り: (s.left / s.n).toFixed(2), 平均売れ: (s.sold / s.n).toFixed(2), 利益: Math.round(s.profit) });
     console.log('seed', [7, 8, 9][i], '目標', (st.rec.tgt / st.rec.n).toFixed(3), 'rec', JSON.stringify(f(st.rec)), '前回同数', JSON.stringify(f(st.prev)));
+  });
+}
+const AGG_SIMS = [7, 8, 9].map(s => simulate(s, 0.2, '2025-01-01', true));
+if (process.env.BRAIN_REPORT) {
+  AGG_SIMS.forEach(({ st }, i) => {
+    const f = s => ({ 充足率: (s.fill / s.n).toFixed(3), 平均余り: (s.left / s.n).toFixed(2), 平均売れ: (s.sold / s.n).toFixed(2), 利益: Math.round(s.profit) });
+    console.log('AGG seed', [7, 8, 9][i], '目標', (st.rec.tgt / st.rec.n).toFixed(3), 'rec', JSON.stringify(f(st.rec)), '前回同数', JSON.stringify(f(st.prev)));
   });
 }
 const HIST = SIMS[0].hist;
@@ -70,6 +77,28 @@ test('打ち切り補正: asks が下限・上限は sold×1.6(過去の完売�
   eq(trueDemand({ ...row, soldOutAt: '2025-05-03T14:59:00', asks: 0 }, { open: 600, close: 900 }).demand <= 10.5, true);
 });
 
+test('時間帯プロファイル: 会場の時刻つき記録 → 無ければ全体 → 無ければ一様', () => {
+  const o = mm('10:00'), c = mm('15:00');
+  const t = h => new Date(2026, 4, 3, h, 0).toISOString();
+  const withTimes = (id, hs) => ({ marketId: id, salesTimes: hs.map(t) });
+  // 会場 A だけ時刻つき(午前に偏り)。B はゼロ
+  const rows = [withTimes('A', Array(40).fill(10)), { marketId: 'B', salesTimes: [] }];
+  const G = buildProfile(rows, 0, 0, r => [o, c]);
+  ok(G.n === 40);
+  ok(G(0.3) > 0.6, '全体の偏りが出る ' + G(0.3));
+  eq(buildProfile([{ marketId: 'B', salesTimes: [] }], o, c).n, 0);
+});
+test('打ち切り補正: 時刻つき記録ゼロで売り切れ時刻だけ → 一様に伸ばす(開場10〜閉場15、12:30 完売 = 半分)', () => {
+  const row = { sold: 10, planned: 10, leftover: 0, asks: 0, hours: 5, soldOutAt: new Date(2026, 4, 3, 12, 30).toISOString(), salesTimes: [], hasTimes: false };
+  const d = trueDemand(row, { open: 600, close: 900 });
+  eq(d.censored, true); near(d.demand, 16, 0.5);   // share=0.5 だが上限 sold×1.6
+  // recommend 経由(rows に時刻つき記録なし)でも落ちずに数が出る
+  const mk = (d2, planned, sold, out) => ({ eventId: 'e' + d2, date: d2, marketId: 'm', productId: 'p', planned, sold, soldIncludingSets: sold, leftover: planned - sold, soldOutAt: out || null, asks: 0, hours: 5, salesTimes: [], hasTimes: false, category: 'x', price: 300, cost: 100 });
+  const rows = [mk('2026-09-06', 10, 10, new Date(2026, 8, 6, 12, 30).toISOString()), mk('2026-09-20', 10, 8), mk('2026-10-04', 10, 10, new Date(2026, 9, 4, 13, 0).toISOString())];
+  const r = recommend({ product: { id: 'p', price: 300, cost: 100, category: 'x' }, market: { id: 'm', openTime: '10:00', closeTime: '15:00' }, event: { date: '2026-11-01', marketId: 'm' }, rows, markets: [], weather: null, settings });
+  ok(r.qty >= 10 && r.qty <= 20, '推奨 ' + r.qty);
+});
+
 // ---- (2) 逐次シミュレーション ----
 test('逐次: 充足率が目標の ±10pt、余りは前回と同数より少ない', () => {
   for (const { st } of SIMS) {
@@ -77,6 +106,16 @@ test('逐次: 充足率が目標の ±10pt、余りは前回と同数より少�
     ok(Math.abs(fill - tgt) <= 0.10, `充足率 ${fill} 目標 ${tgt}`);
     ok(st.rec.left < st.prev.left, `余り 推奨 ${st.rec.left / st.rec.n} 前回同数 ${st.prev.left / st.prev.n}`);
     ok(st.rec.profit > st.prev.profit, '利益も前回同数より上');
+  }
+});
+
+test('逐次(まとめ販売+売り切れ時刻だけ): 時刻つき記録ゼロでも充足率は目標の ±12pt、余り・利益は前回同数より良い', () => {
+  for (const { st, hist } of AGG_SIMS) {
+    ok(hist.every(r => !r.salesTimes.length && r.hasTimes === false));
+    const fill = st.rec.fill / st.rec.n, tgt = st.rec.tgt / st.rec.n;
+    ok(Math.abs(fill - tgt) <= 0.12, `充足率 ${fill} 目標 ${tgt}`);
+    ok(st.rec.left < st.prev.left, '余り');
+    ok(st.rec.profit > st.prev.profit, '利益');
   }
 });
 
@@ -209,4 +248,18 @@ test('pivot と topLists と monthCompare', () => {
   const mc = monthCompare(HIST, '2025-06');
   ok(mc.thisMonth.revenue > 0 && mc.lastYearSameMonth.revenue > 0 && Math.abs(mc.ratio - mc.thisMonth.revenue / mc.lastYearSameMonth.revenue) < 1e-9);
   eq(monthCompare(HIST, '2024-06').ratio, null);
+});
+
+test('availableDimensions: hasTimes の行が無ければ時間帯を外す', () => {
+  ok(availableDimensions([{ hasTimes: true }]).some(d => d.key === 'hour'));
+  ok(!availableDimensions([{ hasTimes: false }, {}]).some(d => d.key === 'hour'));
+  eq(availableDimensions([]).length, DIMENSIONS.length - 1);
+});
+test('客数・客単価は customers のある出店だけで計算し、件数が少なければ参考値', () => {
+  const mk = (id, customers, revenue) => ({ eventId: id, date: '2026-01-01', productId: 'p', category: 'c', season: 'winter', price: 100, cost: 50, planned: 10, sold: 5, leftover: 5, waste: 0, soldOutAt: null, asks: 0, revenue, profit: revenue / 2, customers, hours: 5, salesTimes: [], hasTimes: false });
+  const rows = [mk('a', 10, 1000), mk('b', null, 5000), mk('c', 20, 2000)];
+  const pc = aggregate(rows, { dim: 'season', metric: 'perCustomer' })[0];
+  eq([pc.value, pc.customerEvents, pc.note], [100, 2, '参考値']);
+  eq(aggregate(rows, { dim: 'season', metric: 'customers' })[0].value, 30);
+  eq(aggregate(rows, { dim: 'hour', metric: 'items' }), []);
 });
