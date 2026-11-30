@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DEFAULT_BASE = '1.2.0';
+export const DEFAULT_BASE = '1.3.0';
 const VERSION_RE = /const VERSION\s*=\s*'([^']*)'/;
 
 export function parseFiles(sw) {
