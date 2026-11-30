@@ -68,7 +68,7 @@ export function close(root, id) {
       h('div', { class: 'lab' }, '混み具合'), chips([[1, '1 すいていた'], [2, '2'], [3, '3 ふつう'], [4, '4'], [5, '5 大にぎわい']].map(([v, l]) => ({ value: v, label: l })), crowd, v => { crowd = v; }, { cls: 'crowd' }), field('メモ', memo)));
 
     box.append(h('section', { class: 'card' }, h('h2', null, '4. 準備・移動・片付け(分)'), h('p', { class: 'hint' }, '時給の計算に使います。前回の値が入っています。わからなければ空でも大丈夫です。'),
-      h('div', { class: 'three' }, field('準備', mPrep), field('移動(行き+帰り)', mTravel), field('片付け', mClean))));
+      h('div', { class: 'three' }, field('準備', mPrep), field('移動(片道)', mTravel), field('片付け', mClean))));
 
     // 経費
     const exBox = h('div'); const drawEx = () => {
