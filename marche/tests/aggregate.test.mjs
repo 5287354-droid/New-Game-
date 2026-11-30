@@ -44,7 +44,7 @@ test('締め: 売れた数 = 持参 − 残り。1商品1件のまとめ販売�
   const s = M.eventSummary(ev.id);
   eq([s.sales, s.items, s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.soldOutCount], [4000, 15, 12, 333, 3000, -1000, 1]);
   eq([s.cashExpected, s.cashDiff, s.ticketCount], [undefined, undefined, undefined]);
-  eq(db.all('stock').length, 0);
+  eq(db.all('stock').map(r => [r.id, r.qty]).sort(), [['p2', 3]]);   // 3.0: 売れ残り(p2 の 3 個)が在庫に戻る
   eq(db.get('events', ev.id).cancelled, false);
 });
 test('締め直し: 古いまとめ販売を消して作り直す(単価は最初のまま)。0個なら販売を作らない', async () => {

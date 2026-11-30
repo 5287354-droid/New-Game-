@@ -6,7 +6,7 @@ export const DIMENSIONS = [
   { key: 'season', label: '季節' }, { key: 'month', label: '月' }, { key: 'market', label: 'マルシェ' },
   { key: 'weekday', label: '曜日' }, { key: 'dayType', label: '平日・土日祝' }, { key: 'weather', label: '天気' },
   { key: 'tempBand', label: '気温' }, { key: 'hour', label: '時間帯' }, { key: 'product', label: '商品' },
-  { key: 'category', label: '種類' }, { key: 'crowd', label: '客足' }, { key: 'year', label: '年' },
+  { key: 'category', label: '種類' }, { key: 'crowd', label: '客足' }, { key: 'year', label: '年' }, { key: 'organizer', label: '主催者' },
 ];
 // 分析で選べる切り口。時間帯は、1個ずつの記録(hasTimes)が1件でもあるときだけ
 export function availableDimensions(rows) {
@@ -17,7 +17,7 @@ export const METRICS = [
   { key: 'revenue', label: '売上', unit: '円' }, { key: 'items', label: '売れた数', unit: '個' }, { key: 'profit', label: '利益', unit: '円' },
   { key: 'customers', label: '客数', unit: '人' }, { key: 'perCustomer', label: '客単価', unit: '円' }, { key: 'perHour', label: '時給', unit: '円' },
   { key: 'soldOutRate', label: '完売率', unit: '%' }, { key: 'leftoverRate', label: '余り率', unit: '%' }, { key: 'wasteYen', label: '廃棄額', unit: '円' },
-  { key: 'events', label: '出店数', unit: '回' },
+  { key: 'sellRate', label: '販売率', unit: '%' }, { key: 'events', label: '出店数', unit: '回' },
 ];
 
 const SEASON_ORDER = ['spring', 'summer', 'autumn', 'winter'];
@@ -44,6 +44,7 @@ function keysOf(r, dim) {
     case 'product': return [[r.productId ?? NONE, null]];
     case 'category': return [[r.category || NONE, null]];
     case 'crowd': return [[r.crowd ?? NONE, null]];
+    case 'organizer': return [[r.organizer || NONE, null]];
     case 'year': return [[r.date ? +r.date.slice(0, 4) : NONE, null]];
     case 'hour': {
       const c = new Map();
@@ -90,12 +91,13 @@ function passFilter(r, f = {}) {
 // entries: [{row, cnt}] → 指標の値。出店単位の指標は eventId でまとめてから。
 function computeMetric(entries, metric) {
   const ev = new Map();
-  let revenue = 0, items = 0, profit = 0, lines = 0, soldOut = 0, planned = 0, leftover = 0, waste = 0;
+  let revenue = 0, items = 0, profit = 0, lines = 0, soldOut = 0, planned = 0, leftover = 0, waste = 0, soldAll = 0;
   for (const { row: r, cnt } of entries) {
     let rev = r.revenue || 0, it = r.sold || 0, pf = r.profit || 0;
     if (cnt != null) { it = cnt; rev = cnt * (r.price || 0); pf = cnt * ((r.price || 0) - (r.cost || 0)); }
     revenue += rev; items += it; profit += pf;
     lines++; if (r.soldOutAt) soldOut++;
+    soldAll += r.soldIncludingSets ?? r.sold ?? 0;
     planned += r.planned || 0; leftover += r.leftover || 0; waste += (r.waste || 0) * (r.cost || 0);
     let e = ev.get(r.eventId);
     if (!e) { e = { profit: 0, hours: r.hours || 0, customers: r.customers ?? null, cost: r.eventCost || 0, rev: 0 }; ev.set(r.eventId, e); }
@@ -118,6 +120,7 @@ function computeMetric(entries, metric) {
       const h = w.reduce((a, e) => a + e.hours, 0);
       return h ? Math.round(w.reduce((a, e) => a + e.profit - e.cost, 0) / h) : 0;
     }
+    case 'sellRate': return planned ? soldAll / planned : 0;
     case 'soldOutRate': return lines ? soldOut / lines : 0;
     case 'leftoverRate': return planned ? leftover / planned : 0;
     case 'wasteYen': return Math.round(waste);
@@ -221,4 +224,55 @@ export function monthCompare(rows, ym) {
   };
   const thisMonth = sum(ym), last = sum(prev);
   return { thisMonth, lastYearSameMonth: last, ratio: last.revenue > 0 ? thisMonth.revenue / last.revenue : null };
+}
+
+// ---------- 3.0 のレポート(行 = historyRows) ----------
+const ymOf = d => String(d || '').slice(0, 7);
+// 出店ごとにまとめる。売上金額は行の eventSalesAmount(入力があればそれ、無ければアプリの計算)。無い行は商品の売上の合計
+function perEvent(rows) {
+  const m = new Map();
+  for (const r of rows || []) {
+    let e = m.get(r.eventId);
+    if (!e) { e = { eventId: r.eventId, date: r.date, eventName: r.eventName || '', organizer: r.organizer || '', marketId: r.marketId, accounts: r.accounts ?? r.customers ?? null,
+      amount: typeof r.eventSalesAmount === 'number' ? r.eventSalesAmount : null, sumRev: 0 }; m.set(r.eventId, e); }
+    e.sumRev += r.revenue || 0;
+  }
+  for (const e of m.values()) { e.revenue = e.amount !== null ? e.amount : e.sumRev; delete e.amount; delete e.sumRev; }
+  return [...m.values()];
+}
+const avg = (a, f) => { const v = a.map(f).filter(x => x !== null && x !== undefined); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
+const soldOf = r => r.soldIncludingSets ?? r.sold ?? 0;
+
+// 商品ごと: 平均販売数・完売回数・販売率・出店数(平均販売数の多い順)
+export function productReport(rows) {
+  const g = new Map();
+  for (const r of rows || []) { if (!g.has(r.productId)) g.set(r.productId, []); g.get(r.productId).push(r); }
+  return [...g].map(([productId, rs]) => {
+    const events = new Set(rs.map(r => r.eventId)).size;
+    const sold = rs.reduce((a, r) => a + soldOf(r), 0), planned = rs.reduce((a, r) => a + (r.planned || 0), 0);
+    const soldOutCount = rs.filter(r => r.soldOutAt || (r.planned > 0 && r.leftover === 0)).length;
+    return { productId, events, sold, planned, avgSold: events ? sold / events : 0, soldOutCount, sellRate: planned > 0 ? sold / planned : null };
+  }).sort((a, b) => b.avgSold - a.avgSold);
+}
+// 月別(古い順): 売上・会計数・出店回数
+export function monthlyReport(rows) {
+  const g = new Map();
+  for (const e of perEvent(rows)) { const k = ymOf(e.date); if (!g.has(k)) g.set(k, []); g.get(k).push(e); }
+  return [...g].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([month, es]) => ({
+    month, events: es.length, revenue: es.reduce((a, e) => a + e.revenue, 0), accounts: es.reduce((a, e) => a + (e.accounts > 0 ? e.accounts : 0), 0),
+  }));
+}
+// 主催者ごと(平均売上の多い順): 平均売上・平均会計数(会計数が入っている出店だけで平均)・出店数。主催者なしは '' にまとめる
+export function organizerReport(rows) {
+  const g = new Map();
+  for (const e of perEvent(rows)) { const k = e.organizer || ''; if (!g.has(k)) g.set(k, []); g.get(k).push(e); }
+  return [...g].map(([organizer, es]) => ({
+    organizer, events: es.length, revenue: es.reduce((a, e) => a + e.revenue, 0), avgRevenue: es.reduce((a, e) => a + e.revenue, 0) / es.length,
+    avgAccounts: avg(es.filter(e => e.accounts > 0), e => e.accounts),
+  })).sort((a, b) => b.avgRevenue - a.avgRevenue);
+}
+// 出店ごとの売上・会計数(日付の古い順)
+export function eventCompare(rows) {
+  return perEvent(rows).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.eventId < b.eventId ? -1 : 1)))
+    .map(e => ({ eventId: e.eventId, date: e.date, eventName: e.eventName, organizer: e.organizer, marketId: e.marketId, revenue: e.revenue, accounts: e.accounts }));
 }

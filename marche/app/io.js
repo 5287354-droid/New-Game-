@@ -1,7 +1,7 @@
 // io.js — CSV/JSON 書き出し、バックアップ復元、Excel/CSV 取り込み、Googleスプレッドシート送信
 import { db } from './db.js';
 import { uid, weekdayOf, WEEKDAY_LABEL, hhmmOf, WEATHER_CODE_OF_LABEL, toISODate, nowISO } from './util.js';
-import { eventSummary, salesOf, linesOf } from './model.js';
+import { eventSummary, salesOf, linesOf, migrateV4 } from './model.js';
 
 let _fetch = null;
 export function setFetch(fn) { _fetch = fn; }
@@ -28,18 +28,18 @@ export function tableEvents() {
     const s = eventSummary(ev.id);
     const w = ev.weather || {};
     return {
-      date: ev.date, wd: WEEKDAY_LABEL[weekdayOf(ev.date)], market: mname(ev.marketId), start: ev.startTime, end: ev.endTime,
+      date: ev.date, eventName: ev.eventName || '', organizer: ev.organizer || '', wd: WEEKDAY_LABEL[weekdayOf(ev.date)], market: mname(ev.marketId), start: ev.startTime, end: ev.endTime,
       status: { planned: '予定', live: '出店中', closed: '締め済み' }[ev.status] || ev.status,
-      weather: w.label || '', tMax: w.tMax ?? '', tMin: w.tMin ?? '', precip: w.precip ?? '', crowd: ev.crowd ?? '', customers: ev.customers ?? '',
+      weather: w.label || '', tMax: w.tMax ?? '', tMin: w.tMin ?? '', precip: w.precip ?? '', crowd: ev.crowd ?? '', customers: ev.customers ?? '', salesAmount: s.salesAmount, sellRate: s.sellRate === null ? '' : Math.round(s.sellRate * 1000) / 10,
       sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', cost: s.cost, fee: s.fee, expenses: s.expenses, profit: s.profit,
       wage: s.timeWage === null ? '' : Math.round(s.timeWage), memo: ev.memo || '',
     };
   });
   return { name: '出店', rows, columns: [
-    { key: 'date', label: '日付' }, { key: 'wd', label: '曜日' }, { key: 'market', label: 'マルシェ' }, { key: 'start', label: '開始' }, { key: 'end', label: '終了' },
+    { key: 'date', label: '日付' }, { key: 'eventName', label: 'イベント名' }, { key: 'organizer', label: '主催者' }, { key: 'wd', label: '曜日' }, { key: 'market', label: 'マルシェ' }, { key: 'start', label: '開始' }, { key: 'end', label: '終了' },
     { key: 'status', label: '状態' }, { key: 'weather', label: '天気' }, { key: 'tMax', label: '最高気温' }, { key: 'tMin', label: '最低気温' }, { key: 'precip', label: '降水量' },
-    { key: 'crowd', label: '人出' }, { key: 'customers', label: '客数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'cost', label: '原価' }, { key: 'fee', label: '出店料' },
-    { key: 'expenses', label: '経費' }, { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'memo', label: 'メモ' }] };
+    { key: 'crowd', label: '人出' }, { key: 'customers', label: '会計数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'cost', label: '原価' }, { key: 'fee', label: '出店料' },
+    { key: 'expenses', label: '経費' }, { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'salesAmount', label: '売上金額' }, { key: 'sellRate', label: '販売率(%)' }, { key: 'memo', label: 'メモ' }] };
 }
 export function tableSales() {
   const rows = [];
@@ -74,12 +74,30 @@ export function tableExpenses() {
   return { name: '経費', rows, columns: [
     { key: 'date', label: '日付' }, { key: 'market', label: 'マルシェ' }, { key: 'category', label: '区分' }, { key: 'amount', label: '金額' }, { key: 'memo', label: 'メモ' }] };
 }
+export function tablePeople() {
+  const rows = db.all('people').sort((a, b) => (a.name < b.name ? -1 : 1)).map(p => {
+    const vs = db.where('visits', v => v.personId === p.id).sort((a, b) => (a.date < b.date ? 1 : -1));
+    return { name: p.name, traits: p.traits || '', memo: p.memo || '', favorite: p.favorite ? '★' : '', visits: vs.length, last: vs.length ? vs[0].date : '', createdAt: p.createdAt || '' };
+  });
+  return { name: 'お客様', rows, columns: [
+    { key: 'name', label: '名前' }, { key: 'traits', label: '特徴' }, { key: 'memo', label: 'メモ' }, { key: 'favorite', label: 'お気に入り' },
+    { key: 'visits', label: '会った回数' }, { key: 'last', label: '最後に会った日' }] };
+}
+export function tableWords() {
+  const rows = db.all('words').sort((a, b) => (a.date < b.date ? -1 : 1)).map(w => {
+    const ev = w.eventId ? db.get('events', w.eventId) : null;
+    return { date: w.date, text: w.text, person: w.personName || '', event: ev ? (ev.eventName || mname(ev.marketId)) : '', episode: w.episode || '', favorite: w.favorite ? '★' : '' };
+  });
+  return { name: 'ことば', rows, columns: [
+    { key: 'date', label: '日付' }, { key: 'text', label: 'ことば' }, { key: 'person', label: '相手' }, { key: 'event', label: '出店' },
+    { key: 'episode', label: '出来事' }, { key: 'favorite', label: 'お気に入り' }] };
+}
 export const csvOf = t => toCSV(t.rows, t.columns);
 export const eventsCSV = () => csvOf(tableEvents());
 export const salesCSV = () => csvOf(tableSales());
 export const productsCSV = () => csvOf(tableProducts());
 export const expensesCSV = () => csvOf(tableExpenses());
-export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], expenses: ['経費', tableExpenses] };
+export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], expenses: ['経費', tableExpenses], people: ['お客様', tablePeople], words: ['ことば', tableWords] };
 
 // ---------- ファイル保存 (DOM は関数の中でだけ触る) ----------
 export async function saveFile(filename, content, mime = 'text/plain') {
@@ -133,6 +151,7 @@ export async function inspectBackup(text) {
 export async function restoreFromText(text, { mode = 'replace' } = {}) {
   const dump = parseBackup(text);
   await db.importAll(dump, { mode });   // replace は 1 トランザクション+直前に自動スナップショット
+  try { await migrateV4({ force: true }); } catch (e) { /* 次回起動で再実行される */ }   // 2.x のバックアップ(旧 stock 行・出店の新項目)を 3.0 の形に
   return countsOf(dump.data);
 }
 export async function restoreFromFile(file, opts) { return restoreFromText(await readText(file), opts); }
@@ -151,6 +170,8 @@ function decodeText(u8) {
 const norm = s => String(s ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 export const IMPORT_FIELDS = [
   { key: 'date', label: '日付', re: /日付|年月日|出店日|開催日|日にち|日程|^日$|date|day/ },
+  { key: 'eventName', label: 'イベント名', re: /イベント名|催事名|行事名|開催名|event/ },
+  { key: 'organizer', label: '主催者', re: /主催|運営|organizer/ },
   { key: 'market', label: 'マルシェ名', re: /マルシェ|会場|場所|出店先|イベント|開催地|店舗|market|venue/ },
   { key: 'product', label: '商品名', re: /商品|品名|品目|メニュー|アイテム|product|item/ },
   { key: 'price', label: '単価', re: /単価|価格|値段|売価|定価|price/ },
@@ -161,6 +182,7 @@ export const IMPORT_FIELDS = [
   { key: 'cost', label: '原価', re: /原価|仕入値|仕入れ値|cost/ },
   { key: 'weather', label: '天気', re: /天気|天候|weather/ },
   { key: 'fee', label: '出店料', re: /出店料|参加費|参加料|fee/ },
+  { key: 'accounts', label: '会計数', re: /会計数|会計|客数|来客|accounts/ },
   { key: 'memo', label: 'メモ', re: /メモ|備考|コメント|感想|ひとこと|note|memo|remark/ },
 ];
 export function guessColumns(columns) {
@@ -252,13 +274,16 @@ function planImport(rows, map) {
     const pname = ptxt || '(売上合計)';
     const k = date + '|' + mname + '|' + pname;
     let g = groups.get(k);
-    if (!g) { g = { date, market: mname, product: pname, sold: null, revenue: null, price: null, leftover: null, planned: null, cost: null, fee: null, weather: null, memo: [], rows: 0 }; groups.set(k, g); }
+    if (!g) { g = { date, market: mname, eventName: '', organizer: '', accounts: null, product: pname, sold: null, revenue: null, price: null, leftover: null, planned: null, cost: null, fee: null, weather: null, memo: [], rows: 0 }; groups.set(k, g); }
     const add = (a, b) => (b === null ? a : (a === null ? b : a + b));
     g.sold = add(g.sold, sold); g.revenue = add(g.revenue, revenue); g.leftover = add(g.leftover, leftover); g.planned = add(g.planned, planned);
     if (g.price === null && price !== null) g.price = price;
     if (g.cost === null) g.cost = parseNum(get(r, 'cost'));
     if (g.fee === null) g.fee = parseNum(get(r, 'fee'));
     const w = parseWeatherText(get(r, 'weather')); if (w && !g.weather) g.weather = w;
+    const en = String(get(r, 'eventName') ?? '').trim(); if (en && !g.eventName) g.eventName = en;
+    const og = String(get(r, 'organizer') ?? '').trim(); if (og && !g.organizer) g.organizer = og;
+    const ac = parseNum(get(r, 'accounts')); if (ac !== null && g.accounts === null) g.accounts = Math.max(0, Math.round(ac));
     const memo = String(get(r, 'memo') ?? '').trim(); if (memo && !g.memo.includes(memo)) g.memo.push(memo);
     g.rows++;
   }
@@ -322,7 +347,7 @@ export async function applyImport(rows, map) {
     const ek = m.id + '|' + g.date;
     let ev = eventCache.get(ek);
     if (!ev) {
-      ev = await db.put('events', { id: uid(), marketId: m.id, date: g.date, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
+      ev = await db.put('events', { id: uid(), marketId: m.id, date: g.date, eventName: g.eventName || '', organizer: g.organizer || '', checks: {}, review: null, startTime: m.openTime, endTime: m.closeTime, status: 'closed', applyDeadline: null, feePaid: true,
         weather: null, crowd: null, customers: null, booth: '', memo: '', photos: [], registerTotal: null,
         minutes: { prep: 0, travel: 0, sell: 0, cleanup: 0 }, closedAt: nowISO(), imported: true, fee: g.fee !== null ? Math.max(0, g.fee) : 0 });
       eventCache.set(ek, ev); res.events++;
@@ -330,6 +355,9 @@ export async function applyImport(rows, map) {
     const memo = g.memo.join(' / ');
     const ev2 = { ...ev };
     if (g.weather && !ev2.weather) ev2.weather = g.weather;
+    if (g.eventName && !ev2.eventName) ev2.eventName = g.eventName;
+    if (g.organizer && !ev2.organizer) ev2.organizer = g.organizer;
+    if (g.accounts !== null && (ev2.customers === null || ev2.customers === undefined)) ev2.customers = g.accounts;
     if (g.fee !== null) ev2.fee = Math.max(0, g.fee);
     else if (typeof ev2.fee !== 'number') ev2.fee = 0;
     if (memo && !(ev2.memo || '').includes(memo)) ev2.memo = ev2.memo ? ev2.memo + ' / ' + memo : memo;
@@ -357,7 +385,7 @@ export async function applyImport(rows, map) {
 // ---------- Googleスプレッドシート送信 ----------
 export function sheetPayload(dump) {
   const tables = {};
-  for (const t of [tableEvents(), tableProducts(), tableSales(), tableExpenses()]) {
+  for (const t of [tableEvents(), tableProducts(), tableSales(), tableExpenses(), tablePeople(), tableWords()]) {
     tables[t.name] = [t.columns.map(c => c.label), ...t.rows.map(r => t.columns.map(c => (r[c.key] === undefined ? '' : r[c.key])))];
   }
   return { kind: 'marche-cho', version: 1, sentAt: new Date().toISOString(), tables, backup: JSON.stringify(dump) };

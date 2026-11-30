@@ -1,10 +1,11 @@
 // db.js — 保存。IndexedDB(本番) / メモリ(テスト)。全ストアを読み込んでメモリにも持つ。
 // 書き込みはまず保存先に書き、成功してからキャッシュを変える(失敗したら reject・キャッシュはそのまま)。
-export const STORES = ['products', 'markets', 'events', 'lines', 'sales', 'expenses', 'stock', 'settings'];
+export const STORES = ['products', 'markets', 'events', 'lines', 'sales', 'expenses', 'stock', 'settings',
+  'stockLog', 'people', 'visits', 'words'];   // 3.0: 在庫の動き・お客様・来店・宝物のことば
 export const SNAP_STORE = 'snapshots';          // 自動退避(バックアップの書き出しには含めない)
 const ALL_STORES = [...STORES, SNAP_STORE];
 const DB_NAME = 'marche-cho';
-const DB_VERSION = 2;                           // 2: snapshots ストアを追加(既存データはそのまま)
+const DB_VERSION = 3;                           // 2: snapshots ストア / 3: stockLog・people・visits・words ストア(既存データはそのまま)
 const KEEP_SNAPSHOTS = 5;
 const CHANNEL = 'marche-db';
 
@@ -13,6 +14,7 @@ export function defaultSettings() {
     id: 'app',
     seasons: { spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11], winter: [12, 1, 2] },
     sheetUrl: '', shopName: 'ihatov', serviceLevelCap: 0.95, helperMode: false, cashStartDefault: 0,
+    checklistItems: ['テント', 'テーブル', '什器', 'レジ', '釣り銭', '包装資材', '値札・POP', '保冷バッグ'],
   };
 }
 

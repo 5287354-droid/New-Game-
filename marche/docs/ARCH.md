@@ -1,4 +1,6 @@
-# ihatov マルシェ帳 — 設計の取り決め(全班共通)
+# Ihatov 出店記録(旧 ihatov マルシェ帳) — 設計の取り決め(全班共通)
+
+3.0 の仕様は docs/SPEC3.md。データ・API の 3.0 での変更は末尾の「3.0 のデータと API」にまとめた(画面班はそこを見る)。
 
 仕様書: https://claude.ai/artifact/JiSXf9HW2BHok3ru5KHvHV (要点はこのファイルに写してある)
 
@@ -40,7 +42,7 @@ marche/
 - `lines` (出店×商品): `id = eventId + ':' + productId`, `{id, eventId, productId, planned, recommended, recReason, leftover (null=未入力), waste, soldOutAt (ISO|null), asks (欠品の声の回数), discount, soldOutManual?:bool(売り切れ印を手で付けた。自動で外れない)}`
 - `sales` (1会計1商品1行): `{id, eventId, productId, qty, unitPrice, unitCost, at, aggregate?:true, pay?, ticket?}`(unitCost が無い旧データは今の原価で補う)。新仕様の出店は締めで商品ごとに 1 件の **まとめ販売** `{id:'agg:'+lineId, aggregate:true, qty=持参−残り, at=売り切れ時刻 or 閉場時刻}` だけ。1 個ずつの記録(pay/ticket つき)は古い出店にだけ残り、集計はそのまま使う。取り込みの販売も aggregate:true+imported:true
 - `expenses`: `{id, eventId|null, date, category:'出店料'|'交通費'|'駐車場'|'資材'|'仕入れ'|'その他', amount, memo, paidCash?:bool(現金で払った), receipt?(dataURL 縮小)}`
-- `stock`: 在庫管理は外した(2026-11-30)。ストアは残すが使わない。締めても入れない。古い記録は消さない
+- `stock`: 3.0 で戻した。**商品ごと 1 行** `{id: productId, productId, qty, updatedAt}`(2.x の旧行は移行で合算)。詳しくは末尾の 3.0 の節
 - `settings`: id 固定 `'app'`: `{seasons:{spring:[3,4,5], summer:[6,7,8], autumn:[9,10,11], winter:[12,1,2]}, sheetUrl, shopName:'ihatov', serviceLevelCap:0.95, helperMode:false}`(古い cashStartDefault は残っていても使わない)`
 - `snapshots`(DB v2): `{id, at, label, counts, dump}` 復元・取り込み前の自動退避。最新 5 件。書き出しには含めない。
 
@@ -65,7 +67,7 @@ await db.snapshot(label) / db.listSnapshots() → [{id,at,label,counts}] 新し�
 db.setSampleMode(bool)   // true の間に put したレコードに sample:true が付く(サンプル投入用)
 createDB() / createMemoryBackend()   // テスト用(2 タブの模擬など)
 ```
-起動時に全ストアを読み込みメモリに持つ。DB_VERSION=2(snapshots ストア追加。既存データはそのまま)。
+起動時に全ストアを読み込みメモリに持つ。DB_VERSION=3(2: snapshots、3: stockLog・people・visits・words を追加。既存データはそのまま)。
 
 ### model.js
 ```
@@ -144,3 +146,68 @@ hour の集計は sales の時刻(salesTimes)から。`availableDimensions(rows)
 
 ## 締めの計算(2.0 監査第4回の修理で追加)
 `model.planClose(eventId, input)` / `model.previewClose(eventId, input)` が、締め画面の表示と `closeEvent` の保存の両方で使う唯一の計算。商品ごとの売れた数・売上・廃棄・売り切れ印の扱いはここで決まる。締め画面で独自に計算しないこと。テストは tests/close.test.mjs。
+
+
+## 3.0 のデータと API(2026-11-30。画面班が使う)
+`model.js` は `import * as model` で使う(ui/api.js の `model`)。ことわりの無い関数は `await` が要る書き込み。
+
+### 追加・変更したデータ
+- `events` に: `eventName`(イベント名), `organizer`(主催者の文字列), `checks: {項目名: bool}`, `review: {scene, moments, good, improve, nextMemo}|null`, `stockOut` / `stockBack`(下記・内部用)。`customers` の表示名は「会計数」、`registerTotal` の表示名は「売上金額」(保存の名前は変えていない)。
+- `lines` に: `target`(目標持ち込み数。計画段階=出店が planned の間の setPlanned の値。`planned` は「持ち込み数」としてそのまま使う), `madeDone: bool`, `madeQty`(製造完了)。
+- `settings.checklistItems: [string]`(既定: テント, テーブル, 什器, レジ, 釣り銭, 包装資材, 値札・POP, 保冷バッグ)。`market.checklist` は移行で共通項目に合流(フィールドは残るが使わない)。
+- `stock`: `{id: productId, productId, qty, updatedAt}`。`stockLog`: `{id, productId, delta, reason:'製造'|'販売の残り'|'廃棄'|'手直し'|'持ち出し', eventId|null, at}`(**'持ち出し' は仕様の 4 種に足した**: 出発時に持ち込み数を在庫から引く動き)。
+- `people`: `{id, name, traits, memo, createdAt, favorite?}`。`visits`: `{id, personId, eventId|null, date, note}`。`words`: `{id, text, date, personId|null, personName, eventId|null, episode, favorite}`。
+
+### 在庫の設計(二重に引かない)
+- 在庫は 0 を下回らない(足りない分は引けないまま。作った記録が無くても出店はできる)。
+- **持ち出し**: `startEvent` または `closeEvent` が `stockSyncOps` で「いまの planned」と「すでに在庫へ反映した数 `ev.stockOut[productId]`」の**差分だけ**を在庫に反映し、`stockOut` を更新する。よって「開始で引いて、締めでも引く」ことは起きず、開始後に planned を増減したぶんと締め直しの変更ぶんだけ動く。
+- **売れ残りの戻し**: `closeEvent` だけが、`max(0, leftover − waste)` と `ev.stockBack[productId]` の差分を在庫に足す(締め直しは差分のみ。廃棄は戻さない。shelfDays=0 の商品は残り=廃棄なので戻らない。中止の回は持ち出しと戻しが相殺)。
+- 3.0 より前に締めた出店は、移行(と、締め直しのときの保険)で `stockOut/stockBack` を「反映済み」として埋めるので、締め直しても在庫は動かない。
+- 製造完了は `markMade/unmarkMade` が在庫に ±qty(stockLog '製造')。すでに完了のものに `markMade` し直すと数の差だけ直す。
+- `deleteEvent` は、その出店で持ち出した分−戻した分を在庫に取り消し、stockLog の出店分を消し、visits/words の eventId を null にする(製造ぶんは残す)。
+- 在庫の書き込みは `db.batch` で出店・行と同じトランザクション。
+
+### 必要な製造数(productionPlan)の式
+`needBy = max(0, その出店までの目標の累計 − 現在庫)` が SPEC3 の式。ただし製造完了は在庫に入る(stockLog '製造')ので、依頼文の「−すでに完了した製造」をもう一度引くと二重になる。そこで:
+- `need`(その出店のために**あとから作る数**)= `needBy − 前の出店の needBy`(0 以上)。出店 1→2→3 の必要数を足すと全体の不足になり、重ならない。
+- `madeBefore` は表示用(それより前の出店で完了した製造数。在庫に入っているので引かない)。
+- 例: 在庫 4、目標 10/10/6 → needBy 6/16/22、need 6/10/6。1 回目を 6 個作って完了 → 在庫 10、1 回目の need 0、2・3 回目は 10/6 のまま。
+
+### model.js 3.0 の API 一覧
+```
+// 出店
+createEvent({marketId, date, eventName?, organizer?})   // organizer を省くと同じ会場の前回の主催者
+organizers() → [string]            // 過去の主催者(多い順)   lastOrganizer(marketId) → string
+lastNextMemo({marketId, organizer, excludeEventId?, before?}) → {eventId, date, eventName, organizer, memo}|null   // 会場+主催者 > 会場 > 主催者 の順で、新しいもの
+saveReview(eventId, {scene, moments, good, improve, nextMemo})   // 全部空なら review=null
+// 仕込み・在庫
+productionPlan({today?}) → [{eventId, date, eventName, marketId, marketName, organizer, doneCount, total,
+   items:[{productId, target, cumulative, stock, needBy, need, madeBefore, madeDone, madeQty}]}]   // 予定の出店(今日以降・締めていない)を日付順
+nextProgress({today?}) → {eventId, done, total}|null     // ホームの「仕込みの進み」
+markMade(eventId, productId, qty) / unmarkMade(eventId, productId)
+stockOf(productId) → 数(同期)   setStock(productId, qty, reason='手直し'|'廃棄')   stockLogOf(productId?) → 新しい順
+setPlanned(...)  // 出店が planned の間は target も同じ値になる
+startEvent(eventId)  // 持ち出しを在庫から引く(一回分)
+closeEvent(eventId, {leftovers, waste, accounts, salesAmount, crowd, memo, minutes, cancelled, ...})   // accounts/salesAmount は customers/registerTotal の別名(空文字で消せる。省けば変えない)
+// 持ち物
+checklistItems() → [string]   setChecklistItems([..])   addChecklistItem(name)   renameChecklistItem(from, to)(出店のチェックも引き継ぐ)
+removeChecklistItem(name)   moveChecklistItem(name, -1|+1)   setCheck(eventId, item, bool)   checklistStatus(eventId) → {done, total, items:[{item, checked}]}
+// お客様
+addPerson({name, traits, memo, favorite}) / updatePerson(id, patch) / deletePerson(id)(来店も消える・ことばは残る) / peopleList()
+addVisit({personId, eventId?, date?, note}) / updateVisit(id, patch) / deleteVisit(id)
+personTimeline(personId) → 新しい順 [{kind:'visit'|'word', id, date, eventId, eventName, marketName, note, favorite?}]
+// ことば
+addWord({text, date?, personId?, personName?, eventId?, episode?, favorite?}) / updateWord(id, patch) / toggleFavoriteWord(id) / deleteWord(id) / wordsList({favoriteOnly?})
+randomWord({preferFavorite=true, rng?, avoid?}) → word|null   // お気に入り 3 倍、直前に返したもの(2 件以上あれば)を避ける
+// 集計
+eventSummary(id) に追加: sellRate(販売数÷持ち込み数。持ち込み 0 は null), carried, soldCount, soldOutProducts[], leftoverProducts[](各 {productId, planned, sold, leftover, soldOutAt, sellRate}),
+   accounts, salesAmount(入力があればそれ、無ければアプリの計算), salesSource:'input'|'calc'。sales(アプリの計算)・利益は従来のまま
+historyRows() の行に追加: organizer, eventName, accounts, eventSalesAmount, eventSalesSource, sellRate(商品ごと)
+migrateV4({force?}) → 3.0 の移行(起動時に migrateV2・V3 のあと 1 回: ui/api.js の migrateAfter に足す)。io.restoreFromText は復元後に自分で force 実行する
+```
+### analytics.js 3.0
+`productReport(rows)` → [{productId, events, sold, planned, avgSold, soldOutCount, sellRate}](平均販売数の多い順)/ `monthlyReport(rows)` → [{month:'2026-11', events, revenue, accounts}](古い順。revenue は出店の売上金額=入力優先)/ `organizerReport(rows)` → [{organizer('' は主催者なし), events, revenue, avgRevenue, avgAccounts|null}](平均売上の多い順)/ `eventCompare(rows)` → [{eventId, date, eventName, organizer, marketId, revenue, accounts}](日付順)。`aggregate/pivot` に dim `organizer`、metric `sellRate`(販売数÷持ち込み数)を追加。
+### io.js 3.0
+CSV: 出店に イベント名・主催者・会計数(旧 客数)・売上金額・販売率(%)。新しく `tablePeople()`(お客様)・`tableWords()`(ことば)、`CSV_KINDS` に `people` / `words`、スプレッドシート送信にも入る。取り込みの列推測に `eventName` `organizer` `accounts` を追加(新しい出店に保存)。バックアップは version 1 のまま、新ストアも入る(古いバックアップは新ストアが無くても読める)。
+### db.js 3.0
+STORES に stockLog, people, visits, words。exportAll/importAll/スナップショットは全部含む。他タブの変更通知も新ストアに届く。

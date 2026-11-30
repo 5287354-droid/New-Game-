@@ -329,11 +329,11 @@ test('C: 古い記録は日数で薄まり、前年同時期の記録は残る',
 });
 
 // ---------- C 模型まわり ----------
-test('C(旧): 締めても stock には入らない(在庫管理は外した)', async () => {
+test('C(3.0): 締めると、売れ残りのうち廃棄でない分が商品ごとの在庫 1 行に戻る', async () => {
   const ev = await fresh();
   await M.setPlanned(ev.id, 'p2', 10); await M.recordSale(ev.id, 'p2', { qty: 4 });
   await M.closeEvent(ev.id, { waste: { p2: 1 } });
-  eq(db.all('stock').length, 0);
+  eq(db.all('stock').map(r => [r.id, r.qty]), [['p2', 5]]);   // 残り 6 - 廃棄 1
 });
 test('C: 出店を消すと行・売上・経費・在庫も消える', async () => {
   const ev = await fresh();
@@ -343,7 +343,7 @@ test('C: 出店を消すと行・売上・経費・在庫も消える', async ()
   const ev2 = await M.createEvent({ marketId: 'm1', date: '2026-12-01' });
   await M.closeEvent(ev.id, {});
   await M.deleteEvent(ev.id);
-  eq([db.all('events').map(e => e.id), db.all('lines').length, db.all('sales').length, db.all('expenses').map(e => e.id), db.all('stock').length], [[ev2.id], 0, 0, ['y'], 0]);
+  eq([db.all('events').map(e => e.id), db.all('lines').length, db.all('sales').length, db.all('expenses').map(e => e.id), db.all('stock').filter(r => r.qty !== 0).length], [[ev2.id], 0, 0, ['y'], 0]);   // 消した出店の持ち出し・戻しは在庫から取り消される
 });
 test('C: refreshActualWeather は archive の実績に取り直し、失敗なら予報のまま', async () => {
   const ev = await fresh();

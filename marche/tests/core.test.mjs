@@ -149,7 +149,7 @@ test('CSV: BOM・カンマ・改行・引用符', () => {
   ok(s.charCodeAt(0) === 0xFEFF);
   eq(s.slice(1), 'A,b,C,d\r\n"x,y","line1\nline2","say ""hi""",5\r\n,,ok,0\r\n');
 });
-test('CSV: 書き出し4種', async () => {
+test('CSV: 書き出し6種', async () => {
   const ev = await sellScenario();
   await M.recordSale(ev.id, 'p1', { qty: 2, at: '2026-11-28T10:30:00' });
   await M.closeEvent(ev.id, {});
@@ -158,7 +158,7 @@ test('CSV: 書き出し4種', async () => {
   ok(IO.salesCSV().includes('2026-11-28,10:30,朝市,パン,2,300,600,1個ずつ'));
   ok(IO.productsCSV().includes('パン'));
   const p = IO.sheetPayload(await db.exportAll());
-  eq(Object.keys(p.tables), ['出店', '商品別', '販売明細', '経費']); ok(JSON.parse(p.backup).version === 1);
+  eq(Object.keys(p.tables), ['出店', '商品別', '販売明細', '経費', 'お客様', 'ことば']); ok(JSON.parse(p.backup).version === 1);
 });
 test('バックアップ復元とシート送信', async () => {
   await sellScenario();
@@ -178,7 +178,7 @@ test('取り込み: 見出しの揺れ', () => {
   // 「持参個数」は planned、「売れた数」は sold
   eq([g.date, g.market, g.product, g.price, g.sold, g.revenue, g.weather, g.memo], ['出店日', '会場', '品名', '販売単価', '売れた数', '売上金額', '天候', '備考']);
   const g2 = IO.guessColumns(['日付', 'マルシェ名', '商品名', '持参数', '販売数', '残数', '売上', '単価', '天気', 'メモ']);
-  eq(g2, { date: '日付', market: 'マルシェ名', product: '商品名', price: '単価', planned: '持参数', sold: '販売数', leftover: '残数', revenue: '売上', cost: null, weather: '天気', fee: null, memo: 'メモ' });
+  eq(g2, { date: '日付', eventName: null, organizer: null, market: 'マルシェ名', product: '商品名', price: '単価', planned: '持参数', sold: '販売数', leftover: '残数', revenue: '売上', cost: null, weather: '天気', fee: null, accounts: null, memo: 'メモ' });
 });
 test('取り込み: xlsx / CSV(Shift_JIS) から適用', async () => {
   await db.init({ memory: true });
