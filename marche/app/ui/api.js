@@ -52,9 +52,9 @@ export const previewImport = (rows, map) => has(ioNS, 'previewImport') ? ioNS.pr
 export const searchPlace = q => weatherNS.geocode(q);
 export const weatherFor = ({ lat, lon, date }) => weatherNS.getWeather(lat, lon, date);
 // io.js
-// ファイル名は「マルシェ帳_出店記録_2026-11-29.csv」の形(日本語+拡張子)。iOS は io.saveFile が navigator.share({files}) を優先する
+// ファイル名は「出店記録_出店_2026-11-29.csv」の形(日本語+拡張子)。iOS は io.saveFile が navigator.share({files}) を優先する
 const CSV_NAME = { events: '出店', sales: '販売明細', products: '商品別', expenses: '経費' };
-export const csvFileName = (kind, d = new Date()) => `マルシェ帳_${CSV_NAME[kind] || kind}_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
+export const csvFileName = (kind, d = new Date()) => `出店記録_${CSV_NAME[kind] || kind}_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
 export const downloadCSV = kind => {
   const k = ioNS.CSV_KINDS && ioNS.CSV_KINDS[kind];
   if (!k || !has(ioNS, 'saveFile') || !has(ioNS, 'csvOf')) return ioNS.downloadCSV(kind);

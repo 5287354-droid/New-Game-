@@ -3,13 +3,14 @@ import { h, yen, timeOf, errorDialog, toast, field, chips, pageHead, sheet, go, 
 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
-// 片付けのあと、残った数を入れて締める。売れた数 = 持参 − 残り。レジの売上合計と客数は任意(レジの記録から)。
+// 販売記録(締め): 片付けのあと、売れ残り数を入れる。販売数 = 持ち込み − 売れ残り、販売率 = 販売数 ÷ 持ち込み。会計数・売上金額は任意(レジの記録から)。
+// 売れ残りは在庫に戻る(当日中に捨てる商品は廃棄)。
 export function close(root, id) {
   const ev = db.get('events', id);
   if (!ev) { go('#/events'); return; }
   const m = marketOf(ev.marketId);
   { const t0 = document.getElementById('toast'); if (t0) t0.classList.remove('show'); }   // 当日の画面の toast を持ち越さない
-  root.append(pageHead('締め', { back: '#/event/' + id }), h('p', { class: 'sub-line' }, m ? m.name : '', ' ', ev.date));
+  root.append(pageHead('販売記録', { back: '#/event/' + id }), h('p', { class: 'sub-line' }, m ? m.name : '', ' ', ev.date));
   model.ensureLines(id, activeProducts().map(p => p.id)).then(build);
 
   // 残った数の入力(空欄 = 未入力 / −と＋ / 数字)
@@ -47,7 +48,7 @@ export function close(root, id) {
     };
     const effOut = c => (c.outTouched ? !!c.outTime : c.out);
     let pv = null;
-    const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': 'レジの売上合計' });
+    const regIn = h('input', { type: 'number', inputmode: 'numeric', value: ev.registerTotal ?? '', placeholder: '例: 12000', 'aria-label': '売上金額' });
     const unfilledList = () => (pv ? pv.unfilled : []).filter(pid => calc[pid] && !calc[pid].legacy);
     const refresh = () => {
       try { pv = model.previewClose(id, { ...buildInput(), cancelled: cancelled || undefined }); } catch (e) { console.error(e); return; }
@@ -66,12 +67,13 @@ export function close(root, id) {
       });
       const unf = unfilledList();
       totalEl.innerHTML = '';
-      totalEl.append(...[h('div', null, h('small', null, '売れた数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
+      const carried = pv.byProduct.reduce((a, r) => a + (r.planned || 0), 0), soldN = pv.byProduct.reduce((a, r) => a + (r.sold || 0), 0);
+      totalEl.append(...[h('div', null, h('small', null, '販売数'), h('b', { class: 'num' }, pv.items + ' 個')), h('div', null, h('small', null, '販売率'), h('b', { class: 'num', id: 'close-rate' }, carried > 0 ? Math.round(soldN / carried * 100) + '%' : '-')), h('div', null, h('small', null, '売上(アプリの計算)'), h('b', { class: 'num' }, yen(pv.sales))),
         unf.length ? h('p', { class: 'warnline' }, `${unf.length}品が未入力です(未入力は 売れ 0 として締めます)`) : h('p', { class: 'hint ok' }, 'すべて入りました'),
         pv.cancelled && !cancelled && !unf.length ? h('p', { class: 'warnline' }, '売れた数が 0 なので、中止として扱います(次回の推奨の学習には入りません)') : null].filter(Boolean));
       const v = regIn.value === '' ? null : Math.round(Number(regIn.value) || 0);
-      regDiff.className = 'reg-diff' + (v != null && v !== pv.sales ? (v < pv.sales ? ' short' : ' over') : '');
-      regDiff.textContent = v == null ? '' : v === pv.sales ? 'アプリの計算と ぴったり合っています' :
+      regDiff.className = 'reg-diff' + (v != null && v !== pv.sales ? (v < pv.sales ? ' short' : ' over') : '') + (v == null ? ' plain' : '');
+      regDiff.textContent = v == null ? `空のままなら、アプリの計算 ${yen(pv.sales)} を売上金額にします` : v === pv.sales ? 'アプリの計算と ぴったり合っています' :
         `アプリの計算 ${yen(pv.sales)} との差 ${v - pv.sales > 0 ? '+' : ''}${yen(v - pv.sales)}` + (unf.length ? '(未入力の商品は売れ 0 で計算しています)' : '');
     };
 
@@ -139,17 +141,17 @@ export function close(root, id) {
       fixAsks.push(h('div', { class: 'fix-row' }, h('span', { class: 'grow' }, `${p.emoji} ${p.name}`),
         stepper(c.asks, { onChange: n => { c.asks = n; c.asksTouched = true; } })));
     });
-    box.append(h('section', { class: 'card' }, h('h2', null, '1. 残った数'),
-      h('p', { class: 'hint' }, '片付けのあと、商品ごとに残った数を入れます。売れた数は「持参 − 残り」で出ます。売り切れの印がある商品は 0 から始まります。'), rows, totalEl,
+    box.append(h('section', { class: 'card' }, h('h2', null, '1. 売れ残り数'),
+      h('p', { class: 'hint' }, '片付けのあと、商品ごとに売れ残った数を入れます。販売数は「持ち込み − 売れ残り」、販売率は「販売数 ÷ 持ち込み」で自動で出ます。売り切れの印がある商品は 0 から始まります。売れ残りは在庫に戻ります(当日中に捨てる商品は廃棄にします)。'), rows, totalEl,
       h('details', { class: 'fix' }, h('summary', null, '持参数を直す(多く持って行っていたとき)'), h('p', { class: 'hint' }, '持って行った数がちがっていたら、ここで直します。「締める」を押すまで保存されません。'), fixRows),
       h('details', { class: 'fix' }, h('summary', null, '欠品の声の回数を直す'), h('p', { class: 'hint' }, 'まちがえて押したときは、回数を減らします。'), ...fixAsks)));
 
     // レジの記録から(任意)
-    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '客数' });
+    const cust = h('input', { type: 'number', inputmode: 'numeric', value: ev.customers ?? '', placeholder: '例: 40', 'aria-label': '会計数' });
     regIn.addEventListener('input', refresh);
-    box.append(h('section', { class: 'card' }, h('h2', null, '2. レジの記録から(あれば)'),
-      h('p', { class: 'hint' }, '入れなくても締められます。レジの合計を入れると、アプリの計算との差が分かります。'),
-      field('レジの売上合計(円)', regIn), regDiff, field('客数(レジの記録から)', cust)));
+    box.append(h('section', { class: 'card' }, h('h2', null, '2. 会計数・売上金額'),
+      h('p', { class: 'hint' }, 'レジの記録から入れます。空でも保存できます。売上金額が空なら、アプリの計算を使います。'),
+      field('会計数(件)', cust), field('売上金額(円)', regIn), regDiff));
     refresh();
 
     // 混み具合・メモ
@@ -170,7 +172,7 @@ export function close(root, id) {
       db.where('expenses', x => x.eventId === id).forEach(x => exBox.append(h('div', { class: 'list-row' }, h('span', { class: 'grow' }, x.category, x.memo ? ' ' + x.memo : ''), h('b', { class: 'num' }, yen(x.amount)),
         h('button', { class: 'btn ghost sm', onclick: async () => { await db.del('expenses', x.id); drawEx(); } }, '消す'))));
       if (!exBox.children.length) exBox.append(h('p', { class: 'hint' }, '経費はまだありません。出店料はマルシェの設定から自動で入ります。'));
-      try { const sm = model.eventSummary(id); if (sm.feeConflict) exBox.append(h('p', { class: 'warnline' }, `出店料が二重に入っています。マルシェ設定の出店料 ${yen(sm.fee)} と、経費の「出店料」が重なっています。どちらかを消してください。`)); } catch (e) { /* */ }
+      try { const sm = model.eventSummary(id); if (sm.feeConflict) exBox.append(h('p', { class: 'warnline' }, `出店料が二重に入っています。会場の設定の出店料 ${yen(sm.fee)} と、経費の「出店料」が重なっています。どちらかを消してください。`)); } catch (e) { /* */ }
     }; drawEx();
     box.append(h('section', { class: 'card' }, h('h2', null, '5. 経費'), exBox, h('button', { class: 'btn', onclick: () => expenseSheet(id, drawEx) }, '＋ 経費を足す')));
 
@@ -180,14 +182,14 @@ export function close(root, id) {
     const showBody = () => { body.style.display = cancelled ? 'none' : ''; };
     canSw.addEventListener('change', () => { cancelled = canSw.checked; showBody(); refresh(); }); showBody();
     box.append(h('label', { class: 'check big cancel-sw' }, canSw, '中止だった(雨など)・売らなかった'), h('p', { class: 'hint' }, '中止にすると、残りの入力はいりません。次回の推奨の学習からも外れます。'), body);
-    box.append(h('button', { class: 'btn primary lg block', onclick: once(submit) }, '締める'));
+    box.append(h('button', { class: 'btn primary lg block', onclick: once(submit) }, '販売記録を保存'));
 
     async function submitCancelled() {
       if (!(await confirmDlg('中止として締めます。売上は 0 円で、次回の推奨の学習には入りません。', { ok: '中止で締める' }))) return;
       try { await model.closeEvent(id, { cancelled: true, memo: memo.value, crowd, refreshWeather: true }); }
       catch (e) { await errorDialog('締められませんでした', e, { safe: '記録は残っています。', next: 'もう一度「締める」を押してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
-      toast('中止として締めました'); go('#/event/' + id);
+      toast('中止として記録しました'); go('#/event/' + id);
     }
     async function submit() {
       if (cancelled) return submitCancelled();
@@ -209,12 +211,12 @@ export function close(root, id) {
       const inp = buildInput();
       const minutes = {}; [['prep', mPrep], ['travel', mTravel], ['cleanup', mClean]].forEach(([k, i]) => { if (i.value !== '') minutes[k] = Math.max(0, Math.round(Number(i.value) || 0)); });
       try {
-        await model.closeEvent(id, { ...inp, registerTotal: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), customers: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
+        await model.closeEvent(id, { ...inp, salesAmount: regIn.value === '' ? null : Math.max(0, Math.round(Number(regIn.value) || 0)), accounts: cust.value === '' ? null : Math.max(0, Math.round(Number(cust.value) || 0)), crowd, memo: memo.value, minutes, refreshWeather: true });
       } catch (e) { await errorDialog('締められませんでした', e, { safe: '当日の記録は残っています。締める処理だけが終わっていません。', next: 'もう一度「締める」を押してください。直らないときは、先に設定からバックアップを書き出して、アプリを開き直してください。' }); return; }
       sessionStorage.setItem('marche.justClosed', id);
       const url = settings().sheetUrl;
       if (url) sendSheet(url).then(() => toast('スプレッドシートにも送りました'), () => toast('スプレッドシートには送れませんでした。あとで設定から送れます', 4000));
-      toast('締めました'); go('#/event/' + id);
+      toast('販売記録を保存しました'); go('#/event/' + id);
     }
   }
 }
@@ -230,7 +232,7 @@ export function expenseSheet(eventId, done, existing) {
       warn.textContent = ''; if (cat !== '出店料' || !evId) return;
       let fee = 0; try { fee = model.eventSummary(evId).fee || 0; } catch (e) { /* */ }
       if (!fee) { const ev = db.get('events', evId), mk = ev && db.get('markets', ev.marketId); fee = mk ? (mk.feeFixed || 0) : 0; }
-      if (fee > 0) warn.textContent = `マルシェ設定の出店料 ${yen(fee)} と重なります。マルシェ設定にすでに入れているなら、ここには入れないでください。`;
+      if (fee > 0) warn.textContent = `会場の設定の出店料 ${yen(fee)} と重なります。会場の設定にすでに入れているなら、ここには入れないでください。`;
     };
     showWarn();
     return h('div', null, h('div', { class: 'lab' }, '種類'), chips(CATS, cat, v => { cat = v; showWarn(); }), warn, field('金額(円)', amt), field('日付', date), field('メモ', memo),

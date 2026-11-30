@@ -7,7 +7,7 @@ export function home(root) {
   const next = evs.find(e => e.status !== 'closed' && e.date >= today);
   const unclosed = evs.filter(e => e.status !== 'closed' && e.date < today);
   const rows = richRows();
-  root.append(h('header', { class: 'page-head' }, h('h1', null, st.shopName || 'ihatov'), h('span', { class: 'sub' }, 'マルシェ帳')));
+  root.append(h('header', { class: 'page-head' }, h('h1', null, st.shopName || 'ihatov'), h('span', { class: 'sub' }, '出店記録')));
 
   // バックアップの警告: 最後の書き出しから 14 日以上、または締めた出店が 2 回以上たまった
   {

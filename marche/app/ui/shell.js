@@ -39,7 +39,7 @@ let blockedGate = null;
 export function showBlocked() {
   if (blockedGate && blockedGate.isConnected) return;
   blockedGate = gate(h('div', { class: 'gate-ico' }, '🧺'), h('h1', null, 'ほかの画面を閉じてください'),
-    h('p', { class: 'lead' }, 'ほかの画面で開いているマルシェ帳を閉じてください。'),
+    h('p', { class: 'lead' }, 'ほかの画面で開いている出店記録を閉じてください。'),
     h('p', { class: 'hint' }, 'ホーム画面のアプリ、ほかのタブ、Safari の別のページなど。閉じると、この画面は自動で進みます。記録は消えていません。'));
 }
 export function hideBlocked() { if (blockedGate) { blockedGate.remove(); blockedGate = null; if (!document.querySelector('.gate')) document.body.classList.remove('gated'); } }

@@ -9,24 +9,29 @@ import { sell } from './ui/sell.js';
 import { close } from './ui/close.js';
 import { analysis } from './ui/analysis.js';
 import { catalog } from './ui/catalog.js';
+import { prep } from './ui/prep.js';
+import { people, personDetail } from './ui/people.js';
 import { settingsScreen, importScreen } from './ui/settings.js';
 import { welcome } from './ui/onboarding.js';
 
-const view = document.getElementById('view'), tabs = document.getElementById('tabs');
+const view = document.getElementById('view');
 let guard = null, curHash = null, suppress = false;
 
 const ROUTES = [
   [/^$|^home$/, 'home', () => home],
   [/^welcome$/, '', () => welcome],
-  [/^events$/, 'events', () => events],
-  [/^events\/new$/, 'events', () => newEvent],
-  [/^event\/([^/]+)$/, 'events', m => (r) => eventDetail(r, m[1])],
-  [/^sell\/([^/]+)$/, 'events', m => (r) => sell(r, m[1])],
-  [/^close\/([^/]+)$/, 'events', m => (r) => close(r, m[1])],
-  [/^analysis$/, 'analysis', () => analysis],
-  [/^catalog(?:\/(\w+))?$/, 'catalog', m => (r) => catalog(r, m[1] || 'products')],
-  [/^settings$/, 'settings', () => settingsScreen],
-  [/^settings\/import$/, 'settings', () => importScreen],
+  [/^events$/, '', () => events],
+  [/^events\/new$/, '', () => newEvent],
+  [/^event\/([^/]+)$/, '', m => (r) => eventDetail(r, m[1])],
+  [/^sell\/([^/]+)$/, '', m => (r) => sell(r, m[1])],
+  [/^close\/([^/]+)$/, '', m => (r) => close(r, m[1])],
+  [/^prep$/, '', () => prep],
+  [/^analysis$/, '', () => analysis],
+  [/^catalog(?:\/(\w+))?$/, '', m => (r) => catalog(r, m[1] || 'products')],
+  [/^people(?:\/(\w+))?$/, '', m => (r) => people(r, m[1] || 'customers')],
+  [/^person\/([^/]+)$/, '', m => (r) => personDetail(r, m[1])],
+  [/^settings$/, '', () => settingsScreen],
+  [/^settings\/import$/, '', () => importScreen],
 ];
 
 function parse() {
@@ -43,12 +48,11 @@ async function render() {
   if (guard) { guard.dispose && guard.dispose(); guard = null; }
   const hit = ROUTES.map(r => [r[0].exec(path), r]).find(x => x[0]);
   view.innerHTML = ''; window.scrollTo(0, 0);
-  document.body.classList.remove('selling', 'has-sheet');
+  document.body.classList.remove('selling', 'has-sheet', 'on-home');
   document.querySelectorAll('.sheet-back').forEach(e => e.remove());
   if (!hit) { location.replace('#/home'); return; }
-  const [m, [, tab, make]] = hit;
-  tabs.querySelectorAll('a').forEach(a => { const on = a.dataset.tab === tab; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  document.body.classList.toggle('no-tabs', !tab);
+  const [m, [, , make]] = hit;
+  document.body.classList.toggle('on-home', /^$|^home$/.test(path));   // ホームだけ夜空の背景
   try {
     const r = await make(m)(view, q);
     if (r && r.leave) guard = r;

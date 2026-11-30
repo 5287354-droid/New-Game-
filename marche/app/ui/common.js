@@ -144,9 +144,11 @@ export function stepper(value, { min = 0, max = 9999, onChange, big = false } = 
 export function field(label, input, hint) {
   return h('label', { class: 'field' }, h('span', { class: 'lab' }, label), input, hint && h('span', { class: 'hint' }, hint));
 }
-export function pageHead(title, { back, actions } = {}) {
-  return h('header', { class: 'page-head' }, back ? h('a', { class: 'back', href: back, 'aria-label': '戻る' }, '‹') : null,
-    h('h1', null, title), h('div', { class: 'actions' }, actions));
+// 左上は「‹ ホーム」(ホームへ戻るとき)か「‹ もどる」(ひとつ前)。見出しは大きく
+export function pageHead(title, { back, backLabel, actions } = {}) {
+  const lab = backLabel || (back === '#/home' ? 'ホーム' : 'もどる');
+  return h('header', { class: 'page-head' }, back ? h('a', { class: 'back', href: back, 'aria-label': lab + 'へ戻る' }, h('span', { 'aria-hidden': 'true' }, '‹'), ' ', lab) : null,
+    h('div', { class: 'ph-row' }, h('h1', null, title), h('div', { class: 'actions' }, actions)));
 }
 export function download(filename, content, mime = 'text/plain') {
   let text = content;
@@ -173,3 +175,8 @@ export function saveFig() {
   const st = (n, t) => h('span', { class: 'sf-step' }, h('i', null, n), t);
   return h('div', { class: 'save-fig', 'aria-label': '共有、ファイルに保存、このiPhone内の順に選ぶ' }, st('1', '共有'), h('span', { class: 'sf-arrow' }, '›'), st('2', 'ファイルに保存'), h('span', { class: 'sf-arrow' }, '›'), st('3', 'このiPhone内'));
 }
+
+export const monthOf = iso => (iso || '').slice(0, 7);
+export const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月`; };
+// 見出し+中身のカード
+export const section = (title, ...kids) => h('section', { class: 'card' }, title ? h('h2', null, title) : null, kids);

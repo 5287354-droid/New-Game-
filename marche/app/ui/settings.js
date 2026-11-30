@@ -120,10 +120,10 @@ export function settingsScreen(root) {
     h('details', { open: ios && isChromeIOS }, h('summary', null, 'iPhone(Chrome)'), h('ol', { class: 'steps' }, chromeSteps.map(t => h('li', null, t)))),
     h('details', { open: !ios }, h('summary', null, 'Android(Chrome)'), h('ol', { class: 'steps' }, ['Chrome でこのページを開く。', '右上の「︙」メニューを押す。', '「ホーム画面に追加」(または「アプリをインストール」)を選ぶ。', '「追加」を押す。'].map(t => h('li', null, t))))));
 
-  const ver = h('p', { class: 'ver' }, 'ihatov マルシェ帳 版 …'); root.append(ver); getVersion().then(v => { ver.textContent = `ihatov マルシェ帳 版 ${v}`; });
+  const ver = h('p', { class: 'ver' }, 'Ihatov 出店記録 版 …'); root.append(ver); getVersion().then(v => { ver.textContent = `Ihatov 出店記録 版 ${v}`; });
 
   async function wipe() {
-    if (!(await confirmDlg('すべての商品・マルシェ・出店・売上の記録が消えます。', { ok: '次へ', danger: true, title: '全部消しますか?' }))) return;
+    if (!(await confirmDlg('すべての商品・会場・出店・売上の記録が消えます。', { ok: '次へ', danger: true, title: '全部消しますか?' }))) return;
     if (!(await confirmDlg('本当に消します。元には戻せません。(先にバックアップを書き出すのがおすすめです)', { ok: '全部消す', cancel: 'やめる', danger: true, title: '最後の確認' }))) return;
     await resetAll(); toast('消しました'); go('#/welcome');
   }
@@ -134,7 +134,7 @@ export function importScreen(root) {
   root.append(pageHead('取り込み', { back: '#/settings' }));
   const out = h('div'); root.append(out);
   const file = h('input', { type: 'file', accept: '.xlsx,.xls,.csv,.txt', hidden: true });
-  out.append(h('section', { class: 'card' }, h('p', null, '1行に「日付・マルシェ・商品・売れた数」などが入った表を選びます。次の画面で、列の対応を確かめられます。'),
+  out.append(h('section', { class: 'card' }, h('p', null, '1行に「日付・会場・商品・売れた数」などが入った表を選びます。次の画面で、列の対応を確かめられます。'),
     h('button', { class: 'btn primary lg block', onclick: () => file.click() }, 'ファイルを選ぶ'), file));
   let res = null, curFile = null;
   file.onchange = async () => { curFile = file.files[0]; if (curFile) await load(); };
@@ -165,7 +165,7 @@ export function importScreen(root) {
         }
         if (has(db, 'snapshot')) await db.snapshot('取り込みの前');
         const r = await applyImport(res.rows, map); localStorage.setItem('marche.onboarded', '1');
-        out.innerHTML = ''; out.append(h('section', { class: 'card' }, h('h2', null, '取り込みました'), h('p', null, `出店 ${r.events} ・商品 ${r.products} ・マルシェ ${r.markets} ・記録 ${r.lines} 行${r.skipped ? `(飛ばした行 ${r.skipped})` : ''}`),
+        out.innerHTML = ''; out.append(h('section', { class: 'card' }, h('h2', null, '取り込みました'), h('p', null, `出店 ${r.events} ・商品 ${r.products} ・会場 ${r.markets} ・記録 ${r.lines} 行${r.skipped ? `(飛ばした行 ${r.skipped})` : ''}`),
           h('a', { class: 'btn primary block', href: '#/home' }, 'ホームへ'), h('a', { class: 'btn block', href: '#/analysis' }, '分析を見る'))); }, '取り込めませんでした');
     } }, '取り込む');
     out.append(go_);

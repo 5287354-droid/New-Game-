@@ -1,5 +1,5 @@
-import { util, db, products, productOf, searchPlace, eventsSorted } from './api.js';
-import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once } from './common.js';
+import { util, db, model, has, products, productOf, searchPlace, eventsSorted } from './api.js';
+import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once, stepper, errorDialog } from './common.js';
 import { expenseSheet } from './close.js';
 
 const TABS = [['products', '商品'], ['sets', 'セット'], ['markets', '会場'], ['expenses', '経費']];
@@ -7,7 +7,7 @@ const COLORS = ['#f2d4b8', '#f6c9c0', '#f3e2a0', '#cfe3b8', '#bfe0d6', '#c9dcf0'
 const EMOJIS = ['🍪', '🧁', '🥐', '🍞', '🥖', '🍰', '🍩', '🍯', '🍓', '🫐', '🍋', '🍊', '🍎', '🥕', '🥬', '🍅', '🥔', '🌽', '🍆', '🥒', '🫑', '🌸', '🥛', '☕', '🍵', '🧃', '🥤', '🍶', '🧺', '🎁'];
 
 export function catalog(root, tab = 'products') {
-  root.append(pageHead('商品・会場'));
+  root.append(pageHead('商品と在庫', { back: '#/home' }));
   root.append(h('div', { class: 'subtabs', role: 'tablist' }, TABS.map(([k, l]) => h('a', { href: '#/catalog/' + k, class: k === tab ? 'on' : '', role: 'tab', 'aria-selected': k === tab }, l))));
   const box = h('div'); root.append(box);
   ({ products: prodTab, sets: setTab, markets: marketTab, expenses: expTab }[tab] || prodTab)(box);
@@ -20,10 +20,15 @@ function prodRow(p, list, i, redraw) {
     const a = list[i], b = list[j]; const oa = a.order ?? i, ob = b.order ?? j;
     await db.put('products', { ...a, order: ob === oa ? ob + d : ob }); await db.put('products', { ...b, order: oa }); redraw();
   };
-  return h('div', { class: 'list-row prod' + (p.status === 'ended' ? ' ended' : '') },
-    h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-    h('button', { class: 'grow link-btn', onclick: () => productSheet(p, redraw) }, h('b', null, p.name), h('small', null, `${yen(p.price)} / 原価 ${yen(p.cost)}${p.status === 'ended' ? ' ・終売' : p.status === 'seasonal' ? ' ・季節' : ''}`)),
-    h('div', { class: 'mv' }, h('button', { class: 'btn sm', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'), h('button', { class: 'btn sm', 'aria-label': '下へ', onclick: () => move(1) }, '↓')));
+  const stock = has(model, 'stockOf') ? model.stockOf(p.id) : 0;
+  const stockCtl = p.setOf ? null : h('div', { class: 'stock-ctl' }, h('small', null, '在庫'),
+    stepper(stock, { onChange: async n => { try { await model.setStock(p.id, n, '手直し'); toast(`${p.name} の在庫 ${n}`); } catch (e) { await errorDialog('在庫を直せませんでした', e); } } }));
+  return h('div', { class: 'prod-wrap' + (p.status === 'ended' ? ' ended' : '') },
+    h('div', { class: 'list-row prod' },
+      h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
+      h('button', { class: 'grow link-btn', onclick: () => productSheet(p, redraw) }, h('b', null, p.name), h('small', null, `${yen(p.price)} / 原価 ${yen(p.cost)}${p.status === 'ended' ? ' ・終売' : p.status === 'seasonal' ? ' ・季節' : ''}`)),
+      h('div', { class: 'mv' }, h('button', { class: 'btn sm', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'), h('button', { class: 'btn sm', 'aria-label': '下へ', onclick: () => move(1) }, '↓'))),
+    stockCtl && p.status !== 'ended' && h('div', { class: 'row end stock-row' }, stockCtl));
 }
 function prodTab(box, sets = false) {
   const redraw = () => { box.innerHTML = ''; prodTab(box, sets); };
@@ -78,9 +83,14 @@ function productSheet(p0, done, asSet) {
       if (p.leftoverValue === 'discount') p.discountPrice = Number(disc.value) || Math.round(p.price * 0.7); else delete p.discountPrice;
       await db.put('products', p); close(); toast('保存しました'); done && done();
     }) }, '保存');
+    const used = !isNew && (db.all('lines').some(l => l.productId === p.id && (l.planned > 0 || l.leftover != null)) || db.all('sales').some(x => x.productId === p.id));
     const del = !isNew && h('button', { class: 'btn danger block', onclick: async () => {
-      if (!(await confirmDlg('売った記録がある商品は、消さずに「終売」にするのがおすすめです。本当に消しますか?', { ok: '消す', danger: true }))) return;
-      await db.del('products', p.id); close(); done && done(); } }, 'この商品を消す');
+      if (used) {
+        if (!(await confirmDlg('この商品は記録に使われているので、消さずに「終売」にします。過去の記録はそのまま見られます。', { ok: '終売にする', title: '終売にしますか?' }))) return;
+        await db.put('products', { ...db.get('products', p.id), status: 'ended' }); close(); toast('終売にしました'); done && done(); return;
+      }
+      if (!(await confirmDlg('この商品を消します。', { ok: '消す', danger: true }))) return;
+      await db.del('products', p.id); close(); done && done(); } }, used ? 'この商品を終売にする' : 'この商品を消す');
     return [body, save, del];
   }, { full: true });
 }
@@ -89,8 +99,8 @@ function productSheet(p0, done, asSet) {
 function marketTab(box) {
   const redraw = () => { box.innerHTML = ''; marketTab(box); };
   const ms = db.all('markets');
-  box.append(h('button', { class: 'btn primary block', onclick: () => marketSheet(null, redraw) }, '＋ マルシェを足す'));
-  if (!ms.length) box.append(empty('マルシェ(出店する会場)を登録しましょう。'));
+  box.append(h('button', { class: 'btn primary block', onclick: () => marketSheet(null, redraw) }, '＋ 会場を足す'));
+  if (!ms.length) box.append(empty('会場(出店する場所)を登録しましょう。'));
   box.append(h('section', { class: 'card' }, ms.map(m => h('button', { class: 'list-row link-btn', onclick: () => marketSheet(m, redraw) },
     h('span', { class: 'grow' }, h('b', null, m.name), h('small', null, `${m.indoor ? '屋内' : '屋外'} ${m.openTime}-${m.closeTime} ・出店料 ${feeText(m)}`)), h('span', { class: 'go' }, '›')))));
 }
@@ -98,7 +108,7 @@ const feeText = m => m.feeType === 'percent' ? `売上の${m.feePercent}%` : m.f
 function marketSheet(m0, done) {
   const isNew = !m0;
   const m = m0 ? JSON.parse(JSON.stringify(m0)) : { id: util.uid(), name: '', address: '', lat: null, lon: null, indoor: false, openTime: '10:00', closeTime: '15:00', feeType: 'fixed', feeFixed: 0, feePercent: 0, audience: '', contact: '', memo: '', checklist: [] };
-  sheet(isNew ? 'マルシェを足す' : 'マルシェを直す', close => {
+  sheet(isNew ? '会場を足す' : '会場を直す', close => {
     const name = h('input', { type: 'text', value: m.name, placeholder: '例: 〇〇公園マルシェ' }), addr = h('input', { type: 'text', value: m.address, placeholder: '地名 例: 横浜市 みなとみらい' });
     const lat = h('input', { type: 'number', step: 'any', value: m.lat ?? '' }), lon = h('input', { type: 'number', step: 'any', value: m.lon ?? '' });
     const found = h('div', { class: 'found' });
@@ -123,13 +133,13 @@ function marketSheet(m0, done) {
       await db.put('markets', m); close(); toast('保存しました'); done && done();
     }) }, '保存');
     const del = !isNew && h('button', { class: 'btn danger block', onclick: async () => {
-      if (db.all('events').some(e => e.marketId === m.id)) { toast('このマルシェの出店記録があるので消せません'); return; }
-      if (await confirmDlg('このマルシェを消します。', { ok: '消す', danger: true })) { await db.del('markets', m.id); close(); done && done(); } } }, 'このマルシェを消す');
+      if (db.all('events').some(e => e.marketId === m.id)) { toast('この会場の出店記録があるので消せません'); return; }
+      if (await confirmDlg('この会場を消します。', { ok: '消す', danger: true })) { await db.del('markets', m.id); close(); done && done(); } } }, 'この会場を消す');
     return [field('名前', name), field('場所(地名)', addr), search, found, h('div', { class: 'two' }, field('緯度', lat), field('経度', lon)),
       h('div', { class: 'lab' }, '屋内・屋外'), chips([{ value: false, label: '屋外' }, { value: true, label: '屋内' }], m.indoor, v => { m.indoor = v; }),
       h('div', { class: 'two' }, field('開始', open), field('終了', closeT)),
       h('div', { class: 'lab' }, '出店料'), chips([{ value: 'fixed', label: '定額' }, { value: 'percent', label: '売上の割合' }, { value: 'both', label: '両方' }], m.feeType, v => { m.feeType = v; showFee(); }), fixedF, perF,
-      field('お客さんの層', aud), field('連絡先', con), field('メモ', memo), field('持ち物チェックリスト', check, '出店の「積み込みチェック」に出ます'), save, del];
+      field('お客さんの層', aud), field('連絡先', con), field('メモ', memo), field('持ち物チェックリスト', check, '出店の「持ち物チェック」に、共通の項目といっしょに出ます'), save, del];
   }, { full: true });
 }
 

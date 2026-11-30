@@ -1,29 +1,83 @@
 import { util, db, model, has, analytics, forecast, richRows, names, products, productOf } from './api.js';
-import { h, svgEl, yen, num, pct, chips, field, pageHead, empty } from './common.js';
+import { h, svgEl, yen, num, pct, chips, field, pageHead, empty, dateLabel } from './common.js';
 
 const st = { dim: 'month', metric: 'revenue', period: 'all', from: '', to: '', marketId: '', productId: '', rowDim: 'product', colDim: 'season' };
-const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour: yen, wasteYen: yen, soldOutRate: pct, leftoverRate: pct }[metric] || num);
+const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour: yen, wasteYen: yen, soldOutRate: pct, leftoverRate: pct, sellRate: pct }[metric] || num);
 
 export function analysis(root) {
   const rows = richRows();
-  root.append(pageHead('分析'));
-  if (!rows.length) { root.append(empty('締めた出店がまだありません。出店を締めると、ここで売上や傾向を見られます。', (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })() ? null : h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)'))); return; }
+  root.append(pageHead('分析', { back: '#/home' }));
+  if (!rows.length) { root.append(empty('販売記録がまだありません。出店の販売記録をつけると、ここでレポートが見られます。', (() => { try { return has(model, 'hasRealData') && model.hasRealData(); } catch (e) { return false; } })() ? null : h('a', { class: 'btn', href: '#/settings' }, 'サンプルデータで試す(設定)'))); return; }
+  const nm = names();
+  const fin = n => (n == null || !isFinite(n)) ? 0 : n;
+  const orgName = o => o || '(主催者なし)';
+  // 1. 商品ごと
+  let pr = []; try { pr = analytics.productReport(rows); } catch (e) { console.error(e); }
+  root.append(h('section', { class: 'card rep', id: 'rep-product' }, h('h2', null, '商品ごと'), h('p', { class: 'lead2' }, '平均販売数・完売回数・販売率'),
+    pr.length ? [hbars(pr.map(r => ({ label: nm.product[r.productId] || '?', value: fin(r.avgSold) })), v => num(v) + '個'),
+      table(['商品', '平均販売数', '完売回数', '販売率'], pr.map(r => [nm.product[r.productId] || '?', num(fin(r.avgSold)), num(r.soldOutCount) + '回', r.sellRate == null ? '-' : pct(r.sellRate)]))] : h('p', null, 'データがありません。')));
+  // 2. 月別
+  let mo = []; try { mo = analytics.monthlyReport(rows); } catch (e) { console.error(e); }
+  root.append(h('section', { class: 'card rep', id: 'rep-month' }, h('h2', null, '月別'), h('p', { class: 'lead2' }, '売上・会計数・出店回数'),
+    mo.length ? [cols(mo.slice(-12).map(r => ({ label: (+r.month.slice(5)) + '月', value: fin(r.revenue) })), v => yen(v)),
+      table(['月', '売上', '会計数', '出店'], mo.slice().reverse().map(r => [r.month.replace('-', '年') + '月', yen(fin(r.revenue)), r.accounts > 0 ? num(r.accounts) : '-', num(r.events) + '回']))] : h('p', null, 'データがありません。')));
+  // 3. 主催者ごと
+  let og = []; try { og = analytics.organizerReport(rows); } catch (e) { console.error(e); }
+  root.append(h('section', { class: 'card rep', id: 'rep-organizer' }, h('h2', null, '主催者ごと'), h('p', { class: 'lead2' }, '平均売上・平均会計数'),
+    og.length ? [hbars(og.map(r => ({ label: orgName(r.organizer), value: fin(r.avgRevenue) })), v => yen(v)),
+      table(['主催者', '平均売上', '平均会計数', '出店'], og.map(r => [orgName(r.organizer), yen(fin(r.avgRevenue)), r.avgAccounts != null && isFinite(r.avgAccounts) ? num(r.avgAccounts) : '-', num(r.events) + '回']))] : h('p', null, 'データがありません。')));
+  // 4. 出店ごとの比較
+  let ec = []; try { ec = analytics.eventCompare(rows); } catch (e) { console.error(e); }
+  root.append(h('section', { class: 'card rep', id: 'rep-event' }, h('h2', null, '出店ごとの比較'), h('p', { class: 'lead2' }, '売上と会計数(新しい12回)'),
+    ec.length ? [cols(ec.slice(-12).map(r => ({ label: r.date.slice(5).replace('-', '/').replace(/^0/, ''), value: fin(r.revenue) })), v => yen(v)),
+      table(['日付', 'イベント', '売上', '会計数'], ec.slice().reverse().slice(0, 30).map(r => [dateLabel(r.date), r.eventName || nm.market[r.marketId] || '-', yen(fin(r.revenue)), r.accounts > 0 ? num(r.accounts) : '-']))] : h('p', null, 'データがありません。')));
+  // くわしく(これまでの切り口×数字)
+  const det = h('details', { class: 'card detail-sum', id: 'detail' }, h('summary', null, 'くわしく(切り口と数字を選ぶ)'));
+  const inner = h('div'); det.append(inner);
+  root.append(det);
+  detail(inner, rows);
+}
+
+function table(head, body) {
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x, i) => h('th', { class: i ? '' : 'l' }, x)))),
+    h('tbody', null, body.map(r => h('tr', null, r.map((c, i) => h('td', { class: i ? '' : 'l' }, c)))))));
+}
+function hbars(data, fmt) {
+  return barChart(data.map(d => ({ ...d })), fmt);
+}
+// 縦棒(左から古い順)
+function cols(data, fmt) {
+  const n = data.length, W = 360, H = 170, padL = 6, padB = 22, padT = 20;
+  const max = Math.max(1e-9, ...data.map(d => d.value));
+  const gap = (W - padL * 2) / n, bw = Math.min(34, gap * 0.7);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': '縦棒グラフ' });
+  svg.append(svgEl('line', { x1: padL, x2: W - padL, y1: H - padB, y2: H - padB, class: 'ax' }));
+  data.forEach((d, i) => {
+    const bh = Math.max(d.value > 0 ? 2 : 0, d.value / max * (H - padB - padT)), x = padL + gap * i + (gap - bw) / 2, y = H - padB - bh;
+    svg.append(svgEl('rect', { x, y, width: bw, height: bh, rx: 2, class: i === n - 1 ? 'bar-gold' : 'b1' }));
+    if (n <= 8) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, fmt(d.value).replace('円', '')));
+    svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle', class: 'lab-s' }, d.label));
+  });
+  return svg;
+}
+
+function detail(root, rows) {
   const out = h('div'), nm = names();
   // 切り口は analytics.availableDimensions(rows) から(時間帯は 1 個ずつの古い記録があるときだけ)
   const dims = (() => {
     let d = null; try { d = has(analytics, 'availableDimensions') ? analytics.availableDimensions(rows) : null; } catch (e) { d = null; }
     if (!Array.isArray(d) || !d.length) return analytics.DIMENSIONS.filter(x => x.key !== 'hour');
     return d.map(x => typeof x === 'string' ? analytics.DIMENSIONS.find(y => y.key === x) : x).filter(Boolean);
-  })();
+  })().map(d => d.key === 'market' ? { ...d, label: '会場' } : d);
   const metrics = analytics.METRICS;
   if (!dims.some(d => d.key === st.dim)) st.dim = dims[0].key;
   if (!dims.some(d => d.key === st.rowDim)) st.rowDim = dims[0].key;
   if (!dims.some(d => d.key === st.colDim)) st.colDim = (dims[1] || dims[0]).key;
   const sel = (opts, value, fn) => { const s = h('select', { onchange: () => fn(s.value) }, opts.map(([v, l]) => h('option', { value: v, selected: v === value }, l))); return s; };
-  const filterBox = h('details', { class: 'card filt' }, h('summary', null, '絞り込み(期間・マルシェ・商品)'),
+  const filterBox = h('details', { class: 'card filt' }, h('summary', null, '絞り込み(期間・会場・商品)'),
     field('期間', sel([['all', 'ぜんぶ'], ['y1', '直近 12 か月'], ['ytd', '今年'], ['custom', '日付で決める']], st.period, v => { st.period = v; draw(); drawFilter(); })),
     h('div', { id: 'custom-range' }),
-    field('マルシェ', sel([['', 'すべて'], ...db.all('markets').map(m => [m.id, m.name])], st.marketId, v => { st.marketId = v; draw(); })),
+    field('会場', sel([['', 'すべて'], ...db.all('markets').map(m => [m.id, m.name])], st.marketId, v => { st.marketId = v; draw(); })),
     field('商品', sel([['', 'すべて'], ...products().map(p => [p.id, p.name])], st.productId, v => { st.productId = v; draw(); })));
   const drawFilter = () => {
     const box = filterBox.querySelector('#custom-range'); box.innerHTML = '';
