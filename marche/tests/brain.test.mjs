@@ -158,7 +158,7 @@ test('雨予報で数が減る・理由に出る', () => {
 // ---- (5) 目標分位 ----
 test('当日廃棄の商品は日持ち商品より目標が低い', () => {
   const t1 = targetFill(prod('p1'), settings), t2 = targetFill(prod('p2'), settings);
-  ok(t1 < t2, `${t1} ${t2}`); near(t1, 0.6, 1e-9); near(t2, 0.95, 1e-9);
+  ok(t1 < t2, `${t1} ${t2}`); near(t1, 0.7, 1e-9); near(t2, 0.85, 1e-9);   // 3.1: 捨てる 0.7 / 次も売れる 0.85 の決まった値
   const base = { market: mkt('mA'), event: { date: '2026-05-09', marketId: 'mA' }, rows: HIST, markets: MARKETS, settings };
   const a = recommend({ ...base, product: { ...prod('p2'), leftoverValue: 'waste' } });
   const b = recommend({ ...base, product: prod('p2') });
@@ -166,7 +166,8 @@ test('当日廃棄の商品は日持ち商品より目標が低い', () => {
   const all = recommendAll({ ...base, products: PRODUCTS });
   eq(all.length, 8); ok(all.every(x => x.qty >= 1 && typeof x.reason === 'string'));
   // 上限
-  eq(targetFill({ price: 100, cost: 99, leftoverValue: 'waste' }, { serviceLevelCap: 0.8 }), 0.0 + Math.max(0.05, 1 / 100));
+  eq(targetFill({ price: 100, cost: 99, leftoverValue: 'waste' }, { serviceLevelCap: 0.6 }), 0.6);   // 上限
+  eq(targetFill({ price: 100, cost: 0, leftoverValue: 'discount' }, {}), 0.7);
 });
 test('reason は人が読む1行', () => {
   const rec = recommend({ product: prod('p1'), market: mkt('mA'), event: { date: '2026-05-09', marketId: 'mA' }, rows: HIST, markets: MARKETS, weather: { label: '雨', tMax: 20, precip: 5 }, settings });

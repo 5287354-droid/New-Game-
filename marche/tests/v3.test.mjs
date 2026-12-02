@@ -25,85 +25,54 @@ test('3.0 出店: イベント名・主催者・前回の主催者・次回メ�
   const e4 = await M.createEvent({ marketId: 'm1', date: '2026-11-01' });
   eq(e4.organizer, '商店会');                       // 前回の同じ会場の主催者が初期値
   eq((await M.createEvent({ marketId: 'm1', date: '2026-11-02', organizer: '' })).organizer, '');
-  await M.saveReview(e1.id, { scene: '雨', nextMemo: ' 早めに行く ' });
-  eq(db.get('events', e1.id).review, { scene: '雨', moments: '', good: '', improve: '', nextMemo: '早めに行く' });
+  // 古い形(3.0)の review: 次回へのメモがある
+  await db.put('events', { ...db.get('events', e1.id), review: { scene: '雨', moments: '', good: '', improve: '', nextMemo: '早めに行く' } });
   eq(M.lastNextMemo({ marketId: 'm1', organizer: '商店会' }).memo, '早めに行く');
+  eq(M.lastImprove({ marketId: 'm1', organizer: '商店会' }).memo, '早めに行く');   // 改善点が無ければ次回へのメモ
   eq(M.lastNextMemo({ marketId: 'm2', organizer: 'JA' }), null);
   eq(M.lastNextMemo({ marketId: 'm2', organizer: '商店会' }).eventId, e1.id);   // 主催者だけ一致でも出る
   eq(M.lastNextMemo({ marketId: 'm1', excludeEventId: e1.id }), null);
+  await M.saveReview(e1.id, { scene: '雨', summary: ' よく売れた ', improve: ' 早めに行く ' });
+  eq(db.get('events', e1.id).review, { scene: '雨', summary: 'よく売れた', improve: '早めに行く', people: [], peopleNote: '' });
+  eq(M.lastImprove({ marketId: 'm1', organizer: '商店会' }).memo, '早めに行く');
   await M.saveReview(e1.id, {});
   eq(db.get('events', e1.id).review, null);
 });
 
-test('3.0 仕込み: 2〜3 出店が重なるときの必要な製造数', async () => {
+test('3.1 仕込み: 出店ごと・商品ごとに 作る数 = 持ち込み数。在庫は使わない', async () => {
   await fresh();
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   const e2 = await M.createEvent({ marketId: 'm2', date: '2026-12-12' });
-  const e3 = await M.createEvent({ marketId: 'm1', date: '2026-12-19' });
   const old = await M.createEvent({ marketId: 'm1', date: '2026-11-01' });
-  await M.setPlanned(old.id, 'a', 99); await M.closeEvent(old.id, { leftovers: { a: 99 } });   // 締めた出店は数えない
-  await M.setStock('a', 0, '手直し');
-  await M.setPlanned(e1.id, 'a', 10); await M.setPlanned(e2.id, 'a', 10); await M.setPlanned(e3.id, 'a', 6); await M.setPlanned(e3.id, 'b', 4);
-  await M.setStock('a', 4);
+  await M.setPlanned(old.id, 'a', 99); await M.closeEvent(old.id, { leftovers: { a: 99 } });   // 締めた出店は出ない
+  await M.setPlanned(e1.id, 'a', 10); await M.setPlanned(e2.id, 'a', 10); await M.setPlanned(e2.id, 'b', 4);
+  await M.setStock('a', 4);   // 昔の在庫の数があっても無関係
   const g = (p, e, pid) => p.find(x => x.eventId === e.id).items.find(i => i.productId === pid);
   let p = M.productionPlan({ today: TODAY });
-  eq(p.map(x => x.eventId), [e1.id, e2.id, e3.id]);
-  eq([g(p, e1, 'a').cumulative, g(p, e1, 'a').needBy, g(p, e1, 'a').need], [10, 6, 6]);
-  eq([g(p, e2, 'a').cumulative, g(p, e2, 'a').needBy, g(p, e2, 'a').need], [20, 16, 10]);
-  eq([g(p, e3, 'a').cumulative, g(p, e3, 'a').need, g(p, e3, 'b').need, g(p, e3, 'a').stock], [26, 6, 4, 4]);
-  // 1 回目を 6 個作った → 在庫 10。e1 は不足 0、e2 の「あと作る数」は変わらない 10
-  await M.markMade(e1.id, 'a', 6);
-  eq(M.stockOf('a'), 10);
+  eq(p.map(x => x.eventId), [e1.id, e2.id]);
+  eq([g(p, e1, 'a').qty, g(p, e2, 'a').qty, g(p, e2, 'b').qty], [10, 10, 4]);
+  await M.markMade(e1.id, 'a', 8);
   p = M.productionPlan({ today: TODAY });
-  eq([g(p, e1, 'a').need, g(p, e1, 'a').madeDone, g(p, e1, 'a').madeQty], [0, true, 6]);
-  eq([g(p, e2, 'a').need, g(p, e2, 'a').madeBefore, g(p, e3, 'a').need], [10, 6, 6]);
-  // 取り消すと戻る(二重に引かない)
-  await M.unmarkMade(e1.id, 'a'); await M.unmarkMade(e1.id, 'a');
-  eq(M.stockOf('a'), 4);
-  eq(M.stockLogOf('a').filter(x => x.reason === '製造').map(x => x.delta).sort((x, y) => x - y), [-6, 6]);
-  // 数を変えて完了し直し: 差分だけ
-  await M.markMade(e1.id, 'a', 6); await M.markMade(e1.id, 'a', 8);
-  eq(M.stockOf('a'), 12);
-  // 今日の出店は入る・過去日は入らない
+  eq([g(p, e1, 'a').qty, g(p, e1, 'a').target, g(p, e1, 'a').madeDone, p[0].doneCount, p[0].total], [8, 10, true, 1, 1]);
+  eq(M.stockOf('a'), 4);   // 在庫は動かない
   p = M.productionPlan({ today: '2026-12-12' });
-  eq(p.map(x => x.eventId), [e2.id, e3.id]);
-  eq(M.nextProgress({ today: TODAY }).total, 1);
+  eq(p.map(x => x.eventId), [e2.id]);
+  eq(M.nextProgress({ today: TODAY }), { eventId: e1.id, done: 1, total: 1 });
 });
 
-test('3.0 在庫: 持ち出しは開始か締めで一回だけ。売れ残りは差分だけ戻す。廃棄は戻さない', async () => {
+test('3.1 在庫: 開始・締め・締め直し・削除で在庫を動かさない。昔の在庫の行・動きは残す', async () => {
   await fresh();
-  await M.setStock('a', 20);
+  await db.put('stock', { id: 'a', productId: 'a', qty: 20, updatedAt: '2026-11-01T00:00:00' });
+  await db.put('stockLog', { id: 'l1', productId: 'a', delta: 20, reason: '手直し', eventId: null, at: '2026-11-01T00:00:00' });
   const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   await M.setPlanned(ev.id, 'a', 12);
   eq(db.get('lines', ev.id + ':a').target, 12);
-  await M.startEvent(ev.id); await M.startEvent(ev.id);
-  eq(M.stockOf('a'), 8);
-  await M.setPlanned(ev.id, 'a', 14);              // 当日に増やす: 目標は変えない
-  eq(db.get('lines', ev.id + ':a').target, 12);
-  await M.closeEvent(ev.id, { leftovers: { a: 5 }, waste: { a: 2 } });   // 持ち出し +2 追加、戻し 3
-  eq(M.stockOf('a'), 8 - 2 + 3);
-  await M.closeEvent(ev.id, { leftovers: { a: 5 }, waste: { a: 2 } });   // 同じ内容で締め直し → 動かない
-  eq(M.stockOf('a'), 9);
-  await M.closeEvent(ev.id, { leftovers: { a: 7 }, waste: { a: 2 } });   // 戻し 5 になる(差 +2)
-  eq(M.stockOf('a'), 11);
-  eq(M.stockLogOf('a').filter(x => x.reason === '販売の残り').reduce((s, x) => s + x.delta, 0), 5);
-  eq(db.get('events', ev.id).stockOut, { a: 14 });
-  // 開始せずに締めた出店は、締めで一回だけ引く
-  const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-06' });
-  await M.setPlanned(e2.id, 'b', 5);
-  await M.setStock('b', 9);
-  await M.closeEvent(e2.id, { leftovers: { b: 1 } });
-  await M.closeEvent(e2.id, { leftovers: { b: 1 } });
-  eq(M.stockOf('b'), 9 - 5 + 1);
-  // 在庫は 0 を下回らない(作った記録が無くても持ち出せる)
-  const e3 = await M.createEvent({ marketId: 'm1', date: '2026-12-07' });
-  await M.setPlanned(e3.id, 'b', 30); await M.closeEvent(e3.id, { leftovers: { b: 2 } });
-  ok(M.stockOf('b') >= 0);
-  // 出店を消すと持ち出しの分が取り消される
-  const before = M.stockOf('a');
+  await M.startEvent(ev.id);
+  await M.closeEvent(ev.id, { leftovers: { a: 5 }, waste: { a: 2 } });
+  await M.closeEvent(ev.id, { leftovers: { a: 7 }, waste: { a: 2 } });
+  await M.markMade(ev.id, 'a', 12);
   await M.deleteEvent(ev.id);
-  eq(M.stockOf('a'), before + 14 - 5);
-  eq(M.stockLogOf('a').filter(x => x.eventId === ev.id).length, 0);
+  eq([M.stockOf('a'), db.all('stockLog').length], [20, 1]);
 });
 
 test('3.0 在庫: 手直し・廃棄は stockLog に残り、負にならない', async () => {
@@ -227,11 +196,12 @@ test('3.0 io: CSV に新しい項目・お客様・ことば、バックアッ�
   ok(IO.csvOf(IO.tablePeople()).includes('さくら') && IO.csvOf(IO.tableWords()).includes('ありがとう,さくら,クリスマス市'));
   ok(IO.CSV_KINDS.people && IO.CSV_KINDS.words);
   const dump = JSON.parse(await IO.backupJSON());
-  eq([dump.data.people.length, dump.data.words.length, dump.data.stock.length, dump.data.stockLog.length > 0], [1, 1, 1, true]);
+  eq([dump.data.people.length, dump.data.words.length, dump.data.stock.length, dump.data.stockLog.length], [1, 1, 0, 0]);
   eq(Object.keys((await db.snapshot('t')).counts).includes('people'), true);
   await db.init({ memory: true });
   await IO.restoreFromText(JSON.stringify(dump));
-  eq([db.all('people').length, db.all('words').length, M.stockOf('a')], [1, 1, 1]);
+  eq([db.all('people').length, db.all('words').length, M.stockOf('a')], [1, 1, 0]);
+  ok(db.get('settings', 'app').migrations.includes('v5'));
   const g = IO.guessColumns(['日付', 'イベント名', '主催者', '会場', '商品名', '販売数', '会計数']);
   eq([g.eventName, g.organizer, g.market, g.accounts], ['イベント名', '主催者', '会場', '会計数']);
   await fresh();
@@ -285,3 +255,73 @@ test('3.0 db: IndexedDB 版 3 で新しいストアを足すだけ(既存デー�
   await d2.importAll(dump, { mode: 'replace' });
   eq(d2.all('people').length, 1);
 });
+
+test('3.1 振り返り: 新しい形・古い項目の読み替え(消さない)', async () => {
+  await fresh();
+  const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
+  await db.put('events', { ...db.get('events', ev.id), review: { scene: '晴れ', moments: '子どもが来た', good: '早く完売', improve: '', nextMemo: '袋を増やす' } });
+  const r = M.reviewOf(ev.id);
+  eq(r.summary, '(印象に残った出来事)子どもが来た\n(よかったこと)早く完売\n(次回へのメモ)袋を増やす');
+  eq([r.scene, r.improve, r.people, r.peopleNote], ['晴れ', '', [], '']);
+  eq(db.get('events', ev.id).review.moments, '子どもが来た');   // 保存し直すまで残る
+  eq(M.reviewOf('nothing'), null);
+  await M.saveReview(ev.id, { scene: r.scene, summary: r.summary });
+  const s = db.get('events', ev.id).review;
+  eq(Object.keys(s).sort(), ['improve', 'people', 'peopleNote', 'scene', 'summary']);
+  eq(M.reviewOf(ev.id).summary, r.summary);   // 二重に足されない
+  await M.saveReview(ev.id, { summary: '', scene: '' }); eq(db.get('events', ev.id).review, null);
+});
+
+test('3.1 来てくれた知り合い: 名前の一覧・同期・分析', async () => {
+  await fresh();
+  const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
+  const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-12' });
+  await M.setPlanned(e1.id, 'a', 5); await M.setPlanned(e2.id, 'a', 5);
+  const sakura = await M.addPerson({ name: 'さくら' });
+  const ids1 = await M.setEventPeople(e1.id, [sakura.id], ['たろう', ' ', 'さくら', 'たろう']);   // 同名は同じ人
+  eq(ids1.length, 2); eq(M.peopleList().length, 2);
+  eq(M.eventPeople(e1.id).map(p => p.name).sort(), ['さくら', 'たろう']);
+  const taro = M.peopleList().find(p => p.name === 'たろう');
+  await M.setEventPeople(e2.id, [taro.id], ['はなこ']);
+  await M.setEventPeople(e2.id, [taro.id, taro.id], ['はなこ']);   // 何度でも同じ
+  eq(db.all('visits').length, 4);
+  eq(M.knownPeople().map(p => [p.name, p.count, p.last]), [['たろう', 2, '2026-12-12'], ['はなこ', 1, '2026-12-12'], ['さくら', 1, '2026-12-05']]);
+  await M.setEventPeople(e1.id, [taro.id], []);   // さくらを外す → visits が消える
+  eq(M.eventPeople(e1.id).map(p => p.name), ['たろう']);
+  eq(db.get('events', e1.id).review, null);   // review が無ければ作らない
+  await M.saveReview(e1.id, { summary: 'x', people: [sakura.id, 'ghost'], peopleNote: 'となりの店の人' });
+  eq(db.get('events', e1.id).review.people, [sakura.id]);
+  eq(M.eventPeople(e1.id).map(p => p.name), ['さくら']);
+  await M.closeEvent(e1.id, { leftovers: { a: 1 } }); await M.closeEvent(e2.id, { leftovers: { a: 1 } });
+  const rows = M.historyRows();
+  eq(rows.map(r => r.peopleCount).sort(), [1, 2]);
+  eq(A.peopleReport(rows).map(x => [x.name, x.count, x.last]), [['たろう', 1, '2026-12-12'], ['はなこ', 1, '2026-12-12'], ['さくら', 1, '2026-12-05']]);
+  eq(A.peopleReport(rows)[0].count, 1);
+  await M.deletePerson(sakura.id);
+  eq(M.eventPeople(e1.id), []);
+});
+
+test('3.1 移行 v5: 何も消さず記録だけ。何度走らせても同じ', async () => {
+  await fresh();
+  await db.put('stock', { id: 'a', productId: 'a', qty: 3, updatedAt: 'x' });
+  const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
+  const rv = { scene: 's', moments: 'm', good: 'g', improve: '', nextMemo: 'n' };
+  await db.put('events', { ...db.get('events', ev.id), review: rv });
+  const st = db.get('settings', 'app'); await db.put('settings', { ...st, migrations: ['v2'] });
+  eq((await M.migrateV5()).skipped, false);
+  eq((await M.migrateV5()).skipped, true);
+  ok(db.get('settings', 'app').migrations.includes('v5') && db.get('settings', 'app').migrations.includes('v2'));
+  eq(db.get('events', ev.id).review, rv); eq(db.get('stock', 'a').qty, 3);
+});
+
+test('3.1 原価なし: 利益 = 売上 − 出店料 − 経費。足りる確率の目標は決まった値', async () => {
+  await fresh();
+  const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
+  await M.setPlanned(ev.id, 'a', 10);
+  await db.put('expenses', { id: 'x', eventId: ev.id, date: '2026-12-05', category: '資材', amount: 200, memo: '' });
+  await M.closeEvent(ev.id, { leftovers: { a: 4 } });
+  const s = M.eventSummary(ev.id);
+  eq([s.sales, s.cost, s.profit], [1800, 0, 1600]);
+  eq(M.historyRows()[0].profit, 1800);
+  eq(M.historyRows()[0].cost, 0);
+}); 

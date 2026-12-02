@@ -1,7 +1,7 @@
 // io.js — CSV/JSON 書き出し、バックアップ復元、Excel/CSV 取り込み、Googleスプレッドシート送信
 import { db } from './db.js';
 import { uid, weekdayOf, WEEKDAY_LABEL, hhmmOf, WEATHER_CODE_OF_LABEL, toISODate, nowISO } from './util.js';
-import { eventSummary, salesOf, linesOf, migrateV4 } from './model.js';
+import { eventSummary, salesOf, linesOf, migrateV4, migrateV5 } from './model.js';
 
 let _fetch = null;
 export function setFetch(fn) { _fetch = fn; }
@@ -151,7 +151,7 @@ export async function inspectBackup(text) {
 export async function restoreFromText(text, { mode = 'replace' } = {}) {
   const dump = parseBackup(text);
   await db.importAll(dump, { mode });   // replace は 1 トランザクション+直前に自動スナップショット
-  try { await migrateV4({ force: true }); } catch (e) { /* 次回起動で再実行される */ }   // 2.x のバックアップ(旧 stock 行・出店の新項目)を 3.0 の形に
+  try { await migrateV4({ force: true }); await migrateV5({ force: true }); } catch (e) { /* 次回起動で再実行される */ }   // 2.x のバックアップ(旧 stock 行・出店の新項目)を 3.0 の形に
   return countsOf(dump.data);
 }
 export async function restoreFromFile(file, opts) { return restoreFromText(await readText(file), opts); }

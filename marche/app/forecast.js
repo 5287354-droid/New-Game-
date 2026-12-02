@@ -242,12 +242,9 @@ function learn(ctx, product, rs) {
 
 // ---------- 推奨 ----------
 export function targetFill(product, settings) {
+  // 3.1: 原価は使わない。次も売れる商品は多め(0.85)、捨てる・値引きする商品は控えめ(0.7)の決まった値
   const cap = (settings && settings.serviceLevelCap) || 0.95;
-  const p = +product.price || 0, c = +product.cost || 0;
-  const lv = product.leftoverValue || 'waste';
-  const salv = lv === 'next' ? c : lv === 'discount' ? (+product.discountPrice || 0) : 0;
-  const denom = p - salv;
-  const t = denom > 0 ? (p - c) / denom : 0.5;
+  const t = (product && product.leftoverValue) === 'next' ? 0.85 : 0.7;
   return clamp(t, 0.05, cap);
 }
 

@@ -158,10 +158,10 @@ test('A8: 出店料 0 なら経費の出店料を数える。両方あれば数�
   await M.setPlanned(ev.id, 'p1', 10); await M.recordSale(ev.id, 'p1', { qty: 2 });
   await db.put('expenses', { id: 'f', eventId: ev.id, date: '2026-11-28', category: '出店料', amount: 2000, memo: '' });
   let s = M.eventSummary(ev.id);
-  eq([s.fee, s.expenses, s.feeConflict, s.profit], [0, 2000, false, 600 - 200 - 2000]);
+  eq([s.fee, s.expenses, s.feeConflict, s.profit], [0, 2000, false, 600 - 2000]);
   await db.put('markets', mkt({ feeFixed: 1000 }));
   s = M.eventSummary(ev.id);
-  eq([s.fee, s.expenses, s.feeConflict, s.profit], [1000, 0, true, 600 - 200 - 1000]);
+  eq([s.fee, s.expenses, s.feeConflict, s.profit], [1000, 0, true, 600 - 1000]);
 });
 
 // ---------- A6 ----------
@@ -190,11 +190,11 @@ test('B5: 原価・出店料を後から直しても締めた出店の利益は�
   eq(db.get('events', ev.id).fee, 1000);
   const p0 = M.eventSummary(ev.id).profit;
   await db.put('products', prod('p1', { cost: 250, shelfDays: 0 })); await db.put('markets', mkt({ feeFixed: 5000 }));
-  eq(M.eventSummary(ev.id).profit, p0); eq(p0, 900 - 300 - 1000);
+  eq(M.eventSummary(ev.id).profit, p0); eq(p0, 900 - 1000);   // 3.1: 原価は引かない
   // 旧データ(unitCost 無し・event.fee 無し)は今の値で補う
   const sl = db.where('sales', () => true)[0]; const { unitCost, ...old } = sl; await db.put('sales', old);
   const e = db.get('events', ev.id); const { fee, ...oe } = e; await db.put('events', oe);
-  eq(M.eventSummary(ev.id).profit, 900 - 750 - 5000);
+  eq(M.eventSummary(ev.id).profit, 900 - 5000);
 });
 
 // ---------- B6 取り込み ----------
@@ -329,11 +329,11 @@ test('C: 古い記録は日数で薄まり、前年同時期の記録は残る',
 });
 
 // ---------- C 模型まわり ----------
-test('C(3.0): 締めると、売れ残りのうち廃棄でない分が商品ごとの在庫 1 行に戻る', async () => {
+test('C(3.1): 締めても在庫は動かない', async () => {
   const ev = await fresh();
   await M.setPlanned(ev.id, 'p2', 10); await M.recordSale(ev.id, 'p2', { qty: 4 });
   await M.closeEvent(ev.id, { waste: { p2: 1 } });
-  eq(db.all('stock').map(r => [r.id, r.qty]), [['p2', 5]]);   // 残り 6 - 廃棄 1
+  eq(db.all('stock').length, 0);   // 3.1: 在庫は動かさない
 });
 test('C: 出店を消すと行・売上・経費・在庫も消える', async () => {
   const ev = await fresh();

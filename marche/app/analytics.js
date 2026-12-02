@@ -94,7 +94,7 @@ function computeMetric(entries, metric) {
   let revenue = 0, items = 0, profit = 0, lines = 0, soldOut = 0, planned = 0, leftover = 0, waste = 0, soldAll = 0;
   for (const { row: r, cnt } of entries) {
     let rev = r.revenue || 0, it = r.sold || 0, pf = r.profit || 0;
-    if (cnt != null) { it = cnt; rev = cnt * (r.price || 0); pf = cnt * ((r.price || 0) - (r.cost || 0)); }
+    if (cnt != null) { it = cnt; rev = cnt * (r.price || 0); pf = cnt * (r.price || 0); }
     revenue += rev; items += it; profit += pf;
     lines++; if (r.soldOutAt) soldOut++;
     if (!r.unknownSold) { soldAll += r.soldIncludingSets ?? r.sold ?? 0; planned += r.planned || 0; leftover += r.leftover || 0; }   // 残りがわからない行は販売率・余り率から外す
@@ -279,4 +279,19 @@ export function organizerReport(rows) {
 export function eventCompare(rows) {
   return perEvent(rows).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.eventId < b.eventId ? -1 : 1)))
     .map(e => ({ eventId: e.eventId, date: e.date, eventName: e.eventName, organizer: e.organizer, marketId: e.marketId, revenue: e.revenue, accounts: e.accounts }));
+}
+
+// 来てくれた知り合い・リピーター(行 = historyRows。出店ごとに 1 回数える): [{personId, name, count, last}] 回数の多い順、同数は最後の日が新しい順
+export function peopleReport(rows) {
+  const seen = new Set(), g = new Map();
+  for (const r of rows) {
+    if (seen.has(r.eventId)) continue;
+    seen.add(r.eventId);
+    for (const p of r.people || []) {
+      let x = g.get(p.id);
+      if (!x) g.set(p.id, x = { personId: p.id, name: p.name, count: 0, last: '' });
+      x.count++; if ((r.date || '') > x.last) x.last = r.date || '';
+    }
+  }
+  return [...g.values()].sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0) || (a.name < b.name ? -1 : 1));
 }

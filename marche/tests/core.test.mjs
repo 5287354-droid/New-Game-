@@ -117,10 +117,10 @@ test('closeEvent と eventSummary の金額', async () => {
   const l1 = db.get('lines', ev.id + ':p1'), l2 = db.get('lines', ev.id + ':p2');
   eq([l1.leftover, l1.waste, l2.leftover, l2.waste], [1, 1, 6, 0]); // パンは当日廃棄
   const s = M.eventSummary(ev.id);
-  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 400, 1000, 500, -500]);
-  near(s.hours, 5); near(s.timeWage, -500 / 7.5); near(s.perHour, -500 / 7.5); near(s.perOpenHour, -100);
-  eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, 100, 0]);
-  const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 600]);
+  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 0, 1000, 500, -100]);
+  near(s.hours, 5); near(s.timeWage, -100 / 7.5); near(s.perHour, -100 / 7.5); near(s.perOpenHour, -20);
+  eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, 0, 0]);
+  const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 800]);
 });
 test('出店料 percent / both', async () => {
   const ev = await sellScenario();
@@ -141,7 +141,7 @@ test('historyRows は締め済みのみ', async () => {
   eq(rows.length, 2);
   const r = rows.find(x => x.productId === 'p1');
   eq([r.date, r.season, r.month, r.weekday, r.dayType, r.weatherLabel, r.tMax, r.crowd, r.indoor, r.hours], ['2026-11-28', 'autumn', 11, 6, 'saturday', '雨', 18, 2, false, 5]);
-  eq([r.category, r.price, r.cost, r.planned, r.sold, r.leftover, r.revenue, r.profit, r.salesTimes], ['パン', 300, 100, 3, 2, 1, 600, 400, ['2026-11-28T10:30:00', '2026-11-28T10:30:00']]);
+  eq([r.category, r.price, r.cost, r.planned, r.sold, r.leftover, r.revenue, r.profit, r.salesTimes], ['パン', 300, 0, 3, 2, 1, 600, 600, ['2026-11-28T10:30:00', '2026-11-28T10:30:00']]);
 });
 
 test('CSV: BOM・カンマ・改行・引用符', () => {

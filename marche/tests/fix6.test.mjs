@@ -12,50 +12,33 @@ async function fresh() {
   await db.put('products', prod('b', { order: 2 }));
 }
 
-test('S1: 在庫 0 で持ち出した引き残しは借りにならない(締め直しで作った在庫が消えない)', async () => {
+test('S1(3.1): 持ち込み・締め・締め直しで在庫は動かない(stock/stockLog に書かない)', async () => {
   await fresh();
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-01' });
-  const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-08' });
   await M.setPlanned(e1.id, 'a', 10);
+  await M.startEvent(e1.id);
   await M.closeEvent(e1.id, { leftovers: { a: 4 } });
-  eq(M.stockOf('a'), 4);
-  eq(db.get('events', e1.id).stockOut, { a: 0 });     // 実際に動いた量だけ記録
-  await M.markMade(e2.id, 'a', 16);
-  eq(M.stockOf('a'), 20);
-  await M.closeEvent(e1.id, { salesAmount: 3000 });    // 売上金額だけ直す締め直し
-  eq(M.stockOf('a'), 20);
-  await M.closeEvent(e1.id, { leftovers: { a: 2 } });  // 残りを 4→2 に直す: 実際に戻した 4 のうち 2 が引かれる
-  eq(M.stockOf('a'), 18);
+  await M.markMade(e1.id, 'a', 10);
+  await M.closeEvent(e1.id, { leftovers: { a: 2 } });
+  eq([db.all('stock').length, db.all('stockLog').length, M.stockOf('a')], [0, 0, 0]);
+  eq(M.soldOf(e1.id, 'a'), 8);
 });
 
-test('S1: 手で在庫を直したあとの締め直しで、持ち出しを取り立てない', async () => {
+test('S1(3.1): 昔の在庫の行は残り、締めても変わらない', async () => {
   await fresh();
+  await db.put('stock', { id: 'a', productId: 'a', qty: 5, updatedAt: '2026-11-01T00:00:00' });
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-01' });
   await M.setPlanned(e1.id, 'a', 10);
   await M.closeEvent(e1.id, { leftovers: { a: 2 } });
-  await M.setStock('a', 5);
-  await M.closeEvent(e1.id, { memo: 'x' });
-  eq(M.stockOf('a'), 5);
-  // 在庫が足りているとき: 持ち出し 10 を引き、数を減らせば実際に引いたぶんだけ戻る
-  await M.setStock('b', 20);
-  const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-02' });
-  await M.setPlanned(e2.id, 'b', 10); await M.startEvent(e2.id);
-  eq(M.stockOf('b'), 10);
-  await M.setPlanned(e2.id, 'b', 6); await M.closeEvent(e2.id, { leftovers: { b: 0 } });
-  eq(M.stockOf('b'), 14);
+  eq(db.get('stock', 'a').qty, 5);
 });
 
-test('S1: 中止は実際に持ち出した数までしか戻さない', async () => {
+test('S1(3.1): 中止の回も在庫は動かない', async () => {
   await fresh();
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-01' });
   await M.setPlanned(e1.id, 'a', 10);
   await M.closeEvent(e1.id, { cancelled: true });
-  eq(M.stockOf('a'), 0);
-  await M.setStock('b', 10);
-  const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-02' });
-  await M.setPlanned(e2.id, 'b', 10);
-  await M.closeEvent(e2.id, { cancelled: true });
-  eq(M.stockOf('b'), 10);
+  eq(db.all('stock').length, 0);
 });
 
 test('S2: 1.3 の余りの在庫行は足し上げず、在庫 0 から始めて一度だけ案内する', async () => {
@@ -70,10 +53,10 @@ test('S2: 1.3 の余りの在庫行は足し上げず、在庫 0 から始めて
   await M.setStock('a', 7);
   await M.migrateV4({ force: true });
   eq(M.stockOf('a'), 7);
-  // 12 月の出店(目標 10)の作る数
+  // 3.1: 仕込みは在庫を使わず、作る数 = 目標
   const e = await M.createEvent({ marketId: 'm1', date: '2026-12-20' });
   await M.setPlanned(e.id, 'a', 10);
-  eq(M.productionPlan({ today: '2026-12-01' })[0].items[0].needBy, 3);
+  eq(M.productionPlan({ today: '2026-12-01' })[0].items[0].qty, 10);
 });
 
 test('S3: セットがあっても、締め画面の販売率 = 保存後の販売率 = 分析(80%)', async () => {
@@ -92,45 +75,39 @@ test('S3: セットがあっても、締め画面の販売率 = 保存後の販�
   eq(A.productReport(M.historyRows()).find(r => r.productId === 'a').sellRate, 0.8);
 });
 
-test('N1: 当日の画面を開いた出店は仕込みの累計に入れず、二重に数えない', async () => {
+test('N1(3.1): 仕込みは予定の出店だけ。当日(live)や過去の出店は出ない', async () => {
   await fresh();
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-12' });
   await M.setPlanned(e1.id, 'a', 10); await M.setPlanned(e2.id, 'a', 10);
-  await M.markMade(e1.id, 'a', 10);
   await M.startEvent(e1.id);
   const p = M.productionPlan({ today: '2026-12-01' });
   eq(p.length, 1);
-  eq([p[0].eventId, p[0].items[0].cumulative, p[0].items[0].needBy], [e2.id, 10, 10]);   // 20 ではなく 10
-  // 作っていない live も、当日なのに「作る数 10」とは出ない
-  await fresh();
-  const f1 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
-  await M.setPlanned(f1.id, 'a', 10); await M.startEvent(f1.id);
-  eq(M.productionPlan({ today: '2026-12-01' }), []);
-  // 締め忘れた過去の出店(持ち出し前)は、在庫から先に差し引いて数える
-  await fresh();
-  await M.setStock('a', 10);
+  eq([p[0].eventId, p[0].items[0].qty], [e2.id, 10]);   // 累計にならない
   const g1 = await M.createEvent({ marketId: 'm1', date: '2026-11-20' });
   await M.setPlanned(g1.id, 'a', 10);
-  const g2 = await M.createEvent({ marketId: 'm1', date: '2026-12-12' });
-  await M.setPlanned(g2.id, 'a', 10);
-  eq(M.productionPlan({ today: '2026-12-01' })[0].items[0].needBy, 10);
+  eq(M.productionPlan({ today: '2026-12-01' }).length, 1);
 });
 
-test('N2: 仕込みの needBy(累計 − 在庫)が大きい数字。後ろの出店で先に作っても全体の不足が出る', async () => {
+test('N2(3.1): 仕込みは出店ごと。作る数 = 持ち込み数。作った数を直せる', async () => {
   await fresh();
   const e1 = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   const e2 = await M.createEvent({ marketId: 'm1', date: '2026-12-12' });
-  await M.setPlanned(e1.id, 'a', 10); await M.setPlanned(e2.id, 'a', 10);
+  await M.setPlanned(e1.id, 'a', 10); await M.setPlanned(e2.id, 'a', 12); await M.setPlanned(e2.id, 'b', 3);
   let p = M.productionPlan({ today: '2026-12-01' });
-  eq([p[0].items[0].needBy, p[0].items[0].need, p[1].items[0].needBy, p[1].items[0].need], [10, 10, 20, 10]);
-  await M.markMade(e2.id, 'a', 10);   // 後ろの出店で先に 10 作った
+  eq([p[0].items[0].qty, p[1].items[0].qty, p[1].items[1].qty, p[1].total, p[1].doneCount], [10, 12, 3, 2, 0]);
+  await M.markMade(e2.id, 'a', 12);
   p = M.productionPlan({ today: '2026-12-01' });
-  eq([p[0].items[0].needBy, p[1].items[0].needBy, p[1].items[0].madeDone], [0, 10, true]);   // 全体ではまだ 10 足りない
-  eq(M.nextProgress({ today: '2026-12-01' }), { eventId: e1.id, done: 1, total: 1 });
-  await M.markMade(e2.id, 'a', 20);   // 多めに作った数を入れ直せる
-  eq(M.stockOf('a'), 20);
-  eq(M.productionPlan({ today: '2026-12-01' })[1].items[0].needBy, 0);
+  eq([p[0].doneCount, p[1].doneCount, p[1].items[0].madeDone], [0, 1, true]);
+  eq(M.nextProgress({ today: '2026-12-01' }), { eventId: e1.id, done: 0, total: 1 });
+  await M.markMade(e2.id, 'a', 15);   // 作った数を直す
+  eq(M.productionPlan({ today: '2026-12-01' })[1].items[0].qty, 15);
+  eq(M.productionPlan({ today: '2026-12-01' })[1].items[0].target, 12);
+  await M.markMade(e2.id, 'b');       // 数を省くと目標
+  eq(db.get('lines', e2.id + ':b').madeQty, 3);
+  await M.unmarkMade(e2.id, 'a');
+  eq(M.productionPlan({ today: '2026-12-01' })[1].items[0].qty, 12);
+  eq([db.all('stock').length, db.all('stockLog').length], [0, 0]);
 });
 
 test('N3: 売上金額だけ入れて締めても中止にしない', async () => {

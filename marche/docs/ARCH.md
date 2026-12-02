@@ -211,3 +211,32 @@ migrateV4({force?}) → 3.0 の移行(起動時に migrateV2・V3 のあと 1 �
 CSV: 出店に イベント名・主催者・会計数(旧 客数)・売上金額・販売率(%)。新しく `tablePeople()`(お客様)・`tableWords()`(ことば)、`CSV_KINDS` に `people` / `words`、スプレッドシート送信にも入る。取り込みの列推測に `eventName` `organizer` `accounts` を追加(新しい出店に保存)。バックアップは version 1 のまま、新ストアも入る(古いバックアップは新ストアが無くても読める)。
 ### db.js 3.0
 STORES に stockLog, people, visits, words。exportAll/importAll/スナップショットは全部含む。他タブの変更通知も新ストアに届く。
+
+
+## 3.1 の変更(2026-12-02。画面班が使う。仕様は docs/SPEC31.md)
+データは消さない。`stock` / `stockLog` は残すが、書かない・読まない(`stockOf` `setStock` `stockLogOf` は残してあるが画面は使わない)。`startEvent` / `closeEvent` / `markMade` / `deleteEvent` は在庫を動かさない。
+
+### 仕込み
+- `productionPlan({today?})` → `[{eventId, date, eventName, marketId, marketName, organizer, doneCount, total, items:[{productId, target, qty, need, madeDone, madeQty}]}]`。items は商品の order 順、1 商品 1 行。`qty` = 作る数(完了していれば作った数 `madeQty`、まだなら目標 `target`)。`need` は `qty` の古い呼び名。目標 0 の商品は出ない(完了済みは出る)。`cumulative/needBy/stock/madeBefore` は無くなった。
+- `markMade(eventId, productId, qty?)` = 完了チェック(qty を省くと目標)。完了済みに数を渡し直すと作った数を直せる。`unmarkMade(eventId, productId)` = 外す。
+- `nextProgress({today?})` → `{eventId, done, total}|null`(done = 完了チェックの数。「12 / 20 できた」)。
+
+### 原価なし
+- `eventSummary` の `profit = sales − fee − expenses`。`cost` は 0、`wasteYen` も 0。時給(`timeWage`/`perHour`)もこの利益から。`historyRows` の `cost` は 0、`profit` = revenue。分析の利益・時給も同じ。商品の `cost` フィールドは残るが使わない(取り込みの「原価」列は読むだけ)。
+- `forecast.targetFill`: `leftoverValue === 'next'` なら 0.85、それ以外(捨てる・値引き)は 0.7(上限 `settings.serviceLevelCap` で頭打ち)。価格・原価は見ない。
+
+### 振り返り
+- 保存の形: `review = {scene, summary, improve, people:[personId], peopleNote}`。全部空なら `null`。
+- `model.reviewOf(eventOrId)` → 新しい形で返す(無ければ null)。古い `moments/good/nextMemo` は `summary` の後ろに `(印象に残った出来事)…` `(よかったこと)…` `(次回へのメモ)…` と改行で足して返す(元のフィールドは保存し直すまで DB に残る)。**画面は `ev.review` を直接読まず `reviewOf` を使う**。`normalizeReview(review)` も公開。
+- `saveReview(eventId, {scene, summary, improve, people?, peopleNote})`。`people` を渡すと(配列なら)`setEventPeople` も呼び、visits を合わせる。存在しない id は捨てる。
+- `lastImprove({marketId, organizer, excludeEventId?, before?})` → `{eventId, date, eventName, organizer, memo, improve}|null`。同じ会場+主催者 > 会場 > 主催者、新しい順。改善点が無い出店は次回へのメモ(古い)を使う。`lastNextMemo` は残してある。
+
+### 来てくれた知り合い
+- `knownPeople()` → `[{id, name, count, last}]`(選ばれた回数の多い順、同数は last が新しい順。last は最後に来た日 'YYYY-MM-DD'、未選択なら '')。
+- `setEventPeople(eventId, personIds, newNames) → [personId]`: 新しい名前は people に作る(同じ名前の人がいればその人を使う。空白は捨てる)。その出店の visits(eventId つき)を ids に合わせる(外したら消す、重複なし)。review があれば `review.people` も同期。何度呼んでも同じ。
+- `eventPeople(eventId)` → `[{id, name}]`(visits から)。
+- `historyRows` の行に `peopleCount`(その出店の人数)と `people: [{id, name}]`。`analytics.peopleReport(rows)` → `[{personId, name, count, last}]`(出店ごとに 1 回、回数の多い順)。
+- `deleteEvent` はその出店の visits を消す(以前は eventId を null にしていた)。
+
+### 移行
+`model.migrateV5({force?})` — settings.migrations に `'v5'` を記録するだけ(何も消さない・書き換えない)。起動時に `migrateV4` のあと 1 回(ui/api.js の migrateAfter に足す)。`io.restoreFromText` は復元後に自分で実行する。

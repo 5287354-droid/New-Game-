@@ -25,9 +25,9 @@ test('S6: closeEvent は廃棄の原価 wasteUnitCost を残し、原価を直�
   const ev = await M.createEvent({ marketId: 'm1', date: '2026-11-01' });
   await M.setPlanned(ev.id, 'p1', 5);
   await M.closeEvent(ev.id, {});
-  eq(db.get('lines', ev.id + ':p1').wasteUnitCost, 100); eq(M.eventSummary(ev.id).wasteYen, 500);
+  eq(db.get('lines', ev.id + ':p1').wasteUnitCost, 100); eq(M.eventSummary(ev.id).wasteYen, 0);   // 3.1: 原価なし
   await db.put('products', prod('p1', { shelfDays: 0, cost: 150 }));
-  eq(M.eventSummary(ev.id).wasteYen, 500);
+  eq(M.eventSummary(ev.id).wasteYen, 0);
 });
 test('S6: migrateV2 は締め済み出店の fee・sales の unitCost・lines の wasteUnitCost を 1 回だけ書く', async () => {
   await db.init({ memory: true });
@@ -48,7 +48,7 @@ test('S6: migrateV2 は締め済み出店の fee・sales の unitCost・lines �
   // マルシェの出店料を直しても、原価を直しても、過去は動かない
   await db.put('markets', mkt({ feeType: 'fixed', feeFixed: 2000 })); await db.put('products', prod('p1', { cost: 999 }));
   const s = M.eventSummary('e1');
-  eq(s.fee, 590); eq(s.wasteYen, 200); near(s.cost, 100 * 2 + 80, 1e-9);
+  eq(s.fee, 590); eq(s.wasteYen, 0); eq(s.cost, 0);
   // 2 回目は何もしない
   const again = await M.migrateV2(); eq(again.skipped, true);
   eq(db.get('events', 'e1').fee, 590);

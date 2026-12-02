@@ -78,8 +78,8 @@ export function makeRow(ev, p, planned, r) {
   return {
     eventId: ev.eventId, date: ev.date, marketId: ev.marketId, season: seasonOf(ev.date), month: +ev.date.slice(5, 7), weekday: ev.wd, dayType: ev.dt,
     weatherLabel: weatherOf(ev).label, tMax: ev.tMax, precip: ev.rain ? 5 : 0, crowd: 3, indoor: ev.market.indoor, hours: span / 60,
-    productId: p.id, category: p.category, price: p.price, cost: p.cost, planned, sold, leftover: left, waste: p.leftoverValue === 'waste' ? left : 0,
-    soldOutAt: soldOut ? iso(used[used.length - 1]) : null, asks: 0, revenue: sold * p.price, profit: sold * (p.price - p.cost),
+    productId: p.id, category: p.category, price: p.price, cost: 0, planned, sold, leftover: left, waste: p.leftoverValue === 'waste' ? left : 0,
+    soldOutAt: soldOut ? iso(used[used.length - 1]) : null, asks: 0, revenue: sold * p.price, profit: sold * p.price,
     salesTimes: used.map(iso), customers: Math.round(ev.D[PRODUCTS[0].id] * 1.2), eventCost: 1000, trueDemand: D,
   };
 }
