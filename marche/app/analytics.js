@@ -16,7 +16,7 @@ export function availableDimensions(rows) {
 export const METRICS = [
   { key: 'revenue', label: '売上', unit: '円' }, { key: 'items', label: '売れた数', unit: '個' }, { key: 'profit', label: '利益', unit: '円' },
   { key: 'customers', label: '客数', unit: '人' }, { key: 'perCustomer', label: '客単価', unit: '円' }, { key: 'perHour', label: '時給', unit: '円' },
-  { key: 'soldOutRate', label: '完売率', unit: '%' }, { key: 'leftoverRate', label: '余り率', unit: '%' }, { key: 'wasteYen', label: '廃棄額', unit: '円' },
+  { key: 'soldOutRate', label: '完売率', unit: '%' }, { key: 'leftoverRate', label: '余り率', unit: '%' },
   { key: 'sellRate', label: '販売率', unit: '%' }, { key: 'events', label: '出店数', unit: '回' },
 ];
 
@@ -88,6 +88,11 @@ function passFilter(r, f = {}) {
   return true;
 }
 
+// 出店 1 回の利益(行に eventProfit があればそれ。無ければ 行の売上 − 出店料・経費)
+const evProfitOf = e => (e.evProfit != null ? e.evProfit : e.profit - e.cost);
+// 出店ごとの数字にならない切り口(利益を出さない)
+export const PROFIT_FREE_DIMS = ['product', 'category', 'hour'];
+
 // entries: [{row, cnt}] → 指標の値。出店単位の指標は eventId でまとめてから。
 function computeMetric(entries, metric) {
   const ev = new Map();
@@ -100,14 +105,15 @@ function computeMetric(entries, metric) {
     if (!r.unknownSold) { soldAll += r.soldIncludingSets ?? r.sold ?? 0; planned += r.planned || 0; leftover += r.leftover || 0; }   // 残りがわからない行は販売率・余り率から外す
     waste += (r.waste || 0) * (r.cost || 0);
     let e = ev.get(r.eventId);
-    if (!e) { e = { profit: 0, hours: r.hours || 0, customers: r.customers ?? null, cost: r.eventCost || 0, rev: 0 }; ev.set(r.eventId, e); }
+    if (!e) { e = { profit: 0, hours: r.hours || 0, customers: r.customers ?? null, cost: r.eventCost || 0, rev: 0, evProfit: r.eventProfit ?? null, evSales: r.eventSales ?? null }; ev.set(r.eventId, e); }
     e.profit += pf; e.rev += rev;
   }
   const evs = [...ev.values()];
   switch (metric) {
     case 'revenue': return revenue;
     case 'items': return items;
-    case 'profit': return profit;
+    // 利益 = 出店ごとの(売上金額 − 出店料 − 経費)の合計。商品・種類・時間帯の切り口では出さない(UI が選ばせない)
+    case 'profit': return evs.reduce((a, e) => a + evProfitOf(e), 0);
     case 'events': return ev.size;
     case 'customers': return evs.reduce((a, e) => a + (e.customers > 0 ? e.customers : 0), 0);   // 入力のある出店だけ
     case 'perCustomer': {
@@ -118,7 +124,7 @@ function computeMetric(entries, metric) {
     case 'perHour': {
       const w = evs.filter(e => e.hours > 0);
       const h = w.reduce((a, e) => a + e.hours, 0);
-      return h ? Math.round(w.reduce((a, e) => a + e.profit - e.cost, 0) / h) : 0;
+      return h ? Math.round(w.reduce((a, e) => a + evProfitOf(e), 0) / h) : 0;
     }
     case 'sellRate': return planned ? soldAll / planned : 0;
     case 'soldOutRate': return lines ? soldOut / lines : 0;

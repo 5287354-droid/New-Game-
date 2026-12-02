@@ -1,5 +1,5 @@
 /* 夜空の色: 紺 #16204a / 桔梗 #5b5fc7 / 星の金 #f2d58a / 薄い藤色。中の画面は明るい地、ダークは紺の地。 */
-:root{--app-css:"3.1.0+453234ab";
+:root{--app-css:"3.1.0+51d73119";
   --bg:#f5f3fb;--card:#fff;--ink:#16204a;--muted:#4b5275;--line:#d9d5ec;--acc:#4b4fb8;--acc-ink:#fff;--warn:#b5452a;--warn-ink:#9c3a22;
   --gold:#f2d58a;--gold-ink:#7a5a00;--navy:#16204a;
   --soft:#eceaf8;--warn-bg:#fbe6df;--ok-bg:#e4e5fa;--radius:10px;
@@ -330,7 +330,8 @@ a.panel.word{color:#f4f5ff;text-decoration:none}
 .prep-line.done .pl-main{background:color-mix(in srgb,var(--gold) 38%,transparent)}
 .prep-line.done .pl-check{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .prep-line.done .pl-name{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
-.pl-qty{display:flex;align-items:center;flex:none}
+.pl-qty{display:flex;align-items:center;flex:none;margin-left:16px}   /* チェックの行から 16px 以上離す */
+.pl-num.fixed{display:inline-flex;align-items:center;justify-content:center;border-style:solid;border-color:transparent;background:none;color:var(--muted);cursor:default}
 .pl-num{appearance:none;border:1px dashed var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;font-size:22px;min-width:56px;height:44px;margin:0 0 0 4px;border-radius:8px;cursor:pointer;font-family:"Barlow Condensed",inherit}
 .pl-num.on{border:2px solid var(--acc);min-width:48px}
 .pl-step{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:800;font-size:22px;width:44px;height:44px;margin:0 0 0 2px;border-radius:8px;cursor:pointer;padding:0}
@@ -351,3 +352,7 @@ a.panel.word{color:#f4f5ff;text-decoration:none}
 .rev-in .chips{margin-bottom:6px}.chip.more{border-style:dashed}
 .set-link{text-decoration:none}
 .emoji-line{max-width:120px}
+
+/* 知り合いの管理(設定) */
+.pp-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#333)}
+.pp-row input{flex:1 1 120px;min-width:0}

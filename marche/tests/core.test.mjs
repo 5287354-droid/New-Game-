@@ -117,9 +117,9 @@ test('closeEvent と eventSummary の金額', async () => {
   const l1 = db.get('lines', ev.id + ':p1'), l2 = db.get('lines', ev.id + ':p2');
   eq([l1.leftover, l1.waste, l2.leftover, l2.waste], [1, 1, 6, 0]); // パンは当日廃棄
   const s = M.eventSummary(ev.id);
-  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 0, 1000, 500, -100]);
-  near(s.hours, 5); near(s.timeWage, -100 / 7.5); near(s.perHour, -100 / 7.5); near(s.perOpenHour, -20);
-  eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, 0, 0]);
+  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 0, 1000, 500, 0]);
+  near(s.hours, 5); near(s.timeWage, 0); near(s.perHour, 0); near(s.perOpenHour, 0);   // 利益 = 売上金額 1500 − 1000 − 500
+  eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, null, 0]);
   const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 800]);
 });
 test('出店料 percent / both', async () => {
@@ -158,7 +158,7 @@ test('CSV: 書き出し6種', async () => {
   ok(IO.salesCSV().includes('2026-11-28,10:30,朝市,パン,2,300,600,1個ずつ'));
   ok(IO.productsCSV().includes('パン'));
   const p = IO.sheetPayload(await db.exportAll());
-  eq(Object.keys(p.tables), ['出店', '商品別', '販売明細', '経費', 'お客様', 'ことば']); ok(JSON.parse(p.backup).version === 1);
+  eq(Object.keys(p.tables), ['出店', '商品別', '販売明細', '経費', '知り合い', 'ことば']); ok(JSON.parse(p.backup).version === 1);
 });
 test('バックアップ復元とシート送信', async () => {
   await sellScenario();

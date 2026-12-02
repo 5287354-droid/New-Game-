@@ -726,7 +726,9 @@ export function eventSummary(eventId) {
   const feeConflict = fee > 0 && feeExps.some(e => (e.amount || 0) > 0);
   const countedExps = exps.filter(e => e.category !== '出店料' || fee === 0);
   const expenses = countedExps.reduce((a, e) => a + (e.amount || 0), 0);
-  const profit = total - fee - expenses;   // 3.1: 利益 = 売上 − 出店料 − 経費(原価なし)
+  const regIn = typeof ev.registerTotal === 'number' ? ev.registerTotal : null;
+  const salesBase = regIn !== null ? regIn : total;   // 売上金額(入力があればそれ、なければアプリの計算)
+  const profit = salesBase - fee - expenses;   // 3.1: 利益 = 売上金額 − 出店料 − 経費(原価なし)
   const hours = minutesBetween(ev.startTime, ev.endTime) / 60;
   // 準備 + 移動(片道なので往復 ×2) + 片付け。sell(開場時間)は hours で数えるので足さない
   const mv = ev.minutes || {};
@@ -758,7 +760,7 @@ export function eventSummary(eventId) {
     perHour: timeWage, timeWage, perOpenHour: hours > 0 ? profit / hours : null, totalHours,
     customers: ev.customers ?? null, perCustomer: ev.customers ? Math.round(total / ev.customers) : null,
     registerTotal, registerDiff: registerTotal !== null ? registerTotal - total : null,
-    soldOutCount, leftoverCount, wasteYen,
+    soldOutCount, leftoverCount, wasteYen: null,
     byProduct: [...by.values()],
   };
 }
@@ -793,7 +795,7 @@ export function historyRows() {
         productId: b.productId, category: p.category || '', price: p.price || 0, cost: 0,
         unknownSold: typeof b.leftover !== 'number' && b.planned > 0 && !b.sold && !setSold,   // 残りがわからないまま締めた(販売数は不明): 学習から外す
         planned: b.planned, sold: b.sold, setSold, soldIncludingSets: b.sold + setSold, leftover: b.leftover, waste: b.waste, soldOutAt: b.soldOutAt, asks: b.asks,
-        revenue: b.revenue, profit: b.profit,
+        revenue: b.revenue, profit: b.profit, eventProfit: sum.profit, eventSales: sum.salesAmount,
         recommended: (db.get('lines', ev.id + ':' + b.productId) || {}).recommended ?? null,
         organizer: ev.organizer || '', eventName: ev.eventName || '', accounts: ev.customers ?? null,
         eventSalesAmount: sum.salesAmount, eventSalesSource: sum.salesSource,
@@ -817,8 +819,8 @@ export function normalizeReview(r) {
   if (str(r.summary)) parts.push(str(r.summary));
   if (str(r.moments)) parts.push('(印象に残った出来事)' + str(r.moments));
   if (str(r.good)) parts.push('(よかったこと)' + str(r.good));
-  if (str(r.nextMemo)) parts.push('(次回へのメモ)' + str(r.nextMemo));
-  return { ...r, scene: str(r.scene), summary: parts.join('\n'), improve: str(r.improve), people: Array.isArray(r.people) ? r.people.slice() : [], peopleNote: str(r.peopleNote) };
+  // 古い「次回へのメモ」は改善点に移す(改善点が空のとき)。まとめには足さない
+  return { ...r, scene: str(r.scene), summary: parts.join('\n'), improve: str(r.improve) || str(r.nextMemo), people: Array.isArray(r.people) ? r.people.slice() : [], peopleNote: str(r.peopleNote) };
 }
 // 出店の振り返り(新しい形)。無ければ null
 export const reviewOf = eventOrId => { const ev = typeof eventOrId === 'string' ? db.get('events', eventOrId) : eventOrId; return ev ? normalizeReview(ev.review) : null; };
@@ -855,9 +857,10 @@ export function lastImprove({ marketId, organizer, excludeEventId, before } = {}
 // ---------- 来てくれた知り合い(3.1) ----------
 // 名前の一覧。出店で選ばれた回数の多い順(同数は最後に来た日が新しい順)。[{id, name, count, last}]  last は '' のこともある
 export function knownPeople() {
-  const cnt = new Map(), last = new Map();
+  const cnt = new Map(), last = new Map(), seen = new Set();
   for (const v of db.all('visits')) {
-    cnt.set(v.personId, (cnt.get(v.personId) || 0) + 1);
+    const key = v.personId + '|' + (v.eventId || 'v:' + v.id);   // 出店ごとに 1 回で数える
+    if (!seen.has(key)) { seen.add(key); cnt.set(v.personId, (cnt.get(v.personId) || 0) + 1); }
     if ((v.date || '') > (last.get(v.personId) || '')) last.set(v.personId, v.date || '');
   }
   return db.all('people').map(p => ({ id: p.id, name: p.name, count: cnt.get(p.id) || 0, last: last.get(p.id) || '' }))
@@ -880,7 +883,9 @@ export async function setEventPeople(eventId, personIds = [], newNames = []) {
   const ops = [];
   const ids = [];
   for (const id of personIds || []) if (db.get('people', id) && !ids.includes(id)) ids.push(id);
-  const byName = new Map(db.all('people').map(p => [p.name, p.id]));
+  const cntOf = new Map(); for (const v of db.all('visits')) cntOf.set(v.personId, (cntOf.get(v.personId) || 0) + 1);
+  const byName = new Map();   // 同じ名前が複数いるときは来店の多い人を優先
+  for (const p of db.all('people')) { const cur = byName.get(p.name); if (!cur || (cntOf.get(p.id) || 0) > (cntOf.get(cur) || 0)) byName.set(p.name, p.id); }
   for (const raw of newNames || []) {
     const n = str(raw); if (!n) continue;
     let id = byName.get(n);
@@ -889,7 +894,7 @@ export async function setEventPeople(eventId, personIds = [], newNames = []) {
   }
   const have = new Set();
   for (const v of db.where('visits', x => x.eventId === eventId)) {
-    if (ids.includes(v.personId) && !have.has(v.personId)) have.add(v.personId); else ops.push({ store: 'visits', del: v.id });
+    if (ids.includes(v.personId)) have.add(v.personId); else ops.push({ store: 'visits', del: v.id });   // 3.0 の同じ人の複数の来店(メモつき)は消さずに残す
   }
   for (const id of ids) if (!have.has(id)) ops.push({ store: 'visits', put: { id: uid(), personId: id, eventId, date: ev.date, note: '' } });
   if (ev.review) ops.push({ store: 'events', put: { ...db.get('events', eventId), review: { ...ev.review, people: ids } } });
@@ -954,6 +959,8 @@ export async function updatePerson(id, patch = {}) {
 // 消すと来店の記録も消える。ことばは残し、相手は名前だけ(personId = null)
 export async function deletePerson(id) {
   const ops = [{ store: 'people', del: id }];
+  for (const e of db.all('events')) if (e.review && Array.isArray(e.review.people) && e.review.people.includes(id))
+    ops.push({ store: 'events', put: { ...e, review: { ...e.review, people: e.review.people.filter(x => x !== id) } } });
   for (const v of db.where('visits', x => x.personId === id)) ops.push({ store: 'visits', del: v.id });
   for (const w of db.where('words', x => x.personId === id)) ops.push({ store: 'words', put: { ...w, personId: null } });
   await db.batch(ops);
@@ -1014,4 +1021,27 @@ export function randomWord({ preferFavorite = true, rng = Math.random, avoid } =
   for (const w of pool) { r -= wt(w); if (r < 0) { pick = w; break; } }
   lastWordId = pick.id;
   return pick;
+}
+
+// ---------- 知り合いの名前を直す・消す・まとめる(3.1 監査第8回) ----------
+export async function renamePerson(id, name) {
+  const p = db.get('people', id), n = str(name);
+  if (!p || !n) throw new Error('名前が空です');
+  const same = db.all('people').find(x => x.id !== id && x.name === n);
+  if (same) return mergePeople(id, same.id);
+  await updatePerson(id, { name: n });   // ことばの相手の名前も直る
+  return id;
+}
+// from の来店を into に付け替えて from を消す。同じ出店に両方いたら from の来店は残す(into のに足す)
+export async function mergePeople(fromId, intoId) {
+  if (fromId === intoId || !db.get('people', fromId) || !db.get('people', intoId)) return intoId;
+  const ops = [];
+  for (const v of db.where('visits', x => x.personId === fromId)) ops.push({ store: 'visits', put: { ...v, personId: intoId } });
+  for (const e of db.all('events')) if (e.review && Array.isArray(e.review.people) && e.review.people.includes(fromId))
+    ops.push({ store: 'events', put: { ...e, review: { ...e.review, people: [...new Set(e.review.people.map(x => x === fromId ? intoId : x))] } } });
+  const into = db.get('people', intoId);
+  for (const w of db.where('words', x => x.personId === fromId)) ops.push({ store: 'words', put: { ...w, personId: intoId, personName: into.name } });
+  ops.push({ store: 'people', del: fromId });
+  await db.batch(ops);
+  return intoId;
 }

@@ -3,23 +3,28 @@
 import { model, has, productOf } from './api.js';
 import { h, toast, errorDialog, dateLabel, daysUntil, pageHead, empty, buzz } from './common.js';
 
-const edits = new Map();   // 'eventId:productId' → 直した作る数(画面を開いているあいだだけ)
+let openKey = null;   // −/＋ を開いている行('eventId:productId')。同時に開くのは 1 行だけ
 const qtyOf = i => (i.qty ?? i.make ?? i.target ?? i.need ?? 0);
 const doneOf = i => !!(i.madeDone ?? i.done);
 
 export function prep(root) {
   root.append(pageHead('仕込み', { back: '#/home' }));
   const box = h('div', { id: 'prep-box' }); root.append(box);
+  openKey = null;
+  // 開いている −/＋ は、ほかの所を押したら閉じる
+  const outside = e => { if (openKey && !e.target.closest('.prep-line.open')) { openKey = null; if (box.isConnected) draw(); else document.removeEventListener('click', outside, true); } };
+  document.addEventListener('click', outside, true);
   const draw = () => {
     box.innerHTML = '';
     let plan = [];
     try { plan = has(model, 'productionPlan') ? model.productionPlan() : []; } catch (e) { console.error(e); }
     if (!plan.length) { box.append(empty('予定の出店がありません。出店を登録すると、ここに作るものが出ます。', h('a', { class: 'btn primary', href: '#/events/new' }, '出店を登録する'))); return; }
-    box.append(h('p', { class: 'hint prep-hint' }, '作ったら行を押してチェック。数を直すときは数字を押します。'));
+    box.append(h('p', { class: 'hint prep-hint' }, '作ったら行の左側を押してチェック。数を直すときは右の数字を押します(できた行は、チェックを外してから)。'));
     plan.forEach(p => box.append(card(p)));
   };
   async function toggle(p, i, qty) {
     try {
+      openKey = null;
       if (doneOf(i)) await model.unmarkMade(p.eventId, i.productId);
       else { await model.markMade(p.eventId, i.productId, qty); buzz(15); }
     } catch (x) { await errorDialog('保存できませんでした', x); }
@@ -32,26 +37,22 @@ export function prep(root) {
     const rows = items.map(i => {
       const pr = productOf(i.productId) || { name: '?', emoji: '', color: '#e9e1d0' };
       const key = p.eventId + ':' + i.productId, fin = doneOf(i);
-      let qty = fin ? (i.madeQty ?? qtyOf(i)) : (edits.has(key) ? edits.get(key) : qtyOf(i));
-      const row = h('div', { class: 'prep-line' + (fin ? ' done' : ''), 'data-pid': i.productId });
+      let qty = fin ? (i.madeQty ?? qtyOf(i)) : qtyOf(i);
+      const isOpen = !fin && openKey === key;
+      const row = h('div', { class: 'prep-line' + (fin ? ' done' : '') + (isOpen ? ' open' : ''), 'data-pid': i.productId });
       const numBox = h('div', { class: 'pl-qty' });
-      const showNum = () => {
-        numBox.innerHTML = '';
-        numBox.append(h('button', { type: 'button', class: 'pl-num num', 'aria-label': `${pr.name} 作る数 ${qty}。押すと直せます`, onclick: showStep }, String(qty)));
-      };
       const apply = async n => {
-        qty = Math.max(0, n); edits.set(key, qty); showStep();
-        if (fin) { try { await model.markMade(p.eventId, i.productId, qty); } catch (x) { await errorDialog('保存できませんでした', x); } }
+        qty = Math.max(0, n);
+        try { await model.setPlanned(p.eventId, i.productId, qty); } catch (x) { await errorDialog('保存できませんでした', x); }   // まだの行の直しは持って行く数(目標)に入る
+        draw();
       };
-      function showStep() {
-        numBox.innerHTML = '';
-        numBox.append(h('button', { type: 'button', class: 'pl-step', 'aria-label': '減らす', onclick: () => apply(qty - 1) }, '−'),
-          h('button', { type: 'button', class: 'pl-num num on', 'aria-label': '直し終わり', onclick: showNum }, String(qty)),
-          h('button', { type: 'button', class: 'pl-step', 'aria-label': '増やす', onclick: () => apply(qty + 1) }, '＋'));
-      }
-      showNum();
+      if (fin) numBox.append(h('span', { class: 'pl-num num fixed', 'aria-label': `${pr.name} 作った数 ${qty}。直すにはチェックを外します` }, String(qty)));   // 完了した行は数字を押しても変えない
+      else if (isOpen) numBox.append(h('button', { type: 'button', class: 'pl-step', 'aria-label': '減らす', onclick: () => apply(qty - 1) }, '−'),
+        h('button', { type: 'button', class: 'pl-num num on', 'aria-label': '直し終わり', onclick: () => { openKey = null; draw(); } }, String(qty)),
+        h('button', { type: 'button', class: 'pl-step', 'aria-label': '増やす', onclick: () => apply(qty + 1) }, '＋'));
+      else numBox.append(h('button', { type: 'button', class: 'pl-num num', 'aria-label': `${pr.name} 作る数 ${qty}。押すと直せます`, onclick: () => { openKey = key; draw(); } }, String(qty)));
       row.append(h('button', { type: 'button', class: 'pl-main', role: 'checkbox', 'aria-checked': String(fin), 'aria-label': `${pr.name} できた`, onclick: () => toggle(p, i, qty) },
-        h('span', { class: 'pl-emoji', 'aria-hidden': 'true' }, pr.emoji || '・'), h('span', { class: 'pl-name' }, pr.name), h('span', { class: 'pl-check', 'aria-hidden': 'true' }, fin ? '✓' : '')), numBox);
+        h('span', { class: 'pl-check', 'aria-hidden': 'true' }, fin ? '✓' : ''), h('span', { class: 'pl-emoji', 'aria-hidden': 'true' }, pr.emoji || '・'), h('span', { class: 'pl-name' }, pr.name)), numBox);
       return row;
     });
     const pctDone = items.length ? Math.round(nDone / items.length * 100) : 0;

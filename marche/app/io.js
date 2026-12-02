@@ -31,14 +31,14 @@ export function tableEvents() {
       date: ev.date, eventName: ev.eventName || '', organizer: ev.organizer || '', wd: WEEKDAY_LABEL[weekdayOf(ev.date)], market: mname(ev.marketId), start: ev.startTime, end: ev.endTime,
       status: { planned: '予定', live: '出店中', closed: '締め済み' }[ev.status] || ev.status,
       weather: w.label || '', tMax: w.tMax ?? '', tMin: w.tMin ?? '', precip: w.precip ?? '', crowd: ev.crowd ?? '', customers: ev.customers ?? '', salesAmount: s.salesAmount, sellRate: s.sellRate === null ? '' : Math.round(s.sellRate * 1000) / 10,
-      sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', cost: s.cost, fee: s.fee, expenses: s.expenses, profit: s.profit,
+      sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', fee: s.fee, expenses: s.expenses, profit: s.profit,
       wage: s.timeWage === null ? '' : Math.round(s.timeWage), memo: ev.memo || '',
     };
   });
   return { name: '出店', rows, columns: [
     { key: 'date', label: '日付' }, { key: 'eventName', label: 'イベント名' }, { key: 'organizer', label: '主催者' }, { key: 'wd', label: '曜日' }, { key: 'market', label: 'マルシェ' }, { key: 'start', label: '開始' }, { key: 'end', label: '終了' },
     { key: 'status', label: '状態' }, { key: 'weather', label: '天気' }, { key: 'tMax', label: '最高気温' }, { key: 'tMin', label: '最低気温' }, { key: 'precip', label: '降水量' },
-    { key: 'crowd', label: '人出' }, { key: 'customers', label: '会計数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'cost', label: '原価' }, { key: 'fee', label: '出店料' },
+    { key: 'crowd', label: '人出' }, { key: 'customers', label: '会計数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'fee', label: '出店料' },
     { key: 'expenses', label: '経費' }, { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'salesAmount', label: '売上金額' }, { key: 'sellRate', label: '販売率(%)' }, { key: 'memo', label: 'メモ' }] };
 }
 export function tableSales() {
@@ -58,12 +58,12 @@ export function tableProducts() {
     for (const b of eventSummary(ev.id).byProduct) {
       const p = db.get('products', b.productId) || {};
       rows.push({ date: ev.date, market: mname(ev.marketId), product: p.name || '', category: p.category || '', planned: b.planned, sold: b.sold,
-        leftover: b.leftover ?? '', waste: b.waste, revenue: b.revenue, profit: b.profit, soldOutAt: b.soldOutAt ? hhmmOf(b.soldOutAt) : '', asks: b.asks });
+        leftover: b.leftover ?? '', waste: b.waste, revenue: b.revenue, soldOutAt: b.soldOutAt ? hhmmOf(b.soldOutAt) : '', asks: b.asks });
     }
   }
   return { name: '商品別', rows, columns: [
     { key: 'date', label: '日付' }, { key: 'market', label: 'マルシェ' }, { key: 'product', label: '商品' }, { key: 'category', label: 'カテゴリ' }, { key: 'planned', label: '持参数' },
-    { key: 'sold', label: '販売数' }, { key: 'leftover', label: '残数' }, { key: 'waste', label: '廃棄数' }, { key: 'revenue', label: '売上' }, { key: 'profit', label: '利益' },
+    { key: 'sold', label: '販売数' }, { key: 'leftover', label: '残数' }, { key: 'waste', label: '廃棄数' }, { key: 'revenue', label: '売上' },
     { key: 'soldOutAt', label: '完売時刻' }, { key: 'asks', label: '欠品の声' }] };
 }
 export function tableExpenses() {
@@ -79,9 +79,9 @@ export function tablePeople() {
     const vs = db.where('visits', v => v.personId === p.id).sort((a, b) => (a.date < b.date ? 1 : -1));
     return { name: p.name, traits: p.traits || '', memo: p.memo || '', favorite: p.favorite ? '★' : '', visits: vs.length, last: vs.length ? vs[0].date : '', createdAt: p.createdAt || '' };
   });
-  return { name: 'お客様', rows, columns: [
+  return { name: '知り合い', rows, columns: [
     { key: 'name', label: '名前' }, { key: 'traits', label: '特徴' }, { key: 'memo', label: 'メモ' }, { key: 'favorite', label: 'お気に入り' },
-    { key: 'visits', label: '会った回数' }, { key: 'last', label: '最後に会った日' }] };
+    { key: 'visits', label: '来てくれた回数' }, { key: 'last', label: '最後に来た日' }] };
 }
 export function tableWords() {
   const rows = db.all('words').sort((a, b) => (a.date < b.date ? -1 : 1)).map(w => {
@@ -97,7 +97,7 @@ export const eventsCSV = () => csvOf(tableEvents());
 export const salesCSV = () => csvOf(tableSales());
 export const productsCSV = () => csvOf(tableProducts());
 export const expensesCSV = () => csvOf(tableExpenses());
-export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], expenses: ['経費', tableExpenses], people: ['お客様', tablePeople], words: ['ことば', tableWords] };
+export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], expenses: ['経費', tableExpenses], people: ['知り合い', tablePeople], words: ['ことば', tableWords] };
 
 // ---------- ファイル保存 (DOM は関数の中でだけ触る) ----------
 export async function saveFile(filename, content, mime = 'text/plain') {

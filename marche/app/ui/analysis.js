@@ -2,7 +2,7 @@ import { util, db, model, has, analytics, forecast, richRows, names, products, p
 import { h, svgEl, yen, num, pct, chips, field, pageHead, empty, dateLabel } from './common.js';
 
 const st = { dim: 'month', metric: 'revenue', period: 'all', from: '', to: '', marketId: '', productId: '', rowDim: 'product', colDim: 'season' };
-const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour: yen, wasteYen: yen, soldOutRate: pct, leftoverRate: pct, sellRate: pct }[metric] || num);
+const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour: yen, soldOutRate: pct, leftoverRate: pct, sellRate: pct }[metric] || num);
 
 export function analysis(root) {
   const rows = richRows();
@@ -99,16 +99,19 @@ function detail(root, rows) {
   function draw() {
     out.innerHTML = '';
     const f = filter(), fmt = fmtOf(st.metric);
-    let data = []; try { data = analytics.aggregate(rows, { dim: st.dim, metric: st.metric, filter: f, names: nm }); } catch (e) { out.append(h('p', null, '集計できませんでした: ' + e.message)); return; }
+    const noProfit = (...ds) => st.metric === 'profit' && ds.some(d => (analytics.PROFIT_FREE_DIMS || []).includes(d));
+    let data = []; if (noProfit(st.dim)) { out.append(h('section', { class: 'card' }, h('h2', null, '利益'), h('p', null, '利益(売上金額 − 出店料 − 経費)は出店ごとの数字なので、商品・種類・時間帯では出しません。会場・月などの切り口で見てください。'))); }
+    else try { data = analytics.aggregate(rows, { dim: st.dim, metric: st.metric, filter: f, names: nm }); } catch (e) { out.append(h('p', null, '集計できませんでした: ' + e.message)); return; }
     const dl = dims.find(d => d.key === st.dim).label, ml = metrics.find(m => m.key === st.metric).label;
-    out.append(h('section', { class: 'card' }, h('h2', null, `${dl}ごとの${ml}`), data.length ? [barChart(data, fmt), h('p', { class: 'hint' }, 'うすい棒は、出店が 3 回に満たない参考値です。'),
+    if (!noProfit(st.dim)) out.append(h('section', { class: 'card' }, h('h2', null, `${dl}ごとの${ml}`), data.length ? [barChart(data, fmt), h('p', { class: 'hint' }, 'うすい棒は、出店が 3 回に満たない参考値です。'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, dl), h('th', null, ml), h('th', null, '出店'))),
         h('tbody', null, data.map(d => h('tr', { class: d.note ? 'ref' : '' }, h('td', { class: 'l' }, d.label, d.note && h('small', null, ' 参考値')), h('td', null, fmt(d.value)), h('td', null, d.events))))))] : h('p', null, 'この条件のデータはありません。')));
     // クロス表
     const cross = h('section', { class: 'card' }, h('h2', null, 'クロス表'));
     const dsel = (key) => sel(dims.map(d => [d.key, d.label]), st[key], v => { st[key] = v; draw(); });
     cross.append(h('div', { class: 'row' }, dsel('rowDim'), '×', dsel('colDim'), h('small', null, `(${ml})`)));
-    try { const pv = analytics.pivot(rows, { rowDim: st.rowDim, colDim: st.colDim, metric: st.metric, filter: f, names: nm }); cross.append(heat(pv, fmt)); } catch (e) { cross.append(h('p', null, '作れませんでした')); }
+    if (noProfit(st.rowDim, st.colDim)) cross.append(h('p', { class: 'hint' }, '利益は出店ごとの数字なので、商品・種類・時間帯とのクロス表は出しません。'));
+    else try { const pv = analytics.pivot(rows, { rowDim: st.rowDim, colDim: st.colDim, metric: st.metric, filter: f, names: nm }); cross.append(heat(pv, fmt)); } catch (e) { cross.append(h('p', null, '作れませんでした')); }
     out.append(cross);
     // 答え合わせ
     const acc = (() => { try { return forecast.accuracy(rows); } catch (e) { return []; } })();

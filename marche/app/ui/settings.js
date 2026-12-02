@@ -61,9 +61,27 @@ export function settingsScreen(root) {
   drawChk();
   root.append(sec('持ち物チェックの共通項目', h('p', { class: 'hint' }, 'すべての出店の「持ち物チェック」に出ます。チェックの状態は出店ごとに残ります。'), chkBox));
 
+  // 来てくれた知り合い: 名前を直す・同じ人をまとめる・消す
+  const ppBox = h('div', { class: 'pp-edit' });
+  const drawPP = () => {
+    ppBox.innerHTML = '';
+    const list = model.knownPeople();
+    if (!list.length) { ppBox.append(h('p', { class: 'hint' }, 'まだいません。出店の振り返りで名前を足すと、ここに並びます。')); return; }
+    for (const p of list) {
+      const nameIn = h('input', { type: 'text', value: p.name, 'aria-label': p.name + ' の名前' });
+      const mergeSel = h('select', { 'aria-label': p.name + ' をまとめる先' }, h('option', { value: '' }, 'まとめる…'), list.filter(x => x.id !== p.id).map(x => h('option', { value: x.id }, x.name + '(' + x.count + '回)')));
+      mergeSel.onchange = async () => { if (!mergeSel.value) return; const to = list.find(x => x.id === mergeSel.value); if (await confirmDlg(`「${p.name}」を「${to.name}」にまとめます。来てくれた記録は「${to.name}」に移ります。`, { ok: 'まとめる' })) { await model.mergePeople(p.id, mergeSel.value); toast('まとめました'); } drawPP(); };
+      ppBox.append(h('div', { class: 'pp-row' }, nameIn, h('small', null, p.count + '回'),
+        h('button', { class: 'btn sm', 'aria-label': p.name + ' の名前を直す', onclick: async () => { if (!nameIn.value.trim()) return; await model.renamePerson(p.id, nameIn.value); toast('直しました'); drawPP(); } }, '直す'), mergeSel,
+        h('button', { class: 'btn sm danger', 'aria-label': p.name + ' を消す', onclick: async () => { if (await confirmDlg(`「${p.name}」を消します。出店の振り返りからも外れます。`, { ok: '消す', danger: true })) { await model.deletePerson(p.id); drawPP(); } } }, '消す')));
+    }
+  };
+  drawPP();
+  root.append(sec('知り合い', h('p', { class: 'hint' }, '打ち間違いを直したり、同じ人をまとめたりできます。'), ppBox));
+
   root.append(sec('過去の記録を入れる', h('p', { class: 'hint' }, 'Excel(.xlsx)や CSV から、これまでの出店記録を取り込めます。'), h('a', { class: 'btn primary block', href: '#/settings/import' }, 'Excel / CSV から取り込む')));
 
-  const csvBtns = [['events', '出店記録'], ['sales', '販売明細'], ['products', '商品別集計'], ['expenses', '経費']];
+  const csvBtns = [['events', '出店記録'], ['sales', '販売明細'], ['products', '商品別集計'], ['expenses', '経費'], ['people', '知り合い']];
   root.append(sec('CSV で書き出す', h('p', { class: 'hint' }, 'Excel で開けます。'), h('div', { class: 'grid2' }, csvBtns.map(([k, l]) => h('button', { class: 'btn', onclick: e => busy(e.target, '書き出し中…', () => downloadCSV(k)) }, l)))));
 
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {

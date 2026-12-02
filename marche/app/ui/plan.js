@@ -133,6 +133,7 @@ async function planScreen(root, ev0) {
       const mark = () => { dot.style.visibility = l.recommended != null && cur() !== l.recommended ? 'visible' : 'hidden'; };
       const whyText = () => {
         const bits = [];
+        bits.push(p.name);
         if (l.recommended != null) bits.push(`おすすめ ${l.recommended} 個`);
         if (l.recReason) bits.push((l.recWarn ? '注意: ' : '') + l.recReason);
         if (editable && l.suggestZero && l.planned === 0) bits.push('2回続けて売れませんでした。持って行かない? 持って行くなら ＋ で戻せます');
@@ -150,8 +151,11 @@ async function planScreen(root, ev0) {
     return h('section', { class: 'card', id: 'sec-target' }, h('h2', null, '持って行く数'),
       h('div', { class: 'tg-top' }, sum,
         editable && h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'all-rec', onclick: async () => {
+          const prev = [];   // 戻すための、変える前の数
+          for (const p of prods) { const l = lineOf(p); if (l && l.recommended != null && l.planned !== l.recommended) prev.push({ pid: p.id, n: l.planned, rec: l.recommended, why: l.recReason }); }
+          if (prev.length && !(await confirmDlg(`手で直した ${prev.length} 品も、おすすめの数に変わります。`, { ok: 'おすすめにする', title: '全部おすすめにしますか?' }))) return;
           for (const p of prods) { const l = lineOf(p); if (l && l.recommended != null) await model.setPlanned(id, p.id, l.recommended, { recommended: l.recommended, recReason: l.recReason }); }
-          toast('おすすめの数にしました'); draw(); } }, '全部おすすめにする'),
+          toast('おすすめの数にしました', 6000, prev.length ? { label: '元に戻す', fn: async () => { for (const x of prev) await model.setPlanned(id, x.pid, x.n, { recommended: x.rec, recReason: x.why }); toast('元に戻しました'); draw(); } } : undefined); draw(); } }, '全部おすすめにする'),
           h('button', { class: 'btn ghost sm', onclick: async () => { await computeRecs(db.get('events', id), {}); toast('おすすめを計算し直しました'); draw(); } }, '計算し直す'))),
       rows, editable && shown.length ? h('p', { class: 'hint' }, '名前を押すと、おすすめの理由が出ます。点(●)は、おすすめと違う数です。') : null,
       ev.status === 'planned' && h('a', { class: 'link', href: '#/prep' }, '仕込みの画面へ ›'));

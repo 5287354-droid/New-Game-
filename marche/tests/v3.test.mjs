@@ -261,8 +261,8 @@ test('3.1 振り返り: 新しい形・古い項目の読み替え(消さない)
   const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   await db.put('events', { ...db.get('events', ev.id), review: { scene: '晴れ', moments: '子どもが来た', good: '早く完売', improve: '', nextMemo: '袋を増やす' } });
   const r = M.reviewOf(ev.id);
-  eq(r.summary, '(印象に残った出来事)子どもが来た\n(よかったこと)早く完売\n(次回へのメモ)袋を増やす');
-  eq([r.scene, r.improve, r.people, r.peopleNote], ['晴れ', '', [], '']);
+  eq(r.summary, '(印象に残った出来事)子どもが来た\n(よかったこと)早く完売'); eq(r.improve, '袋を増やす');   // 次回へのメモは改善点へ
+  eq([r.scene, r.improve, r.people, r.peopleNote], ['晴れ', '袋を増やす', [], '']);
   eq(db.get('events', ev.id).review.moments, '子どもが来た');   // 保存し直すまで残る
   eq(M.reviewOf('nothing'), null);
   await M.saveReview(ev.id, { scene: r.scene, summary: r.summary });

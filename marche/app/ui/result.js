@@ -7,7 +7,7 @@ export function saveCard(ev) {
   const st = settings(), card = h('div', { class: 'save-card card' });
   const draw = () => {
     card.innerHTML = '';
-    card.append(h('h2', null, '記録しました。いまのうちに保存'), h('p', { class: 'hint' }, 'データはこの端末の中だけにあります。端末をなくしたり壊したりすると、記録も消えます。'),
+    card.append(...[h('h2', null, '記録しました。いまのうちに保存'), h('p', { class: 'hint' }, 'データはこの端末の中だけにあります。端末をなくしたり壊したりすると、記録も消えます。'),
       h('button', { class: 'btn primary lg block bigsave', onclick: async e => {
         e.target.disabled = true;
         try { const done = await backupFlow(); e.target.disabled = false; if (done) { sessionStorage.removeItem('marche.justClosed'); toast('保存しました'); card.remove(); } }
@@ -15,7 +15,7 @@ export function saveCard(ev) {
       } }, '今日の分を保存(バックアップ)'),
       saveFig(),
       st.sheetUrl && h('small', null, st.lastSheetSentAt ? `スプレッドシートには ${new Date(st.lastSheetSentAt).toLocaleString('ja-JP')} に送りました。` : 'スプレッドシートへの送信は、まだ終わっていません。'),
-      h('button', { class: 'link-btn small', onclick: () => { sessionStorage.removeItem('marche.justClosed'); card.remove(); } }, 'あとで'));
+      h('button', { class: 'link-btn small', onclick: () => { sessionStorage.removeItem('marche.justClosed'); card.remove(); } }, 'あとで')].filter(Boolean));   // null/false を文字にしない
   };
   draw();
   const off = db.onChange(c => { if (c.store === 'settings') { if (!card.isConnected) off(); else draw(); } });
@@ -35,17 +35,17 @@ export function resultDetails(ev) {
     h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),
     h('div', { class: 'kpi-grid' }, k('売上(計算)', yen(s.sales)), k('出店料', yen(s.fee)), k('経費', yen(s.expenses)),
       k('売れた数', num(s.items)), hasCust && k('会計数', num(s.customers)), hasCust && k('1会計あたり', yen(s.perCustomer)), k('時給', yen(s.perHour)),
-      k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), s.wasteYen != null && k('廃棄', yen(s.wasteYen)),
+      k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'),
       typeof ev.registerTotal === 'number' && k('入れた売上金額', yen(ev.registerTotal)),
       regDiff != null && k('アプリの計算との差', (regDiff > 0 ? '+' : '') + yen(regDiff), regDiff === 0 ? '' : 'warn'))));
   // 商品別
   const rows = (() => { try { return richRows().filter(r => r.eventId === ev.id); } catch (e) { return []; } })();
   const tr = s.byProduct.filter(b => b.planned || b.sold).map(b => {
     const p = productOf(b.productId) || { name: '?', emoji: '' };
-    return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, yen(b.revenue)), h('td', null, yen(b.profit)));
+    return h('tr', null, h('td', { class: 'l' }, p.emoji + ' ' + p.name), h('td', null, b.planned), h('td', null, b.sold + (b.soldOutAt ? '✓' : '')), h('td', null, b.leftover ?? '-'), h('td', null, yen(b.revenue)));
   });
   box.append(h('section', { class: 'card' }, h('h2', null, '商品ごと'), h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
-    h('thead', null, h('tr', null, ['商品', '持参', '売れた', '余り', '売上', '利益'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))), h('tbody', null, tr))),
+    h('thead', null, h('tr', null, ['商品', '持参', '売れた', '余り', '売上'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))), h('tbody', null, tr))),
     h('small', null, '✓ は売り切れ')));
   // 答え合わせ
   const lines = s.byProduct.filter(b => b.planned || b.sold).map(b => {
