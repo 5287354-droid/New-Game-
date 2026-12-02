@@ -22,7 +22,7 @@ export function saveCard(ev) {
   return card;
 }
 
-// 利益・商品ごと・おすすめの答え合わせ(出店の画面の「くわしい結果」)
+// 利益(売上 − 出店料 − 経費)・商品ごと・おすすめの答え合わせ(出店の画面の「くわしい結果」)
 export function resultDetails(ev) {
   const box = h('div');
   let s = null; try { s = model.eventSummary(ev.id); } catch (e) { /* */ }
@@ -33,9 +33,9 @@ export function resultDetails(ev) {
   const regDiff = s.registerDiff != null ? s.registerDiff : (typeof ev.registerTotal === 'number' ? ev.registerTotal - s.sales : null);
   box.append(h('section', { class: 'card' },
     h('div', { class: 'kpi-big' }, h('small', null, '利益'), h('b', { class: 'num xl ' + (s.profit < 0 ? 'down' : '') }, yen(s.profit))),
-    h('div', { class: 'kpi-grid' }, k('売上(計算)', yen(s.sales)), k('原価', yen(s.cost)), k('出店料', yen(s.fee)), k('経費', yen(s.expenses)),
+    h('div', { class: 'kpi-grid' }, k('売上(計算)', yen(s.sales)), k('出店料', yen(s.fee)), k('経費', yen(s.expenses)),
       k('売れた数', num(s.items)), hasCust && k('会計数', num(s.customers)), hasCust && k('1会計あたり', yen(s.perCustomer)), k('時給', yen(s.perHour)),
-      k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), k('廃棄', yen(s.wasteYen)),
+      k('売り切れ', num(s.soldOutCount) + '品'), k('余り', num(s.leftoverCount) + '個'), s.wasteYen != null && k('廃棄', yen(s.wasteYen)),
       typeof ev.registerTotal === 'number' && k('入れた売上金額', yen(ev.registerTotal)),
       regDiff != null && k('アプリの計算との差', (regDiff > 0 ? '+' : '') + yen(regDiff), regDiff === 0 ? '' : 'warn'))));
   // 商品別

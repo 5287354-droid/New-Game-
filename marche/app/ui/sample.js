@@ -8,16 +8,31 @@ const localISO = (date, hm) => new Date(+date.slice(0, 4), +date.slice(5, 7) - 1
 const toMin = s => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
 
 const PRODUCTS = [
-  { key: 'cookie', name: 'クッキー詰め合わせ', category: '焼き菓子', price: 600, cost: 220, emoji: '🍪', color: '#f2d4b8', base: 14, f: (m, t) => (m >= 11 || m <= 2) ? 1.35 : 1 },
-  { key: 'scone', name: 'スコーン', category: '焼き菓子', price: 350, cost: 110, emoji: '🧁', color: '#f3e2a0', base: 12, f: (m, t) => t < 15 ? 1.2 : 0.9 },
-  { key: 'strawb', name: 'いちごジャム', category: 'ジャム', price: 850, cost: 360, emoji: '🍓', color: '#f6c9c0', base: 8, seasonMonths: [3, 4, 5, 6], status: 'seasonal', f: (m) => [3, 4, 5, 6].includes(m) ? 1.8 : 0.5 },
-  { key: 'blueb', name: 'ブルーベリージャム', category: 'ジャム', price: 780, cost: 310, emoji: '🫐', color: '#dcd0ee', base: 6, f: (m) => [6, 7, 8, 9].includes(m) ? 1.5 : 0.8 },
-  { key: 'vegset', name: '季節の野菜セット', category: '野菜', price: 500, cost: 240, emoji: '🥬', color: '#cfe3b8', base: 10, shelfDays: 0, leftoverValue: 'next', f: (m) => [5, 6, 7, 8, 9, 10].includes(m) ? 1.2 : 0.9 },
-  { key: 'tomato', name: 'トマト', category: '野菜', price: 300, cost: 120, emoji: '🍅', color: '#e8b4a0', base: 16, seasonMonths: [6, 7, 8, 9], status: 'seasonal', shelfDays: 0, f: (m) => [6, 7, 8, 9].includes(m) ? 1 : 0 },
-  { key: 'bread', name: '食パン', category: 'パン', price: 450, cost: 160, emoji: '🍞', color: '#e9e1d0', base: 9, shelfDays: 0, f: () => 1 },
-  { key: 'camp', name: 'カンパーニュ', category: 'パン', price: 600, cost: 210, emoji: '🥖', color: '#f2d4b8', base: 7, shelfDays: 0, leftoverValue: 'discount', discountPrice: 400, f: () => 1 },
-  { key: 'lemon', name: 'レモネード', category: 'ドリンク', price: 400, cost: 120, emoji: '🍋', color: '#f3e2a0', base: 12, shelfDays: 0, f: (m, t) => Math.max(0.2, 0.4 + (t - 12) / 14) },
-  { key: 'ginger', name: 'ホットジンジャー', category: 'ドリンク', price: 400, cost: 110, emoji: '☕', color: '#e8b4a0', base: 10, shelfDays: 0, f: (m, t) => Math.max(0.1, 1.6 - t / 14) },
+  { key: 'cookie', name: 'クッキー詰め合わせ', category: '焼き菓子', price: 600, emoji: '🍪', color: '#f2d4b8', base: 14, f: (m, t) => (m >= 11 || m <= 2) ? 1.35 : 1 },
+  { key: 'scone', name: 'スコーン', category: '焼き菓子', price: 350, emoji: '🧁', color: '#f3e2a0', base: 12, f: (m, t) => t < 15 ? 1.2 : 0.9 },
+  { key: 'strawb', name: 'いちごジャム', category: 'ジャム', price: 850, emoji: '🍓', color: '#f6c9c0', base: 8, seasonMonths: [3, 4, 5, 6], status: 'seasonal', f: (m) => [3, 4, 5, 6].includes(m) ? 1.8 : 0.5 },
+  { key: 'blueb', name: 'ブルーベリージャム', category: 'ジャム', price: 780, emoji: '🫐', color: '#dcd0ee', base: 6, f: (m) => [6, 7, 8, 9].includes(m) ? 1.5 : 0.8 },
+  { key: 'vegset', name: '季節の野菜セット', category: '野菜', price: 500, emoji: '🥬', color: '#cfe3b8', base: 10, shelfDays: 0, leftoverValue: 'next', f: (m) => [5, 6, 7, 8, 9, 10].includes(m) ? 1.2 : 0.9 },
+  { key: 'tomato', name: 'トマト', category: '野菜', price: 300, emoji: '🍅', color: '#e8b4a0', base: 16, seasonMonths: [6, 7, 8, 9], status: 'seasonal', shelfDays: 0, f: (m) => [6, 7, 8, 9].includes(m) ? 1 : 0 },
+  { key: 'bread', name: '食パン', category: 'パン', price: 450, emoji: '🍞', color: '#e9e1d0', base: 9, shelfDays: 0, f: () => 1 },
+  { key: 'camp', name: 'カンパーニュ', category: 'パン', price: 600, emoji: '🥖', color: '#f2d4b8', base: 7, shelfDays: 0, leftoverValue: 'next', f: () => 1 },
+  { key: 'lemon', name: 'レモネード', category: 'ドリンク', price: 400, emoji: '🍋', color: '#f3e2a0', base: 12, shelfDays: 0, f: (m, t) => Math.max(0.2, 0.4 + (t - 12) / 14) },
+  { key: 'ginger', name: 'ホットジンジャー', category: 'ドリンク', price: 400, emoji: '☕', color: '#e8b4a0', base: 10, shelfDays: 0, f: (m, t) => Math.max(0.1, 1.6 - t / 14) },
+  { key: 'pound', name: 'パウンドケーキ', category: '焼き菓子', price: 450, emoji: '🍰', color: '#f3e2a0', base: 8, f: () => 1 },
+  { key: 'donut', name: 'ドーナツ', category: '焼き菓子', price: 250, emoji: '🍩', color: '#f6c9c0', base: 14, shelfDays: 0, f: (m, t) => t < 20 ? 1.1 : 0.9 },
+  { key: 'honey', name: 'はちみつ', category: '瓶もの', price: 900, emoji: '🍯', color: '#f3e2a0', base: 5, f: () => 1 },
+  { key: 'marm', name: 'オレンジマーマレード', category: 'ジャム', price: 720, emoji: '🍊', color: '#f2d4b8', base: 5, seasonMonths: [11, 12, 1, 2, 3], status: 'seasonal', f: (m) => [11, 12, 1, 2, 3].includes(m) ? 1.5 : 0.3 },
+  { key: 'apple', name: 'りんごのコンポート', category: '瓶もの', price: 650, emoji: '🍎', color: '#e8b4a0', base: 6, seasonMonths: [10, 11, 12, 1], status: 'seasonal', f: (m) => [10, 11, 12, 1].includes(m) ? 1.4 : 0.4 },
+  { key: 'carrot', name: 'にんじん', category: '野菜', price: 200, emoji: '🥕', color: '#f2d4b8', base: 12, shelfDays: 0, leftoverValue: 'next', f: () => 1 },
+  { key: 'potato', name: 'じゃがいも', category: '野菜', price: 250, emoji: '🥔', color: '#e9e1d0', base: 10, leftoverValue: 'next', f: () => 1 },
+  { key: 'corn', name: 'とうもろこし', category: '野菜', price: 350, emoji: '🌽', color: '#f3e2a0', base: 12, seasonMonths: [7, 8, 9], status: 'seasonal', shelfDays: 0, f: (m) => [7, 8, 9].includes(m) ? 1.2 : 0 },
+  { key: 'lettuce', name: 'レタス', category: '野菜', price: 180, emoji: '🥬', color: '#cfe3b8', base: 9, shelfDays: 0, f: () => 1 },
+  { key: 'tea', name: 'ハーブティー', category: 'ドリンク', price: 500, emoji: '🍵', color: '#cfe3b8', base: 7, f: () => 1 },
+  { key: 'milk', name: 'のむヨーグルト', category: 'ドリンク', price: 300, emoji: '🥛', color: '#c9dcf0', base: 8, shelfDays: 0, f: (m, t) => Math.max(0.3, 0.5 + (t - 12) / 20) },
+  { key: 'granola', name: 'グラノーラ', category: '焼き菓子', price: 550, emoji: '🥣', color: '#e9e1d0', base: 6, f: () => 1 },
+  { key: 'baguette', name: 'バゲット', category: 'パン', price: 380, emoji: '🥖', color: '#f2d4b8', base: 8, shelfDays: 0, f: () => 1 },
+  { key: 'gift', name: 'ギフトセット', category: '詰め合わせ', price: 1500, emoji: '🎁', color: '#dcd0ee', base: 4, f: (m) => [11, 12].includes(m) ? 2 : 0.8 },
+  { key: 'bag', name: 'ミニ布バッグ', category: '雑貨', price: 800, emoji: '🧺', color: '#bfe0d6', base: 3, f: () => 1 },
 ];
 const MARKETS = [
   { key: 'A', org: '稲毛海岸商店会', name: '稲毛海岸 朝市', address: '千葉市美浜区', lat: 35.6406, lon: 140.0735, indoor: false, openTime: '09:00', closeTime: '13:00', feeType: 'fixed', feeFixed: 2000, feePercent: 0, audience: '地元の家族連れ', scale: 1, checklist: [] },
@@ -37,7 +52,6 @@ async function loadSampleInner(progress = () => {}) {
   for (const p of PRODUCTS) {
     const o = { id: util.uid(), name: p.name, category: p.category, price: p.price, cost: p.cost, seasonMonths: p.seasonMonths || [], shelfDays: p.shelfDays === undefined ? null : p.shelfDays,
       leftoverValue: p.leftoverValue || (p.shelfDays === 0 ? 'waste' : 'next'), status: p.status || 'regular', color: p.color, emoji: p.emoji, order: i++ };
-    if (p.discountPrice) o.discountPrice = p.discountPrice;
     pk[p.key] = await db.put('products', o);
   }
   for (const m of MARKETS) {
@@ -114,7 +128,11 @@ async function loadSampleInner(progress = () => {}) {
     for (const p of PRODUCTS) { if (!planned[p.key]) continue; const li = lineInfo[p.key], l = db.get('lines', ev0.id + ':' + pk[p.key].id);
       await db.put('lines', { ...l, soldOutAt: li.soldOutT ? localISO(date, hhmm(li.soldOutT)) : null, asks: li.asks }); }
     const e1 = db.get('events', ev0.id); await db.put('events', { ...e1, closedAt: localISO(date, hhmm(close + 40)) });
-    if (n % 3 === 0) await model.saveReview(ev0.id, { scene: rain ? '雨であまり人が通らなかった' : '家族連れが多く、午前中ににぎわった', moments: 'ジャムを試食した子が「おいしい」と言ってくれた', good: '午前のうちに焼き菓子が売り切れた', improve: '午後に出せる商品が少なかった', nextMemo: '焼き菓子を多めに。午後用にドリンクを足す' });
+    if (n % 3 === 0) {
+      const names = [['パン屋のおばあちゃん', '近所の田中さん'], ['カフェのマスター'], ['近所の田中さん', 'ご近所の親子']][(n / 3) % 3 | 0];
+      const ids = []; for (const nm of names) { const ex = db.all('people').find(x => x.name === nm); ids.push(ex ? ex.id : (await model.addPerson({ name: nm })).id); }
+      await model.saveReview(ev0.id, { scene: rain ? '雨であまり人が通らなかった' : '家族連れが多く、午前中ににぎわった', summary: 'ジャムを試食した子が「おいしい」と言ってくれた。午前のうちに焼き菓子が売り切れた', improve: n % 6 === 0 ? '午後に出せる商品が少なかった。焼き菓子を多めに、午後用にドリンクを足す' : '', people: ids, peopleNote: names.length > 1 ? 'リピーターさんが2人来てくれた' : '' });
+    }
     await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '交通費', amount: 400 + Math.round(r() * 11) * 100, memo: '電車・バス' });
     if (r() < 0.25) await db.put('expenses', { id: util.uid(), eventId: ev0.id, date, category: '資材', amount: 500 + Math.round(r() * 25) * 100, memo: '袋・ラベル' });
   }
@@ -127,26 +145,20 @@ async function loadSampleInner(progress = () => {}) {
   };
   const ne = await mkEv('A', nd, '冬のはじまり朝市', { applyDeadline: addDays(today, 2), checks: { 'テント': true } });
   const ne2 = await mkEv('B', addDays(nd, 8), 'みなと冬のマルシェ');
-  // 在庫と目標持ち込み数
-  for (const p of PRODUCTS) { const o = pk[p.key]; await model.setStock(o.id, Math.round(p.base * 0.4), '手直し'); }
+  // 目標持ち込み数
   const ids = PRODUCTS.map(p => pk[p.key].id); await model.ensureLines(ne.id, ids); await model.ensureLines(ne2.id, ids);
   for (const p of PRODUCTS) {
     if (p.f(+nd.slice(5, 7), 12) <= 0.3) continue;
     await model.setPlanned(ne.id, pk[p.key].id, Math.max(2, Math.round(p.base * 1.0)), { recommended: Math.max(2, Math.round(p.base)), recReason: 'サンプルの数字' });
     await model.setPlanned(ne2.id, pk[p.key].id, Math.max(2, Math.round(p.base * 1.3)), { recommended: Math.max(2, Math.round(p.base * 1.3)), recReason: 'サンプルの数字' });
   }
-  await model.markMade(ne.id, pk.cookie.id, 10);
-  // お客様 3 人・会った記録・宝物のことば 5 つ
+  for (const k of ['cookie', 'scone', 'bread', 'pound', 'honey', 'tea']) await model.markMade(ne.id, pk[k].id, Math.max(2, Math.round(PRODUCTS.find(x => x.key === k).base)));
+  // 知り合い(来てくれた出店との結び付き)・宝物のことば 5 つ
   const done = evs.length ? db.all('events').filter(e => e.status === 'closed' && e.sample).sort((a, b) => (a.date < b.date ? 1 : -1)) : [];
-  const pe = async (name, traits, memo) => model.addPerson({ name, traits, memo });
-  const p1 = await pe('パン屋のおばあちゃん', '毎回ジャムを買ってくれる', '孫にも食べさせたいと言っていた');
-  const p2 = await pe('近所の田中さん', '朝市の常連。クッキーが好き', '');
-  const p3 = await pe('カフェのマスター', '仕入れの相談をもらった', 'ジャムを店で使いたいとのこと');
+  const pe = async name => db.all('people').find(x => x.name === name) || model.addPerson({ name });
+  const p1 = await pe('パン屋のおばあちゃん'), p2 = await pe('近所の田中さん'), p3 = await pe('カフェのマスター');
+  for (const nm of ['ご近所の親子', '常連のサトウさん', 'お隣のケーキ屋さん']) await pe(nm);
   const ev = k => done[k] ? done[k].id : null;
-  await model.addVisit({ personId: p1.id, eventId: ev(0), note: 'いちごジャムを2つ。次はブルーベリーも、と言ってくれた' });
-  await model.addVisit({ personId: p1.id, eventId: ev(3), note: '孫の誕生日にクッキーを買ってくれた' });
-  await model.addVisit({ personId: p2.id, eventId: ev(1), note: 'スコーンが売り切れで残念がっていた' });
-  await model.addVisit({ personId: p3.id, eventId: ev(2), note: '名刺をもらった' });
   await model.addWord({ text: 'ここのジャムを食べないと、一年が始まらないの', personId: p1.id, eventId: ev(0), episode: 'いちごジャムを買ってくれたとき', favorite: true });
   await model.addWord({ text: 'クッキー、孫が全部食べちゃった。また買いに来るね', personId: p1.id, eventId: ev(3) });
   await model.addWord({ text: '毎週ここに来るのが楽しみなんです', personId: p2.id, eventId: ev(1), favorite: true });

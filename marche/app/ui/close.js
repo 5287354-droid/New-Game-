@@ -4,7 +4,6 @@ import { h, yen, timeOf, errorDialog, toast, field, chips, pageHead, sheet, go, 
 const CATS = ['出店料', '交通費', '駐車場', '資材', '仕入れ', 'その他'];
 
 // 販売記録(締め): 片付けのあと、売れ残り数を入れる。販売数 = 持ち込み − 売れ残り、販売率 = 販売数 ÷ 持ち込み。会計数・売上金額は任意(レジの記録から)。
-// 売れ残りは在庫に戻る(当日中に捨てる商品は廃棄)。
 export function close(root, id) {
   const ev = db.get('events', id);
   if (!ev) { go('#/events'); return; }
@@ -58,7 +57,7 @@ export function close(root, id) {
       Object.values(calc).forEach(c => {
         const r = by[c.p.id] || { sold: 0, revenue: 0 };
         c.eleft = c.isSet ? r.leftover : c.left;
-        if (r.unknown) c.info.textContent = '残りはわからないまま締めます(売れた数は不明・在庫は戻しません)';
+        if (r.unknown) c.info.textContent = '残りはわからないまま締めます(売れた数は不明になります)';
         else if (c.isSet && !c.legacy && r.unfilled) c.info.textContent = '売れたセット数を入れてください(入れないと 売れ 0 として締めます)';
         else if (!c.isSet && c.left == null && !c.legacy && r.unfilled) c.info.textContent = '残った数を入れてください(入れないと 売れ 0 として締めます)';
         else if (!c.isSet && c.left == null && !c.legacy) c.info.textContent = `空欄なので 残り ${r.leftover} 個として締めます ・ 売れた ${r.sold} 個・売上 ${yen(r.revenue)}`;
@@ -200,9 +199,9 @@ export function close(root, id) {
       if (over.length) { toast(`${over[0].p.name} の残りが持参より多いです。「持参数を直す」で直してください`, 4000); return; }
       leftMode = null; refresh();
       if (pv.needsLeftover) {   // 売れ残り数が 1 つも入っていないのに、売上金額か会計数がある
-        const pick = await choiceDlg('売れ残り数が未入力です。\n黙って在庫に戻すと、持ち込みが全部売れ残ったことになってしまいます。どうしますか?', [
+        const pick = await choiceDlg('売れ残り数が未入力です。\n空のままだと、持ち込みが全部売れ残ったことになってしまいます。どうしますか?', [
           { label: '売れ残りを入れる', value: 'enter', primary: true }, { label: '全部売れた(売れ残り 0)', value: 'allSold' },
-          { label: 'このまま(在庫は動かさず、販売数は不明として学習から外す)', value: 'unknown' }]);
+          { label: 'このまま(販売数は不明として学習から外す)', value: 'unknown' }]);
         if (pick === 'enter') { const f = box.querySelector('.left-in input'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } return; }
         leftMode = pick; refresh();
       }

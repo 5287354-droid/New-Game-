@@ -56,7 +56,7 @@ function calendar(today, redraw) {
 export function newEvent(root, q) {
   const ms = db.all('markets');
   root.append(pageHead('新しい出店', { back: '#/events' }));
-  if (!ms.length) { root.append(empty('先に会場を登録します。', h('a', { class: 'btn primary', href: '#/catalog/markets' }, '会場を登録する'))); return; }
+  if (!ms.length) { root.append(empty('先に会場を登録します。', h('a', { class: 'btn primary', href: '#/settings/markets' }, '会場を登録する'))); return; }
   let marketId = q.market || (ms.length === 1 ? ms[0].id : null), date = q.date || util.todayISO(), weather = null, orgTouched = false;
   const wBox = h('div', { class: 'wx' }), btn = h('button', { class: 'btn primary lg block', onclick: once(create) }, '出店を登録する');
   const marketBox = h('div', { class: 'market-pick' }), memoBox = h('div');
@@ -69,7 +69,7 @@ export function newEvent(root, q) {
   };
   const showMemo = () => {
     memoBox.innerHTML = '';
-    const m = has(model, 'lastNextMemo') && marketId ? model.lastNextMemo({ marketId, organizer: orgIn.value.trim() }) : null;
+    const m = has(model, 'lastImprove') && marketId ? model.lastImprove({ marketId, organizer: orgIn.value.trim() }) : null;
     if (m) memoBox.append(memoCard(m));
   };
   const drawMarkets = () => { marketBox.innerHTML = ''; ms.forEach(m => marketBox.append(h('button', { class: 'market-card' + (m.id === marketId ? ' on' : ''), onclick: () => {
@@ -93,7 +93,7 @@ export function newEvent(root, q) {
       const t = q.value.trim() || m.name; found.textContent = '探しています…'; let r = null;
       try { r = await searchPlace(t); } catch (e) { r = null; }
       found.innerHTML = '';
-      if (r === null) { found.textContent = '探せませんでした。ネットにつながっているか確かめてください。あとから「商品と在庫」でも決められます。'; return; }
+      if (r === null) { found.textContent = '探せませんでした。ネットにつながっているか確かめてください。あとから設定の「会場」でも決められます。'; return; }
       if (!r.length) { found.textContent = '見つかりませんでした。市や町の名前だけで試してください。'; return; }
       r.forEach(x => found.append(h('button', { class: 'btn block left', type: 'button', onclick: async () => {
         await db.put('markets', { ...db.get('markets', m.id), lat: x.lat, lon: x.lon, address: db.get('markets', m.id).address || (x.address + x.name) });
@@ -109,15 +109,15 @@ export function newEvent(root, q) {
     if (weather) await db.put('events', { ...db.get('events', ev.id), weather });
     toast('登録しました'); go('#/event/' + ev.id);
   }
-  root.append(h('section', { class: 'card' }, h('h2', null, '1. 会場'), marketBox, h('a', { class: 'link', href: '#/catalog/markets' }, '＋ 会場を追加')),
+  root.append(h('section', { class: 'card' }, h('h2', null, '1. 会場'), marketBox, h('a', { class: 'link', href: '#/settings/markets' }, '＋ 会場を追加')),
     h('section', { class: 'card' }, h('h2', null, '2. 日付'), field('出店日', dateIn), wBox),
     h('section', { class: 'card' }, h('h2', null, '3. イベント名・主催者'), field('イベント名(任意)', nameIn), field('主催者(任意)', orgIn), orgChips.children.length || true ? orgChips : null), memoBox, btn);
   if (!orgIn.value && marketId && has(model, 'lastOrganizer')) orgIn.value = model.lastOrganizer(marketId) || '';
   drawMarkets(); drawOrgs(); showMemo(); check(); fetchWx();
 }
 
-// 前回の「次回へのメモ」
+// 前回の「改善点」
 export function memoCard(m) {
   const who = [m.eventName, m.organizer].filter(Boolean).join(' ・ ');
-  return h('div', { class: 'memo-card', role: 'note' }, h('b', null, `前回の「次回へのメモ」 ${dateLabel(m.date)}${who ? ' ' + who : ''}`), h('span', null, m.memo));
+  return h('div', { class: 'memo-card', role: 'note' }, h('b', null, `前回の改善点 ${dateLabel(m.date)}${who ? ' ' + who : ''}`), h('span', null, m.improve || m.memo));
 }

@@ -69,7 +69,7 @@ function detail(root, rows) {
     if (!Array.isArray(d) || !d.length) return analytics.DIMENSIONS.filter(x => x.key !== 'hour');
     return d.map(x => typeof x === 'string' ? analytics.DIMENSIONS.find(y => y.key === x) : x).filter(Boolean);
   })().map(d => d.key === 'market' ? { ...d, label: '会場' } : d);
-  const metrics = analytics.METRICS;
+  const metrics = analytics.METRICS.filter(m => !/cost|原価/i.test(m.key + m.label));
   if (!dims.some(d => d.key === st.dim)) st.dim = dims[0].key;
   if (!dims.some(d => d.key === st.rowDim)) st.rowDim = dims[0].key;
   if (!dims.some(d => d.key === st.colDim)) st.colDim = (dims[1] || dims[0]).key;

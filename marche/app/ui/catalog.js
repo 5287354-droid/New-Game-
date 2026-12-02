@@ -2,15 +2,17 @@ import { util, db, model, has, products, productOf, searchPlace, eventsSorted, s
 import { h, yen, chips, field, pageHead, sheet, toast, confirmDlg, empty, dateLabel, once, stepper, errorDialog } from './common.js';
 import { expenseSheet } from './close.js';
 
-const TABS = [['products', '商品'], ['sets', 'セット'], ['markets', '会場'], ['expenses', '経費']];
 const COLORS = ['#f2d4b8', '#f6c9c0', '#f3e2a0', '#cfe3b8', '#bfe0d6', '#c9dcf0', '#dcd0ee', '#e9e1d0', '#e8b4a0', '#a8d0a0'];
 const EMOJIS = ['🍪', '🧁', '🥐', '🍞', '🥖', '🍰', '🍩', '🍯', '🍓', '🫐', '🍋', '🍊', '🍎', '🥕', '🥬', '🍅', '🥔', '🌽', '🍆', '🥒', '🫑', '🌸', '🥛', '☕', '🍵', '🧃', '🥤', '🍶', '🧺', '🎁'];
 
+const TITLES = { products: '商品', markets: '会場', expenses: '経費' };
+
+// 設定の中の画面(#/settings/products, #/settings/markets, #/settings/expenses)
 export function catalog(root, tab = 'products') {
-  root.append(pageHead('商品と在庫', { back: '#/home' }));
-  root.append(h('div', { class: 'subtabs', role: 'tablist' }, TABS.map(([k, l]) => h('a', { href: '#/catalog/' + k, class: k === tab ? 'on' : '', role: 'tab', 'aria-selected': k === tab }, l))));
+  if (!TITLES[tab]) tab = 'products';
+  root.append(pageHead(TITLES[tab], { back: '#/settings', backLabel: '設定' }));
   const box = h('div'); root.append(box);
-  ({ products: prodTab, sets: setTab, markets: marketTab, expenses: expTab }[tab] || prodTab)(box);
+  ({ products: prodTab, markets: marketTab, expenses: expTab }[tab])(box);
 }
 
 // ---- 商品 ----
@@ -20,84 +22,45 @@ function prodRow(p, list, i, redraw) {
     const a = list[i], b = list[j]; const oa = a.order ?? i, ob = b.order ?? j;
     await db.put('products', { ...a, order: ob === oa ? ob + d : ob }); await db.put('products', { ...b, order: oa }); redraw();
   };
-  const stock = has(model, 'stockOf') ? model.stockOf(p.id) : 0;
-  // 在庫の手直し: 押し終わって少したってから 1 回だけ保存する(押すたびに記録しない)。理由は「手直し」か「廃棄」
-  let reason = '手直し', timer = null, pending = null;
-  const flush = async () => { clearTimeout(timer); timer = null; if (pending === null) return; const n = pending; pending = null; try { await model.setStock(p.id, n, reason); toast(`${p.name} の在庫 ${n}`); } catch (e) { await errorDialog('在庫を直せませんでした', e); } };
-  const logBox = h('div', { class: 'stock-log' });
-  const drawLog = () => {
-    logBox.innerHTML = '';
-    const rows = has(model, 'stockLogOf') ? model.stockLogOf(p.id).slice(0, 12) : [];
-    if (!rows.length) { logBox.append(h('p', { class: 'hint' }, 'まだ在庫の動きはありません。')); return; }
-    rows.forEach(x => { const ev = x.eventId && db.get('events', x.eventId); logBox.append(h('div', { class: 'log-row' }, h('span', { class: 'num' }, String(x.at || '').slice(5, 10).replace('-', '/')), h('span', { class: 'grow' }, x.reason + (ev ? ' ・ ' + (ev.eventName || ev.date) : '')), h('b', { class: 'num' }, (x.delta > 0 ? '+' : '') + x.delta))); });
-  };
-  const stockCtl = p.setOf ? null : h('div', { class: 'stock-ctl' }, h('small', null, '在庫'),
-    stepper(stock, { onChange: n => { pending = n; clearTimeout(timer); timer = setTimeout(flush, 700); } }),
-    h('select', { 'aria-label': '在庫を変える理由', onchange: e => { reason = e.target.value; } }, ['手直し', '廃棄'].map(r => h('option', { value: r }, r))),
-    h('button', { class: 'btn ghost sm', type: 'button', 'aria-expanded': 'false', onclick: e => { const open = logBox.style.display !== 'block'; logBox.style.display = open ? 'block' : 'none'; e.currentTarget.setAttribute('aria-expanded', String(open)); if (open) { flush().then(drawLog); } } }, '動き'));
-  logBox.style.display = 'none'; drawLog();
   return h('div', { class: 'prod-wrap' + (p.status === 'ended' ? ' ended' : '') },
     h('div', { class: 'list-row prod' },
       h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-      h('button', { class: 'grow link-btn', onclick: () => productSheet(p, redraw) }, h('b', null, p.name), h('small', null, `${yen(p.price)} / 原価 ${yen(p.cost)}${p.status === 'ended' ? ' ・終売' : p.status === 'seasonal' ? ' ・季節' : ''}`)),
-      h('div', { class: 'mv' }, h('button', { class: 'btn sm', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'), h('button', { class: 'btn sm', 'aria-label': '下へ', onclick: () => move(1) }, '↓'))),
-    stockCtl && p.status !== 'ended' && h('div', { class: 'row end stock-row' }, stockCtl), stockCtl && p.status !== 'ended' && logBox);
+      h('button', { class: 'grow link-btn', onclick: () => productSheet(p, redraw) }, h('b', null, p.name), h('small', null, `${yen(p.price)}${p.category ? ' ・' + p.category : ''}${p.status === 'ended' ? ' ・終売' : p.status === 'seasonal' ? ' ・季節' : ''}`)),
+      h('div', { class: 'mv' }, h('button', { class: 'btn sm', 'aria-label': '上へ', onclick: () => move(-1) }, '↑'), h('button', { class: 'btn sm', 'aria-label': '下へ', onclick: () => move(1) }, '↓'))),);
 }
-function prodTab(box, sets = false) {
-  const redraw = () => { box.innerHTML = ''; prodTab(box, sets); };
-  const all = products().filter(p => sets ? p.setOf : !p.setOf);
-  if (!sets && settings().stockNotice === true) {
-    saveSettings({ stockNotice: false }).catch(() => {});   // 案内は一度だけ
-    box.append(h('section', { class: 'card alert-note', id: 'stock-notice' }, h('h2', null, '在庫は 0 から始まります'), h('p', null, '前の版の「余りの在庫」は、日持ちの終わったものが混ざるため、在庫には入れていません。いまある分を、商品ごとの在庫(＋−)で入れ直してください。')));
-  }
-  box.append(h('button', { class: 'btn primary block', onclick: () => productSheet(null, redraw, sets) }, sets ? '＋ セット商品を足す' : '＋ 商品を足す'));
-  if (!all.length) box.append(empty(sets ? 'セット商品はまだありません。(例: クッキー3枚入りの詰め合わせ)' : '商品がありません。'));
+function prodTab(box) {
+  const redraw = () => { box.innerHTML = ''; prodTab(box); };
+  const all = products().filter(p => !p.setOf);
+  box.append(h('button', { class: 'btn primary block', onclick: () => productSheet(null, redraw) }, '＋ 商品を足す'));
+  if (!all.length) box.append(empty('商品がありません。'));
   const act = all.filter(p => p.status !== 'ended'), end = all.filter(p => p.status === 'ended');
   box.append(h('section', { class: 'card' }, act.map((p, i) => prodRow(p, act, i, redraw))));
   if (end.length) box.append(h('section', { class: 'card' }, h('h2', null, '終売'), end.map((p, i) => prodRow(p, end, i, redraw))));
 }
-const setTab = box => prodTab(box, true);
 
-function productSheet(p0, done, asSet) {
+function productSheet(p0, done) {
   const isNew = !p0;
-  const p = p0 ? JSON.parse(JSON.stringify(p0)) : { id: util.uid(), name: '', category: '', price: 0, cost: 0, seasonMonths: [], shelfDays: null, leftoverValue: 'waste', status: 'regular', color: COLORS[products().length % COLORS.length], emoji: '🧺', order: products().length, ...(asSet ? { setOf: [] } : {}) };
+  const p = p0 ? JSON.parse(JSON.stringify(p0)) : { id: util.uid(), name: '', category: '', price: 0, seasonMonths: [], shelfDays: null, leftoverValue: 'waste', status: 'regular', color: COLORS[products().length % COLORS.length], emoji: '🧺', order: products().length };
   sheet(isNew ? '商品を足す' : '商品を直す', close => {
     const name = h('input', { type: 'text', value: p.name, placeholder: '例: 焼き菓子クッキー' });
     const cats = [...new Set(products().map(x => x.category).filter(Boolean))];
     const cat = h('input', { type: 'text', value: p.category, list: 'cat-list', placeholder: '例: 焼き菓子' });
-    const price = h('input', { type: 'number', inputmode: 'numeric', value: p.price || '' }), cost = h('input', { type: 'number', inputmode: 'numeric', value: p.cost || '' });
+    const price = h('input', { type: 'number', inputmode: 'numeric', value: p.price || '' });
     const usual = h('input', { type: 'number', inputmode: 'numeric', value: p.usualQty || '', placeholder: '例: 10' });
     const emoji = h('input', { type: 'text', value: p.emoji, maxlength: 4, class: 'emoji-in' });
     const months = h('div', { class: 'chips' }); const drawM = () => { months.innerHTML = ''; for (let m = 1; m <= 12; m++) months.append(h('button', { type: 'button', class: 'chip' + (p.seasonMonths.includes(m) ? ' on' : ''), onclick: () => { p.seasonMonths = p.seasonMonths.includes(m) ? p.seasonMonths.filter(x => x !== m) : [...p.seasonMonths, m].sort((a, b) => a - b); drawM(); } }, m + '月')); }; drawM();
-    const shelfIn = h('input', { type: 'number', inputmode: 'numeric', value: p.shelfDays > 0 ? p.shelfDays : '', placeholder: '日数' });
-    let shelf = p.shelfDays === null ? 'long' : p.shelfDays === 0 ? 'day' : 'n';
-    const shelfBox = chips([{ value: 'long', label: '日持ちする' }, { value: 'day', label: '当日中' }, { value: 'n', label: '○日' }], shelf, v => { shelf = v; shelfIn.style.display = v === 'n' ? '' : 'none'; });
-    shelfIn.style.display = shelf === 'n' ? '' : 'none';
-    const disc = h('input', { type: 'number', inputmode: 'numeric', value: p.discountPrice || '', placeholder: '値引き後の値段' });
-    const discF = field('値引き後の値段', disc); const showDisc = () => { discF.style.display = p.leftoverValue === 'discount' ? '' : 'none'; }; showDisc();
     const colorBox = h('div', { class: 'colors' }); const drawC = () => { colorBox.innerHTML = ''; COLORS.forEach(c => colorBox.append(h('button', { type: 'button', class: 'col' + (p.color === c ? ' on' : ''), style: { background: c }, 'aria-label': '色 ' + c, onclick: () => { p.color = c; drawC(); } }))); }; drawC();
     const emojiBox = h('div', { class: 'emojis' }, EMOJIS.map(e => h('button', { type: 'button', class: 'btn sm', onclick: () => { emoji.value = e; } }, e)));
-    // セット
-    let setBox = null;
-    if (p.setOf) {
-      setBox = h('div'); const drawS = () => { setBox.innerHTML = '';
-        p.setOf.forEach((it, i) => setBox.append(h('div', { class: 'row' }, h('select', { onchange: e => { it.productId = e.target.value; } }, products().filter(x => !x.setOf).map(x => h('option', { value: x.id, selected: x.id === it.productId }, x.name))),
-          h('input', { type: 'number', inputmode: 'numeric', value: it.qty, class: 'qty-in', onchange: e => { it.qty = Math.max(1, Number(e.target.value) || 1); } }), '個', h('button', { class: 'btn ghost sm', onclick: () => { p.setOf.splice(i, 1); drawS(); } }, '外す'))));
-        setBox.append(h('button', { class: 'btn sm', onclick: () => { const f = products().find(x => !x.setOf); if (f) { p.setOf.push({ productId: f.id, qty: 1 }); drawS(); } } }, '＋ 中身を足す')); }; drawS();
-    }
-    const body = h('div', null, h('datalist', { id: 'cat-list' }, cats.map(c => h('option', { value: c }))), field('名前', name), field('種類(カテゴリ)', cat),
-      h('div', { class: 'two' }, field('値段(円)', price), field('原価(円)', cost, p.setOf ? '中身の原価の合計' : '')),
-      setBox && h('div', null, h('div', { class: 'lab' }, 'セットの中身'), setBox),
+    const body = h('div', null, h('datalist', { id: 'cat-list' }, cats.map(c => h('option', { value: c }))), field('名前', name), field('値段(円)', price), field('種類(カテゴリ)', cat),
+      h('div', { class: 'lab' }, '絵文字と色'), h('div', { class: 'emoji-line' }, emoji), emojiBox, colorBox,
       field('いつも何個持っていく?', usual, '記録がまだ少ない最初のうちは、この数を目安にします'),
+      h('div', { class: 'lab' }, '余ったら'), chips([{ value: 'waste', label: '捨てる' }, { value: 'next', label: '次も売る' }], p.leftoverValue === 'next' ? 'next' : 'waste', v => { p.leftoverValue = v; }),
       h('div', { class: 'lab' }, '旬の月(選ばなければ通年)'), months,
-      h('div', { class: 'lab' }, '日持ち'), shelfBox, shelfIn,
-      h('div', { class: 'lab' }, '余ったら'), chips([{ value: 'waste', label: '捨てる' }, { value: 'next', label: '次回売る' }, { value: 'discount', label: '値引き' }], p.leftoverValue, v => { p.leftoverValue = v; showDisc(); }), discF,
-      h('div', { class: 'lab' }, '色'), colorBox, field('絵文字', emoji), emojiBox,
-      h('div', { class: 'lab' }, '状態'), chips([{ value: 'regular', label: '通常' }, { value: 'seasonal', label: '季節商品' }, { value: 'ended', label: '終売' }], p.status, v => { p.status = v; }));
+      h('div', { class: 'lab' }, '終売'), chips([{ value: false, label: '売っている' }, { value: true, label: '終売' }], p.status === 'ended', v => { p.status = v ? 'ended' : 'regular'; }));
     const save = h('button', { class: 'btn primary lg block', onclick: once(async () => {
       if (!name.value.trim()) { toast('名前を入れてください'); return; }
-      Object.assign(p, { name: name.value.trim(), category: cat.value.trim(), price: Number(price.value) || 0, cost: Number(cost.value) || 0, usualQty: Math.max(0, Math.round(Number(usual.value) || 0)), emoji: emoji.value || '🧺', shelfDays: shelf === 'long' ? null : shelf === 'day' ? 0 : (Number(shelfIn.value) || 1) });
-      if (p.leftoverValue === 'discount') p.discountPrice = Number(disc.value) || Math.round(p.price * 0.7); else delete p.discountPrice;
+      Object.assign(p, { name: name.value.trim(), category: cat.value.trim(), price: Number(price.value) || 0, usualQty: Math.max(0, Math.round(Number(usual.value) || 0)), emoji: emoji.value || '🧺' });
+      if (p.status !== 'ended') p.status = p.seasonMonths.length ? 'seasonal' : 'regular';
       await db.put('products', p); close(); toast('保存しました'); done && done();
     }) }, '保存');
     const used = !isNew && (db.all('lines').some(l => l.productId === p.id && (l.planned > 0 || l.leftover != null)) || db.all('sales').some(x => x.productId === p.id));

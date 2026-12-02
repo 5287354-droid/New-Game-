@@ -40,6 +40,9 @@ export function settingsScreen(root) {
   const shop = h('input', { type: 'text', value: st.shopName || '' });
   root.append(sec('お店', field('お店の名前', shop), h('button', { class: 'btn', onclick: async () => { await saveSettings({ shopName: shop.value.trim() || 'ihatov' }); toast('保存しました'); } }, '保存')));
 
+  const lk = (href, key, label, sub) => h('a', { class: 'list-row set-link', href, 'data-set': key }, h('span', { class: 'grow' }, h('b', null, label), h('small', null, sub)), h('span', { class: 'go' }, '›'));
+  root.append(sec('商品・会場・経費', lk('#/settings/products', 'products', '商品', '名前・値段・いつも何個・旬の月など'), lk('#/settings/markets', 'markets', '会場', '出店する場所と出店料'), lk('#/settings/expenses', 'expenses', '経費', '材料や道具のお金')));
+
   // 持ち物チェックの共通項目
   const chkBox = h('div', { id: 'chk-edit' });
   const drawChk = () => {
@@ -161,7 +164,7 @@ export function importScreen(root) {
     show();
   }
   function show() {
-    const map = { ...res.guessMap };
+    const map = { ...res.guessMap }; delete map.cost;
     out.innerHTML = '';
     if (!res.rows.length) { out.append(empty('読み取れる表がありませんでした。')); return; }
     if (res.sheets.length > 1) out.append(h('section', { class: 'card' }, field('シート', h('select', { onchange: e => load(e.target.value) }, res.sheets.map(s => h('option', { value: s, selected: s === res.sheet }, s))))));
@@ -172,7 +175,7 @@ export function importScreen(root) {
     out.append(h('section', { class: 'card' }, h('h2', null, `読み込み結果(${res.rows.length}行)`), pv, h('small', null, '色のついた列を取り込みます。先頭の5行だけ表示しています。')));
     drawPv();
     out.append(h('section', { class: 'card' }, h('h2', null, '列の対応'), h('p', { class: 'hint' }, '自動で当てはめました。違うところだけ直してください。「日付」と「商品名」または「売上」は必要です。'),
-      IMPORT_FIELDS.map(f => field(f.label, h('select', { onchange: e => { map[f.key] = e.target.value || null; drawPv(); } }, h('option', { value: '' }, '(使わない)'), res.columns.map(c => h('option', { value: c, selected: map[f.key] === c }, c)))))));
+      IMPORT_FIELDS.filter(f => f.key !== 'cost').map(f => field(f.label, h('select', { onchange: e => { map[f.key] = e.target.value || null; drawPv(); } }, h('option', { value: '' }, '(使わない)'), res.columns.map(c => h('option', { value: c, selected: map[f.key] === c }, c)))))));
     const go_ = h('button', { class: 'btn primary lg block', onclick: async () => {
       if (!map.date) { toast('「日付」の列を選んでください'); return; }
       await busy(go_, '取り込み中…', async () => {

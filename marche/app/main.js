@@ -10,7 +10,7 @@ import { close } from './ui/close.js';
 import { analysis } from './ui/analysis.js';
 import { catalog } from './ui/catalog.js';
 import { prep } from './ui/prep.js';
-import { people, personDetail } from './ui/people.js';
+import { words } from './ui/people.js';
 import { settingsScreen, importScreen } from './ui/settings.js';
 import { welcome } from './ui/onboarding.js';
 
@@ -27,9 +27,8 @@ const ROUTES = [
   [/^close\/([^/]+)$/, '', m => (r) => close(r, m[1])],
   [/^prep$/, '', () => prep],
   [/^analysis$/, '', () => analysis],
-  [/^catalog(?:\/(\w+))?$/, '', m => (r) => catalog(r, m[1] || 'products')],
-  [/^people(?:\/(\w+))?$/, '', m => (r) => people(r, m[1] || 'customers')],
-  [/^person\/([^/]+)$/, '', m => (r) => personDetail(r, m[1])],
+  [/^(?:settings|catalog)\/(products|markets|expenses)$/, '', m => (r) => catalog(r, m[1])],
+  [/^words$/, '', () => words],
   [/^settings$/, '', () => settingsScreen],
   [/^settings\/import$/, '', () => importScreen],
 ];

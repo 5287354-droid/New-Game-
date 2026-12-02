@@ -1,5 +1,5 @@
 // 出店の画面(#/event/id)。セクションを縦に並べる:
-// 基本情報 / 前回の次回へのメモ / 目標持ち込み数 / 持ち物チェック / 当日の画面へ / 販売記録 / 振り返り / 宝物のことば
+// 前回の改善点 / 持って行く数 / 基本情報 / 持ち物チェック / 当日の画面へ / 販売記録 / 振り返り / 宝物のことば
 import { util, db, model, has, forecast, richRows, settings, marketOf, linesOf, activeProducts, productOf, weatherFor, salesOf } from './api.js';
 import { h, yen, pct, num, termNote, errorDialog, dateLong, dateLabel, go, toast, chips, field, pageHead, stepper, confirmDlg, weatherText, empty, once } from './common.js';
 import { resultDetails, saveCard } from './result.js';
@@ -52,8 +52,8 @@ async function planScreen(root, ev0) {
     body.innerHTML = '';
     body.append(pageHead(ev.eventName || (m ? m.name : '出店'), { back: '#/events', actions: h('button', { class: 'btn ghost sm', onclick: del }, '削除') }),
       h('p', { class: 'sub-line' }, dateLong(ev.date), ' ', m ? m.name : '', ev.status === 'closed' ? ' ・済' : ev.status === 'live' ? ' ・当日' : ''));
-    if (ev.status === 'closed') body.append(recordCard(ev), reviewCard(ev), wordsCard(ev), infoCard(ev), memoBox(ev), targetCard(ev), checkCard(ev));   // 締めた出店は、結果と振り返りを先頭に
-    else body.append(infoCard(ev), memoBox(ev), targetCard(ev), checkCard(ev), liveCard(ev), recordCard(ev), reviewCard(ev), wordsCard(ev));
+    if (ev.status === 'closed') body.append(recordCard(ev), reviewCard(ev), wordsCard(ev), memoBox(ev), targetCard(ev), infoCard(ev), checkCard(ev));   // 締めた出店は、結果と振り返りを先頭に
+    else body.append(memoBox(ev), targetCard(ev), infoCard(ev), checkCard(ev), liveCard(ev), recordCard(ev), reviewCard(ev), wordsCard(ev));
   }
   async function del() {
     if (!(await confirmDlg('この出店と、その持参数・売上の記録を消します。', { ok: '消す', danger: true, title: '出店を削除' }))) return;
@@ -103,49 +103,58 @@ async function planScreen(root, ev0) {
       field('出店料(円)', feeIn, '空なら会場の設定どおり'), h('label', { class: 'check' }, paid, '出店料を払った'), field('申込の締切', dl));
   }
 
-  // ---- 2. 前回の次回へのメモ ----
+  // ---- 2. 前回の改善点(同じ会場・主催者) ----
   function memoBox(ev) {
     const box = h('div', { id: 'sec-memo' });
-    const m = has(model, 'lastNextMemo') ? model.lastNextMemo({ marketId: ev.marketId, organizer: ev.organizer, excludeEventId: id, before: ev.date }) : null;
-    if (m) box.append(h('section', { class: 'card' }, h('h2', null, '前回の「次回へのメモ」'), memoCard(m)));
+    const m = has(model, 'lastImprove') ? model.lastImprove({ marketId: ev.marketId, organizer: ev.organizer, excludeEventId: id, before: ev.date }) : null;
+    if (m) box.append(h('section', { class: 'card improve-card' }, h('h2', null, '前回の改善点'), memoCard(m)));
     return box;
   }
 
-  // ---- 3. 目標持ち込み数 ----
+  // ---- 3. 持って行く数(1 商品 1 行。理由は名前を押したときだけ) ----
   function targetCard(ev) {
     const prods = activeProducts();
     const editable = ev.status === 'planned';
-    const sum = h('div', { class: 'plan-sum' });
-    const rows = h('div');
+    const sum = h('div', { class: 'plan-sum2', id: 'plan-sum' });
+    const rows = h('div', { class: 'tg-list' });
+    const lineOf = p => db.get('lines', id + ':' + p.id);
     const calc = () => {
-      let rev = 0, cost = 0;
-      prods.forEach(p => { const l = db.get('lines', id + ':' + p.id); if (!l) return; const n = typeof l.target === 'number' ? l.target : l.planned; rev += n * p.price; cost += n * (p.cost || 0); });
-      sum.innerHTML = ''; sum.append(h('div', null, h('small', null, '見込み売上(全部売れたら)'), h('b', { class: 'num' }, yen(rev))), h('div', null, h('small', null, '原価'), h('b', { class: 'num' }, yen(cost))));
+      let rev = 0, cnt = 0;
+      prods.forEach(p => { const l = lineOf(p); if (!l) return; const n = editable ? l.planned : (typeof l.target === 'number' ? l.target : l.planned); rev += n * p.price; cnt += n; });
+      sum.innerHTML = ''; sum.append(h('span', null, '合計 ', h('b', { class: 'num' }, cnt), ' 個'), h('span', null, '見込み売上 ', h('b', { class: 'num' }, yen(rev))));
     };
-    prods.forEach(p => {
-      const l = db.get('lines', id + ':' + p.id); if (!l) return;
+    const shown = prods.filter(p => lineOf(p));
+    shown.forEach(p => {
+      const l = lineOf(p);
       const tgt = typeof l.target === 'number' ? l.target : l.planned;
-      const stock = has(model, 'stockOf') ? model.stockOf(p.id) : null;
-      const badge = h('span', { class: 'badge' });
-      const mark = () => { const cur = editable ? l.planned : tgt; badge.textContent = l.recommended == null ? '' : (cur === l.recommended ? 'おすすめどおり' : `おすすめ ${l.recommended}`) + metaText(); badge.className = 'badge' + (cur === l.recommended ? ' ok' : ''); };
-      const metaText = () => { const n = l.recN; if (l.recommended == null) return ''; return (n === 0 || (n == null && l.recConf === 'low')) ? ' ・目安(記録0回)' : n != null ? ` ・記録${n}回` : ''; };
-      const zeroNote = h('div', { class: 'zero-note' });
-      const markZero = () => { zeroNote.textContent = editable && l.suggestZero && l.planned === 0 ? '2回続けて売れませんでした。0 個・持って行かない? 持って行くなら ＋ で戻せます' : ''; };
+      const dot = h('i', { class: 'tg-dot', 'aria-label': 'おすすめと違う数', role: 'img' });
+      const why = h('div', { class: 'tg-why', hidden: true });
+      const cur = () => editable ? l.planned : tgt;
+      const mark = () => { dot.style.visibility = l.recommended != null && cur() !== l.recommended ? 'visible' : 'hidden'; };
+      const whyText = () => {
+        const bits = [];
+        if (l.recommended != null) bits.push(`おすすめ ${l.recommended} 個`);
+        if (l.recReason) bits.push((l.recWarn ? '注意: ' : '') + l.recReason);
+        if (editable && l.suggestZero && l.planned === 0) bits.push('2回続けて売れませんでした。持って行かない? 持って行くなら ＋ で戻せます');
+        return bits.join('。') || 'おすすめはまだありません';
+      };
       const ctl = editable
-        ? stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; l.target = n; calc(); mark(); markZero(); } })
-        : h('span', { class: 'num' }, h('b', null, tgt), ' 個', l.planned !== tgt ? h('small', null, ` (持参 ${l.planned})`) : null);
-      mark(); markZero();
-      rows.append(h('div', { class: 'target-row', 'data-pid': p.id }, h('div', { class: 'swatch', style: { background: p.color } }, p.emoji),
-        h('div', { class: 'info' }, h('div', { class: 'nm' }, h('b', null, p.name), ' ', badge, editable && stock != null && h('small', null, ` 在庫 ${stock}`)), h('div', { class: 'why' + (l.recWarn ? ' warn' : '') }, l.recWarn ? '注意: ' : '', l.recReason || ''), zeroNote), h('div', { class: 'ctl' }, ctl)));
+        ? stepper(l.planned, { onChange: async n => { await model.setPlanned(id, p.id, n, { recommended: l.recommended, recReason: l.recReason }); l.planned = n; l.target = n; calc(); mark(); if (!why.hidden) why.textContent = whyText(); } })
+        : h('span', { class: 'num tg-fixed' }, h('b', null, tgt), ' 個', l.planned !== tgt ? h('small', null, ` (持参 ${l.planned})`) : null);
+      mark();
+      const nameBtn = h('button', { type: 'button', class: 'tg-name', 'aria-expanded': 'false', onclick: () => { why.hidden = !why.hidden; nameBtn.setAttribute('aria-expanded', String(!why.hidden)); if (!why.hidden) why.textContent = whyText(); } },
+        h('span', { class: 'tg-emoji', style: { background: p.color }, 'aria-hidden': 'true' }, p.emoji), h('span', { class: 'tg-nm' }, p.name), dot);
+      rows.append(h('div', { class: 'tg-item', 'data-pid': p.id }, h('div', { class: 'target-row' }, nameBtn, h('div', { class: 'ctl' }, ctl)), why));
     });
     calc();
-    return h('section', { class: 'card', id: 'sec-target' }, h('h2', null, '目標持ち込み数'), termNote('rec', '「おすすめ」は、これまでの記録から計算した「持っていくとよい数」です。最初はおすすめの数が入っています。記録が少ないうちは「目安」です。'),
-      editable && h('div', { class: 'row wrap' }, h('button', { class: 'btn', onclick: async () => {
-        for (const p of prods) { const l = db.get('lines', id + ':' + p.id); if (l && l.recommended != null) await model.setPlanned(id, p.id, l.recommended, { recommended: l.recommended, recReason: l.recReason }); }
-        toast('おすすめの数にしました'); draw(); } }, '全部おすすめにする'),
-        h('button', { class: 'btn', onclick: async () => { await computeRecs(db.get('events', id), {}); toast('おすすめを計算し直しました'); draw(); } }, 'おすすめを計算し直す')),
-      rows, sum,
-      ev.status === 'planned' && h('a', { class: 'link', href: '#/prep' }, '仕込みの画面で、作る数を見る ›'));
+    return h('section', { class: 'card', id: 'sec-target' }, h('h2', null, '持って行く数'),
+      h('div', { class: 'tg-top' }, sum,
+        editable && h('div', { class: 'row wrap' }, h('button', { class: 'btn', id: 'all-rec', onclick: async () => {
+          for (const p of prods) { const l = lineOf(p); if (l && l.recommended != null) await model.setPlanned(id, p.id, l.recommended, { recommended: l.recommended, recReason: l.recReason }); }
+          toast('おすすめの数にしました'); draw(); } }, '全部おすすめにする'),
+          h('button', { class: 'btn ghost sm', onclick: async () => { await computeRecs(db.get('events', id), {}); toast('おすすめを計算し直しました'); draw(); } }, '計算し直す'))),
+      rows, editable && shown.length ? h('p', { class: 'hint' }, '名前を押すと、おすすめの理由が出ます。点(●)は、おすすめと違う数です。') : null,
+      ev.status === 'planned' && h('a', { class: 'link', href: '#/prep' }, '仕込みの画面へ ›'));
   }
 
   // ---- 4. 持ち物チェック ----
@@ -201,17 +210,43 @@ async function planScreen(root, ev0) {
     return sec;
   }
 
-  // ---- 7. 振り返り ----
+  // ---- 7. 振り返り(4 つ: 様子 / まとめ / 改善点 / 来てくれた知り合い) ----
   function reviewCard(ev) {
-    const r = ev.review || {};
-    const F = [['scene', '会場やお客様の様子', '例: 家族連れが多かった'], ['moments', '印象に残った出来事', ''], ['good', 'よかったこと', ''], ['improve', '改善点', ''], ['nextMemo', '次回へのメモ', '次に同じ会場・主催者の出店を作ると出ます']];
+    const r = (has(model, 'reviewOf') ? model.reviewOf(ev) : null) || {};
+    const summary0 = r.summary != null ? r.summary : [r.moments, r.good, r.nextMemo].filter(Boolean).join('\n');
+    const F = [['scene', '会場やお客様の様子', '例: 家族連れが多かった', r.scene], ['summary', 'まとめ', '今日のこと・よかったこと', summary0], ['improve', '改善点', '次に直したいこと(次の出店の画面に出ます)', r.improve]];
     const ins = {};
-    const form = F.map(([k, lab, ph]) => { ins[k] = h('textarea', { rows: 2, value: r[k] || '', placeholder: ph, 'aria-label': lab, onchange: save }); return field(lab, ins[k]); });
+    const form = F.map(([k, lab, ph, v]) => { ins[k] = h('textarea', { rows: 2, value: v || '', placeholder: ph, 'aria-label': lab }); return field(lab, ins[k]); });
+    // 来てくれた知り合い・リピーター
+    const picked = new Set((has(model, 'eventPeople') ? model.eventPeople(id) : []).map(x => x.id));
+    const known = has(model, 'knownPeople') ? model.knownPeople() : [];
+    let showAll = false;
+    const chipBox = h('div', { class: 'chips compact', id: 'people-chips' });
+    const drawChips = () => {
+      chipBox.innerHTML = '';
+      const sel = known.filter(k => picked.has(k.id)), rest = known.filter(k => !picked.has(k.id));
+      const list = showAll ? known : [...sel, ...rest].slice(0, Math.max(20, sel.length)).sort((a, b) => known.indexOf(a) - known.indexOf(b));
+      list.forEach(k => chipBox.append(h('button', { type: 'button', class: 'chip' + (picked.has(k.id) ? ' on' : ''), 'aria-pressed': String(picked.has(k.id)), 'data-pid': k.id, onclick: () => { if (picked.has(k.id)) picked.delete(k.id); else picked.add(k.id); drawChips(); } }, (picked.has(k.id) ? '✓ ' : '') + k.name)));
+      if (!showAll && known.length > list.length) chipBox.append(h('button', { type: 'button', class: 'chip more', onclick: () => { showAll = true; drawChips(); } }, `もっと見る(${known.length - list.length})`));
+    };
+    drawChips();
+    const newNames = h('textarea', { rows: 1, id: 'new-people', placeholder: '名前を書き足す(カンマや改行で、まとめて)', 'aria-label': '名前を書き足す' });
+    const note = h('textarea', { rows: 2, value: r.peopleNote || '', placeholder: 'リピーターのことなど、ひとこと', 'aria-label': '知り合い・リピーターのメモ' });
+    const splitNames = t => [...new Set(String(t || '').split(/[,、，\n]+/).map(x => x.trim()).filter(Boolean))];
     async function save() {
-      try { await model.saveReview(id, Object.fromEntries(F.map(([k]) => [k, ins[k].value]))); toast('振り返りを保存しました', 1500); } catch (e) { await errorDialog('保存できませんでした', e); }
+      try {
+        let ids = [...picked];
+        if (has(model, 'setEventPeople')) { ids = await model.setEventPeople(id, ids, splitNames(newNames.value)); newNames.value = ''; }
+        await model.saveReview(id, { scene: ins.scene.value, summary: ins.summary.value, improve: ins.improve.value, people: ids, peopleNote: note.value });
+        ids.forEach(x => picked.add(x));
+        known.splice(0, known.length, ...(has(model, 'knownPeople') ? model.knownPeople() : []));
+        drawChips();
+        toast('振り返りを保存しました', 1500);
+      } catch (e) { await errorDialog('保存できませんでした', e); }
     }
     return h('section', { class: 'card rev-in', id: 'sec-review' }, h('h2', null, '振り返り'), h('p', { class: 'hint' }, 'どれも空のままで大丈夫です。'), form,
-      h('button', { class: 'btn block', onclick: once(save) }, '振り返りを保存'));
+      h('div', { class: 'lab' }, '来てくれた知り合い・リピーター'), chipBox, field('名前を書き足す', newNames), field('ひとこと', note),
+      h('button', { class: 'btn primary block', id: 'save-review', onclick: once(save) }, '振り返りを保存'));
   }
 
   // ---- 8. 宝物のことば ----

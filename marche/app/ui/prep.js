@@ -1,50 +1,65 @@
-// 仕込み: 近い出店の順に、商品ごとの「目標」「在庫」「作る数」と製造完了チェック。
-// 必要な製造数(大きく出す数) = その出店までの予定すべての目標持ち込み数の合計 − 現在庫(model.productionPlan の needBy)。小さく出す need はその出店だけのぶん。
-// 製造完了を押すと、その数が在庫に入る(もう一度押すと取り消して在庫から戻す)。
-import { util, db, model, has, productOf } from './api.js';
-import { h, stepper, toast, errorDialog, dateLabel, daysUntil, pageHead, empty, once, buzz } from './common.js';
+// 仕込み(3.1): 出店ごとに 1 商品 1 行。行を押すと「できた」のチェック。作る数の数字を押すと −/＋ が出て直せる。
+// 在庫は持たない。作る数 = その出店の持ち込み数(直したいときだけ数字から)。
+import { model, has, productOf } from './api.js';
+import { h, toast, errorDialog, dateLabel, daysUntil, pageHead, empty, buzz } from './common.js';
+
+const edits = new Map();   // 'eventId:productId' → 直した作る数(画面を開いているあいだだけ)
+const qtyOf = i => (i.qty ?? i.make ?? i.target ?? i.need ?? 0);
+const doneOf = i => !!(i.madeDone ?? i.done);
 
 export function prep(root) {
   root.append(pageHead('仕込み', { back: '#/home' }));
-  const box = h('div'); root.append(box);
+  const box = h('div', { id: 'prep-box' }); root.append(box);
   const draw = () => {
     box.innerHTML = '';
     let plan = [];
     try { plan = has(model, 'productionPlan') ? model.productionPlan() : []; } catch (e) { console.error(e); }
     if (!plan.length) { box.append(empty('予定の出店がありません。出店を登録すると、ここに作るものが出ます。', h('a', { class: 'btn primary', href: '#/events/new' }, '出店を登録する'))); return; }
-    box.append(h('p', { class: 'hint' }, '作る数 = その出店までの目標の合計 − いまの在庫(大きい数字)。小さい数字は、その出店だけのぶんです。多め・少なめに作ったときは、数を直してから「作った」を押してください。在庫に入ります。'));
+    box.append(h('p', { class: 'hint prep-hint' }, '作ったら行を押してチェック。数を直すときは数字を押します。'));
     plan.forEach(p => box.append(card(p)));
   };
-  const toggle = once(async e => {
-    const b = e.currentTarget, ev = b.dataset.ev, pid = b.dataset.pid;
+  async function toggle(p, i, qty) {
     try {
-      if (b.dataset.done === '1') { await model.unmarkMade(ev, pid); toast('取り消しました。在庫を戻しました'); }
-      else { const n = Number(b.dataset.qty); if (!(n >= 0)) return; await model.markMade(ev, pid, n); buzz(15); toast('在庫に入れました'); }
+      if (doneOf(i)) await model.unmarkMade(p.eventId, i.productId);
+      else { await model.markMade(p.eventId, i.productId, qty); buzz(15); }
     } catch (x) { await errorDialog('保存できませんでした', x); }
     draw();
-  });
+  }
   function card(p) {
-    const items = p.items || [];
-    const done = items.length > 0 && items.every(i => i.needBy === 0);
-    const d = daysUntil(p.date);
+    const items = (p.items || []).filter(i => qtyOf(i) > 0 || doneOf(i));
+    const nDone = items.filter(doneOf).length, d = daysUntil(p.date);
+    const all = items.length > 0 && nDone === items.length;
     const rows = items.map(i => {
       const pr = productOf(i.productId) || { name: '?', emoji: '', color: '#e9e1d0' };
-      const finished = i.madeDone;
-      let qty = i.needBy;   // 実際に作った数(初期値は「この日までに必要な数」)
-      const btn = h('button', { class: 'btn made-btn' + (finished ? ' on' : ' primary'), 'data-ev': p.eventId, 'data-pid': i.productId, 'data-qty': qty, 'data-done': finished ? '1' : '', 'aria-pressed': finished, 'aria-label': `${pr.name} 製造完了`, onclick: toggle }, finished ? `✓ 作った ${i.madeQty}` : '作った');
-      const ctl = !finished && i.needBy > 0 ? h('div', { class: 'made-qty' }, h('small', null, '作った数'), stepper(qty, { onChange: n => { qty = n; btn.dataset.qty = n; } })) : null;
-      const short = finished && i.needBy > 0 ? h('small', { class: 'warnline' }, `まだ ${i.needBy} 足りません`) : null;
-      return h('div', { class: 'prep-row' }, h('div', { class: 'swatch', style: { background: pr.color } }, pr.emoji),
-        h('div', { class: 'grow' }, h('b', null, pr.name),
-          h('div', { class: 'nums' }, h('span', null, '目標 ', h('b', { class: 'num' }, i.target)), h('span', null, '在庫 ', h('b', { class: 'num' }, i.stock)),
-            !finished && i.needBy > 0 && h('span', { class: 'make' }, '作る数 ', h('b', { class: 'num' }, i.needBy)), !finished && i.needBy > 0 && h('small', null, `この出店のぶん ${i.need}`), !finished && i.needBy > 0 && i.needBy - i.need > 0 && h('small', { class: 'carry' }, `(前の出店のぶん ${i.needBy - i.need} を含みます)`)), short),
-        i.needBy === 0 && !finished ? h('span', { class: 'badge ok' }, '足りている') : btn, ctl);
+      const key = p.eventId + ':' + i.productId, fin = doneOf(i);
+      let qty = fin ? (i.madeQty ?? qtyOf(i)) : (edits.has(key) ? edits.get(key) : qtyOf(i));
+      const row = h('div', { class: 'prep-line' + (fin ? ' done' : ''), 'data-pid': i.productId });
+      const numBox = h('div', { class: 'pl-qty' });
+      const showNum = () => {
+        numBox.innerHTML = '';
+        numBox.append(h('button', { type: 'button', class: 'pl-num num', 'aria-label': `${pr.name} 作る数 ${qty}。押すと直せます`, onclick: showStep }, String(qty)));
+      };
+      const apply = async n => {
+        qty = Math.max(0, n); edits.set(key, qty); showStep();
+        if (fin) { try { await model.markMade(p.eventId, i.productId, qty); } catch (x) { await errorDialog('保存できませんでした', x); } }
+      };
+      function showStep() {
+        numBox.innerHTML = '';
+        numBox.append(h('button', { type: 'button', class: 'pl-step', 'aria-label': '減らす', onclick: () => apply(qty - 1) }, '−'),
+          h('button', { type: 'button', class: 'pl-num num on', 'aria-label': '直し終わり', onclick: showNum }, String(qty)),
+          h('button', { type: 'button', class: 'pl-step', 'aria-label': '増やす', onclick: () => apply(qty + 1) }, '＋'));
+      }
+      showNum();
+      row.append(h('button', { type: 'button', class: 'pl-main', role: 'checkbox', 'aria-checked': String(fin), 'aria-label': `${pr.name} できた`, onclick: () => toggle(p, i, qty) },
+        h('span', { class: 'pl-emoji', 'aria-hidden': 'true' }, pr.emoji || '・'), h('span', { class: 'pl-name' }, pr.name), h('span', { class: 'pl-check', 'aria-hidden': 'true' }, fin ? '✓' : '')), numBox);
+      return row;
     });
-    return h('section', { class: 'card prep-card' + (done ? ' done' : ''), 'data-ev': p.eventId },
-      h('div', { class: 'prep-head' }, h('h2', null, `${dateLabel(p.date)} ${p.eventName || p.marketName || '出店'}`, h('small', null, d === 0 ? '今日' : `あと ${d} 日`)), done && h('span', { class: 'done-mark', role: 'img', 'aria-label': '仕込み完了' }, '✓')),
-      p.eventName && p.marketName && h('p', { class: 'hint' }, p.marketName + (p.organizer ? ' ・ ' + p.organizer : '')),
-      rows.length ? rows : h('p', { class: 'hint' }, '目標持ち込み数がまだ入っていません。出店の画面で入れてください。'),
-      h('a', { class: 'link', href: '#/event/' + p.eventId }, '出店の画面へ ›'));
+    const pctDone = items.length ? Math.round(nDone / items.length * 100) : 0;
+    return h('section', { class: 'card prep-card' + (all ? ' done' : ''), 'data-ev': p.eventId },
+      h('div', { class: 'prep-head' }, h('h2', null, `${dateLabel(p.date)} ${p.eventName || p.marketName || '出店'}`, h('small', null, d === 0 ? '今日' : `あと ${d} 日`)),
+        h('a', { class: 'pl-link', href: '#/event/' + p.eventId }, '出店の画面 ›')),
+      items.length ? h('div', { class: 'prep-prog', 'data-role': 'progress' }, h('b', { class: 'num' }, `${nDone} / ${items.length}`), h('span', null, ' できた'), h('span', { class: 'bar' }, h('i', { style: { width: pctDone + '%' } }))) : null,
+      items.length ? h('div', { class: 'prep-list' }, rows) : h('p', { class: 'hint' }, '持って行く数がまだ入っていません。出店の画面で入れてください。'));
   }
   draw();
 }
