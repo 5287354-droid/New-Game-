@@ -144,7 +144,7 @@ export function close(root, id) {
         stepper(c.asks, { onChange: n => { c.asks = n; c.asksTouched = true; } })));
     });
     box.append(h('section', { class: 'card' }, h('h2', null, '1. 売れ残り数'),
-      h('p', { class: 'hint' }, '片付けのあと、商品ごとに売れ残った数を入れます。販売数は「持ち込み − 売れ残り」、販売率は「販売数 ÷ 持ち込み」で自動で出ます。売り切れの印がある商品は 0 から始まります。売れ残りは在庫に戻ります(当日中に捨てる商品は廃棄にします)。'), rows, totalEl,
+      h('p', { class: 'hint' }, '片付けのあと、商品ごとに売れ残った数を入れます。販売数は「持ち込み − 売れ残り」、販売率は「販売数 ÷ 持ち込み」で自動で出ます。売り切れの印がある商品は 0 から始まります。'), rows, totalEl,
       h('details', { class: 'fix' }, h('summary', null, '持参数を直す(多く持って行っていたとき)'), h('p', { class: 'hint' }, '持って行った数がちがっていたら、ここで直します。「締める」を押すまで保存されません。'), fixRows),
       h('details', { class: 'fix' }, h('summary', null, '欠品の声の回数を直す'), h('p', { class: 'hint' }, 'まちがえて押したときは、回数を減らします。'), ...fixAsks)));
 

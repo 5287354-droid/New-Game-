@@ -179,7 +179,7 @@ async function planScreen(root, ev0) {
   function liveCard(ev) {
     const outN = linesOf(id).filter(l => l.soldOutAt).length;
     return h('section', { class: 'card', id: 'sec-live' }, h('h2', null, '当日'),
-      h('p', { class: 'hint' }, '売り切れた時刻と、欠品の声を押して残します。当日の画面を開くと、持ち込み数が在庫から引かれ、目標の数は直せなくなります。' + (outN ? `(いま売り切れ ${outN} 品)` : '')),
+      h('p', { class: 'hint' }, '売り切れた時刻と、欠品の声を押して残します。当日の画面を開くと、持って行く数は直せなくなります。' + (outN ? `(いま売り切れ ${outN} 品)` : '')),
       h('div', { class: 'row end' }, h('button', { class: 'btn sm', onclick: () => start(ev) }, '当日の画面へ ›')));
   }
   async function start(ev) {
@@ -191,7 +191,7 @@ async function planScreen(root, ev0) {
   function recordCard(ev) {
     const sec = h('section', { class: 'card', id: 'sec-record' }, h('h2', null, '販売記録'));
     if (ev.status !== 'closed') {
-      sec.append(h('p', { class: 'hint' }, '片付けのあと、商品ごとの売れ残り数と、会計数・売上金額を入れます。販売数と販売率は自動で出ます。売れ残りは在庫に戻ります。'),
+      sec.append(h('p', { class: 'hint' }, '片付けのあと、商品ごとの売れ残り数と、会計数・売上金額を入れます。販売数と販売率は自動で出ます。'),
         h('a', { class: 'btn primary block', href: '#/close/' + id }, '販売記録をつける'));
       return sec;
     }
@@ -245,7 +245,7 @@ async function planScreen(root, ev0) {
       } catch (e) { await errorDialog('保存できませんでした', e); }
     }
     return h('section', { class: 'card rev-in', id: 'sec-review' }, h('h2', null, '振り返り'), h('p', { class: 'hint' }, 'どれも空のままで大丈夫です。'), form,
-      h('div', { class: 'lab' }, '来てくれた知り合い・リピーター'), chipBox, field('名前を書き足す', newNames), field('ひとこと', note),
+      h('div', { class: 'lab' }, '来てくれた知り合い・リピーター'), chipBox, field('名前を書き足す', newNames), (r.peopleNote ? field('ひとこと', note) : null),
       h('button', { class: 'btn primary block', id: 'save-review', onclick: once(save) }, '振り返りを保存'));
   }
 

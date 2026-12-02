@@ -1,6 +1,6 @@
-// Ihatov 出店記録 3.0 E2E (Playwright)。単独実行: node marche/tests/e2e.mjs
+// Ihatov 出店記録 3.1 E2E (Playwright)。単独実行: node marche/tests/e2e.mjs
 // 中で python3 -m http.server を marche/ で起動し、終わったら止める。390x844 と 360x740 の2幅で通す。
-// open-meteo への通信は page.route で偽の応答を返す。結果は標準出力と marche/docs/shots/v3/e2e-result.json。
+// open-meteo への通信は page.route で偽の応答を返す。結果は標準出力と marche/docs/shots/v31/e2e-result.json。
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,7 +21,7 @@ async function loadChromium() {
 }
 const chromium = await loadChromium();
 const MARCHE = resolve(HERE, '..');
-const SHOTS = join(MARCHE, 'docs', 'shots', 'v3');
+const SHOTS = join(MARCHE, 'docs', 'shots', 'v31');
 const CHROME = process.env.MARCHE_CHROME || '/usr/bin/google-chrome';
 const WIDTHS = process.env.MARCHE_ONLY_W ? [[390, 844], [360, 740]].filter(([w]) => String(w) === process.env.MARCHE_ONLY_W) : [[390, 844], [360, 740]];
 const TMP = mkdtempSync(join(tmpdir(), 'marche-e2e-'));
@@ -88,11 +88,11 @@ const diag = async page => {
 const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(150); };
 const shot = (page, name) => page.screenshot({ path: join(SHOTS, `${CUR.w}-${name}.png`) });
 const txt = async (loc) => ((await loc.first().innerText().catch(() => '')) || '').trim();
-const BANNED = ['キャッシュレス', 'お釣り', '預かり', 'つり銭', '直前を取り消す', 'タップで売れた', '現金', 'マルシェ帳'];
+const BANNED = ['キャッシュレス', 'お釣り', '預かり', 'つり銭', '直前を取り消す', 'タップで売れた', '現金', 'マルシェ帳', '在庫', '原価', 'お客様とことば', '商品と在庫'];
 async function noBanned(page, screen) {
   const t = await page.locator('body').innerText();
   const hit = BANNED.filter(w => t.includes(w));
-  check(`レジの言葉・旧名称が出ない [${screen}]`, hit.length === 0, hit.join(','));
+  check(`レジ・在庫・原価の言葉と旧名称が出ない [${screen}]`, hit.length === 0, hit.join(','));
 }
 const apiEval = (page, fn, arg) => page.evaluate(`(async()=>{const api=await import(new URL('app/ui/api.js',location.href).href);return (${fn.toString()})(api,${JSON.stringify(arg ?? null)});})()`);
 const yen = n => (n < 0 ? '-' : '') + Math.abs(Math.round(n)).toLocaleString('en-US') + '円';
@@ -156,7 +156,6 @@ async function scanBadNumbers(page, combo) {
 }
 
 // ---------- シナリオ a: 初回 → 出店 → 計画 → 当日 → 締め → 結果 ----------
-const PRICE = { cookie: 300, bread: 400, jam: 800 }, COST = { cookie: 110, bread: 160, jam: 300 };
 const NAME = { cookie: 'クッキー', bread: '食パン', jam: 'ジャム' };
 const EXPENSE = 500, FEE = 1000;
 const kpis = async page => {
@@ -169,7 +168,6 @@ const kpis = async page => {
 const todayJP = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const flat = s => String(s).replace(/\s+/g, ' ').trim();
-const stockOf = (page, name) => apiEval(page, (api, n) => { const p = api.db.all('products').find(x => x.name === n); return api.model.stockOf(p.id); }, name);
 const lineOf = (page, evId, name) => apiEval(page, (api, k) => { const p = api.db.all('products').find(x => x.name === k.n); return api.db.get('lines', k.e + ':' + p.id); }, { n: name, e: evId });
 async function newEv(page, { date, name, org, chip }) {
   await go(page, '#/events/new?date=' + date);
@@ -202,9 +200,10 @@ async function scenA(ctx) {
   await shot(page, 'a01-welcome');
   await page.locator('.welcome section.card').nth(0).locator('input').fill('テスト店');
   const rows = page.locator('.ob-row');
-  for (const [i, [nm, pr, co, us]] of [['クッキー', '300', '110', '5'], ['食パン', '400', '160', '12'], ['ジャム', '800', '300', '6']].entries()) {
+  check('ようこそ画面に原価の欄がない(商品の行は 名前・値段・いつも何個 の 3 つ)', (await rows.first().locator('input').count()) === 3 && !(await page.locator('.welcome').innerText()).includes('原価'));
+  for (const [i, [nm, pr, us]] of [['クッキー', '300', '5'], ['食パン', '400', '12'], ['ジャム', '800', '6']].entries()) {
     const ins = rows.nth(i).locator('input');
-    await ins.nth(0).fill(nm); await ins.nth(1).fill(pr); await ins.nth(2).fill(co); await ins.nth(3).fill(us);
+    await ins.nth(0).fill(nm); await ins.nth(1).fill(pr); await ins.nth(2).fill(us);
   }
   await page.getByPlaceholder('例: 〇〇公園マルシェ(あとで足せます)').fill('テスト公園');
   await page.getByRole('button', { name: 'はじめる', exact: true }).dblclick();
@@ -217,7 +216,8 @@ async function scenA(ctx) {
   await page.waitForSelector('.menu-btn');
   await sleep(500);
   const menu = (await page.locator('.menu-btn').allInnerTexts()).map(flat);
-  check('ホームに目次ボタンが 5 つ(出店/仕込み/分析/商品と在庫/お客様とことば)', menu.length === 5 && ['出店', '仕込み', '分析', '商品と在庫', 'お客様とことば'].every((t, i) => menu[i] === t), menu.join('|'));
+  check('ホームの目次ボタンは 3 つ(出店/仕込み/分析)だけ', menu.length === 3 && ['出店', '仕込み', '分析'].every((t, i) => menu[i] === t), menu.join('|'));
+  check('ホームに 在庫・お客様 のリンクがない', (await page.locator('a[href="#/catalog"], a[href="#/people"], a[href^="#/people/"]').count()) === 0);
   check('下のタブバーがない', (await page.locator('#tabs, nav[aria-label="メニュー"]').count()) === 0);
   check('設定の ⚙ が右上にある', (await page.locator('a.gear[href="#/settings"]').count()) === 1);
   const bg = await page.evaluate(() => { const i = document.getElementById('home-bg'); return { ok: i.complete && i.naturalWidth > 0, w: i.naturalWidth, shown: getComputedStyle(i).display !== 'none', fit: getComputedStyle(i).objectFit }; });
@@ -238,9 +238,9 @@ async function scenA(ctx) {
   check('出店を登録するとイベント名・主催者が保存される', info.n === '春のマルシェ' && info.o === 'テスト商店会', JSON.stringify(info));
   check('出店の画面の見出しがイベント名', (await txt(page.locator('.page-head h1'))) === '春のマルシェ');
   const secs = await page.locator('main section.card h2').allInnerTexts();
-  const want = ['基本情報', '目標持ち込み数', '持ち物チェック', '当日', '販売記録', '振り返り', '宝物のことば'];
+  const want = ['基本情報', '持って行く数', '持ち物チェック', '当日', '販売記録', '振り返り', '宝物のことば'];
   check('出店の画面に セクションが縦に並ぶ', want.every(w => secs.some(s => s.includes(w))), secs.join('|'));
-  check('目標持ち込み数の初期値は おすすめ(いつもの数 5/12/6)', (await lineOf(page, ev1, 'クッキー')).target === 5 && (await lineOf(page, ev1, '食パン')).target === 12);
+  check('持って行く数の初期値は おすすめ(いつもの数 5/12/6)', (await lineOf(page, ev1, 'クッキー')).target === 5 && (await lineOf(page, ev1, '食パン')).target === 12);
   await go(page, '#/events/new?date=' + d2);
   await page.waitForSelector('.market-card');
   check('主催者は過去の入力から選ぶチップが出る', (await page.locator('.chips .chip', { hasText: 'テスト商店会' }).count()) >= 1);
@@ -263,39 +263,65 @@ async function scenA(ctx) {
   for (const [n, v] of [['クッキー', 10], ['食パン', 20], ['ジャム', 6]]) await setTarget(page, ev1, n, v);
   await go(page, '#/event/' + ev2); await page.waitForSelector('#sec-target .target-row');
   for (const [n, v] of [['クッキー', 8], ['食パン', 10], ['ジャム', 4]]) await setTarget(page, ev2, n, v);
-  check('目標持ち込み数を −/＋ や入力で変えると保存される(出店1: 10/20/6、出店2: 8/10/4)', true);
+  check('持って行く数を −/＋ や入力で変えると保存される(出店1: 10/20/6、出店2: 8/10/4)', true);
+  await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-target .target-row');
+  {
+    const row = page.locator('.tg-item', { hasText: 'クッキー' });
+    check('持って行く数: 1 商品 1 行(絵文字・名前・−/数/＋)で、理由は最初は出ていない', (await row.locator('.target-row .tg-emoji').count()) === 1 && (await row.locator('.target-row .stepper button').count()) === 2 && (await row.locator('.tg-why').isHidden()));
+    const box = await row.locator('.target-row').boundingBox();
+    check('持って行く数の 1 行は高さ 44〜52px', box.height >= 44 && box.height <= 52, box.height);
+    check('おすすめと違う数(クッキー 10 ≠ 5)の行に小さな点が出る', await row.locator('.tg-dot').evaluate(e => getComputedStyle(e).visibility === 'visible'));
+    await row.locator('.tg-name').click();
+    check('名前を押すと理由が 1 行出る(おすすめ 5 個)', (await row.locator('.tg-why').isVisible()) && (await txt(row.locator('.tg-why'))).includes('おすすめ 5 個'), await txt(row.locator('.tg-why')));
+    await row.locator('.tg-name').click();
+    check('もう一度押すと理由が閉じる', await row.locator('.tg-why').isHidden());
+    const sm = flat(await txt(page.locator('#plan-sum')));
+    check('上に合計個数と見込み売上(36 個・10×300+20×400+6×800=15,800円)', sm.includes('合計 36 個') && sm.includes('15,800円'), sm);
+    await page.locator('#all-rec').click();
+    await until(async () => (await lineOf(page, ev1, 'クッキー')).target === 5 && (await lineOf(page, ev1, '食パン')).target === 12, 5000, '全部おすすめ');
+    check('「全部おすすめにする」で おすすめの数(5/12/6)になる', true);
+    for (const [n, v] of [['クッキー', 10], ['食パン', 20], ['ジャム', 6]]) await setTarget(page, ev1, n, v);
+  }
   await scanScreen(page, 'event-planned');
   await shot(page, 'a04-event');
 
-  // ---- 仕込み ----
+  // ---- 仕込み(1 商品 1 行・在庫なし) ----
   await go(page, '#/prep');
   await page.waitForSelector('.prep-card');
   check('仕込み: 近い出店順に 2 枚のカード', (await page.locator('.prep-card').count()) === 2 && (await page.locator('.prep-card').first().innerText()).includes('春のマルシェ'));
-  const nums = (card, name) => page.locator('.prep-card').nth(card).locator('.prep-row', { hasText: name }).locator('.nums').innerText().then(flat);
-  const n1 = await nums(0, 'クッキー'), n2 = await nums(1, 'クッキー');
-  check('仕込み: 1 つ目 クッキー 目標 10・在庫 0・作る数 10', /目標 10 在庫 0 作る数 10/.test(n1), n1);
-  check('仕込み: 2 つ目 クッキーは累計 18(10+8)− 在庫 0 を大きく「作る数 18」、その出店だけのぶんを小さく 8', /目標 8 在庫 0 作る数 18 この出店のぶん 8/.test(n2), n2);
+  const line = (card, name) => page.locator('.prep-card').nth(card).locator('.prep-line', { hasText: name });
+  check('仕込み: 各カードは 1 商品 1 行(3 行)', (await page.locator('.prep-card').first().locator('.prep-line').count()) === 3 && (await page.locator('.prep-card').nth(1).locator('.prep-line').count()) === 3);
+  check('仕込み: 作る数 = 持ち込み数(1 つ目 10、2 つ目 8。累計にしない)', (await txt(line(0, 'クッキー').locator('.pl-num'))) === '10' && (await txt(line(1, 'クッキー').locator('.pl-num'))) === '8');
+  const lb = await line(0, 'クッキー').boundingBox();
+  check('仕込み: 1 行の高さは 44〜52px', lb.height >= 44 && lb.height <= 52, lb.height);
+  check('仕込み: カードの頭に「0 / 3 できた」と進みバー', flat(await txt(page.locator('.prep-card').first().locator('.prep-prog'))).includes('0 / 3 できた') && (await page.locator('.prep-card').first().locator('.prep-prog .bar i').count()) === 1, flat(await txt(page.locator('.prep-card').first().locator('.prep-prog'))));
   await shot(page, 'a05-prep');
   const ps = await scanScreen(page, 'prep');
   check('仕込みに 44px 未満のタップ対象がない', ps === 0, ps);
-  const made = name => page.locator('.prep-card').first().locator('.prep-row', { hasText: name }).locator('.made-btn');
-  await made('クッキー').click();
-  await until(async () => (await stockOf(page, 'クッキー')) === 10, 5000, '製造完了で在庫が増える');
-  check('製造完了を押すと、その数(10)が在庫に入る', true);
-  check('完了したボタンは「✓ 作った 10」', (await txt(made('クッキー'))).includes('作った 10'));
-  const n2b = await nums(1, 'クッキー');
-  check('完了すると 2 つ目の出店の作る数は在庫ぶん引かれる(目標 8・在庫 10・累計 18 − 10 = 8。二重に引かない)', /目標 8 在庫 10 作る数 8 この出店のぶん 8/.test(n2b), n2b);
-  await made('クッキー').click();
-  await until(async () => (await stockOf(page, 'クッキー')) === 0, 5000, '取り消しで在庫が戻る');
-  check('もう一度押すと取り消せて、在庫が戻る', true);
-  await made('クッキー').click(); await until(async () => (await stockOf(page, 'クッキー')) === 10, 5000, '再完了');
-  await made('食パン').click(); await until(async () => (await stockOf(page, '食パン')) === 20, 5000, '食パン完了');
-  await made('ジャム').click(); await until(async () => (await stockOf(page, 'ジャム')) === 6, 5000, 'ジャム完了');
+  await line(0, 'クッキー').locator('.pl-main').click();
+  await until(async () => (await lineOf(page, ev1, 'クッキー')).madeDone === true, 5000, '行を押して完了');
+  check('行を押すと完了(madeQty = 作る数 10)', (await lineOf(page, ev1, 'クッキー')).madeQty === 10);
+  check('完了した行は色が変わり ✓ が付く、進みは 1 / 3', (await line(0, 'クッキー').evaluate(e => e.classList.contains('done'))) && (await txt(line(0, 'クッキー').locator('.pl-check'))) === '✓' && flat(await txt(page.locator('.prep-card').first().locator('.prep-prog'))).includes('1 / 3 できた'));
+  check('完了しても 2 つ目の出店の作る数は変わらない(8)', (await txt(line(1, 'クッキー').locator('.pl-num'))) === '8');
+  await line(0, 'クッキー').locator('.pl-main').click();
+  await until(async () => (await lineOf(page, ev1, 'クッキー')).madeDone !== true, 5000, '取り消し');
+  check('もう一度押すと完了を取り消せる', (await txt(page.locator('.prep-card').first().locator('.prep-prog'))).includes('0 / 3'));
+  // 数字を押すと −/＋ が出て直せる
+  await line(0, '食パン').locator('.pl-num').click();
+  check('作る数の数字を押すと −/＋ が出る', (await line(0, '食パン').locator('.pl-step').count()) === 2);
+  await line(0, '食パン').locator('.pl-step[aria-label="増やす"]').click();
+  check('＋ で作る数を直せる(20 → 21)', (await txt(line(0, '食パン').locator('.pl-num'))) === '21');
+  check('作る数を直しても持ち込み数(目標)は変わらない', (await lineOf(page, ev1, '食パン')).target === 20);
+  await line(0, '食パン').locator('.pl-main').click();
+  await until(async () => (await lineOf(page, ev1, '食パン')).madeDone === true, 5000, '食パン完了');
+  check('直した数(21)で完了する', (await lineOf(page, ev1, '食パン')).madeQty === 21);
+  await line(0, 'クッキー').locator('.pl-main').click(); await line(0, 'ジャム').locator('.pl-main').click();
+  await until(async () => (await lineOf(page, ev1, 'ジャム')).madeDone === true && (await lineOf(page, ev1, 'クッキー')).madeDone === true, 5000, '全部完了');
   await page.waitForSelector('.prep-card.done');
-  check('全部完了すると、そのカードに ✓ が付く', (await page.locator('.prep-card').first().locator('.done-mark').count()) === 1 && (await page.locator('.prep-card.done').count()) === 1);
+  check('全部完了すると、そのカードが完了の色になり 3 / 3 できた', flat(await txt(page.locator('.prep-card.done .prep-prog'))).includes('3 / 3 できた'));
   await noBanned(page, 'prep');
   await go(page, '#/home'); await page.waitForSelector('#next-event .prog');
-  check('ホームの次の出店に あと N 日 と 製造完了 n/m が出る', /あと\s*\d+\s*日/.test(await txt(page.locator('#next-event'))) && /製造完了 3\/3/.test(flat(await txt(page.locator('#next-event')))), flat(await txt(page.locator('#next-event'))));
+  check('ホームの次の出店に あと N 日 と 仕込み 3 / 3 できた が出る', /あと\s*\d+\s*日/.test(await txt(page.locator('#next-event'))) && /仕込み 3 \/ 3 できた/.test(flat(await txt(page.locator('#next-event')))), flat(await txt(page.locator('#next-event'))));
   await go(page, '#/prep'); await page.waitForSelector('.prep-card');
 
   // ---- 持ち物チェック ----
@@ -312,7 +338,6 @@ async function scenA(ctx) {
   await page.locator('.dialog').getByRole('button', { name: '開く' }).click();
   await page.waitForSelector('.sell .tile');
   check('当日の画面にタイルが 3 つ', (await page.locator('.tile').count()) === 3);
-  check('出発すると持ち込み数が在庫から出る(クッキー 10→0)', (await stockOf(page, 'クッキー')) === 0 && (await stockOf(page, '食パン')) === 0);
   const cookieBox = page.locator('.tile-box', { hasText: 'クッキー' });
   await cookieBox.locator('.tile').click();
   await until(async () => !!(await lineOf(page, ev1, 'クッキー')).soldOutAt, 5000, 'クッキー売り切れ');
@@ -347,7 +372,7 @@ async function scenA(ctx) {
   check('販売記録: 販売数 29 / 36 個・販売率 81%・会計数 20 件・売上金額 9,000円', kp.includes('29 / 36') && kp.includes('81%') && kp.includes('20 件') && kp.includes('9,000円'), kp);
   const h3 = flat(await page.locator('#sec-record').innerText());
   check('完売(1品)と売れ残り(2品)のバッジが出る', h3.includes('完売 1品') && h3.includes('売れ残り 2品') && (await page.locator('#sec-record .badge.sold').count()) >= 2 && (await page.locator('#sec-record .badge.left').count()) >= 2, h3.slice(0, 200));
-  check('締めると売れ残りが在庫に戻る(食パン 5・ジャム 2・クッキー 0)', (await stockOf(page, '食パン')) === 5 && (await stockOf(page, 'ジャム')) === 2 && (await stockOf(page, 'クッキー')) === 0, `${await stockOf(page, '食パン')},${await stockOf(page, 'ジャム')},${await stockOf(page, 'クッキー')}`);
+  check('販売記録の結果に 原価・原価込みの内訳がない', !flat(await page.locator('main').innerText()).includes('原価'));
   await noBanned(page, 'event-closed');
   await scanScreen(page, 'event-closed');
   await shot(page, 'a07-event-closed');
@@ -366,22 +391,50 @@ async function scenA(ctx) {
   await page.getByRole('button', { name: '販売記録を保存' }).click();
   await page.waitForSelector('.dialog.choice'); await page.locator('.dialog.choice [data-choice="unknown"]').click();
   await until(() => page.url().includes('#/event/' + s71.id), 8000, '出店の画面へ');
-  const s71r = await apiEval(page, (api, k) => ({ left: api.db.get('lines', k.id + ':' + k.pid).leftover, stock: api.model.stockOf(k.pid), rate: api.model.eventSummary(k.id).sellRate }), s71);
-  check('「このまま」は在庫を動かさず、販売率 0% にもしない(残り null・在庫 0・販売率なし)', s71r.left === null && s71r.stock === 0 && s71r.rate === null, JSON.stringify(s71r));
+  const s71r = await apiEval(page, (api, k) => ({ left: api.db.get('lines', k.id + ':' + k.pid).leftover, rate: api.model.eventSummary(k.id).sellRate }), s71);
+  check('「このまま」は販売率 0% にもしない(残り null・販売率なし)', s71r.left === null && s71r.rate === null, JSON.stringify(s71r));
   await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-review');
   await apiEval(page, (api, id) => api.model.deleteEvent(id), s71.id);
 
-  // ---- 振り返り ----
-  const rv = { 'ご会場やお客様の様子': 0 };
-  const R = [['会場やお客様の様子', '家族連れが多かった'], ['印象に残った出来事', '子どもが試食を喜んだ'], ['よかったこと', '午前に売り切れた'], ['改善点', '午後の商品が足りない'], ['次回へのメモ', 'クッキーを多めに持っていく']];
+  // ---- 振り返り(4 つの欄・知り合いのチップ) ----
+  const R = [['会場やお客様の様子', '家族連れが多かった'], ['まとめ', '子どもが試食を喜んだ。午前に売り切れた'], ['改善点', '午後の商品が足りない']];
+  const revLabs = (await page.locator('#sec-review .lab').allInnerTexts()).map(flat);
+  check('振り返りは 4 つの欄(様子/まとめ/改善点/来てくれた知り合い・リピーター)だけ', revLabs.length >= 4 && ['会場やお客様の様子', 'まとめ', '改善点', '来てくれた知り合い・リピーター'].every(w => revLabs.some(l => l.includes(w))) && !revLabs.some(l => /印象に残った|よかったこと|次回へのメモ/.test(l)), revLabs.join('|'));
   for (const [lab, v] of R) await page.locator(`#sec-review textarea[aria-label="${lab}"]`).fill(v);
-  await page.getByRole('button', { name: '振り返りを保存' }).click();
-  await until(async () => !!(await apiEval(page, (api, id) => api.db.get('events', id).review, ev1)), 5000, '振り返りの保存');
+  await page.locator('#new-people').fill('ミカさん、ハルさん\nソラさん');
+  await shot(page, 'a07b-review');
+  await page.locator('#save-review').click();
+  await until(async () => (await apiEval(page, (api, id) => api.model.eventPeople(id).length, ev1)) === 3, 5000, '知り合いの保存');
+  check('名前を書き足して保存すると 3 人が出店に結び付く(カンマ・改行で複数)', true);
   await page.reload(); await page.waitForSelector('#sec-review textarea');
-  const vals = await page.locator('#sec-review textarea').evaluateAll(a => a.map(x => x.value));
-  check('振り返りの 5 つの欄が保存され、再読み込みしても残る', R.every(([, v], i) => vals[i] === v), vals.join('|'));
+  const vals = await page.locator('#sec-review textarea[aria-label="会場やお客様の様子"], #sec-review textarea[aria-label="まとめ"], #sec-review textarea[aria-label="改善点"]').evaluateAll(a => a.map(x => x.value));
+  check('振り返りの文の欄が保存され、再読み込みしても残る', R.every(([, v], i) => vals[i] === v), vals.join('|'));
+  const onChips = (await page.locator('#people-chips .chip.on').allInnerTexts()).map(x => x.replace('✓', '').trim()).sort();
+  check('再表示で知り合いのチップ 3 つが「付いた」状態', onChips.join(',') === 'ソラさん,ハルさん,ミカさん', onChips.join(','));
+  await page.locator('#people-chips .chip', { hasText: 'ハルさん' }).click();
+  check('チップを押すと外れる', (await page.locator('#people-chips .chip.on').count()) === 2);
+  await page.locator('#save-review').click();
+  await until(async () => (await apiEval(page, (api, id) => api.model.eventPeople(id).length, ev1)) === 2, 5000, '外して保存');
+  await page.reload(); await page.waitForSelector('#people-chips');
+  check('外して保存 → 再表示で 2 人(ハルさんは外れたまま)', (await page.locator('#people-chips .chip.on').count()) === 2 && (await page.locator('#people-chips .chip.on', { hasText: 'ハルさん' }).count()) === 0);
+  await page.locator('#people-chips .chip', { hasText: 'ハルさん' }).click();
+  await page.locator('#save-review').click();
+  await until(async () => (await apiEval(page, (api, id) => api.model.eventPeople(id).length, ev1)) === 3, 5000, 'また付けて保存');
+  check('また押すと付く(3 人に戻る)', true);
+  // 多い順・最大 20 個+もっと見る
+  await apiEval(page, async api => { for (let i = 0; i < 24; i++) await api.model.addPerson({ name: '常連' + i }); });
+  await page.reload(); await page.waitForSelector('#people-chips');
+  const nShown = await page.locator('#people-chips .chip:not(.more)').count();
+  check('知り合いのチップは最大 20 個+「もっと見る」', nShown === 20 && (await page.locator('#people-chips .chip.more').count()) === 1, nShown);
+  const firstChip = (await txt(page.locator('#people-chips .chip').first())).replace('✓', '').trim();
+  check('チップは選ばれた回数の多い順(最初は 1 回以上のだれか)', ['ミカさん', 'ハルさん', 'ソラさん'].includes(firstChip), firstChip);
+  await page.locator('#people-chips .chip.more').click();
+  check('「もっと見る」で全員(27 人)が出る', (await page.locator('#people-chips .chip:not(.more)').count()) === 27);
+  await scanScreen(page, 'event-review');
   await go(page, '#/event/' + ev2); await page.waitForSelector('#sec-target');
-  check('同じ会場・主催者の次の出店に「前回の次回へのメモ」が出る', (await page.locator('.memo-card').count()) === 1 && (await txt(page.locator('.memo-card'))).includes('クッキーを多めに持っていく'));
+  check('同じ会場・主催者の次の出店に「前回の改善点」が出る(上のほう)', (await page.locator('.memo-card').count()) === 1 && (await txt(page.locator('.memo-card'))).includes('午後の商品が足りない'));
+  const yMemo = await page.locator('.improve-card').boundingBox(), yInfo = await page.locator('#sec-info').boundingBox();
+  check('前回の改善点は基本情報より上にある', yMemo.y < yInfo.y);
 
   // ---- 宝物のことば ----
   await go(page, '#/event/' + ev1); await page.waitForSelector('#sec-words');
@@ -392,36 +445,16 @@ async function scenA(ctx) {
   await sleep(300);
   check('宝物のことばを足せる(二重押しでも 1 件)', (await apiEval(page, api => api.db.all('words').length)) === 1);
   check('出店の画面にそのことばが出る', (await txt(page.locator('#sec-words'))).includes('また来年も楽しみにしてるね'));
-  await go(page, '#/home'); await page.waitForSelector('#word-box .word');
+  await go(page, '#/home'); await page.waitForSelector('#word-box.word');
   check('ホームに宝物のことばが出る', (await txt(page.locator('#word-box'))).includes('また来年も楽しみにしてるね'));
 
-  // ---- お客様 ----
-  await go(page, '#/people/customers'); await page.waitForSelector('.seg2');
-  check('お客様とことばの切り替え(お客様/宝物のことば)', (await page.locator('.seg2 a').allInnerTexts()).join('|') === 'お客様|宝物のことば');
-  await page.getByRole('button', { name: '＋ お客様を足す' }).click();
-  await page.locator('.sheet input[aria-label="名前"]').fill('ミカさん');
-  await page.locator('.sheet input[aria-label="特徴"]').fill('毎回ジャムを買う');
-  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
-  await page.waitForSelector('.person-row');
-  check('お客様の一覧に 名前・特徴・最後に会った日 が出る', flat(await txt(page.locator('.person-row'))).includes('ミカさん') && flat(await txt(page.locator('.person-row'))).includes('毎回ジャムを買う') && flat(await txt(page.locator('.person-row'))).includes('まだ会った記録なし'));
-  await page.locator('.person-row').click();
-  await page.waitForSelector('.fab-row');
-  await page.getByRole('button', { name: '＋ 会った出店・会話' }).click();
-  await page.locator('.sheet select[aria-label="会った出店"]').selectOption({ index: 2 });
-  await page.locator('.sheet textarea').fill('ジャムを 2 つ買ってくれた');
-  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
-  await until(async () => (await page.locator('.tl-item').count()) === 1, 5000, '時系列');
-  await page.getByRole('button', { name: '＋ ことば' }).click();
-  await page.locator('.sheet textarea[aria-label="ことば"]').fill('ここのジャムが一番');
-  await page.locator('.sheet').getByRole('button', { name: '保存', exact: true }).click();
-  await until(async () => (await page.locator('.tl-item').count()) === 2, 5000, 'ことばが時系列に');
-  const tl = await page.locator('.timeline').innerText();
-  check('お客様の詳細に時系列(会った出店・会話メモ・ことば)が出る', tl.includes('春のマルシェ') && tl.includes('ジャムを 2 つ買ってくれた') && tl.includes('ここのジャムが一番'), flat(tl));
-  await scanScreen(page, 'person');
-  await shot(page, 'a08-person');
-  await go(page, '#/people/customers'); await page.waitForSelector('.person-row');
-  check('一覧の最後に会った日が入る', !flat(await txt(page.locator('.person-row'))).includes('まだ会った記録なし'));
-  await go(page, '#/people/words'); await page.waitForSelector('.word-row');
+  // ---- ことばの一覧(#/words)。お客様のページはない ----
+  await page.locator('#word-box').click();
+  await page.waitForSelector('.word-row');
+  check('ホームの宝物のことばを押すと、ことばの一覧(#/words)が開く', page.url().endsWith('#/words'));
+  await go(page, '#/people/customers'); await sleep(300);
+  check('お客様の一覧ページはない(ホームに戻る)', page.url().includes('#/home'), page.url());
+  await go(page, '#/words'); await page.waitForSelector('.word-row');
   await page.locator('.word-row .star-btn').first().click();
   await until(async () => (await apiEval(page, api => api.db.all('words').filter(w => w.favorite).length)) === 1, 5000, 'お気に入り');
   await page.getByRole('button', { name: '★ お気に入りだけ' }).click();
@@ -443,22 +476,28 @@ async function scenA(ctx) {
   await scanScreen(page, 'analysis');
   await shot(page, 'a10-analysis');
 
-  // ---- 商品と在庫 ----
-  await go(page, '#/catalog'); await page.waitForSelector('.prod-wrap');
-  check('商品と在庫: 商品ごとに在庫(−/＋)が出る', (await page.locator('.stock-row .stepper').count()) === 3);
-  const cookieStock = page.locator('.prod-wrap', { hasText: 'クッキー' }).locator('.stepper');
-  await cookieStock.locator('button[aria-label="増やす"]').click();
-  await until(async () => (await stockOf(page, 'クッキー')) === 1, 5000, '在庫の手直し');
-  check('在庫を ＋ で手直しできる(理由「手直し」)', (await apiEval(page, api => api.model.stockLogOf().some(x => x.reason === '手直し'))));
-  await noBanned(page, 'catalog');
-  const cs = await scanScreen(page, 'catalog');
-  check('商品と在庫に 44px 未満のタップ対象がない', cs === 0, cs);
+  // ---- 設定の中の商品・会場・経費 ----
+  await go(page, '#/settings'); await page.waitForSelector('.set-link');
+  check('設定に「商品」「会場」「経費」の入口がある', (await page.locator('.set-link').count()) === 3);
+  await page.locator('.set-link[data-set="products"]').click(); await page.waitForSelector('.prod-wrap');
+  check('設定の商品: 在庫の欄がなく、原価も出ない', (await page.locator('.stock-row, .stock-ctl').count()) === 0 && !(await page.locator('main').innerText()).includes('原価'));
+  await noBanned(page, 'settings/products');
+  const cs = await scanScreen(page, 'settings/products');
+  check('商品の画面に 44px 未満のタップ対象がない', cs === 0, cs);
+  await page.locator('.prod-wrap', { hasText: 'クッキー' }).locator('.link-btn').click();
+  const shText = flat(await page.locator('.sheet').innerText());
+  check('商品の編集に 原価の欄がなく、名前・値段・種類・絵文字・いつも何個・余ったら・旬の月・終売 がある', !shText.includes('原価') && ['名前', '値段', '種類', '絵文字', 'いつも何個', '余ったら', '捨てる', '次も売る', '旬の月', '終売'].every(w => shText.includes(w)), shText.slice(0, 200));
+  await page.locator('.sheet-head button, .sheet-head [aria-label]').first().click().catch(() => {});
+  await go(page, '#/settings/products'); await page.waitForSelector('.prod-wrap');
   // 記録のある商品は終売
   await page.locator('.prod-wrap', { hasText: 'ジャム' }).locator('.link-btn').click();
   await page.locator('.sheet').getByRole('button', { name: 'この商品を終売にする' }).click();
   await page.locator('.dialog').getByRole('button', { name: '終売にする' }).click();
   await until(async () => (await apiEval(page, api => api.db.all('products').find(p => p.name === 'ジャム').status)) === 'ended', 5000, '終売');
   check('記録のある商品を消そうとすると「終売」になる', true);
+  await go(page, '#/settings/markets'); await page.waitForSelector('.list-row');
+  await go(page, '#/settings/expenses'); await page.waitForSelector('main');
+  check('設定の会場・経費の画面が開く', (await txt(page.locator('.page-head h1'))) === '経費');
 
   // ---- 設定 ----
   await go(page, '#/settings'); await page.waitForSelector('#chk-edit');
@@ -483,7 +522,7 @@ async function scenB(ctx) {
   await page.reload();
   await page.waitForSelector('.menu-btn');
   await sleep(300);
-  check('再読み込み後もホームが出て、ことばが残る', /また来年も楽しみにしてるね|ここのジャムが一番/.test(await txt(page.locator('#word-box'))));
+  check('再読み込み後もホームが出て、ことばが残る', /また来年も楽しみにしてるね/.test(await txt(page.locator('#word-box'))));
   await go(page, '#/event/' + CUR.evId);
   await page.waitForSelector('#rec-kpi');
   check('再読み込み後も販売記録(売上金額 9,000円)が残る', (await readStatus(page)).includes('9,000円'));
@@ -520,10 +559,10 @@ async function scenC(ctx) {
   await page.goto(BASE);
   await page.waitForSelector('.welcome');
   await page.getByRole('button', { name: 'サンプルデータで試す' }).click();
-  await until(() => page.locator('#word-box .word').count().then(n => n > 0), 60000, 'サンプルの投入');
+  await until(() => page.locator('#word-box.word').count().then(n => n > 0), 60000, 'サンプルの投入');
   await page.waitForSelector('.menu-btn');
-  const cnt = await apiEval(page, api => ({ people: api.db.all('people').length, words: api.db.all('words').length, stock: api.db.all('stock').length, reviews: api.db.all('events').filter(e => e.review).length, named: api.db.all('events').filter(e => e.eventName && e.organizer).length, made: api.db.all('lines').filter(l => l.madeDone).length, visits: api.db.all('visits').length }));
-  check('サンプル: お客様 3 人・ことば 5 つ・在庫・振り返り・イベント名と主催者・製造チェックが入る', cnt.people === 3 && cnt.words === 5 && cnt.stock > 0 && cnt.reviews > 0 && cnt.named > 10 && cnt.made >= 1 && cnt.visits >= 3, JSON.stringify(cnt));
+  const cnt = await apiEval(page, api => ({ products: api.db.all('products').length, costs: api.db.all('products').filter(p => p.cost).length, people: api.db.all('people').length, words: api.db.all('words').length, reviews: api.db.all('events').filter(e => e.review).length, newRev: api.db.all('events').filter(e => e.review && 'summary' in e.review).length, named: api.db.all('events').filter(e => e.eventName && e.organizer).length, made: api.db.all('lines').filter(l => l.madeDone).length, visits: api.db.all('visits').length }));
+  check('サンプル: 商品 20 以上・原価なし・知り合い数人・ことば 5 つ・新しい形の振り返り・製造チェックが入る', cnt.products >= 20 && cnt.costs === 0 && cnt.people >= 4 && cnt.words === 5 && cnt.reviews > 0 && cnt.newRev === cnt.reviews && cnt.named > 10 && cnt.made >= 1 && cnt.visits >= 3, JSON.stringify(cnt));
   await shot(page, 'c01-home-sample');
   // 4 レポート
   await go(page, '#/analysis'); await page.waitForSelector('#rep-product');
@@ -542,9 +581,9 @@ async function scenC(ctx) {
   }
   check(`「くわしく」の全切り口(${nDim}) × 全数字(${nMet}) = ${combos} 通りで NaN などが出ない`, badAll === 0, `${badAll} 件`);
   // 画面の監査
-  const hrefs = await apiEval(page, api => { const ev = api.db.all('events'); const pl = ev.find(e => e.status === 'planned'), cl = ev.filter(e => e.status === 'closed').sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return { pl: pl.id, cl: cl.id, person: api.db.all('people')[0].id }; });
+  const hrefs = await apiEval(page, api => { const ev = api.db.all('events'); const pl = ev.find(e => e.status === 'planned'), cl = ev.filter(e => e.status === 'closed').sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return { pl: pl.id, cl: cl.id }; });
   const BAD = [];
-  for (const [screen, hash, strict] of [['home', '#/home', true], ['events', '#/events', true], ['events/new', '#/events/new', true], ['event(planned)', '#/event/' + hrefs.pl, false], ['event(closed)', '#/event/' + hrefs.cl, false], ['close', '#/close/' + hrefs.cl, false], ['prep', '#/prep', true], ['analysis', '#/analysis', true], ['catalog/products', '#/catalog/products', true], ['catalog/markets', '#/catalog/markets', true], ['catalog/expenses', '#/catalog/expenses', true], ['people', '#/people/customers', true], ['people/words', '#/people/words', true], ['person', '#/person/' + hrefs.person, true], ['settings', '#/settings', false], ['settings/import', '#/settings/import', true]]) {
+  for (const [screen, hash, strict] of [['home', '#/home', true], ['events', '#/events', true], ['events/new', '#/events/new', true], ['event(planned)', '#/event/' + hrefs.pl, false], ['event(closed)', '#/event/' + hrefs.cl, false], ['close', '#/close/' + hrefs.cl, false], ['prep', '#/prep', true], ['analysis', '#/analysis', true], ['settings/products', '#/settings/products', true], ['settings/markets', '#/settings/markets', true], ['settings/expenses', '#/settings/expenses', true], ['words', '#/words', true], ['settings', '#/settings', false], ['settings/import', '#/settings/import', true]]) {
     await go(page, hash); await sleep(500);
     const n = await scanScreen(page, screen);
     if (strict && n) BAD.push(`${screen}:${n}`);
@@ -571,17 +610,29 @@ async function scenC(ctx) {
   await go(page, '#/events'); await sleep(300); await go(page, '#/home'); await page.waitForSelector('.menu-btn'); await sleep(600);
   check('ホーム: 保存すると警告が消える', (await page.locator('#backup-warn').count()) === 0);
   await shot(page, 'home');
-  // 在庫の動きと廃棄(N7)・仕込みの数(N2)
-  await go(page, '#/catalog'); await page.waitForSelector('.stock-row');
-  await page.locator('.stock-row').first().locator('select').selectOption('廃棄');
-  await page.locator('.stock-row').first().locator('.stepper button').nth(1).click(); await page.locator('.stock-row').first().locator('.stepper button').nth(1).click();
-  await sleep(1200);
-  const nLog = await apiEval(page, api => api.db.all('stockLog').filter(x => x.reason === '廃棄').length);
-  check('商品と在庫: ＋を 2 回押しても保存は 1 回(まとめて保存)・理由は「廃棄」', nLog === 1, nLog);
-  await page.locator('.stock-row').first().getByRole('button', { name: '動き' }).click();
-  check('商品と在庫: 「動き」で在庫の動きの一覧が出る', (await page.locator('.stock-log .log-row').count()) >= 1);
-  await go(page, '#/prep'); await page.waitForSelector('.prep-card');
-  check('仕込み: 大きい数字は「作る数」(累計 − 在庫)、小さく「この出店のぶん」、作った数のステッパーがある', (await page.locator('.prep-row .made-qty .stepper').count()) >= 1 && (await page.locator('.prep-row .nums small', { hasText: 'この出店のぶん' }).count()) >= 1);
+  await shot(page, 'v31-home');
+  // 20 商品の仕込み・持って行く数が 1.5 画面以内(844 の高さ)
+  await go(page, '#/prep'); await page.waitForSelector('.prep-line'); await sleep(300);
+  const pm = await page.evaluate(() => {
+    const c = document.querySelector('.prep-card'), r = c.getBoundingClientRect(), rows = [...c.querySelectorAll('.prep-line')].map(x => x.getBoundingClientRect().height);
+    return { n: rows.length, minH: Math.min(...rows), maxH: Math.max(...rows), bottom: Math.round(r.bottom + scrollY), screens: (r.bottom + scrollY) / 844 };
+  });
+  check(`仕込み: 商品 ${pm.n} 行(20 以上)で、行の高さ 44〜52px・カードの下端が(20 行に換算して)1.5 画面(1266px)以内`, pm.n >= 20 && pm.minH >= 44 && pm.maxH <= 52 && pm.bottom - (pm.n - 20) * pm.maxH <= 1266, JSON.stringify(pm));
+  await shot(page, 'c04-prep');
+  await shot(page, 'v31-prep');
+  await go(page, '#/event/' + hrefs.pl); await page.waitForSelector('#sec-target .target-row'); await sleep(300);
+  const tm = await page.evaluate(() => {
+    const c = document.getElementById('sec-target'), r = c.getBoundingClientRect(), rows = [...c.querySelectorAll('.target-row')].map(x => x.getBoundingClientRect().height);
+    return { n: rows.length, minH: Math.min(...rows), maxH: Math.max(...rows), h: Math.round(r.height), top: Math.round(r.top + scrollY) };
+  });
+  check(`出店の持って行く数: ${tm.n} 行で、行の高さ 44〜52px・欄全体が(20 行に換算して)1.5 画面(1266px)以内`, tm.n >= 20 && tm.minH >= 44 && tm.maxH <= 52 && tm.h - (tm.n - 20) * (tm.maxH + 1) <= 1266, JSON.stringify(tm));
+  await page.evaluate(() => document.getElementById('sec-target').scrollIntoView());
+  await shot(page, 'v31-target');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await go(page, '#/event/' + hrefs.cl); await page.waitForSelector('#sec-review'); await sleep(300);
+  check('締めた出店の振り返りに 4 つの欄とチップが出る(サンプル)', (await page.locator('#sec-review textarea').count()) >= 4 && (await page.locator('#people-chips .chip').count()) >= 3);
+  await page.evaluate(() => document.getElementById('sec-review').scrollIntoView());
+  await shot(page, 'v31-review');
   await page.close();
 }
 
@@ -610,7 +661,7 @@ async function scenD(ctx) {
   check('バックアップが JSON でダウンロードされる', /^marche-backup_\d{4}-\d{2}-\d{2}\.json$/.test(dl1.suggestedFilename()), dl1.suggestedFilename());
   const dump1 = JSON.parse(readFileSync(p1, 'utf8'));
   const counts1 = Object.fromEntries(Object.entries(dump1.data).map(([k, v]) => [k, v.length]));
-  check('バックアップの件数: 出店・販売・商品・お客様・ことば・在庫が 0 でない', counts1.events > 0 && counts1.sales > 0 && counts1.products > 0 && counts1.people > 0 && counts1.words > 0 && counts1.stock > 0, JSON.stringify(counts1));
+  check('バックアップの件数: 出店・販売・商品・知り合い・ことばが 0 でない', counts1.events > 0 && counts1.sales > 0 && counts1.products > 0 && counts1.people > 0 && counts1.words > 0, JSON.stringify(counts1));
 
   for (const label of ['出店記録', '販売明細', '商品別集計', '経費']) {
     // 日本語名は headless Chrome の suggestedFilename が「download」になる既知の癖があるため、a[download] に付けた名前を直接記録して確かめる

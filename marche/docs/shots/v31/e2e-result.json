@@ -1,0 +1,4633 @@
+{
+  "results": [
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "まっさらな状態で初回案内(welcome)に入る",
+      "ok": true,
+      "detail": "http://127.0.0.1:33783/#/welcome"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ようこそ画面は新しい名前「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [welcome]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "横スクロールなし [welcome]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ようこそ画面に原価の欄がない(商品の行は 名前・値段・いつも何個 の 3 つ)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "「はじめる」を二度押しても 商品 3・会場 1",
+      "ok": true,
+      "detail": "{\"p\":3,\"m\":1}"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ホームの目次ボタンは 3 つ(出店/仕込み/分析)だけ",
+      "ok": true,
+      "detail": "出店|仕込み|分析"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ホームに 在庫・お客様 のリンクがない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "下のタブバーがない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "設定の ⚙ が右上にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ホームの背景画像(星空と青い花)が読み込まれ、全面に敷かれる",
+      "ok": true,
+      "detail": "{\"ok\":true,\"w\":390,\"shown\":true,\"fit\":\"cover\"}"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ホームのアプリ名は「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "出店がなければ「出店を登録する」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ことばが 0 件なら「うれしかった言葉を残しましょう」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "横スクロールなし [home]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "name": "ホームに 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店を登録するとイベント名・主催者が保存される",
+      "ok": true,
+      "detail": "{\"n\":\"春のマルシェ\",\"o\":\"テスト商店会\"}"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店の画面の見出しがイベント名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店の画面に セクションが縦に並ぶ",
+      "ok": true,
+      "detail": "持って行く数|基本情報|持ち物チェック\n0/8|当日|販売記録|振り返り|宝物のことば"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持って行く数の初期値は おすすめ(いつもの数 5/12/6)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "主催者は過去の入力から選ぶチップが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "主催者チップで選んだ主催者が入る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店の一覧: 予定にイベント名が並ぶ",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [events]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持って行く数を −/＋ や入力で変えると保存される(出店1: 10/20/6、出店2: 8/10/4)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持って行く数: 1 商品 1 行(絵文字・名前・−/数/＋)で、理由は最初は出ていない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持って行く数の 1 行は高さ 44〜52px",
+      "ok": true,
+      "detail": "44"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "おすすめと違う数(クッキー 10 ≠ 5)の行に小さな点が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "名前を押すと理由が 1 行出る(おすすめ 5 個)",
+      "ok": true,
+      "detail": "おすすめ 5 個。いつも持っていく数(5個)"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "もう一度押すと理由が閉じる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "上に合計個数と見込み売上(36 個・10×300+20×400+6×800=15,800円)",
+      "ok": true,
+      "detail": "合計 36 個 見込み売上 15,800円"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「全部おすすめにする」で おすすめの数(5/12/6)になる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [event-planned]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: 近い出店順に 2 枚のカード",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: 各カードは 1 商品 1 行(3 行)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: 作る数 = 持ち込み数(1 つ目 10、2 つ目 8。累計にしない)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: 1 行の高さは 44〜52px",
+      "ok": true,
+      "detail": "45"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: カードの頭に「0 / 3 できた」と進みバー",
+      "ok": true,
+      "detail": "0 / 3 できた"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [prep]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込みに 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "行を押すと完了(madeQty = 作る数 10)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "完了した行は色が変わり ✓ が付く、進みは 1 / 3",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "完了しても 2 つ目の出店の作る数は変わらない(8)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "もう一度押すと完了を取り消せる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "作る数の数字を押すと −/＋ が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "＋ で作る数を直せる(20 → 21)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "作る数を直しても持ち込み数(目標)は変わらない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "直した数(21)で完了する",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "全部完了すると、そのカードが完了の色になり 3 / 3 できた",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホームの次の出店に あと N 日 と 仕込み 3 / 3 できた が出る",
+      "ok": true,
+      "detail": "次の出店 あと 3 日 春のマルシェ 2026年12月6日(日) ・ テスト公園 ・ テスト商店会 仕込み 3 / 3 できた"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持ち物チェックに共通項目(テント・テーブル…)が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "持ち物のチェック状態が再読み込みしても残る(2/8)",
+      "ok": true,
+      "detail": "持ち物チェック\n2/8"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "当日の画面にタイルが 3 つ",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "当日: 売り切れ時刻と欠品の声を記録できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [today]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [today]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "販売記録の画面(締め)の見出しは「販売記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "販売率(販売数 ÷ 持ち込み = 29/36)が自動で 81% と出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "欄の名前は「会計数」「売上金額」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [close]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "販売記録: 販売数 29 / 36 個・販売率 81%・会計数 20 件・売上金額 9,000円",
+      "ok": true,
+      "detail": "販売数 29 / 36 個 販売率 81% 会計数 20 件 売上金額 9,000円"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "完売(1品)と売れ残り(2品)のバッジが出る",
+      "ok": true,
+      "detail": "販売記録 販売数 29 / 36 個 販売率 81% 会計数 20 件 売上金額 9,000円 完売 1品 🍪 クッキー 販売 10 / 持ち込み 10(100%) 完売 売れ残り 2品 🍯 食パン 販売 15 / 持ち込み 20(75%) 売れ残り 5 🥬 ジャム 販売 4 / 持ち込み 6(67%) 売れ残り 2 記録しました。いまのうちに保存 データはこの端末の中だけにあります。端末を"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "販売記録の結果に 原価・原価込みの内訳がない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event-closed]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [event-closed]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "売上金額だけだと「売れ残り数が未入力です」と 3 つの選択肢が出る",
+      "ok": true,
+      "detail": "売れ残り数が未入力です。 空のままだと、持ち込みが全部売れ残ったことになってしまいます。どうしますか? 売れ残りを入れる 全部売れた(売れ残り 0) このまま(販売数は不明として学習から外す)"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「売れ残りを入れる」を選ぶと締めずに入力へ戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「このまま」は販売率 0% にもしない(残り null・販売率なし)",
+      "ok": true,
+      "detail": "{\"left\":null,\"rate\":null}"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "振り返りは 4 つの欄(様子/まとめ/改善点/来てくれた知り合い・リピーター)だけ",
+      "ok": true,
+      "detail": "会場やお客様の様子|まとめ|改善点|来てくれた知り合い・リピーター|名前を書き足す"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "名前を書き足して保存すると 3 人が出店に結び付く(カンマ・改行で複数)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "振り返りの文の欄が保存され、再読み込みしても残る",
+      "ok": true,
+      "detail": "家族連れが多かった|子どもが試食を喜んだ。午前に売り切れた|午後の商品が足りない"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "再表示で知り合いのチップ 3 つが「付いた」状態",
+      "ok": true,
+      "detail": "ソラさん,ハルさん,ミカさん"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "チップを押すと外れる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "外して保存 → 再表示で 2 人(ハルさんは外れたまま)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "また押すと付く(3 人に戻る)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "知り合いのチップは最大 20 個+「もっと見る」",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "チップは選ばれた回数の多い順(最初は 1 回以上のだれか)",
+      "ok": true,
+      "detail": "ソラさん"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「もっと見る」で全員(27 人)が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [event-review]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "同じ会場・主催者の次の出店に「前回の改善点」が出る(上のほう)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "前回の改善点は基本情報より上にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "宝物のことばを足せる(二重押しでも 1 件)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店の画面にそのことばが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホームに宝物のことばが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホームの宝物のことばを押すと、ことばの一覧(#/words)が開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "お客様の一覧ページはない(ホームに戻る)",
+      "ok": true,
+      "detail": "http://127.0.0.1:33783/#/home"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ことば: ★ お気に入りだけに絞り込める",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [words]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "分析: 4 つのレポート(商品ごと/月別/主催者ごと/出店ごと比較)が グラフ+表 で出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "分析に NaN・undefined・null が出ない",
+      "ok": true,
+      "detail": "‹\nホーム\n分析\n商品ごと\n\n平均販売数・完売回数・販売率\n\n食パン\n15個\nクッキー\n10個\nジャム\n4個\n商品\t平均販売数\t完売回数\t販売率\n食パン\t15\t"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "商品ごとの表に平均販売数・完売回数・販売率",
+      "ok": true,
+      "detail": "商品 平均販売数 完売回数 販売率 食パン 15 0回 75% クッキー 10 1回 100% ジャム 4 0回 67%"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "主催者ごとの表に テスト商店会",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「くわしく」が下にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [analysis]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "設定に「商品」「会場」「経費」の入口がある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "設定の商品: 在庫の欄がなく、原価も出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings/products]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "商品の画面に 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "商品の編集に 原価の欄がなく、名前・値段・種類・絵文字・いつも何個・余ったら・旬の月・終売 がある",
+      "ok": true,
+      "detail": "商品を直す 閉じる 名前 値段(円) 種類(カテゴリ) 絵文字と色 🍪 🧁 🥐 🍞 🥖 🍰 🍩 🍯 🍓 🫐 🍋 🍊 🍎 🥕 🥬 🍅 🥔 🌽 🍆 🥒 🫑 🌸 🥛 ☕ 🍵 🧃 🥤 🍶 🧺 🎁 いつも何個持っていく? 記録がまだ少ない最初のうちは、この数を目安にします 余ったら 捨てる 次も売る 旬の月(選ばなければ通年) 1月 2月 3月 4月"
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "記録のある商品を消そうとすると「終売」になる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "設定の会場・経費の画面が開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "設定: 持ち物チェックの共通項目を編集できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "足した項目が出店の持ち物チェックに出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "a",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "再読み込み後もホームが出て、ことばが残る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "再読み込み後も販売記録(売上金額 9,000円)が残る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "service worker が画面一式と背景画像・新しい画面をキャッシュしている",
+      "ok": true,
+      "detail": "35 件"
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "オフラインでもホームが開き、背景画像が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "オフラインで仕込みが開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "締めた出店には「当日」のカード(当日の画面へ)が出ない(N7-6)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "b",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "オフラインでも欠品の声を記録できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "サンプル: 商品 20 以上・原価なし・知り合い数人・ことば 5 つ・新しい形の振り返り・製造チェックが入る",
+      "ok": true,
+      "detail": "{\"products\":25,\"costs\":0,\"people\":6,\"words\":5,\"reviews\":10,\"newRev\":10,\"named\":32,\"made\":6,\"visits\":16}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "サンプルの分析: 4 レポートが NaN なく出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「くわしく」に 主催者 の切り口と 販売率 の数字がある",
+      "ok": true,
+      "detail": "季節,月,会場,曜日,平日・土日祝,天気,気温,時間帯,商品,種類,客足,年,主催者 / 売上,売れた数,利益,客数,客単価,時給,完売率,余り率,廃棄額,販売率,出店数"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "「くわしく」の全切り口(13) × 全数字(11) = 143 通りで NaN などが出ない",
+      "ok": true,
+      "detail": "0 件"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [home]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [events]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [events]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [events]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [events/new]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [events/new]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [events/new]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [event(planned)]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [event(planned)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event(planned)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [event(closed)]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [event(closed)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event(closed)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [close]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [close]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [close]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [prep]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [analysis]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [analysis]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [analysis]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings/products]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings/markets]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [settings/markets]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/markets]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings/expenses]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [settings/expenses]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/expenses]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [words]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [words]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [words]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [settings/import]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "\"null\"・NaN の表示がない [settings/import]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/import]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "主要な画面に 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホーム: 板とボタンの不透明度は .45〜.55 前後でぼかしがある",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":217}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホーム: 目次ボタンが全部画面に入り、下に余白(青い花)を残す",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":217}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホーム: バックアップの警告は小さな帯(目次の下・高さ 96px 以下)",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":217}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "ホーム: 保存すると警告が消える",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "仕込み: 商品 23 行(20 以上)で、行の高さ 44〜52px・カードの下端が(20 行に換算して)1.5 画面(1266px)以内",
+      "ok": true,
+      "detail": "{\"n\":23,\"minH\":45,\"maxH\":45,\"bottom\":1274,\"screens\":1.5098119075829384}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "出店の持って行く数: 25 行で、行の高さ 44〜52px・欄全体が(20 行に換算して)1.5 画面(1266px)以内",
+      "ok": true,
+      "detail": "{\"n\":25,\"minH\":44,\"maxH\":44,\"h\":1388,\"top\":356}"
+    },
+    {
+      "w": 390,
+      "scen": "c",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "締めた出店の振り返りに 4 つの欄とチップが出る(サンプル)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "バックアップが JSON でダウンロードされる",
+      "ok": true,
+      "detail": "marche-backup_2026-12-03.json"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "バックアップの件数: 出店・販売・商品・知り合い・ことばが 0 でない",
+      "ok": true,
+      "detail": "{\"products\":25,\"markets\":3,\"events\":32,\"lines\":800,\"sales\":2576,\"expenses\":39,\"stock\":0,\"settings\":1,\"stockLog\":0,\"people\":6,\"visits\":16,\"words\":5}"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「出店記録」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「出店記録」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_出店_2026-12-03.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「販売明細」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「販売明細」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_販売明細_2026-12-03.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「商品別集計」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「商品別集計」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_商品別_2026-12-03.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「経費」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "CSV「経費」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_経費_2026-12-03.csv"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "全消去後は初回案内に戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "T7: ようこそ画面に「バックアップから戻す」がある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "T7: ようこそ画面から戻すと件数が戻り、onboarded が立ってホームへ",
+      "ok": true,
+      "detail": "{\"events\":32,\"sales\":2576,\"products\":25,\"onboarded\":\"1\"}{\"products\":25,\"markets\":3,\"events\":32,\"lines\":800,\"sales\":2576,\"expenses\":39,\"stock\":0,\"settings\":1,\"stockLog\":0,\"people\":6,\"visits\":16,\"words\":5}"
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "バックアップから戻すと、ホームに戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "復元直後に「まだ一度も保存していません」が出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "d",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "復元後の件数がバックアップと同じ(出店・販売・商品・経費など)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "横スクロールなし [welcome-fresh]",
+      "ok": true,
+      "detail": "scrollWidth 390 > 390"
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "SheetJS で日本語見出しの xlsx を作れた",
+      "ok": true,
+      "detail": "16884 bytes"
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)",
+      "ok": true,
+      "detail": "{\"日付\":\"日付\",\"マルシェ名\":\"マルシェ\",\"商品名\":\"商品名\",\"単価\":\"単価\",\"販売数\":\"販売数\",\"残数\":\"残り\"}"
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "取り込みの確認に「出店 2 件・売上 合計 12,500 円」と出る",
+      "ok": true,
+      "detail": "取り込みの確認 出店 2 件・売上 合計 12,500 円を作ります。 取り込む前に、いまの状態を自動で残します。 やめる 取り込む"
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "取り込み結果: 出店 2・商品 2・会場 2・記録 3 行",
+      "ok": true,
+      "detail": "取り込みました 出店 2 ・商品 2 ・会場 2 ・記録 3 行 ホームへ 分析を見る"
+    },
+    {
+      "w": 390,
+      "scen": "e",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "取り込んだ売上が分析に出る(合計 12,500円 = 800×8+800×5+350×6)",
+      "ok": true,
+      "detail": "‹ ホーム 分析 商品ごと 平均販売数・完売回数・販売率 りんごジャム 6.5個 レモンケーキ 6個 商品 平均販売数 完売回数 販売率 りんごジャム 6.5 1回 87% レモンケーキ 6 1回 100% 月別 売上・会計数・出店回"
+    },
+    {
+      "w": 390,
+      "scen": "g",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "iPhone の案内(ホーム画面に追加)が出る・旧名称なし",
+      "ok": true,
+      "detail": "★\n先にホーム画面に追加してください\n\nSafari のまま使うと、しばらくして記録が消えることがあります。先に追加して"
+    },
+    {
+      "w": 390,
+      "scen": "g",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "案内のあと、ようこそ画面は「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 390,
+      "scen": "f",
+      "size": [
+        390,
+        844
+      ],
+      "evId": "mx6pduma2slt2w5",
+      "name": "全画面でコンソールエラー 0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "まっさらな状態で初回案内(welcome)に入る",
+      "ok": true,
+      "detail": "http://127.0.0.1:33783/#/welcome"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ようこそ画面は新しい名前「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [welcome]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "横スクロールなし [welcome]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ようこそ画面に原価の欄がない(商品の行は 名前・値段・いつも何個 の 3 つ)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "「はじめる」を二度押しても 商品 3・会場 1",
+      "ok": true,
+      "detail": "{\"p\":3,\"m\":1}"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ホームの目次ボタンは 3 つ(出店/仕込み/分析)だけ",
+      "ok": true,
+      "detail": "出店|仕込み|分析"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ホームに 在庫・お客様 のリンクがない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "下のタブバーがない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "設定の ⚙ が右上にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ホームの背景画像(星空と青い花)が読み込まれ、全面に敷かれる",
+      "ok": true,
+      "detail": "{\"ok\":true,\"w\":360,\"shown\":true,\"fit\":\"cover\"}"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ホームのアプリ名は「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "出店がなければ「出店を登録する」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ことばが 0 件なら「うれしかった言葉を残しましょう」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "横スクロールなし [home]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "name": "ホームに 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店を登録するとイベント名・主催者が保存される",
+      "ok": true,
+      "detail": "{\"n\":\"春のマルシェ\",\"o\":\"テスト商店会\"}"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店の画面の見出しがイベント名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店の画面に セクションが縦に並ぶ",
+      "ok": true,
+      "detail": "持って行く数|基本情報|持ち物チェック\n0/8|当日|販売記録|振り返り|宝物のことば"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持って行く数の初期値は おすすめ(いつもの数 5/12/6)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "主催者は過去の入力から選ぶチップが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "主催者チップで選んだ主催者が入る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店の一覧: 予定にイベント名が並ぶ",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [events]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持って行く数を −/＋ や入力で変えると保存される(出店1: 10/20/6、出店2: 8/10/4)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持って行く数: 1 商品 1 行(絵文字・名前・−/数/＋)で、理由は最初は出ていない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持って行く数の 1 行は高さ 44〜52px",
+      "ok": true,
+      "detail": "44"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "おすすめと違う数(クッキー 10 ≠ 5)の行に小さな点が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "名前を押すと理由が 1 行出る(おすすめ 5 個)",
+      "ok": true,
+      "detail": "おすすめ 5 個。いつも持っていく数(5個)"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "もう一度押すと理由が閉じる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "上に合計個数と見込み売上(36 個・10×300+20×400+6×800=15,800円)",
+      "ok": true,
+      "detail": "合計 36 個 見込み売上 15,800円"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「全部おすすめにする」で おすすめの数(5/12/6)になる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [event-planned]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: 近い出店順に 2 枚のカード",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: 各カードは 1 商品 1 行(3 行)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: 作る数 = 持ち込み数(1 つ目 10、2 つ目 8。累計にしない)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: 1 行の高さは 44〜52px",
+      "ok": true,
+      "detail": "45"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: カードの頭に「0 / 3 できた」と進みバー",
+      "ok": true,
+      "detail": "0 / 3 できた"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [prep]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込みに 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "行を押すと完了(madeQty = 作る数 10)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "完了した行は色が変わり ✓ が付く、進みは 1 / 3",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "完了しても 2 つ目の出店の作る数は変わらない(8)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "もう一度押すと完了を取り消せる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "作る数の数字を押すと −/＋ が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "＋ で作る数を直せる(20 → 21)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "作る数を直しても持ち込み数(目標)は変わらない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "直した数(21)で完了する",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "全部完了すると、そのカードが完了の色になり 3 / 3 できた",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホームの次の出店に あと N 日 と 仕込み 3 / 3 できた が出る",
+      "ok": true,
+      "detail": "次の出店 あと 3 日 春のマルシェ 2026年12月6日(日) ・ テスト公園 ・ テスト商店会 仕込み 3 / 3 できた"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持ち物チェックに共通項目(テント・テーブル…)が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "持ち物のチェック状態が再読み込みしても残る(2/8)",
+      "ok": true,
+      "detail": "持ち物チェック\n2/8"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "当日の画面にタイルが 3 つ",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "当日: 売り切れ時刻と欠品の声を記録できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [today]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [today]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "販売記録の画面(締め)の見出しは「販売記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "販売率(販売数 ÷ 持ち込み = 29/36)が自動で 81% と出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "欄の名前は「会計数」「売上金額」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [close]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "販売記録: 販売数 29 / 36 個・販売率 81%・会計数 20 件・売上金額 9,000円",
+      "ok": true,
+      "detail": "販売数 29 / 36 個 販売率 81% 会計数 20 件 売上金額 9,000円"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "完売(1品)と売れ残り(2品)のバッジが出る",
+      "ok": true,
+      "detail": "販売記録 販売数 29 / 36 個 販売率 81% 会計数 20 件 売上金額 9,000円 完売 1品 🍪 クッキー 販売 10 / 持ち込み 10(100%) 完売 売れ残り 2品 🍯 食パン 販売 15 / 持ち込み 20(75%) 売れ残り 5 🥬 ジャム 販売 4 / 持ち込み 6(67%) 売れ残り 2 記録しました。いまのうちに保存 データはこの端末の中だけにあります。端末を"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "販売記録の結果に 原価・原価込みの内訳がない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event-closed]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [event-closed]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "売上金額だけだと「売れ残り数が未入力です」と 3 つの選択肢が出る",
+      "ok": true,
+      "detail": "売れ残り数が未入力です。 空のままだと、持ち込みが全部売れ残ったことになってしまいます。どうしますか? 売れ残りを入れる 全部売れた(売れ残り 0) このまま(販売数は不明として学習から外す)"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「売れ残りを入れる」を選ぶと締めずに入力へ戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「このまま」は販売率 0% にもしない(残り null・販売率なし)",
+      "ok": true,
+      "detail": "{\"left\":null,\"rate\":null}"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "振り返りは 4 つの欄(様子/まとめ/改善点/来てくれた知り合い・リピーター)だけ",
+      "ok": true,
+      "detail": "会場やお客様の様子|まとめ|改善点|来てくれた知り合い・リピーター|名前を書き足す"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "名前を書き足して保存すると 3 人が出店に結び付く(カンマ・改行で複数)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "振り返りの文の欄が保存され、再読み込みしても残る",
+      "ok": true,
+      "detail": "家族連れが多かった|子どもが試食を喜んだ。午前に売り切れた|午後の商品が足りない"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "再表示で知り合いのチップ 3 つが「付いた」状態",
+      "ok": true,
+      "detail": "ソラさん,ハルさん,ミカさん"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "チップを押すと外れる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "外して保存 → 再表示で 2 人(ハルさんは外れたまま)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "また押すと付く(3 人に戻る)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "知り合いのチップは最大 20 個+「もっと見る」",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "チップは選ばれた回数の多い順(最初は 1 回以上のだれか)",
+      "ok": true,
+      "detail": "ソラさん"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「もっと見る」で全員(27 人)が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [event-review]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "同じ会場・主催者の次の出店に「前回の改善点」が出る(上のほう)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "前回の改善点は基本情報より上にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "宝物のことばを足せる(二重押しでも 1 件)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店の画面にそのことばが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホームに宝物のことばが出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホームの宝物のことばを押すと、ことばの一覧(#/words)が開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "お客様の一覧ページはない(ホームに戻る)",
+      "ok": true,
+      "detail": "http://127.0.0.1:33783/#/home"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ことば: ★ お気に入りだけに絞り込める",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [words]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "分析: 4 つのレポート(商品ごと/月別/主催者ごと/出店ごと比較)が グラフ+表 で出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "分析に NaN・undefined・null が出ない",
+      "ok": true,
+      "detail": "‹\nホーム\n分析\n商品ごと\n\n平均販売数・完売回数・販売率\n\n食パン\n15個\nクッキー\n10個\nジャム\n4個\n商品\t平均販売数\t完売回数\t販売率\n食パン\t15\t"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "商品ごとの表に平均販売数・完売回数・販売率",
+      "ok": true,
+      "detail": "商品 平均販売数 完売回数 販売率 食パン 15 0回 75% クッキー 10 1回 100% ジャム 4 0回 67%"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "主催者ごとの表に テスト商店会",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「くわしく」が下にある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [analysis]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "設定に「商品」「会場」「経費」の入口がある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "設定の商品: 在庫の欄がなく、原価も出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings/products]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "商品の画面に 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "商品の編集に 原価の欄がなく、名前・値段・種類・絵文字・いつも何個・余ったら・旬の月・終売 がある",
+      "ok": true,
+      "detail": "商品を直す 閉じる 名前 値段(円) 種類(カテゴリ) 絵文字と色 🍪 🧁 🥐 🍞 🥖 🍰 🍩 🍯 🍓 🫐 🍋 🍊 🍎 🥕 🥬 🍅 🥔 🌽 🍆 🥒 🫑 🌸 🥛 ☕ 🍵 🧃 🥤 🍶 🧺 🎁 いつも何個持っていく? 記録がまだ少ない最初のうちは、この数を目安にします 余ったら 捨てる 次も売る 旬の月(選ばなければ通年) 1月 2月 3月 4月"
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "記録のある商品を消そうとすると「終売」になる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "設定の会場・経費の画面が開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "設定: 持ち物チェックの共通項目を編集できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "足した項目が出店の持ち物チェックに出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "a",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "再読み込み後もホームが出て、ことばが残る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "再読み込み後も販売記録(売上金額 9,000円)が残る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "service worker が画面一式と背景画像・新しい画面をキャッシュしている",
+      "ok": true,
+      "detail": "35 件"
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "オフラインでもホームが開き、背景画像が出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "オフラインで仕込みが開く",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "締めた出店には「当日」のカード(当日の画面へ)が出ない(N7-6)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "b",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "オフラインでも欠品の声を記録できる",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "サンプル: 商品 20 以上・原価なし・知り合い数人・ことば 5 つ・新しい形の振り返り・製造チェックが入る",
+      "ok": true,
+      "detail": "{\"products\":25,\"costs\":0,\"people\":6,\"words\":5,\"reviews\":10,\"newRev\":10,\"named\":32,\"made\":6,\"visits\":16}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "サンプルの分析: 4 レポートが NaN なく出る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「くわしく」に 主催者 の切り口と 販売率 の数字がある",
+      "ok": true,
+      "detail": "季節,月,会場,曜日,平日・土日祝,天気,気温,時間帯,商品,種類,客足,年,主催者 / 売上,売れた数,利益,客数,客単価,時給,完売率,余り率,廃棄額,販売率,出店数"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "「くわしく」の全切り口(13) × 全数字(11) = 143 通りで NaN などが出ない",
+      "ok": true,
+      "detail": "0 件"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [home]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [home]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [events]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [events]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [events]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [events/new]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [events/new]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [events/new]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [event(planned)]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [event(planned)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event(planned)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [event(closed)]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [event(closed)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [event(closed)]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [close]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [close]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [close]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [prep]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [prep]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [analysis]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [analysis]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [analysis]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings/products]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/products]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings/markets]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [settings/markets]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/markets]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings/expenses]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [settings/expenses]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/expenses]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [words]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [words]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [words]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [settings/import]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "\"null\"・NaN の表示がない [settings/import]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "レジ・在庫・原価の言葉と旧名称が出ない [settings/import]",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "主要な画面に 44px 未満のタップ対象がない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホーム: 板とボタンの不透明度は .45〜.55 前後でぼかしがある",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":145}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホーム: 目次ボタンが全部画面に入り、下に余白(青い花)を残す",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":145}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホーム: バックアップの警告は小さな帯(目次の下・高さ 96px 以下)",
+      "ok": true,
+      "detail": "{\"warnBelowMenu\":true,\"warnH\":81,\"menuInView\":true,\"btnAlpha\":0.5,\"panelAlpha\":0.55,\"blur\":\"blur(6px)\",\"bottomGap\":145}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "ホーム: 保存すると警告が消える",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "仕込み: 商品 23 行(20 以上)で、行の高さ 44〜52px・カードの下端が(20 行に換算して)1.5 画面(1266px)以内",
+      "ok": true,
+      "detail": "{\"n\":23,\"minH\":45,\"maxH\":45,\"bottom\":1270,\"screens\":1.5051836492890995}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "出店の持って行く数: 25 行で、行の高さ 44〜52px・欄全体が(20 行に換算して)1.5 画面(1266px)以内",
+      "ok": true,
+      "detail": "{\"n\":25,\"minH\":44,\"maxH\":44,\"h\":1388,\"top\":356}"
+    },
+    {
+      "w": 360,
+      "scen": "c",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "締めた出店の振り返りに 4 つの欄とチップが出る(サンプル)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "バックアップが JSON でダウンロードされる",
+      "ok": true,
+      "detail": "marche-backup_2026-12-03.json"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "バックアップの件数: 出店・販売・商品・知り合い・ことばが 0 でない",
+      "ok": true,
+      "detail": "{\"products\":25,\"markets\":3,\"events\":32,\"lines\":800,\"sales\":2576,\"expenses\":39,\"stock\":0,\"settings\":1,\"stockLog\":0,\"people\":6,\"visits\":16,\"words\":5}"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「出店記録」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「出店記録」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_出店_2026-12-03.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「販売明細」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「販売明細」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_販売明細_2026-12-03.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「商品別集計」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「商品別集計」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_商品別_2026-12-03.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「経費」が BOM 付き(EF BB BF)でダウンロードされる",
+      "ok": true,
+      "detail": "head=efbbbf"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "CSV「経費」のファイル名は「出店記録_…_日付.csv」",
+      "ok": true,
+      "detail": "出店記録_経費_2026-12-03.csv"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "全消去後は初回案内に戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "T7: ようこそ画面に「バックアップから戻す」がある",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "T7: ようこそ画面から戻すと件数が戻り、onboarded が立ってホームへ",
+      "ok": true,
+      "detail": "{\"events\":32,\"sales\":2576,\"products\":25,\"onboarded\":\"1\"}{\"products\":25,\"markets\":3,\"events\":32,\"lines\":800,\"sales\":2576,\"expenses\":39,\"stock\":0,\"settings\":1,\"stockLog\":0,\"people\":6,\"visits\":16,\"words\":5}"
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "バックアップから戻すと、ホームに戻る",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "復元直後に「まだ一度も保存していません」が出ない",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "d",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "復元後の件数がバックアップと同じ(出店・販売・商品・経費など)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "横スクロールなし [welcome-fresh]",
+      "ok": true,
+      "detail": "scrollWidth 360 > 360"
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "SheetJS で日本語見出しの xlsx を作れた",
+      "ok": true,
+      "detail": "16884 bytes"
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "列の対応が自動で当たっている(日付・マルシェ・商品名・単価・販売数・残り)",
+      "ok": true,
+      "detail": "{\"日付\":\"日付\",\"マルシェ名\":\"マルシェ\",\"商品名\":\"商品名\",\"単価\":\"単価\",\"販売数\":\"販売数\",\"残数\":\"残り\"}"
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "取り込みの確認に「出店 2 件・売上 合計 12,500 円」と出る",
+      "ok": true,
+      "detail": "取り込みの確認 出店 2 件・売上 合計 12,500 円を作ります。 取り込む前に、いまの状態を自動で残します。 やめる 取り込む"
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "取り込み結果: 出店 2・商品 2・会場 2・記録 3 行",
+      "ok": true,
+      "detail": "取り込みました 出店 2 ・商品 2 ・会場 2 ・記録 3 行 ホームへ 分析を見る"
+    },
+    {
+      "w": 360,
+      "scen": "e",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "取り込んだ売上が分析に出る(合計 12,500円 = 800×8+800×5+350×6)",
+      "ok": true,
+      "detail": "‹ ホーム 分析 商品ごと 平均販売数・完売回数・販売率 りんごジャム 6.5個 レモンケーキ 6個 商品 平均販売数 完売回数 販売率 りんごジャム 6.5 1回 87% レモンケーキ 6 1回 100% 月別 売上・会計数・出店回"
+    },
+    {
+      "w": 360,
+      "scen": "g",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "iPhone の案内(ホーム画面に追加)が出る・旧名称なし",
+      "ok": true,
+      "detail": "★\n先にホーム画面に追加してください\n\nSafari のまま使うと、しばらくして記録が消えることがあります。先に追加して"
+    },
+    {
+      "w": 360,
+      "scen": "g",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "案内のあと、ようこそ画面は「Ihatov 出店記録」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "w": 360,
+      "scen": "f",
+      "size": [
+        360,
+        740
+      ],
+      "evId": "mx6pewzqx3t9uj5",
+      "name": "全画面でコンソールエラー 0",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errors": 0,
+  "badNumbers": 0,
+  "notes": [],
+  "pass": 388,
+  "fail": 0,
+  "hScroll": [],
+  "tinyTargets": []
+}

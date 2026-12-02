@@ -38,6 +38,7 @@ export const migrateAfter = async () => {
   try { if (has(model, 'migrateV2')) await model.migrateV2(); } catch (e) { console.error(e); }
   try { if (has(model, 'migrateV3')) await model.migrateV3(); } catch (e) { console.error(e); }
   try { if (has(model, 'migrateV4')) await model.migrateV4(); } catch (e) { console.error(e); }
+  try { if (has(model, 'migrateV5')) await model.migrateV5(); } catch (e) { console.error(e); }
 };
 export const restoreText = async (text, mode) => { const r = await ioNS.restoreFromText(text, { mode }); await migrateAfter(); return r; };
 export async function inspectBackup(text) {
