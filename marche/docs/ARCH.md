@@ -240,3 +240,20 @@ STORES に stockLog, people, visits, words。exportAll/importAll/スナップシ
 
 ### 移行
 `model.migrateV5({force?})` — settings.migrations に `'v5'` を記録するだけ(何も消さない・書き換えない)。起動時に `migrateV4` のあと 1 回(ui/api.js の migrateAfter に足す)。`io.restoreFromText` は復元後に自分で実行する。
+
+
+## 3.2 の変更(2026-12-04。画面班が使う。仕様は docs/SPEC32.md)
+データは消さない・移行も不要(古い `expenses` `people` `visits` `review.people` `settings.seasons` `products.seasonMonths/leftoverValue/cost` はそのまま残るが、計算・画面では使わない)。
+
+### 画面班向け API
+- `model.setProductPhoto(pid, dataURL|null)` → 保存後の商品。`products.photo` に dataURL を持つ(画面で 192px 正方形の JPEG 0.8 に縮めてから渡す。30KB 前後)。`data:image/` で始まらない・長さ 120000 超・商品なしは日本語メッセージで throw(「写真のデータが正しくありません」「写真が大きすぎます(縮めてからもう一度)」「商品が見つかりません」)。null で外す(`photo: null`)。商品の他の保存(`db.put('products', …)`)は photo をそのまま通す。バックアップ・復元に含まれる。CSV(商品別・出店)には出ない。
+- `model.reviewOf(ev|id)` → `{scene, summary, improve, peopleText, …}`。古い `review.people`(personId)+`peopleNote` は名前の文字(読点区切り+改行)にして `peopleText` に入る。元は保存し直すまで DB に残る。**画面は `peopleText` だけを使う。**
+- `model.saveReview(eventId, {scene, summary, improve, peopleText})` → 保存形は `{scene, summary, improve, peopleText}`(全部空なら `review: null`)。`people` は受け取らない・visits も触らない。
+- `analytics.peopleReport(rows)` → `[{personId:null, name, count, last}]`。`rows[].peopleText`(historyRows が付ける)を読点(、,，)・改行で分けた名前で、出店ごとに 1 回数える。
+- `model.createEvent({marketId, date, eventName?, organizer?})` は緯度経度・連絡先を見ない。失敗は日本語で throw(「会場を選んでください」「選んだ会場が見つかりません。…」「日付を入れてください」)。画面は catch して必ず表示する。
+- 経費: `eventSummary().expenses` は常に 0、`feeConflict` は常に false、`profit = salesAmount(入力優先)− fee`。時給(`timeWage/perHour`)も同じ利益から。`historyRows` の `eventCost` は出店料だけ。CSV の出店表から経費列、`CSV_KINDS` から `expenses` を外した(`tableExpenses/expensesCSV` は関数として残るが画面では使わない)。バックアップの `expenses` は残る。
+- 季節: `analytics.DIMENSIONS` から `season` を外した。`forecast` の季節・旬の倍率はなし(月・曜日種別・天気・気温は従来どおり)。`recommend().factors` に「旬」「春」等は出ない。`settings.seasons`・`products.seasonMonths` は使わない。
+- 余ったら: `forecast.targetFill(product, settings)` は全商品 0.75(`settings.serviceLevelCap` で頭打ち)。`leftoverValue` は読まない。
+- 会場: `markets.lat/lon` は内部だけ(`refreshWeather` が使う。画面に出さない)。`markets.contact` は使わない(なくても保存できる)。
+- `knownPeople / setEventPeople / eventPeople / addPerson…` は残してあるが、画面では使わない。
+- テスト: `tests/v32.test.mjs`(上の全部)。

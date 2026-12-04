@@ -139,8 +139,8 @@ test('履歴ゼロの商品: 同カテゴリ平均 → なければ仮の数', (
   // 旬の初期値: 旬 ×1.15 / 旬はずれ ×0.7
   const inS = recommend({ product: { ...none, seasonMonths: [4] }, market: mkt('mA'), event: { date: '2026-04-11' }, rows: HIST, markets: MARKETS, settings });
   const outS = recommend({ product: { ...none, seasonMonths: [10] }, market: mkt('mA'), event: { date: '2026-04-11' }, rows: HIST, markets: MARKETS, settings });
-  ok(inS.qty > b.qty && outS.qty < b.qty, `${inS.qty} ${b.qty} ${outS.qty}`);
-  eq(inS.factors[0].mult, 1.15); eq(outS.factors[0].mult, 0.7);
+  eq([inS.qty, outS.qty], [b.qty, b.qty]);   // 3.2: 旬の倍率はない
+  ok(![...inS.factors, ...outS.factors].some(f => /旬|春|夏|秋|冬/.test(f.label)));
 });
 
 // ---- (4) 雨 ----
@@ -158,16 +158,16 @@ test('雨予報で数が減る・理由に出る', () => {
 // ---- (5) 目標分位 ----
 test('当日廃棄の商品は日持ち商品より目標が低い', () => {
   const t1 = targetFill(prod('p1'), settings), t2 = targetFill(prod('p2'), settings);
-  ok(t1 < t2, `${t1} ${t2}`); near(t1, 0.7, 1e-9); near(t2, 0.85, 1e-9);   // 3.1: 捨てる 0.7 / 次も売れる 0.85 の決まった値
+  eq(t1, t2); near(t1, 0.75, 1e-9);   // 3.2: 全商品 0.75
   const base = { market: mkt('mA'), event: { date: '2026-05-09', marketId: 'mA' }, rows: HIST, markets: MARKETS, settings };
   const a = recommend({ ...base, product: { ...prod('p2'), leftoverValue: 'waste' } });
   const b = recommend({ ...base, product: prod('p2') });
-  ok(a.target < b.target && a.qty <= b.qty, `${a.qty} ${b.qty}`);
+  eq([a.target, a.qty], [b.target, b.qty]);
   const all = recommendAll({ ...base, products: PRODUCTS });
   eq(all.length, 8); ok(all.every(x => x.qty >= 1 && typeof x.reason === 'string'));
   // 上限
   eq(targetFill({ price: 100, cost: 99, leftoverValue: 'waste' }, { serviceLevelCap: 0.6 }), 0.6);   // 上限
-  eq(targetFill({ price: 100, cost: 0, leftoverValue: 'discount' }, {}), 0.7);
+  eq(targetFill({ price: 100, cost: 0, leftoverValue: 'discount' }, {}), 0.75);
 });
 test('reason は人が読む1行', () => {
   const rec = recommend({ product: prod('p1'), market: mkt('mA'), event: { date: '2026-05-09', marketId: 'mA' }, rows: HIST, markets: MARKETS, weather: { label: '雨', tMax: 20, precip: 5 }, settings });

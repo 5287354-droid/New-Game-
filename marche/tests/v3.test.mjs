@@ -33,7 +33,7 @@ test('3.0 出店: イベント名・主催者・前回の主催者・次回メ�
   eq(M.lastNextMemo({ marketId: 'm2', organizer: '商店会' }).eventId, e1.id);   // 主催者だけ一致でも出る
   eq(M.lastNextMemo({ marketId: 'm1', excludeEventId: e1.id }), null);
   await M.saveReview(e1.id, { scene: '雨', summary: ' よく売れた ', improve: ' 早めに行く ' });
-  eq(db.get('events', e1.id).review, { scene: '雨', summary: 'よく売れた', improve: '早めに行く', people: [], peopleNote: '' });
+  eq(db.get('events', e1.id).review, { scene: '雨', summary: 'よく売れた', improve: '早めに行く', peopleText: '' });
   eq(M.lastImprove({ marketId: 'm1', organizer: '商店会' }).memo, '早めに行く');
   await M.saveReview(e1.id, {});
   eq(db.get('events', e1.id).review, null);
@@ -262,12 +262,12 @@ test('3.1 振り返り: 新しい形・古い項目の読み替え(消さない)
   await db.put('events', { ...db.get('events', ev.id), review: { scene: '晴れ', moments: '子どもが来た', good: '早く完売', improve: '', nextMemo: '袋を増やす' } });
   const r = M.reviewOf(ev.id);
   eq(r.summary, '(印象に残った出来事)子どもが来た\n(よかったこと)早く完売'); eq(r.improve, '袋を増やす');   // 次回へのメモは改善点へ
-  eq([r.scene, r.improve, r.people, r.peopleNote], ['晴れ', '袋を増やす', [], '']);
+  eq([r.scene, r.improve, r.peopleText], ['晴れ', '袋を増やす', '']);
   eq(db.get('events', ev.id).review.moments, '子どもが来た');   // 保存し直すまで残る
   eq(M.reviewOf('nothing'), null);
   await M.saveReview(ev.id, { scene: r.scene, summary: r.summary });
   const s = db.get('events', ev.id).review;
-  eq(Object.keys(s).sort(), ['improve', 'people', 'peopleNote', 'scene', 'summary']);
+  eq(Object.keys(s).sort(), ['improve', 'peopleText', 'scene', 'summary']);
   eq(M.reviewOf(ev.id).summary, r.summary);   // 二重に足されない
   await M.saveReview(ev.id, { summary: '', scene: '' }); eq(db.get('events', ev.id).review, null);
 });
@@ -289,16 +289,14 @@ test('3.1 来てくれた知り合い: 名前の一覧・同期・分析', async
   await M.setEventPeople(e1.id, [taro.id], []);   // さくらを外す → visits が消える
   eq(M.eventPeople(e1.id).map(p => p.name), ['たろう']);
   eq(db.get('events', e1.id).review, null);   // review が無ければ作らない
-  await M.saveReview(e1.id, { summary: 'x', people: [sakura.id, 'ghost'], peopleNote: 'となりの店の人' });
-  eq(db.get('events', e1.id).review.people, [sakura.id]);
-  eq(M.eventPeople(e1.id).map(p => p.name), ['さくら']);
+  await M.saveReview(e1.id, { summary: 'x', peopleText: 'さくら、たろう\nとなりの店の人' });
+  eq(M.reviewOf(e1.id).peopleText, 'さくら、たろう\nとなりの店の人');
   await M.closeEvent(e1.id, { leftovers: { a: 1 } }); await M.closeEvent(e2.id, { leftovers: { a: 1 } });
   const rows = M.historyRows();
   eq(rows.map(r => r.peopleCount).sort(), [1, 2]);
-  eq(A.peopleReport(rows).map(x => [x.name, x.count, x.last]), [['たろう', 1, '2026-12-12'], ['はなこ', 1, '2026-12-12'], ['さくら', 1, '2026-12-05']]);
-  eq(A.peopleReport(rows)[0].count, 1);
+  eq(A.peopleReport(rows).map(x => [x.name, x.count, x.last]), [['さくら', 1, '2026-12-05'], ['たろう', 1, '2026-12-05'], ['となりの店の人', 1, '2026-12-05']]);
   await M.deletePerson(sakura.id);
-  eq(M.eventPeople(e1.id), []);
+  eq(M.eventPeople(e1.id).map(p => p.name), ['たろう']);
 });
 
 test('3.1 移行 v5: 何も消さず記録だけ。何度走らせても同じ', async () => {
@@ -314,14 +312,14 @@ test('3.1 移行 v5: 何も消さず記録だけ。何度走らせても同じ',
   eq(db.get('events', ev.id).review, rv); eq(db.get('stock', 'a').qty, 3);
 });
 
-test('3.1 原価なし: 利益 = 売上 − 出店料 − 経費。足りる確率の目標は決まった値', async () => {
+test('3.2 原価・経費なし: 利益 = 売上 − 出店料(古い経費は残るが使わない)。足りる確率の目標は決まった値', async () => {
   await fresh();
   const ev = await M.createEvent({ marketId: 'm1', date: '2026-12-05' });
   await M.setPlanned(ev.id, 'a', 10);
   await db.put('expenses', { id: 'x', eventId: ev.id, date: '2026-12-05', category: '資材', amount: 200, memo: '' });
   await M.closeEvent(ev.id, { leftovers: { a: 4 } });
   const s = M.eventSummary(ev.id);
-  eq([s.sales, s.cost, s.profit], [1800, 0, 1600]);
+  eq([s.sales, s.cost, s.profit], [1800, 0, 1800]);
   eq(M.historyRows()[0].profit, 1800);
   eq(M.historyRows()[0].cost, 0);
 }); 

@@ -3,7 +3,7 @@
 import { tempBand } from './util.js';
 
 export const DIMENSIONS = [
-  { key: 'season', label: '季節' }, { key: 'month', label: '月' }, { key: 'market', label: 'マルシェ' },
+  { key: 'month', label: '月' }, { key: 'market', label: 'マルシェ' },
   { key: 'weekday', label: '曜日' }, { key: 'dayType', label: '平日・土日祝' }, { key: 'weather', label: '天気' },
   { key: 'tempBand', label: '気温' }, { key: 'hour', label: '時間帯' }, { key: 'product', label: '商品' },
   { key: 'category', label: '種類' }, { key: 'crowd', label: '客足' }, { key: 'year', label: '年' }, { key: 'organizer', label: '主催者' },
@@ -287,15 +287,17 @@ export function eventCompare(rows) {
     .map(e => ({ eventId: e.eventId, date: e.date, eventName: e.eventName, organizer: e.organizer, marketId: e.marketId, revenue: e.revenue, accounts: e.accounts }));
 }
 
-// 来てくれた知り合い・リピーター(行 = historyRows。出店ごとに 1 回数える): [{personId, name, count, last}] 回数の多い順、同数は最後の日が新しい順
+// 来てくれた知り合い・リピーター(行 = historyRows。出店ごとに 1 回数える)。3.2: 振り返りの peopleText を読点・改行で分けた名前で数える
+// → [{personId: null, name, count, last}] 回数の多い順、同数は最後の日が新しい順
 export function peopleReport(rows) {
   const seen = new Set(), g = new Map();
   for (const r of rows) {
     if (seen.has(r.eventId)) continue;
     seen.add(r.eventId);
-    for (const p of r.people || []) {
-      let x = g.get(p.id);
-      if (!x) g.set(p.id, x = { personId: p.id, name: p.name, count: 0, last: '' });
+    const names = new Set(String(r.peopleText || '').split(/[、,，\n\r]+/).map(x => x.trim()).filter(Boolean));
+    for (const name of names) {
+      let x = g.get(name);
+      if (!x) g.set(name, x = { personId: null, name, count: 0, last: '' });
       x.count++; if ((r.date || '') > x.last) x.last = r.date || '';
     }
   }

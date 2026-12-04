@@ -1,15 +1,12 @@
 // 持参数の推奨(純関数)。DOM・保存に触れない。
-import { seasonOf, dayType, tempBand, daysBetween } from './util.js';
+import { dayType, tempBand, daysBetween } from './util.js';
 
-const DEFAULT_SEASONS = { spring: [3, 4, 5], summer: [6, 7, 8], autumn: [9, 10, 11], winter: [12, 1, 2] };
 const MAX_STRETCH = 1.6;      // 実需の伸ばしすぎ防止(売れた数の倍率。過去の完売でない回の最大売れ数があればそちらも許す)
 const HALF_LIFE = 3;          // 回
 const SHRINK_K = 5;           // n/(n+5)
 const DEFAULT_CV = 0.35;
 const DAY_HALF_LIFE = 60;     // 日(新しさの重みに掛ける)
-const SEASON_IN = 1.15, SEASON_OUT = 0.7;
 const DAYTYPE_LABEL = { weekday: '平日', saturday: '土曜', sunday_holiday: '日祝' };
-const SEASON_JA = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
 
 // ---------- 小道具 ----------
 const mins = iso => {                       // 'HH:MM' はそのまま、日時の ISO は new Date のローカル時刻(Z 付きも日本時間に)
@@ -191,23 +188,20 @@ function levelsOfRow(r, product, seasons) {
     weather: r.weatherLabel || null,
     tempBand: r.tMax != null ? tempBand(r.tMax) : null,
     dayType: r.dayType || null,
-    season: r.season || null,
   };
-  if (product && product.seasonMonths && product.seasonMonths.length) L.shun = product.seasonMonths.includes(r.month) ? 'in' : 'out';
   return L;
 }
-const DIMS = ['weather', 'tempBand', 'dayType', 'season', 'shun'];
+const DIMS = ['weather', 'tempBand', 'dayType'];   // 3.2: 季節・旬の倍率は使わない
 const shrink = (ratio, n, center = 1) => center + (ratio - center) * (n / (n + SHRINK_K));
 
 function learn(ctx, product, rs) {
-  const ck = product.id + '|' + (product.seasonMonths || []).join(',');
+  const ck = product.id;
   const hit = ctx.learned.get(ck);
   if (hit) return hit;
   const dem = rs.map(r => ctx.dem.get(r).demand);
   const lv = rs.map(r => levelsOfRow(r, product));
   const f = {}; for (const d of DIMS) f[d] = new Map();
   // 旬の事前値
-  f.shun.set('in', SEASON_IN); f.shun.set('out', SEASON_OUT);
   const getF = (d, l) => (l == null ? 1 : (f[d].get(l) ?? 1));
   const mkt = new Map();
   const mOf = i => mkt.get(rs[i].marketId) ?? 1;
@@ -225,11 +219,10 @@ function learn(ctx, product, rs) {
       });
       for (const [l, a] of lacc) {
         const ratio = a.s / a.n;
-        const center = d === 'shun' ? (l === 'in' ? SEASON_IN : SEASON_OUT) : 1;
-        f[d].set(l, shrink(ratio, a.n, center));
+        f[d].set(l, shrink(ratio, a.n, 1));
       }
       // 旬以外は平均が 1 になるよう正規化(水準は会場に任せる)
-      if (d !== 'shun' && lacc.size) {
+      if (lacc.size) {
         let tw = 0, ts = 0; for (const [l, a] of lacc) { tw += a.n; ts += a.n * f[d].get(l); }
         const g = ts / tw; if (g > 0) for (const l of lacc.keys()) f[d].set(l, f[d].get(l) / g);
       }
@@ -242,10 +235,10 @@ function learn(ctx, product, rs) {
 
 // ---------- 推奨 ----------
 export function targetFill(product, settings) {
-  // 3.1: 原価は使わない。次も売れる商品は多め(0.85)、捨てる・値引きする商品は控えめ(0.7)の決まった値
+  // 3.2: 「余ったら」はなくした。足りる確率の目標は全商品 0.75(上限 settings.serviceLevelCap)
+  void product;
   const cap = (settings && settings.serviceLevelCap) || 0.95;
-  const t = (product && product.leftoverValue) === 'next' ? 0.85 : 0.7;
-  return clamp(t, 0.05, cap);
+  return clamp(0.75, 0.05, cap);
 }
 
 // items: [{date, day, v}] → 新しい回ほど重い(半減期 3 回)×日数の減衰(半減期 60 日)。
@@ -290,7 +283,6 @@ function weatherInfo(weather) {
 export function recommend(input) {
   const { product, market, event, markets = [], weather, settings = {} } = input;
   const rows = learnable(input.rows || []);
-  const seasons = settings.seasons || DEFAULT_SEASONS;
   const date = (event && event.date) || input.date || null;
   const marketId = (market && market.id) || (event && event.marketId) || null;
   const ctx = getCtx(rows, markets.length ? markets : (market ? [market] : []));
@@ -298,7 +290,6 @@ export function recommend(input) {
   const target = targetFill(product, settings);
   const z = normInv(target);
   const prows = (ctx.byProduct.get(product.id) || []);
-  const month = date ? +date.slice(5, 7) : null;
 
   // 今日の条件
   const w = weatherInfo(weather) || (event && event.weather ? weatherInfo(event.weather) : null);
@@ -306,10 +297,7 @@ export function recommend(input) {
     weather: w && w.label ? w.label : null,
     tempBand: w && w.tMax != null ? tempBand(w.tMax) : null,
     dayType: date ? dayType(date) : null,
-    season: date ? seasonOf(date, seasons) : null,
   };
-  const hasShun = product.seasonMonths && product.seasonMonths.length && month;
-  if (hasShun) today.shun = product.seasonMonths.includes(month) ? 'in' : 'out';
 
   const factorDefs = [];
   let L = null;
@@ -317,15 +305,13 @@ export function recommend(input) {
   const todayF = d => {
     const l = today[d]; if (l == null) return 1;
     if (L) return L.getF(d, l);
-    if (d === 'shun') return l === 'in' ? SEASON_IN : SEASON_OUT;
     return 1;
   };
   const labelOf = (d, l) => {
     if (d === 'weather') return (weather ? l + '予報' : l);
     if (d === 'tempBand') return '気温 ' + l;
     if (d === 'dayType') return DAYTYPE_LABEL[l] || l;
-    if (d === 'season') return SEASON_JA[l] || l;
-    return l === 'in' ? '旬' : '旬はずれ';
+    return l;
   };
   let mult = 1;
   const factors = [];
@@ -413,9 +399,8 @@ export function recommend(input) {
     const usual = Math.round(+product.usualQty || 0), lp = Math.round(+input.lastPlanned || 0);
     if (usual > 0) { qty = usual; why = `記録がない・いつもの ${usual} 個から`; }
     else if (lp > 0) { qty = lp; why = `記録がない・前回持参 ${lp} 個から`; }
-    const f2 = hasShun ? todayF('shun') : 1;
-    const q = Math.max(1, Math.ceil(qty * f2));
-    return { qty: q, base: null, factors: hasShun && Math.abs(f2 - 1) > 0.03 ? [{ label: labelOf('shun', today.shun), mult: round2(f2) }] : [], target: round2(target), confidence: 'low', nHistory: 0, reason: `${why} → 推奨 ${q} 個`, fromSimilar: false };
+    const q = Math.max(1, Math.ceil(qty));
+    return { qty: q, base: null, factors: [], target: round2(target), confidence: 'low', nHistory: 0, reason: `${why} → 推奨 ${q} 個`, fromSimilar: false };
   }
   if (zeroTwice) {
     return { qty: 0, base: round1(base), factors, target: round2(target), confidence, nHistory: nSame, reason: '2回続けて売れず → 推奨 0 個', fromSimilar, suggestZero: true };

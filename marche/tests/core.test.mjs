@@ -117,8 +117,8 @@ test('closeEvent と eventSummary の金額', async () => {
   const l1 = db.get('lines', ev.id + ':p1'), l2 = db.get('lines', ev.id + ':p2');
   eq([l1.leftover, l1.waste, l2.leftover, l2.waste], [1, 1, 6, 0]); // パンは当日廃棄
   const s = M.eventSummary(ev.id);
-  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 0, 1000, 500, 0]);
-  near(s.hours, 5); near(s.timeWage, 0); near(s.perHour, 0); near(s.perOpenHour, 0);   // 利益 = 売上金額 1500 − 1000 − 500
+  eq([s.sales, s.items, s.cost, s.fee, s.expenses, s.profit], [1400, 6, 0, 1000, 0, 500]);
+  near(s.hours, 5); near(s.timeWage, 500 / 7.5); near(s.perHour, 500 / 7.5); near(s.perOpenHour, 100);   // 利益 = 売上金額 1500 − 1000
   eq([s.customers, s.perCustomer, s.registerTotal, s.registerDiff, s.leftoverCount, s.wasteYen, s.soldOutCount], [5, 280, 1500, 100, 7, null, 0]);
   const bp = s.byProduct.find(b => b.productId === 'p2'); eq([bp.planned, bp.sold, bp.revenue, bp.profit], [10, 4, 800, 800]);
 });
@@ -153,7 +153,7 @@ test('CSV: 書き出し6種', async () => {
   const ev = await sellScenario();
   await M.recordSale(ev.id, 'p1', { qty: 2, at: '2026-11-28T10:30:00' });
   await M.closeEvent(ev.id, {});
-  for (const f of [IO.eventsCSV, IO.salesCSV, IO.productsCSV, IO.expensesCSV]) ok(f().startsWith('﻿'));
+  for (const f of [IO.eventsCSV, IO.salesCSV, IO.productsCSV]) ok(f().startsWith('﻿'));
   ok(IO.eventsCSV().includes('朝市,10:00,15:00,締め済み'));
   ok(IO.salesCSV().includes('2026-11-28,10:30,朝市,パン,2,300,600,1個ずつ'));
   ok(IO.productsCSV().includes('パン'));

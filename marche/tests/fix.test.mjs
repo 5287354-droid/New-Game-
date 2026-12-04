@@ -158,10 +158,11 @@ test('A8: 出店料 0 なら経費の出店料を数える。両方あれば数�
   await M.setPlanned(ev.id, 'p1', 10); await M.recordSale(ev.id, 'p1', { qty: 2 });
   await db.put('expenses', { id: 'f', eventId: ev.id, date: '2026-11-28', category: '出店料', amount: 2000, memo: '' });
   let s = M.eventSummary(ev.id);
-  eq([s.fee, s.expenses, s.feeConflict, s.profit], [0, 2000, false, 600 - 2000]);
+  eq([s.fee, s.expenses, s.feeConflict, s.profit], [0, 0, false, 600]   // 3.2: 経費は使わない
+  );
   await db.put('markets', mkt({ feeFixed: 1000 }));
   s = M.eventSummary(ev.id);
-  eq([s.fee, s.expenses, s.feeConflict, s.profit], [1000, 0, true, 600 - 1000]);
+  eq([s.fee, s.expenses, s.feeConflict, s.profit], [1000, 0, false, 600 - 1000]);
 });
 
 // ---------- A6 ----------

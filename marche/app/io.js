@@ -31,7 +31,7 @@ export function tableEvents() {
       date: ev.date, eventName: ev.eventName || '', organizer: ev.organizer || '', wd: WEEKDAY_LABEL[weekdayOf(ev.date)], market: mname(ev.marketId), start: ev.startTime, end: ev.endTime,
       status: { planned: '予定', live: '出店中', closed: '締め済み' }[ev.status] || ev.status,
       weather: w.label || '', tMax: w.tMax ?? '', tMin: w.tMin ?? '', precip: w.precip ?? '', crowd: ev.crowd ?? '', customers: ev.customers ?? '', salesAmount: s.salesAmount, sellRate: s.sellRate === null ? '' : Math.round(s.sellRate * 1000) / 10,
-      sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', fee: s.fee, expenses: s.expenses, profit: s.profit,
+      sales: s.sales, register: s.registerTotal ?? '', regDiff: s.registerDiff ?? '', fee: s.fee, profit: s.profit,
       wage: s.timeWage === null ? '' : Math.round(s.timeWage), memo: ev.memo || '',
     };
   });
@@ -39,7 +39,7 @@ export function tableEvents() {
     { key: 'date', label: '日付' }, { key: 'eventName', label: 'イベント名' }, { key: 'organizer', label: '主催者' }, { key: 'wd', label: '曜日' }, { key: 'market', label: 'マルシェ' }, { key: 'start', label: '開始' }, { key: 'end', label: '終了' },
     { key: 'status', label: '状態' }, { key: 'weather', label: '天気' }, { key: 'tMax', label: '最高気温' }, { key: 'tMin', label: '最低気温' }, { key: 'precip', label: '降水量' },
     { key: 'crowd', label: '人出' }, { key: 'customers', label: '会計数' }, { key: 'sales', label: '売上' }, { key: 'register', label: 'レジ合計' }, { key: 'regDiff', label: 'レジとの差' }, { key: 'fee', label: '出店料' },
-    { key: 'expenses', label: '経費' }, { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'salesAmount', label: '売上金額' }, { key: 'sellRate', label: '販売率(%)' }, { key: 'memo', label: 'メモ' }] };
+    { key: 'profit', label: '利益' }, { key: 'wage', label: '時給換算' }, { key: 'salesAmount', label: '売上金額' }, { key: 'sellRate', label: '販売率(%)' }, { key: 'memo', label: 'メモ' }] };
 }
 export function tableSales() {
   const rows = [];
@@ -97,7 +97,7 @@ export const eventsCSV = () => csvOf(tableEvents());
 export const salesCSV = () => csvOf(tableSales());
 export const productsCSV = () => csvOf(tableProducts());
 export const expensesCSV = () => csvOf(tableExpenses());
-export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], expenses: ['経費', tableExpenses], people: ['知り合い', tablePeople], words: ['ことば', tableWords] };
+export const CSV_KINDS = { events: ['出店記録', tableEvents], sales: ['販売明細', tableSales], products: ['商品別集計', tableProducts], people: ['知り合い', tablePeople], words: ['ことば', tableWords] };
 
 // ---------- ファイル保存 (DOM は関数の中でだけ触る) ----------
 export async function saveFile(filename, content, mime = 'text/plain') {

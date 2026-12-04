@@ -45,7 +45,11 @@ export function lastNextMemo({ marketId, organizer, excludeEventId, before } = {
 }
 
 export function createEvent({ marketId, date, eventName = '', organizer } = {}) {
-  const m = db.get('markets', marketId) || {};
+  // 3.2: 失敗するときは理由を日本語で。緯度経度・連絡先がなくても作れる(m.lat などは見ない)
+  if (!marketId) throw new Error('会場を選んでください');
+  const m = db.get('markets', marketId);
+  if (!m) throw new Error('選んだ会場が見つかりません。会場を選び直してください');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new Error('日付を入れてください');
   const ev = {
     id: uid(), marketId, date, eventName: String(eventName || '').trim(),
     organizer: organizer !== undefined ? String(organizer || '').trim() : lastOrganizer(marketId),
@@ -721,14 +725,10 @@ export function eventSummary(eventId) {
   }
   // 出店料: 締めた出店は締めた時の値。マルシェの出店料が 0 なら経費の「出店料」を数える。両方あれば経費側は数えず feeConflict
   const fee = ev.status === 'closed' && typeof ev.fee === 'number' ? ev.fee : marketFee(m, total);
-  const exps = db.where('expenses', e => e.eventId === eventId);
-  const feeExps = exps.filter(e => e.category === '出店料');
-  const feeConflict = fee > 0 && feeExps.some(e => (e.amount || 0) > 0);
-  const countedExps = exps.filter(e => e.category !== '出店料' || fee === 0);
-  const expenses = countedExps.reduce((a, e) => a + (e.amount || 0), 0);
+  const feeConflict = false, expenses = 0;   // 3.2: 経費は使わない(古い expenses ストアは消さずに残す)
   const regIn = typeof ev.registerTotal === 'number' ? ev.registerTotal : null;
   const salesBase = regIn !== null ? regIn : total;   // 売上金額(入力があればそれ、なければアプリの計算)
-  const profit = salesBase - fee - expenses;   // 3.1: 利益 = 売上金額 − 出店料 − 経費(原価なし)
+  const profit = salesBase - fee;   // 3.2: 利益 = 売上金額 − 出店料
   const hours = minutesBetween(ev.startTime, ev.endTime) / 60;
   // 準備 + 移動(片道なので往復 ×2) + 片付け。sell(開場時間)は hours で数えるので足さない
   const mv = ev.minutes || {};
@@ -789,7 +789,7 @@ export function historyRows() {
       const salesTimes = sales.filter(s => s.productId === b.productId && !s.aggregate).flatMap(s => Array(Math.max(1, s.qty)).fill(s.at));
       rows.push({
         eventId: ev.id, date: ev.date, marketId: ev.marketId,
-        season: seasonOf(ev.date, st.seasons), month: monthOf(ev.date), weekday: weekdayOf(ev.date), dayType: dayType(ev.date),
+        season: seasonOf(ev.date), month: monthOf(ev.date), weekday: weekdayOf(ev.date), dayType: dayType(ev.date),
         weatherLabel: ev.weather ? ev.weather.label : null, tMax: ev.weather ? ev.weather.tMax : null,
         precip: ev.weather ? ev.weather.precip : null, crowd: ev.crowd, indoor: !!m.indoor, hours,
         productId: b.productId, category: p.category || '', price: p.price || 0, cost: 0,
@@ -800,10 +800,10 @@ export function historyRows() {
         organizer: ev.organizer || '', eventName: ev.eventName || '', accounts: ev.customers ?? null,
         eventSalesAmount: sum.salesAmount, eventSalesSource: sum.salesSource,
         sellRate: b.planned > 0 && typeof b.leftover === 'number' ? (b.sold + setSold) / b.planned : null,
-        customers: ev.customers ?? null, eventCost: sum.fee + sum.expenses, totalHours: sum.totalHours,
+        customers: ev.customers ?? null, eventCost: sum.fee, totalHours: sum.totalHours,
         startTime: ev.startTime, endTime: ev.endTime,
         salesTimes, hasTimes: salesTimes.length > 0,
-        peopleCount: ppl.length, people: ppl,
+        peopleCount: ppl.length, people: ppl, peopleText: (reviewOf(ev) || {}).peopleText || '',
       });
     }
   }
@@ -819,19 +819,22 @@ export function normalizeReview(r) {
   if (str(r.summary)) parts.push(str(r.summary));
   if (str(r.moments)) parts.push('(印象に残った出来事)' + str(r.moments));
   if (str(r.good)) parts.push('(よかったこと)' + str(r.good));
-  // 古い「次回へのメモ」は改善点に移す(改善点が空のとき)。まとめには足さない
-  return { ...r, scene: str(r.scene), summary: parts.join('\n'), improve: str(r.improve) || str(r.nextMemo), people: Array.isArray(r.people) ? r.people.slice() : [], peopleNote: str(r.peopleNote) };
+  // 3.2: 知り合いは文字だけ(peopleText)。古い people(personId)と peopleNote は名前の文字にして peopleText に入れて返す
+  let peopleText = str(r.peopleText);
+  if (!peopleText) {
+    const names = (Array.isArray(r.people) ? r.people : []).map(id => { const p = db.get('people', id); return p ? p.name : ''; }).filter(Boolean);
+    peopleText = [names.join('、'), str(r.peopleNote)].filter(Boolean).join('\n');
+  }
+  return { ...r, scene: str(r.scene), summary: parts.join('\n'), improve: str(r.improve) || str(r.nextMemo), peopleText };
 }
 // 出店の振り返り(新しい形)。無ければ null
 export const reviewOf = eventOrId => { const ev = typeof eventOrId === 'string' ? db.get('events', eventOrId) : eventOrId; return ev ? normalizeReview(ev.review) : null; };
 export async function saveReview(eventId, review = {}) {
   const ev = db.get('events', eventId);
   if (!ev) throw new Error('出店が見つかりません');
-  const ids = Array.isArray(review.people) ? [...new Set(review.people.filter(id => db.get('people', id)))] : [];
-  const r = { scene: str(review.scene), summary: str(review.summary), improve: str(review.improve), people: ids, peopleNote: str(review.peopleNote) };
-  const empty = !r.scene && !r.summary && !r.improve && !ids.length && !r.peopleNote;
+  const r = { scene: str(review.scene), summary: str(review.summary), improve: str(review.improve), peopleText: str(review.peopleText) };
+  const empty = !r.scene && !r.summary && !r.improve && !r.peopleText;
   await db.put('events', { ...ev, review: empty ? null : r });
-  if (Array.isArray(review.people)) await setEventPeople(eventId, ids, []);   // 来店の記録(visits)も合わせる
   return db.get('events', eventId);
 }
 // 同じ会場・主催者の前回の改善点(無ければ前回の次回へのメモ)。lastNextMemo と同じ並び(会場+主催者 > 会場 > 主催者、新しい順)
@@ -1044,4 +1047,17 @@ export async function mergePeople(fromId, intoId) {
   ops.push({ store: 'people', del: fromId });
   await db.batch(ops);
   return intoId;
+}
+
+// ---------- 3.2 ----------
+const PHOTO_MAX = 120000;   // dataURL の長さの上限(192px JPEG は 30KB 前後。大きすぎる写真は受けない)
+// 商品の写真(dataURL の画像。null で外す)。画面で 192px に縮めてから渡す
+export async function setProductPhoto(pid, dataURL) {
+  const p = db.get('products', pid);
+  if (!p) throw new Error('商品が見つかりません');
+  if (dataURL === null || dataURL === undefined || dataURL === '') { await db.put('products', { ...p, photo: null }); return db.get('products', pid); }
+  if (typeof dataURL !== 'string' || !/^data:image\//.test(dataURL)) throw new Error('写真のデータが正しくありません');
+  if (dataURL.length > PHOTO_MAX) throw new Error('写真が大きすぎます(縮めてからもう一度)');
+  await db.put('products', { ...p, photo: dataURL });
+  return db.get('products', pid);
 }
