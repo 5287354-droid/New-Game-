@@ -50,7 +50,7 @@ self.addEventListener('activate',e=>{{e.waitUntil(caches.keys().then(ks=>Promise
 self.addEventListener('fetch',e=>{{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);
-  if(u.pathname.includes('/kingyo/'))return;
+  if(u.pathname.includes('/kingyo/')||u.pathname.includes('/marche/'))return; // 別のアプリ(出店記録)には触らない
   if(r.mode==='navigate'||(u.origin===location.origin&&u.pathname.endsWith('.html'))){{
     e.respondWith(fetch(r.url,{{cache:'no-store',credentials:'same-origin'}}).then(res=>{{if(res.ok){{const cp=res.clone();caches.open(V).then(c=>c.put('./index.html',cp));}}return res;}}).catch(()=>caches.match('./index.html')));return;
   }}
