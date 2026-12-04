@@ -1,7 +1,7 @@
 // 仕込み(3.1): 出店ごとに 1 商品 1 行。行を押すと「できた」のチェック。作る数の数字を押すと −/＋ が出て直せる。
-// 在庫は持たない。作る数 = その出店の持ち込み数(直したいときだけ数字から)。
+// 作る数の管理だけ。作る数 = その出店の持ち込み数(直したいときだけ数字から)。
 import { model, has, productOf } from './api.js';
-import { h, toast, errorDialog, dateLabel, daysUntil, pageHead, empty, buzz } from './common.js';
+import { h, toast, errorDialog, dateLabel, daysUntil, pageHead, empty, buzz, thumb } from './common.js';
 
 let openKey = null;   // −/＋ を開いている行('eventId:productId')。同時に開くのは 1 行だけ
 const qtyOf = i => (i.qty ?? i.make ?? i.target ?? i.need ?? 0);
@@ -52,7 +52,7 @@ export function prep(root) {
         h('button', { type: 'button', class: 'pl-step', 'aria-label': '増やす', onclick: () => apply(qty + 1) }, '＋'));
       else numBox.append(h('button', { type: 'button', class: 'pl-num num', 'aria-label': `${pr.name} 作る数 ${qty}。押すと直せます`, onclick: () => { openKey = key; draw(); } }, String(qty)));
       row.append(h('button', { type: 'button', class: 'pl-main', role: 'checkbox', 'aria-checked': String(fin), 'aria-label': `${pr.name} できた`, onclick: () => toggle(p, i, qty) },
-        h('span', { class: 'pl-check', 'aria-hidden': 'true' }, fin ? '✓' : ''), h('span', { class: 'pl-emoji', 'aria-hidden': 'true' }, pr.emoji || '・'), h('span', { class: 'pl-name' }, pr.name)), numBox);
+        h('span', { class: 'pl-check', 'aria-hidden': 'true' }, fin ? '✓' : ''), thumb(pr, { size: 36, cls: 'pl-photo', emojiCls: 'pl-emoji' }), h('span', { class: 'pl-name' }, pr.name)), numBox);
       return row;
     });
     const pctDone = items.length ? Math.round(nDone / items.length * 100) : 0;

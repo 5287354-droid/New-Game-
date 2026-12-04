@@ -27,7 +27,7 @@ const ROUTES = [
   [/^close\/([^/]+)$/, '', m => (r) => close(r, m[1])],
   [/^prep$/, '', () => prep],
   [/^analysis$/, '', () => analysis],
-  [/^(?:settings|catalog)\/(products|markets|expenses)$/, '', m => (r) => catalog(r, m[1])],
+  [/^(?:settings|catalog)\/(products|markets)$/, '', m => (r) => catalog(r, m[1])],
   [/^words$/, '', () => words],
   [/^settings$/, '', () => settingsScreen],
   [/^settings\/import$/, '', () => importScreen],

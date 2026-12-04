@@ -1,7 +1,7 @@
 // 出店の画面(#/event/id)。セクションを縦に並べる:
 // 前回の改善点 / 持って行く数 / 基本情報 / 持ち物チェック / 当日の画面へ / 販売記録 / 振り返り / 宝物のことば
 import { util, db, model, has, forecast, richRows, settings, marketOf, linesOf, activeProducts, productOf, weatherFor, salesOf } from './api.js';
-import { h, yen, pct, num, termNote, errorDialog, dateLong, dateLabel, go, toast, chips, field, pageHead, stepper, confirmDlg, weatherText, empty, once } from './common.js';
+import { h, yen, pct, num, termNote, errorDialog, dateLong, dateLabel, go, toast, chips, field, pageHead, stepper, confirmDlg, weatherText, empty, once, thumb } from './common.js';
 import { resultDetails, saveCard } from './result.js';
 import { memoCard } from './events.js';
 import { wordSheet } from './people.js';
@@ -144,7 +144,7 @@ async function planScreen(root, ev0) {
         : h('span', { class: 'num tg-fixed' }, h('b', null, tgt), ' 個', l.planned !== tgt ? h('small', null, ` (持参 ${l.planned})`) : null);
       mark();
       const nameBtn = h('button', { type: 'button', class: 'tg-name', 'aria-expanded': 'false', onclick: () => { why.hidden = !why.hidden; nameBtn.setAttribute('aria-expanded', String(!why.hidden)); if (!why.hidden) why.textContent = whyText(); } },
-        h('span', { class: 'tg-emoji', style: { background: p.color }, 'aria-hidden': 'true' }, p.emoji), h('span', { class: 'tg-nm' }, p.name), dot);
+        (p.photo ? thumb(p, { size: 36, cls: 'tg-photo' }) : h('span', { class: 'tg-emoji', style: { background: p.color }, 'aria-hidden': 'true' }, p.emoji)), h('span', { class: 'tg-nm' }, p.name), dot);
       rows.append(h('div', { class: 'tg-item', 'data-pid': p.id }, h('div', { class: 'target-row' }, nameBtn, h('div', { class: 'ctl' }, ctl)), why));
     });
     calc();
@@ -206,7 +206,7 @@ async function planScreen(root, ev0) {
     sec.append(h('div', { class: 'kpi-grid', id: 'rec-kpi' },
       k('販売数', s.carried > 0 ? `${num(s.soldCount)} / ${num(s.carried)} 個` : num(s.soldCount) + ' 個'), k('販売率', pct(s.sellRate)),
       k('会計数', s.accounts != null ? num(s.accounts) + ' 件' : '-'), k('売上金額', yen(s.salesAmount) + (s.salesSource === 'calc' ? '(計算)' : ''))));
-    const pr = r => { const p = productOf(r.productId) || { name: '?', emoji: '' }; return h('div', { class: 'ans-row' }, h('div', { class: 'grow' }, h('b', null, `${p.emoji} ${p.name}`), h('small', null, `販売 ${r.sold} / 持ち込み ${r.planned}` + (r.sellRate != null ? `(${pct(r.sellRate)})` : ''))), h('span', { class: 'badge ' + (r.leftover > 0 ? 'left' : 'sold') }, r.leftover > 0 ? `売れ残り ${r.leftover}` : '完売')); };
+    const pr = r => { const p = productOf(r.productId) || { name: '?', emoji: '' }; return h('div', { class: 'ans-row' }, h('div', { class: 'grow' }, h('b', null, thumb(p, { size: 32, cls: 'inl', emojiCls: 'inl-em' }), p.name), h('small', null, `販売 ${r.sold} / 持ち込み ${r.planned}` + (r.sellRate != null ? `(${pct(r.sellRate)})` : ''))), h('span', { class: 'badge ' + (r.leftover > 0 ? 'left' : 'sold') }, r.leftover > 0 ? `売れ残り ${r.leftover}` : '完売')); };
     if (s.soldOutProducts.length) sec.append(h('h3', null, '完売 ', h('span', { class: 'badge sold' }, s.soldOutProducts.length + '品')), ...s.soldOutProducts.map(pr));
     if (s.leftoverProducts.length) sec.append(h('h3', null, '売れ残り ', h('span', { class: 'badge left' }, s.leftoverProducts.length + '品')), ...s.leftoverProducts.map(pr));
     sec.append(...[saveCard(ev)].filter(Boolean), h('div', { class: 'row wrap' }, h('a', { class: 'btn', href: '#/close/' + id }, '販売記録を直す')),
@@ -221,35 +221,14 @@ async function planScreen(root, ev0) {
     const F = [['scene', '会場やお客様の様子', '例: 家族連れが多かった', r.scene], ['summary', 'まとめ', '今日のこと・よかったこと', summary0], ['improve', '改善点', '次に直したいこと(次の出店の画面に出ます)', r.improve]];
     const ins = {};
     const form = F.map(([k, lab, ph, v]) => { ins[k] = h('textarea', { rows: 2, value: v || '', placeholder: ph, 'aria-label': lab }); return field(lab, ins[k]); });
-    // 来てくれた知り合い・リピーター
-    const picked = new Set((has(model, 'eventPeople') ? model.eventPeople(id) : []).map(x => x.id));
-    const known = has(model, 'knownPeople') ? model.knownPeople() : [];
-    let showAll = false;
-    const chipBox = h('div', { class: 'chips compact', id: 'people-chips' });
-    const drawChips = () => {
-      chipBox.innerHTML = '';
-      const sel = known.filter(k => picked.has(k.id)), rest = known.filter(k => !picked.has(k.id));
-      const list = showAll ? known : [...sel, ...rest].slice(0, Math.max(20, sel.length)).sort((a, b) => known.indexOf(a) - known.indexOf(b));
-      list.forEach(k => chipBox.append(h('button', { type: 'button', class: 'chip' + (picked.has(k.id) ? ' on' : ''), 'aria-pressed': String(picked.has(k.id)), 'data-pid': k.id, onclick: () => { if (picked.has(k.id)) picked.delete(k.id); else picked.add(k.id); drawChips(); } }, (picked.has(k.id) ? '✓ ' : '') + k.name)));
-      if (!showAll && known.length > list.length) chipBox.append(h('button', { type: 'button', class: 'chip more', onclick: () => { showAll = true; drawChips(); } }, `もっと見る(${known.length - list.length})`));
-    };
-    drawChips();
-    const newNames = h('textarea', { rows: 1, id: 'new-people', placeholder: '名前を書き足す(カンマや改行で、まとめて)', 'aria-label': '名前を書き足す' });
-    const note = h('textarea', { rows: 2, value: r.peopleNote || '', placeholder: 'リピーターのことなど、ひとこと', 'aria-label': '知り合い・リピーターのメモ' });
-    const splitNames = t => [...new Set(String(t || '').split(/[,、，\n]+/).map(x => x.trim()).filter(Boolean))];
+    // 来てくれた知り合い・リピーター: 手で書く欄(複数行)だけ
+    const people = h('textarea', { rows: 3, id: 'people-text', value: r.peopleText || '', placeholder: '例: 近所のAさん、リピーターのBさん', 'aria-label': '来てくれた知り合い・リピーター' });
     async function save() {
-      try {
-        let ids = [...picked];
-        if (has(model, 'setEventPeople')) { ids = await model.setEventPeople(id, ids, splitNames(newNames.value)); newNames.value = ''; }
-        await model.saveReview(id, { scene: ins.scene.value, summary: ins.summary.value, improve: ins.improve.value, people: ids, peopleNote: note.value });
-        ids.forEach(x => picked.add(x));
-        known.splice(0, known.length, ...(has(model, 'knownPeople') ? model.knownPeople() : []));
-        drawChips();
-        toast('振り返りを保存しました', 1500);
-      } catch (e) { await errorDialog('保存できませんでした', e); }
+      await model.saveReview(id, { scene: ins.scene.value, summary: ins.summary.value, improve: ins.improve.value, peopleText: people.value });
+      toast('振り返りを保存しました', 1500);
     }
     return h('section', { class: 'card rev-in', id: 'sec-review' }, h('h2', null, '振り返り'), h('p', { class: 'hint' }, 'どれも空のままで大丈夫です。'), form,
-      h('div', { class: 'lab' }, '来てくれた知り合い・リピーター'), chipBox, field('名前を書き足す', newNames), (r.peopleNote ? field('ひとこと', note) : null),
+      field('来てくれた知り合い・リピーター', people),
       h('button', { class: 'btn primary block', id: 'save-review', onclick: once(save) }, '振り返りを保存'));
   }
 

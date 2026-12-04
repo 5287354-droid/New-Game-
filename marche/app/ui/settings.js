@@ -41,47 +41,82 @@ export function settingsScreen(root) {
   root.append(sec('お店', field('お店の名前', shop), h('button', { class: 'btn', onclick: async () => { await saveSettings({ shopName: shop.value.trim() || 'ihatov' }); toast('保存しました'); } }, '保存')));
 
   const lk = (href, key, label, sub) => h('a', { class: 'list-row set-link', href, 'data-set': key }, h('span', { class: 'grow' }, h('b', null, label), h('small', null, sub)), h('span', { class: 'go' }, '›'));
-  root.append(sec('商品・会場・経費', lk('#/settings/products', 'products', '商品', '名前・値段・いつも何個・旬の月など'), lk('#/settings/markets', 'markets', '会場', '出店する場所と出店料'), lk('#/settings/expenses', 'expenses', '経費', '材料や道具のお金')));
+  root.append(sec('商品・会場', lk('#/settings/products', 'products', '商品', '名前・値段・写真・いつも何個など'), lk('#/settings/markets', 'markets', '会場', '出店する場所と出店料')));
 
-  // 持ち物チェックの共通項目
+  // 持ち物チェックの共通項目: 行の持ち手を長押し(400ms)→ 指(マウス)で上下に動かして入れ替え。離したら保存
   const chkBox = h('div', { id: 'chk-edit' });
   const drawChk = () => {
     chkBox.innerHTML = '';
     const items = has(model, 'checklistItems') ? model.checklistItems() : [];
     items.forEach((it, i) => {
-      const inp = h('input', { type: 'text', value: it, 'aria-label': '項目 ' + (i + 1), onchange: async () => { if (inp.value.trim() && inp.value.trim() !== it) await model.renameChecklistItem(it, inp.value); drawChk(); } });
-      chkBox.append(h('div', { class: 'chk-edit' }, inp,
-        h('button', { class: 'btn sm', 'aria-label': '上へ', disabled: i === 0, onclick: async () => { await model.moveChecklistItem(it, -1); drawChk(); } }, '↑'),
-        h('button', { class: 'btn sm', 'aria-label': '下へ', disabled: i === items.length - 1, onclick: async () => { await model.moveChecklistItem(it, 1); drawChk(); } }, '↓'),
-        h('button', { class: 'btn sm danger', 'aria-label': it + ' を消す', onclick: async () => { await model.removeChecklistItem(it); drawChk(); } }, '消す')));
+      const inp = h('input', { type: 'text', value: it, 'aria-label': '項目 ' + (i + 1), onchange: async () => { try { if (inp.value.trim() && inp.value.trim() !== it) await model.renameChecklistItem(it, inp.value); } catch (e) { await errorDialog('直せませんでした', e); } drawChk(); } });
+      const grip = h('button', { type: 'button', class: 'grip', 'aria-label': it + ' を並べ替える(長押しして上下に動かす)', title: '長押しして上下に動かす' }, h('span', { 'aria-hidden': 'true' }, '≡'));
+      const row = h('div', { class: 'chk-edit', 'data-item': it }, grip, inp,
+        h('button', { class: 'btn sm danger', 'aria-label': it + ' を消す', onclick: async () => { try { await model.removeChecklistItem(it); } catch (e) { await errorDialog('消せませんでした', e); } drawChk(); } }, '消す'));
+      grip.addEventListener('contextmenu', e => e.preventDefault());
+      grip.addEventListener('pointerdown', e => dragStart(e, row, it, items));
+      chkBox.append(row);
     });
     const add = h('input', { type: 'text', placeholder: '例: ブルーシート', 'aria-label': '新しい項目' });
-    chkBox.append(h('div', { class: 'chk-edit' }, add, h('button', { class: 'btn sm primary', onclick: async () => { if (!add.value.trim()) return; await model.addChecklistItem(add.value); drawChk(); } }, '足す')));
+    chkBox.append(h('div', { class: 'chk-edit chk-add' }, add, h('button', { class: 'btn sm primary', onclick: async () => { if (!add.value.trim()) return; try { await model.addChecklistItem(add.value); } catch (e) { await errorDialog('足せませんでした', e); } drawChk(); } }, '足す')));
   };
+  // 長押し → ドラッグ。touch-action は持ち手だけ none(ほかの場所では普通にスクロールできる)
+  function dragStart(e0, row, item, items) {
+    if (e0.pointerType === 'mouse' && e0.button !== 0) return;
+    const grip = e0.currentTarget, pid = e0.pointerId, y0 = e0.clientY, rows = () => [...chkBox.querySelectorAll('.chk-edit[data-item]')];
+    let armed = false, dragging = false, timer = null, lastY = y0, to = null;
+    const marker = h('div', { class: 'chk-drop', 'aria-hidden': 'true' });
+    timer = setTimeout(() => {
+      armed = true; dragging = true;
+      try { grip.setPointerCapture(pid); } catch (x) { /* */ }
+      row.classList.add('lifted'); document.body.classList.add('chk-dragging');
+      try { navigator.vibrate && navigator.vibrate(15); } catch (x) { /* */ }
+      move(lastY);
+    }, 400);
+    const move = y => {
+      if (!dragging) return;
+      marker.remove();   // 線を外してから測る(線の分で位置がずれて、境目で行ったり来たりしないように)
+      const rs = rows(), base = rs.indexOf(row);
+      row.style.transform = `translateY(${y - y0}px)`;
+      // 入る場所: 指の位置が各行の真ん中より上か下か
+      let idx = rs.length;
+      for (let i = 0; i < rs.length; i++) { if (rs[i] === row) continue; const r = rs[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { idx = i; break; } }
+      to = idx > base ? idx - 1 : idx;
+      const ref = rs[idx] || chkBox.querySelector('.chk-add');
+      chkBox.insertBefore(marker, ref === row ? row.nextSibling : ref);
+      // 画面の端に近づいたらスクロール
+      if (y < 80) window.scrollBy(0, -12); else if (y > window.innerHeight - 80) window.scrollBy(0, 12);
+    };
+    const cleanup = () => {
+      clearTimeout(timer); marker.remove(); row.classList.remove('lifted'); row.style.transform = ''; document.body.classList.remove('chk-dragging');
+      grip.removeEventListener('pointermove', onMove); grip.removeEventListener('pointerup', onUp); grip.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);
+      try { grip.releasePointerCapture(pid); } catch (x) { /* */ }
+    };
+    const onMove = ev => {
+      if (ev.pointerId !== pid) return;
+      lastY = ev.clientY;
+      if (!armed) { if (Math.abs(ev.clientY - y0) > 10) { clearTimeout(timer); cleanup(); } return; }   // 長押しの前に動いたら、ふつうのスクロール
+      ev.preventDefault(); move(ev.clientY);
+    };
+    const onUp = async ev => {
+      if (ev.pointerId !== pid) return;
+      const was = dragging, dest = to, from = items.indexOf(item); cleanup();
+      if (!was || dest == null || dest === from) { if (was) drawChk(); return; }
+      try { const nx = items.slice(); nx.splice(from, 1); nx.splice(dest, 0, item); if (has(model, 'setChecklistItems')) await model.setChecklistItems(nx); else await saveSettings({ checklistItems: nx }); toast('並べ替えました', 1200); }   // 保存
+      catch (x) { await errorDialog('並べ替えを保存できませんでした', x); }
+      drawChk();
+    };
+    const onCancel = ev => { if (ev.pointerId === pid) { cleanup(); if (dragging) drawChk(); } };
+    grip.addEventListener('pointermove', onMove); grip.addEventListener('pointerup', onUp); grip.addEventListener('pointercancel', onCancel);
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp);
+  }
   drawChk();
-  root.append(sec('持ち物チェックの共通項目', h('p', { class: 'hint' }, 'すべての出店の「持ち物チェック」に出ます。チェックの状態は出店ごとに残ります。'), chkBox));
-
-  // 来てくれた知り合い: 名前を直す・同じ人をまとめる・消す
-  const ppBox = h('div', { class: 'pp-edit' });
-  const drawPP = () => {
-    ppBox.innerHTML = '';
-    const list = model.knownPeople();
-    if (!list.length) { ppBox.append(h('p', { class: 'hint' }, 'まだいません。出店の振り返りで名前を足すと、ここに並びます。')); return; }
-    for (const p of list) {
-      const nameIn = h('input', { type: 'text', value: p.name, 'aria-label': p.name + ' の名前' });
-      const mergeSel = h('select', { 'aria-label': p.name + ' をまとめる先' }, h('option', { value: '' }, 'まとめる…'), list.filter(x => x.id !== p.id).map(x => h('option', { value: x.id }, x.name + '(' + x.count + '回)')));
-      mergeSel.onchange = async () => { if (!mergeSel.value) return; const to = list.find(x => x.id === mergeSel.value); if (await confirmDlg(`「${p.name}」を「${to.name}」にまとめます。来てくれた記録は「${to.name}」に移ります。`, { ok: 'まとめる' })) { await model.mergePeople(p.id, mergeSel.value); toast('まとめました'); } drawPP(); };
-      ppBox.append(h('div', { class: 'pp-row' }, nameIn, h('small', null, p.count + '回'),
-        h('button', { class: 'btn sm', 'aria-label': p.name + ' の名前を直す', onclick: async () => { if (!nameIn.value.trim()) return; await model.renamePerson(p.id, nameIn.value); toast('直しました'); drawPP(); } }, '直す'), mergeSel,
-        h('button', { class: 'btn sm danger', 'aria-label': p.name + ' を消す', onclick: async () => { if (await confirmDlg(`「${p.name}」を消します。出店の振り返りからも外れます。`, { ok: '消す', danger: true })) { await model.deletePerson(p.id); drawPP(); } } }, '消す')));
-    }
-  };
-  drawPP();
-  root.append(sec('知り合い', h('p', { class: 'hint' }, '打ち間違いを直したり、同じ人をまとめたりできます。'), ppBox));
+  root.append(sec('持ち物チェックの共通項目', h('p', { class: 'hint' }, 'すべての出店の「持ち物チェック」に出ます。左の「≡」を長押しして、上下に動かすと並べ替えられます。'), chkBox));
 
   root.append(sec('過去の記録を入れる', h('p', { class: 'hint' }, 'Excel(.xlsx)や CSV から、これまでの出店記録を取り込めます。'), h('a', { class: 'btn primary block', href: '#/settings/import' }, 'Excel / CSV から取り込む')));
 
-  const csvBtns = [['events', '出店記録'], ['sales', '販売明細'], ['products', '商品別集計'], ['expenses', '経費'], ['people', '知り合い']];
+  const csvBtns = [['events', '出店記録'], ['sales', '販売明細'], ['products', '商品別集計']];
   root.append(sec('CSV で書き出す', h('p', { class: 'hint' }, 'Excel で開けます。'), h('div', { class: 'grid2' }, csvBtns.map(([k, l]) => h('button', { class: 'btn', onclick: e => busy(e.target, '書き出し中…', () => downloadCSV(k)) }, l)))));
 
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => {
@@ -129,13 +164,6 @@ export function settingsScreen(root) {
       h('ol', { class: 'steps' }, ['Google にログインして sheets.google.com を開き、「空白」で新しいスプレッドシートを作る。', '「拡張機能」→「Apps Script」を開き、最初の文字をすべて消す。', 'docs/GAS.md の「貼りつけるスクリプト」をコピーして貼りつけ、保存する。',
         '「デプロイ」→「新しいデプロイ」→ 種類は「ウェブアプリ」。実行は「自分」、アクセスは「全員」にして「デプロイ」。', '初回は「アクセスを承認」→ 自分のアカウント →「詳細」→「移動」→「許可」。', '出てくる URL(…/exec)をコピーして、上の欄に貼りつけ、「URL を保存」。', '「スプレッドシートに送る」を押す。数秒後、シートに記録が入ります。']
         .map(t => h('li', null, t))), h('p', { class: 'hint' }, '送るたびに、シートの中身は新しいデータで上書きされます。送信の結果はアプリには出ないので、シートで確かめてください。'))));
-
-  // 季節の区切り
-  const seasons = JSON.parse(JSON.stringify(st.seasons)); const SL = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
-  const monthSeason = m => Object.keys(seasons).find(k => seasons[k].includes(m));
-  const grid = h('div', { class: 'grid4' }, Array.from({ length: 12 }, (_, i) => i + 1).map(m => h('label', { class: 'mini' }, h('span', null, m + '月'),
-    h('select', { onchange: e => { Object.keys(seasons).forEach(k => { seasons[k] = seasons[k].filter(x => x !== m); }); seasons[e.target.value].push(m); } }, Object.keys(SL).map(k => h('option', { value: k, selected: monthSeason(m) === k }, SL[k]))))));
-  root.append(sec('季節の区切り', h('p', { class: 'hint' }, '各月がどの季節か選びます。分析の「季節」に使います。'), grid, h('button', { class: 'btn', onclick: async () => { await saveSettings({ seasons }); toast('保存しました'); } }, '保存')));
 
   const real = realData(), samples = h('div');
   if (!real) { const sBtn = h('button', { class: 'btn block', onclick: () => runSample(sBtn) }, 'サンプルデータを入れる(お試し用)'); samples.append(sBtn); }

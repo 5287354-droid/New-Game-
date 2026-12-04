@@ -1,7 +1,7 @@
 import { util, db, model, has, analytics, forecast, richRows, names, products, productOf } from './api.js';
-import { h, svgEl, yen, num, pct, chips, field, pageHead, empty, dateLabel } from './common.js';
+import { h, svgEl, yen, num, pct, chips, field, pageHead, empty, dateLabel, thumb } from './common.js';
 
-const st = { dim: 'month', metric: 'revenue', period: 'all', from: '', to: '', marketId: '', productId: '', rowDim: 'product', colDim: 'season' };
+const st = { dim: 'month', metric: 'revenue', period: 'all', from: '', to: '', marketId: '', productId: '', rowDim: 'product', colDim: 'market' };
 const fmtOf = metric => ({ revenue: yen, profit: yen, perCustomer: yen, perHour: yen, soldOutRate: pct, leftoverRate: pct, sellRate: pct }[metric] || num);
 
 export function analysis(root) {
@@ -14,8 +14,8 @@ export function analysis(root) {
   // 1. 商品ごと
   let pr = []; try { pr = analytics.productReport(rows); } catch (e) { console.error(e); }
   root.append(h('section', { class: 'card rep', id: 'rep-product' }, h('h2', null, '商品ごと'), h('p', { class: 'lead2' }, '平均販売数・完売回数・販売率'),
-    pr.length ? [hbars(pr.map(r => ({ label: nm.product[r.productId] || '?', value: fin(r.avgSold) })), v => num(v) + '個'),
-      table(['商品', '平均販売数', '完売回数', '販売率'], pr.map(r => [nm.product[r.productId] || '?', num(fin(r.avgSold)), num(r.soldOutCount) + '回', r.sellRate == null ? '-' : pct(r.sellRate)]))] : h('p', null, 'データがありません。')));
+    pr.length ? [hbars(pr.map(r => ({ label: nm.product[r.productId] || '?', value: fin(r.avgSold), photo: (productOf(r.productId) || {}).photo })), v => num(v) + '個'),
+      table(['商品', '平均販売数', '完売回数', '販売率'], pr.map(r => [pn(r.productId, nm.product[r.productId] || '?'), num(fin(r.avgSold)), num(r.soldOutCount) + '回', r.sellRate == null ? '-' : pct(r.sellRate)]))] : h('p', null, 'データがありません。')));
   // 2. 月別
   let mo = []; try { mo = analytics.monthlyReport(rows); } catch (e) { console.error(e); }
   root.append(h('section', { class: 'card rep', id: 'rep-month' }, h('h2', null, '月別'), h('p', { class: 'lead2' }, '売上・会計数・出店回数(会計数は、入力した出店だけの合計です。中止の回は出店回数に入りません)'),
@@ -38,6 +38,8 @@ export function analysis(root) {
   detail(inner, rows);
 }
 
+const pn = (pid, label) => { const p = productOf(pid); return p && p.photo ? h('span', { class: 'pn' }, thumb(p, { size: 32, cls: 'inl' }), label) : label; };
+const pnByName = label => { const p = products().find(x => x.name === label); return p && p.photo ? h('span', { class: 'pn' }, thumb(p, { size: 32, cls: 'inl' }), label) : label; };
 function table(head, body) {
   return h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, head.map((x, i) => h('th', { class: i ? '' : 'l' }, x)))),
     h('tbody', null, body.map(r => h('tr', null, r.map((c, i) => h('td', { class: i ? '' : 'l' }, c)))))));
@@ -100,12 +102,12 @@ function detail(root, rows) {
     out.innerHTML = '';
     const f = filter(), fmt = fmtOf(st.metric);
     const noProfit = (...ds) => st.metric === 'profit' && ds.some(d => (analytics.PROFIT_FREE_DIMS || []).includes(d));
-    let data = []; if (noProfit(st.dim)) { out.append(h('section', { class: 'card' }, h('h2', null, '利益'), h('p', null, '利益(売上金額 − 出店料 − 経費)は出店ごとの数字なので、商品・種類・時間帯では出しません。会場・月などの切り口で見てください。'))); }
+    let data = []; if (noProfit(st.dim)) { out.append(h('section', { class: 'card' }, h('h2', null, '利益'), h('p', null, '利益(売上金額 − 出店料)は出店ごとの数字なので、商品・種類・時間帯では出しません。会場・月などの切り口で見てください。'))); }
     else try { data = analytics.aggregate(rows, { dim: st.dim, metric: st.metric, filter: f, names: nm }); } catch (e) { out.append(h('p', null, '集計できませんでした: ' + e.message)); return; }
     const dl = dims.find(d => d.key === st.dim).label, ml = metrics.find(m => m.key === st.metric).label;
     if (!noProfit(st.dim)) out.append(h('section', { class: 'card' }, h('h2', null, `${dl}ごとの${ml}`), data.length ? [barChart(data, fmt), h('p', { class: 'hint' }, 'うすい棒は、出店が 3 回に満たない参考値です。'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, dl), h('th', null, ml), h('th', null, '出店'))),
-        h('tbody', null, data.map(d => h('tr', { class: d.note ? 'ref' : '' }, h('td', { class: 'l' }, d.label, d.note && h('small', null, ' 参考値')), h('td', null, fmt(d.value)), h('td', null, d.events))))))] : h('p', null, 'この条件のデータはありません。')));
+        h('tbody', null, data.map(d => h('tr', { class: d.note ? 'ref' : '' }, h('td', { class: 'l' }, st.dim === 'product' ? pnByName(d.label) : d.label, d.note && h('small', null, ' 参考値')), h('td', null, fmt(d.value)), h('td', null, d.events))))))] : h('p', null, 'この条件のデータはありません。')));
     // クロス表
     const cross = h('section', { class: 'card' }, h('h2', null, 'クロス表'));
     const dsel = (key) => sel(dims.map(d => [d.key, d.label]), st[key], v => { st[key] = v; draw(); });
@@ -117,7 +119,7 @@ function detail(root, rows) {
     const acc = (() => { try { return forecast.accuracy(rows); } catch (e) { return []; } })();
     out.append(h('section', { class: 'card' }, h('h2', null, '推奨の答え合わせ'), acc.length ? [h('p', { class: 'hint' }, 'ずれ = 推奨 − 実際に売れた(推測)。プラスは多めに推奨、マイナスは少なめ。'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' }, h('thead', null, h('tr', null, ['商品', '回数', '平均ずれ', '平均の幅', '多すぎ', '少なすぎ'].map((x, i) => h('th', { class: i ? '' : 'l' }, x)))),
-        h('tbody', null, acc.map(a => h('tr', null, h('td', { class: 'l' }, (productOf(a.productId) || {}).name || '?'), h('td', null, a.n), h('td', null, (a.meanError > 0 ? '+' : '') + a.meanError), h('td', null, a.mae), h('td', null, a.over), h('td', null, a.short))))))] : h('p', null, '推奨を使った出店が増えると、ここに答え合わせが出ます。')));
+        h('tbody', null, acc.map(a => h('tr', null, h('td', { class: 'l' }, pn(a.productId, (productOf(a.productId) || {}).name || '?')), h('td', null, a.n), h('td', null, (a.meanError > 0 ? '+' : '') + a.meanError), h('td', null, a.mae), h('td', null, a.over), h('td', null, a.short))))))] : h('p', null, '推奨を使った出店が増えると、ここに答え合わせが出ます。')));
   }
   draw();
 }
@@ -128,11 +130,12 @@ function barChart(data, fmt) {
   const max = Math.max(1e-9, ...data.map(d => Math.abs(d.value))), H = data.length * rowH + 4;
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'hbar', role: 'img', 'aria-label': '横棒グラフ' });
   data.forEach((d, i) => {
-    const y = i * rowH + 4, bw = Math.max(2, Math.abs(d.value) / max * (W - left - right - valW));
+    const y = i * rowH + 4, off = d.photo ? 42 : 0, bw = Math.max(2, Math.abs(d.value) / max * (W - left - off - right - valW));
     const name = String(d.label);
-    svg.append(svgEl('text', { x: left, y: y + 13, class: 'hb-lab' }, name.length > 22 ? name.slice(0, 21) + '…' : name));
-    svg.append(svgEl('rect', { x: left, y: y + 19, width: bw, height: 20, rx: 4, class: 'hb-bar' + (d.note ? ' ref' : '') + (d.value < 0 ? ' neg' : '') }));
-    svg.append(svgEl('text', { x: left + bw + 5, y: y + 34, class: 'hb-val' }, fmt(d.value)));
+    if (d.photo) svg.append(svgEl('image', { href: d.photo, x: left, y: y + 3, width: 36, height: 36, 'aria-hidden': 'true' }));
+    svg.append(svgEl('text', { x: left + off, y: y + 13, class: 'hb-lab' }, name.length > 22 ? name.slice(0, 21) + '…' : name));
+    svg.append(svgEl('rect', { x: left + off, y: y + 19, width: bw, height: 20, rx: 4, class: 'hb-bar' + (d.note ? ' ref' : '') + (d.value < 0 ? ' neg' : '') }));
+    svg.append(svgEl('text', { x: left + off + bw + 5, y: y + 34, class: 'hb-val' }, fmt(d.value)));
   });
   return svg;
 }

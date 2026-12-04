@@ -13,11 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=3.1.0+51d73119">
+<link rel="stylesheet" href="style.css?v=3.2.0+643eb463">
 <style>
-/* style.css が古い版のままでも、背景の画像が画面を覆わないための最小限(版の混ざり対策) */
-#home-bg{display:none}
-body.on-home #home-bg{display:block;position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
+/* style.css が古い版のままでも、ホームが紺一色になる最小限(版の混ざり対策) */
+body.on-home{background:#16204a}
 #recover{position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;padding:24px;background:#16204a;color:#fff;font:16px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;text-align:center}
 #recover button{margin-top:16px;min-height:48px;padding:0 24px;border:0;border-radius:12px;background:#f2d58a;color:#16204a;font:inherit;font-weight:700}
 </style>
@@ -56,9 +55,8 @@ body.on-home #home-bg{display:block;position:fixed;inset:0;width:100%;height:100
 <script defer src="vendor/xlsx.full.min.js"></script>
 </head>
 <body>
-<img id="home-bg" class="home-bg" alt="" aria-hidden="true" src="img/home-night-sm.jpg" srcset="img/home-night-sm.jpg 470w, img/home-night.jpg 941w" sizes="100vw">
 <main id="view" aria-live="polite"></main>
 <noscript>このアプリは JavaScript が必要です。</noscript>
-<script type="module" src="app/main.js?v=3.1.0+51d73119"></script>
+<script type="module" src="app/main.js?v=3.2.0+643eb463"></script>
 </body>
 </html>

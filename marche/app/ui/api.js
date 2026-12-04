@@ -94,6 +94,6 @@ export function richRows() {
   let rows = [];
   try { rows = model.historyRows(); } catch (e) { return []; }
   const cache = {};
-  const evInfo = id => cache[id] || (cache[id] = (() => { try { const s = model.eventSummary(id); const e = db.get('events', id); return { customers: e && e.customers != null ? e.customers : null, eventCost: s.fee + s.expenses }; } catch (e) { return {}; } })());
+  const evInfo = id => cache[id] || (cache[id] = (() => { try { const s = model.eventSummary(id); const e = db.get('events', id); return { customers: e && e.customers != null ? e.customers : null, eventCost: s.fee }; } catch (e) { return {}; } })());
   return rows.map(r => ({ ...r, ...evInfo(r.eventId), recommended: (db.get('lines', r.eventId + ':' + r.productId) || {}).recommended }));
 }

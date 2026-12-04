@@ -1,7 +1,7 @@
 // 当日の画面。やることは 2 つだけ: 「売り切れた」を押す(時刻を記録) と「欠品の声 +1」。
 // 売れた数は、締めで「持参 − 残った数」から出す(レジとの二重入力をしない)。
 import { db, model, has, activeProducts } from './api.js';
-import { h, timeOf, toast, buzz, confirmDlg, go } from './common.js';
+import { h, timeOf, toast, buzz, confirmDlg, go, thumb } from './common.js';
 import { showSaveBand } from './shell.js';
 
 const LONG_MS = 800;     // 完売タイルの長押しで取り消し(確認つき)
@@ -82,7 +82,7 @@ export function sell(root, id) {
       onpointerdown: () => { fired = false; clear(); if (!out) return; btn.classList.add('holding'); timer = setTimeout(() => { fired = true; btn.classList.remove('holding'); buzz(30); cancelOut(p); }, LONG_MS); },
       onpointerup: clear, onpointerleave: clear, onpointercancel: clear, oncontextmenu: e => e.preventDefault(),
       onclick: () => { if (fired) { fired = false; return; } if (out) { toast('完売の印を消すときは、長押しします'); return; } soldOut(p); } },
-      ring, h('span', { class: 'em' }, p.emoji || '🧺'), h('span', { class: 'nm' }, p.name),
+      ring, (p.photo ? thumb(p, { size: 40, cls: 'em-photo' }) : h('span', { class: 'em' }, p.emoji || '🧺')), h('span', { class: 'nm' }, p.name),
       h('span', { class: 'rem num' }, out ? '完売 ' + timeOf(l.soldOutAt) : `持参 ${l.planned || 0}`),
       !out && h('span', { class: 'say' }, '売り切れた!'));
     const asks = l.asks || 0;

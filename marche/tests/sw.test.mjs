@@ -27,3 +27,7 @@ test('sw: 版は sw.js の 1 か所だけ', () => {
 test('sw: install は 1 つでも失敗したら reject する', () => {
   ok(!/c\.add\([^)]*\)\)\.catch/.test(sw) && !/\.catch\(\(\) => \{\}\)\)\)\)/.test(sw.split("addEventListener('install'")[1].split("addEventListener('activate'")[0]));
 });
+test('sw: 3.2 は背景画像(img/)を保存しない・index.html に home-bg がない', () => {
+  ok(!/img\//.test(filesSrc), 'FILES に img/ が残っている');
+  ok(!/home-bg/.test(fs.readFileSync(path.join(root, 'index.html'), 'utf8')), 'index.html に home-bg が残っている');
+});

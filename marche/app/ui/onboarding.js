@@ -43,7 +43,7 @@ export function welcome(root) {
     await saveSettings({ shopName: shop.value.trim() || 'ihatov' });
     let i = products().length;
     for (const r of rows) if (r.name.value.trim()) {
-      const o = { id: util.uid(), name: r.name.value.trim(), category: '', price: Number(r.price.value) || 0, seasonMonths: [], shelfDays: null, leftoverValue: 'waste', status: 'regular', color: COL[i % COL.length], emoji: EM[i % EM.length], order: i++ };
+      const o = { id: util.uid(), name: r.name.value.trim(), category: '', price: Number(r.price.value) || 0, shelfDays: null, status: 'regular', color: COL[i % COL.length], emoji: EM[i % EM.length], order: i++ };
       if (Number(r.usual.value) > 0) o.usualQty = Math.round(Number(r.usual.value));
       await db.put('products', o);
     }

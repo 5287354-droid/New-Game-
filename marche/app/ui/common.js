@@ -29,11 +29,20 @@ export const svgEl = (tag, attrs, ...kids) => {
 };
 
 // 保存ボタンの二重送信を止める共通の仕組み: 押したらすぐ disabled にして、終わるまで入れない
-export const once = fn => async function (ev) {
+// 失敗したら黙らずに、日本語の理由を画面に出す(errorDialog)
+export const once = (fn, what = '保存できませんでした') => async function (ev) {
   const b = ev && ev.currentTarget; if (!b || b.disabled || b.dataset.busy) return;
   b.dataset.busy = '1'; b.disabled = true;
-  try { return await fn.call(this, ev); } finally { delete b.dataset.busy; b.disabled = false; }
+  try { return await fn.call(this, ev); }
+  catch (e) { await errorDialog(what, e); }
+  finally { delete b.dataset.busy; b.disabled = false; }
 };
+// 商品の小さな絵: 写真があれば丸角の写真、なければ絵文字(size は 32〜40px)
+export function thumb(p, { size = 36, cls = '', emojiCls = '' } = {}) {
+  p = p || {};
+  if (p.photo) return h('img', { class: 'pthumb ' + cls, src: p.photo, alt: '', 'aria-hidden': 'true', width: size, height: size, style: { width: size + 'px', height: size + 'px' } });
+  return h('span', { class: emojiCls, 'aria-hidden': 'true' }, p.emoji || '・');
+}
 export const go = hash => { location.hash = hash; };
 export const yen = n => (n == null || isNaN(n)) ? '-' : (util.yen ? util.yen(Math.round(n)) : Math.round(n).toLocaleString('ja-JP') + '円');
 export const num = n => (n == null || isNaN(n)) ? '-' : Math.round(n * 10) / 10 === Math.round(n) ? Math.round(n).toLocaleString('ja-JP') : (Math.round(n * 10) / 10).toLocaleString('ja-JP');
@@ -190,3 +199,27 @@ export const monthOf = iso => (iso || '').slice(0, 7);
 export const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${y}年${m}月`; };
 // 見出し+中身のカード
 export const section = (title, ...kids) => h('section', { class: 'card' }, title ? h('h2', null, title) : null, kids);
+
+// 写真を選んだファイルを、中央を正方形に切り抜いて 192px の JPEG(品質 0.8)にする。戻り値は dataURL
+export async function resizePhoto(file, size = 192) {
+  if (!file || !/^image\//.test(file.type || 'image/')) throw new Error('画像のファイルを選んでください');
+  let src, w, h0, revoke = null;
+  try {
+    if (window.createImageBitmap) { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); w = src.width; h0 = src.height; }
+  } catch (e) { src = null; }
+  if (!src) {
+    const url = URL.createObjectURL(file); revoke = url;
+    src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('この写真は読み込めませんでした。別の写真を選んでください')); im.src = url; });
+    w = src.naturalWidth; h0 = src.naturalHeight;
+  }
+  try {
+    if (!w || !h0) throw new Error('この写真は読み込めませんでした。別の写真を選んでください');
+    const side = Math.min(w, h0), sx = (w - side) / 2, sy = (h0 - side) / 2;
+    const cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, size, size);
+    cx.drawImage(src, sx, sy, side, side, 0, 0, size, size);
+    const url = cv.toDataURL('image/jpeg', 0.8);
+    if (!/^data:image\/jpeg/.test(url)) throw new Error('写真を縮められませんでした');
+    return url;
+  } finally { if (src && src.close) src.close(); if (revoke) URL.revokeObjectURL(revoke); }
+}

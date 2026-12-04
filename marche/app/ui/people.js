@@ -35,11 +35,7 @@ export function wordSheet({ word, eventId, personId, done } = {}) {
     const ev0 = eventId ? db.get('events', eventId) : word && word.eventId ? db.get('events', word.eventId) : null;
     const text = h('textarea', { rows: 3, placeholder: '例: 「ここのジャム、毎年楽しみにしてるの」', 'aria-label': 'ことば' }, word ? word.text : '');
     const date = h('input', { type: 'date', value: word ? word.date : ev0 ? ev0.date : util.todayISO(), 'aria-label': '日付' });
-    const ppl = model.peopleList();
-    const curP = word ? word.personId : personId;
-    const who = h('select', { 'aria-label': '相手(知り合いから選ぶ)' }, h('option', { value: '' }, '自由に入力する'), ppl.map(p => h('option', { value: p.id, selected: p.id === curP }, p.name)));
-    const free = h('input', { type: 'text', value: word && !word.personId ? word.personName || '' : '', placeholder: '相手の名前 例: 近所のおばあちゃん', 'aria-label': '相手の名前' });
-    const showFree = () => { freeF.style.display = who.value ? 'none' : ''; }; who.addEventListener('change', showFree);
+    const free = h('input', { type: 'text', value: word ? word.personName || '' : '', placeholder: '相手の名前 例: 近所のおばあちゃん', 'aria-label': '相手の名前' });
     const freeF = field('相手の名前', free);
     const ev = h('select', { 'aria-label': '出来事(出店から選ぶ)' }, evOptions(ev0 ? ev0.id : ''));
     const touched = { d: !!word };
@@ -50,13 +46,12 @@ export function wordSheet({ word, eventId, personId, done } = {}) {
     const favB = h('button', { type: 'button', class: 'btn' + (fav ? ' gold' : ''), 'aria-pressed': fav, onclick: () => { fav = !fav; favB.className = 'btn' + (fav ? ' gold' : ''); favB.setAttribute('aria-pressed', fav); favB.textContent = fav ? '★ お気に入り' : '☆ お気に入りにする'; } }, fav ? '★ お気に入り' : '☆ お気に入りにする');
     const save = h('button', { class: 'btn primary lg block', onclick: once(async () => {
       if (!text.value.trim()) { toast('ことばを入れてください'); return; }
-      const rec = { text: text.value, date: date.value, personId: who.value || null, personName: who.value ? '' : free.value, eventId: ev.value || null, episode: episode.value, favorite: fav };
+      const rec = { text: text.value, date: date.value, personId: null, personName: free.value, eventId: ev.value || null, episode: episode.value, favorite: fav };
       try { if (word) await model.updateWord(word.id, rec); else await model.addWord(rec); }
       catch (e) { await errorDialog('保存できませんでした', e); return; }
       buzz(15); close(); toast('宝物に追加しました'); done && done();
     }) }, '保存');
     const del = word && h('button', { class: 'btn danger block', onclick: async () => { if (!(await confirmDlg('このことばを消します。', { ok: '消す', danger: true }))) return; await model.deleteWord(word.id); close(); done && done(); } }, 'このことばを消す');
-    showFree();
-    return [field('ことば', text), field('日付', date), field('相手(知り合いから選ぶ)', who), freeF, field('出来事(出店から選ぶ)', ev), field('出来事のメモ', episode), favB, h('div', { style: { height: '12px' } }), save, del];
+    return [field('ことば', text), field('日付', date), freeF, field('出来事(出店から選ぶ)', ev), field('出来事のメモ', episode), favB, h('div', { style: { height: '12px' } }), save, del];
   }, { full: true });
 }

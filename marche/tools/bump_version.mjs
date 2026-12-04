@@ -1,4 +1,4 @@
-// 版を sw.js に書き込む: node marche/tools/bump_version.mjs [--check] [--base=3.1.0]
+// 版を sw.js に書き込む: node marche/tools/bump_version.mjs [--check] [--base=3.2.0]
 // FILES(sw.js)に載っている全ファイルの内容の SHA-256 から短いハッシュを作り、
 // sw.js の `const VERSION = '…'` を `<base>+<hash8>` にする。--check は今の内容とずれていれば exit 1(書き換えない)。
 // ファイルを直したら、デプロイの前にこれを実行する(実行は指揮官)。
@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const DEFAULT_BASE = '3.1.0';
+export const DEFAULT_BASE = '3.2.0';
 const VERSION_RE = /const VERSION\s*=\s*'([^']*)'/;
 
 export function parseFiles(sw) {
