@@ -389,7 +389,7 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
 | `objPos(area, gs, o)` / `sourcePos(area, gs, l, x, z)` / `moverAt(area, l, x, z)` | 回る台の上の物の今の位置 / 今のマスの、向き0での位置 / そのマスを動かす台・輪 |
 | `objectsAt(area, gs, l, x, z)` / `isPresent(area, gs, o)` / `socketContent(gs, id)` / `itemObj(area, name)` / `fits(area, name, socket)` | 物を引く |
 | `shadowSet(area, gs)` / `activeCasters(area, gs)` / `casterCells(c)` | 今の影のマス(`l*1e6 + z*w + x` の Set)/ 今効いている caster / 1つの caster の影 |
-| `pendulumBlocks(gs, o, beat)` | 振り子がふさいでいるか。くさびつきは、はさむまでずっと。拍は `(beat+phase)%period < period/2` の間 |
+| `pendulumBlocks(gs, o, beat)` / `pendulumPose(gs, o, beat)` | 振り子がふさいでいるか。くさびつきは、はさむまでずっと。拍は `(beat+phase)%period < period/2` の間(= `audio.cycle` < 0.5)/ 見た目 `{s, blocking, swing}`(描画・音と共通の規則) |
 | `exitOpen(area, gs, o, flags)` | 出口が開いているか(旗、またはその旗のくぼみに物がある) |
 | `resetLooseItems(gs)` / `mustDropBeforeExit(gs)` | エリアを出る・持ったまま負ける → 置いていない物は元に戻る / 出口で「部品を置いてから出よう」 |
 | 定数 | `WALK` `BLOCKING` `SOLID_SOCKETS` `DIRS` `STAND_ON` `GIMMICK_TYPES` |
@@ -516,12 +516,13 @@ import * as audio from './audio/audio.js';
 - **耳に届いている拍**を返す(`outputLatency` を引いてある)。毎フレーム呼んでよい(軽い)
 - 曲がないときも 120 BPM の時計を返す(`song: null`)。止まらない
 - 画面が裏に回って AudioContext が止まると、拍の時計も止まる(戻ると続きから)
-- 時計塔の振り子(`docs/maps/tower.md`: `period: 4`、拍の 2/4 の間ふさがる)の例:
+- 時計塔の振り子(`docs/maps/tower.md`: `period: 4`、拍の 2/4 の間ふさがる)の例。**ふさぐ規則は grid.js が正**(`grid.pendulumBlocks` / `grid.pendulumPose`。2026-12 にそろえた):
 
 ```js
-const x = audio.pendulum(4, p.phase ?? 0);     // 0..1(4拍で1往復)
-const blocked = x >= 0.25 && x < 0.75;          // 2/4 の間ふさぐ
-const swing = Math.sin(x * Math.PI * 2);        // 振り子の見た目の角度 -1..1
+const b = audio.beat().beats;                   // 耳に届いている拍(小数)
+const x = audio.pendulum(4, p.phase ?? 0);      // 0..1(4拍で1往復)= grid.pendulumPose(gs, p, b).s
+const blocked = x < 0.5;                        // 周期の前半 2/4 の間ふさぐ = grid.pendulumBlocks(gs, p, b)
+const swing = blocked ? 0 : Math.max(0, -Math.sin(x * Math.PI * 2)); // 見た目の振れ 0..1(ふさぐ間は通路の真上で 0)
 ```
 
 ### 効果音・ジングル

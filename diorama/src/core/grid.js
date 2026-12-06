@@ -192,7 +192,19 @@ export function pendulumBlocks(gs, o, beat) {
   if (o.jamSocket) return !socketContent(gs, o.jamSocket);
   if (beat == null) return false;
   const p = o.period || 4;
-  return ((beat + (o.phase || 0)) % p + p) % p < p / 2;
+  const x = (beat + (o.phase || 0)) / p;
+  return x - Math.floor(x) < 0.5; // = (beat+phase) % period < period/2(負の拍でも同じ)
+}
+
+// 振り子の見た目(描画・音と同じ1つの規則)。s = 周期の中の位置 0..1(= audio.cycle(beat, period, phase))。
+//   s < 0.5 の間ふさぐ(通路の真上にぶら下がる、swing ≈ 0)。s ≥ 0.5 の間は横へ振れて空いている(swing = max(0, -sin 2πs) > 0)
+export function pendulumPose(gs, o, beat) {
+  const p = o.period || 4;
+  const x = (beat + (o.phase || 0)) / p;
+  const s = x - Math.floor(x);
+  const blocking = pendulumBlocks(gs, o, beat);
+  const swing = blocking ? 0 : Math.max(0, -Math.sin(s * Math.PI * 2));
+  return { s, blocking, swing };
 }
 
 // マスの今の様子 { h, t, block, objs }。opt = { beat }(ゲームだけ)
