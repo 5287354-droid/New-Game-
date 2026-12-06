@@ -148,7 +148,7 @@ const geo = forge.build({
   },
 });
 // geo: THREE.BufferGeometry(index つき・1体 = 1形状 = 1描画)
-//   属性 position / normal / color(素材の色, linear) / aMat(vec4: スロット 0体 1差し色 2目 3光る, 素材, ★, きらり + 2×模様) / aPart(vec4: パーツ内の位置, 場所 0胴 1頭 2背中 3しっぽ)
+//   属性 position / normal / color(素材の色, linear) / aMat(vec4: スロット 0体 1差し色 2目 3光る, 素材, ★, きらり + 2×模様) / aPart(vec4: パーツ内の位置, 場所 0胴 1頭 2背中 3しっぽ) / aCol2(vec3: そのパーツの差し色。模様に使う)
 //   geo.userData = { species, shiny, parts: {head, back, tail: 付けている種}, triangles, height, scale }
 //   原点 = 足もとの中心。+Z が正面、+Y が上。高さはだいたい 1。ぬし・ボスは userData.scale 倍で置く
 

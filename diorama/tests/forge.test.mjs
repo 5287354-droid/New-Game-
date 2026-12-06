@@ -36,7 +36,7 @@ test('forge: 20種 × おさがりの全組み合わせ', async () => {
   let n = 0, worst = 0;
   for (const s of mons.species) {
     const g = buildMonster(lib, byId, { species: s.id });
-    for (const a of ['position', 'normal', 'color', 'aMat', 'aPart']) assert.ok(g.attributes[a], `${s.id} ${a}`);
+    for (const a of ['position', 'normal', 'color', 'aMat', 'aPart', 'aCol2']) assert.ok(g.attributes[a], `${s.id} ${a}`);
     // 目のスロット(2)がちょうど頭にある
     const am = g.attributes.aMat.array, ap = g.attributes.aPart.array;
     let eyes = 0; for (let i = 0; i < am.length; i += 4) if (am[i] === 2) { eyes++; assert.equal(ap[i + 3], 1); }

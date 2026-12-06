@@ -64,23 +64,23 @@
  "forge_Aplus_koroishi": [
   {
    "label": "通常",
-   "triangles": 1988
+   "triangles": 2332
   },
   {
    "label": "きらり",
-   "triangles": 1988
+   "triangles": 2332
   },
   {
    "label": "おさがり ★1",
-   "triangles": 2448
+   "triangles": 2552
   },
   {
    "label": "おさがり ★2・★3",
-   "triangles": 1806
+   "triangles": 2046
   },
   {
    "label": "きらりの親から",
-   "triangles": 2068
+   "triangles": 2172
   }
  ],
  "forge_Aplus_watabou": [
@@ -458,8 +458,8 @@
   },
   {
    "pair": "ネジコ/コロイシ",
-   "front": 0.604,
-   "side": 0.544,
+   "front": 0.598,
+   "side": 0.543,
    "top": 0.665,
    "over": false
   },
@@ -527,17 +527,17 @@
    "over": false
   },
   {
-   "pair": "コロイシ/フェルトン",
-   "front": 0.531,
-   "side": 0.519,
-   "top": 0.434,
-   "over": false
-  },
-  {
    "pair": "マッチボウ/ジャリヘビ",
    "front": 0.482,
    "side": 0.336,
    "top": 0.519,
+   "over": false
+  },
+  {
+   "pair": "コロイシ/フェルトン",
+   "front": 0.514,
+   "side": 0.496,
+   "top": 0.418,
    "over": false
   }
  ],
