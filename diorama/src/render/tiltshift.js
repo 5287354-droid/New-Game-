@@ -1,5 +1,9 @@
-// ティルトシフト(画面の上下をぼかす)+ 安い SSAO 近似 + 仕上げ(トーンマップ・彩度・周辺減光)を
-// 1回の全画面パスでやる。ピントの帯は主人公の画面の高さに合わせる。
+// ティルトシフト(画面の上下をぼかす)+ 安い SSAO 近似 + 仕上げ(トーンマップ・彩度・周辺減光)。
+// ぼけの半径は画面の高さ(y)だけで決まるので、横 → 縦の2回に分けたガウスぼかし(分離可能)で正しく近似できる。
+// 点の円盤を使わないので、ぼけの中に粒が出ない(ART_REVIEW §3-1)。
+//
+//   ピントの帯: 主人公を中心に画面の高さの ±18%、そこから 18% かけて最大までぼける(ART_BIBLE §2-4)
+//   最大のぼけ: 半径 6 CSS px(ガウスの σ = 3 px)。縦も横も同じ px
 //
 //   const post = createTiltShift(renderer);
 //   post.setSize(w, h, pixelRatio);
@@ -11,19 +15,42 @@ varying vec2 vUv;
 void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-const FS = /* glsl */`
-#include <packing>
+const COMMON = /* glsl */`
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor;
+uniform vec2 uRes;
+uniform float uFocusY, uBand, uRange, uMaxR, uTilt;
+float blurRadius(float y) {
+  float dy = y - uFocusY;
+  float k = smoothstep(uBand, uBand + uRange, dy > 0.0 ? dy : -dy * 1.1);
+  return uMaxR * k * uTilt;   // ピクセル(σ)
+}
+vec3 gauss(vec2 uv, vec2 dir, float r) {
+  // 13点のガウス(σ = r ピクセル、点の間隔 σ/2 = 縞が出ない)。r が小さいときは1点
+  if (r < 0.3) return texture2D(tColor, uv).rgb;
+  vec2 st = dir * (r * 0.5) / uRes;
+  vec3 c = texture2D(tColor, uv).rgb;
+  float ws = 1.0;
+  for (int k = 1; k <= 6; k++) {
+    float fk = float(k);
+    float w = exp(-0.125 * fk * fk);
+    c += (texture2D(tColor, uv + st * fk).rgb + texture2D(tColor, uv - st * fk).rgb) * w;
+    ws += 2.0 * w;
+  }
+  return c / ws;
+}
+`;
+
+const FS_H = COMMON + /* glsl */`
+void main() { gl_FragColor = vec4(gauss(vUv, vec2(1.0, 0.0), blurRadius(vUv.y)), 1.0); }
+`;
+
+const FS_V = /* glsl */`
+#include <packing>
+` + COMMON + /* glsl */`
 uniform sampler2D tDepth;
-uniform vec2 uRes;          // ピクセル数
-uniform float uFocusY;      // 0..1
-uniform float uBand;        // ピントの合う帯の半分の幅
-uniform float uRange;       // ぼけが最大になるまでの距離
-uniform float uMaxR;        // 最大のぼけ半径(ピクセル)
-uniform float uTilt;        // 0/1
-uniform float uAO;          // AO の強さ(0で切る)
+uniform float uAO;
 uniform float uNear, uFar;
 uniform float uExposure;
 uniform float uSat;
@@ -42,62 +69,33 @@ vec3 dioAces(vec3 color) {
   color = O * dioRRT(I * color);
   return clamp(color, 0.0, 1.0);
 }
-vec3 toSRGB(vec3 c) {
-  return mix(c * 12.92, pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(0.0031308, c));
-}
-float viewZ(vec2 uv) {
-  float d = texture2D(tDepth, uv).x;
-  return -perspectiveDepthToViewZ(d, uNear, uFar);
-}
+vec3 toSRGB(vec3 c) { return mix(c * 12.92, pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, step(0.0031308, c)); }
+float viewZ(vec2 uv) { return -perspectiveDepthToViewZ(texture2D(tDepth, uv).x, uNear, uFar); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 void main() {
-  float dy = vUv.y - uFocusY;
-  // 奥(上)は手前(下)よりよくぼかす = 写真らしい
-  float k = smoothstep(uBand, uBand + uRange, dy > 0.0 ? dy : -dy * 1.25);
-  float r = uMaxR * k * uTilt;
-  vec3 col;
-  if (r < 0.6) {
-    col = texture2D(tColor, vUv).rgb;
-  } else {
-    // ボーゲルの円盤(黄金角のらせん)で 18 点
-    vec3 acc = vec3(0.0); float wsum = 0.0;
-    float rot = hash(gl_FragCoord.xy) * 6.2831;
-    for (int i = 0; i < 18; i++) {
-      float fi = float(i) + 0.5;
-      float rr = sqrt(fi / 18.0) * r;
-      float a = fi * 2.39996 + rot;
-      vec2 o = vec2(cos(a), sin(a)) * rr / uRes;
-      vec3 s = texture2D(tColor, vUv + o).rgb;
-      float w = 1.0 + dot(s, vec3(0.3, 0.5, 0.2)) * 0.6; // 明るい点を少し強く = 玉ぼけ
-      acc += s * w; wsum += w;
-    }
-    col = acc / wsum;
-  }
+  float r = blurRadius(vUv.y);
+  vec3 col = gauss(vUv, vec2(0.0, 1.0), r);
 #ifdef USE_AO
   if (uAO > 0.0) {
-    // すき間の暗がり: まわりの深度が手前にあるほど暗く(8点、距離に応じた半径)
+    // すき間の暗がり: まわりの深度が手前にあるほど暗く(8点。ピントの帯の中だけ効かせる)
     float z0 = viewZ(vUv);
-    float rad = clamp(140.0 / z0, 3.0, 26.0) * (uRes.y / 900.0);
+    float rad = clamp(140.0 / z0, 3.0, 22.0) * (uRes.y / 900.0);
     float occ = 0.0;
-    float rot = hash(gl_FragCoord.yx + 3.1) * 6.2831;
     for (int i = 0; i < 8; i++) {
       float fi = float(i) + 0.5;
-      float a = fi * 2.39996 + rot;
+      float a = fi * 2.39996;
       vec2 o = vec2(cos(a), sin(a)) * rad * sqrt(fi / 8.0) / uRes;
-      float zn = viewZ(vUv + o);
-      float dz = z0 - zn;                      // 正 = となりが手前に出ている
+      float dz = z0 - viewZ(vUv + o);
       occ += smoothstep(0.03, 0.25, dz) * (1.0 - smoothstep(0.9, 2.2, dz));
     }
     float ao = 1.0 - occ / 8.0 * uAO;
-    col *= mix(ao, 1.0, k * 0.85);
+    col *= mix(ao, 1.0, clamp(r / max(uMaxR, 0.001), 0.0, 1.0));
   }
 #endif
   col = dioAces(col);
-  // ミニチュア写真らしく、少し彩度とコントラストを上げる
   float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(l), col, uSat);
-  col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
   vec2 v = vUv - 0.5;
   col *= 1.0 - uVignette * dot(v, v) * 1.6;
   col = toSRGB(clamp(col, 0.0, 1.0));
@@ -111,55 +109,64 @@ export function createTiltShift(renderer) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const uniforms = {
     tColor: { value: null }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
-    uFocusY: { value: 0.45 }, uBand: { value: 0.07 }, uRange: { value: 0.32 }, uMaxR: { value: 9 },
+    uFocusY: { value: 0.45 }, uBand: { value: 0.18 }, uRange: { value: 0.18 }, uMaxR: { value: 6 },
     uTilt: { value: 1 }, uAO: { value: 0 }, uNear: { value: 1 }, uFar: { value: 400 },
-    uExposure: { value: 1 }, uSat: { value: 1.08 }, uVignette: { value: 0.35 }, uTime: { value: 0 },
+    uExposure: { value: 1 }, uSat: { value: 1.04 }, uVignette: { value: 0.22 }, uTime: { value: 0 },
   };
-  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms, depthTest: false, depthWrite: false });
-  const matAO = mat.clone();
-  matAO.uniforms = uniforms;
-  matAO.defines = { USE_AO: '' };
-  const quad = new THREE.Mesh(geo, mat);
+  // 横のパスは tColor だけ別(ほかの uniform は同じ物を共有)
+  const uH = { ...uniforms, tColor: { value: null } };
+  const matH = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS_H, uniforms: uH, depthTest: false, depthWrite: false });
+  const matV = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS_V, uniforms, depthTest: false, depthWrite: false });
+  const matVAO = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS_V, uniforms, depthTest: false, depthWrite: false, defines: { USE_AO: '' } });
+  const quad = new THREE.Mesh(geo, matV);
   quad.frustumCulled = false;
   const qScene = new THREE.Scene();
   qScene.add(quad);
   const qCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  let rt = null, rtKey = '';
+  let rt = null, rt2 = null, rtKey = '';
   function ensureRT(w, h, ao) {
     const key = w + 'x' + h + (ao ? 'd' : 'm');
     if (key === rtKey) return;
-    rt?.dispose();
-    rt?.depthTexture?.dispose();
+    rt?.depthTexture?.dispose(); rt?.dispose(); rt2?.dispose();
     rt = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.HalfFloatType,
       samples: ao ? 0 : 4,              // 高: 深度テクスチャを読むので MSAA なし(ピクセル比2で補う)
       depthTexture: ao ? new THREE.DepthTexture(w, h, THREE.UnsignedIntType) : null,
     });
+    rt2 = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     rtKey = key;
   }
 
   let W = 1, H = 1;
   return {
     uniforms,
-    setSize(w, h, pr) { W = Math.max(1, Math.floor(w * pr)); H = Math.max(1, Math.floor(h * pr)); uniforms.uRes.value.set(W, H); uniforms.uMaxR.value = 9 * pr * (h / 800 + 0.4); },
+    setSize(w, h, pr) {
+      W = Math.max(1, Math.floor(w * pr)); H = Math.max(1, Math.floor(h * pr));
+      uniforms.uRes.value.set(W, H);
+      uniforms.uMaxR.value = 3 * pr;   // σ = 3 CSS px(ぼけの見た目の半径 ≒ 6 CSS px)
+    },
     render(scene, camera, o = {}) {
       const ao = !!o.ao;
       ensureRT(W, H, ao);
       uniforms.uFocusY.value = o.focusY ?? 0.45;
       uniforms.uTilt.value = o.tilt === false ? 0 : 1;
-      uniforms.uAO.value = ao ? (o.aoStrength ?? 0.75) : 0;
+      uniforms.uAO.value = ao ? (o.aoStrength ?? 0.7) : 0;
       uniforms.uNear.value = camera.near; uniforms.uFar.value = camera.far;
       uniforms.uExposure.value = renderer.toneMappingExposure;
       uniforms.uTime.value = (uniforms.uTime.value + 1.618) % 100;
       renderer.setRenderTarget(rt);
       renderer.render(scene, camera);
-      renderer.setRenderTarget(null);
-      uniforms.tColor.value = rt.texture;
+      uH.tColor.value = rt.texture;                 // 横
+      quad.material = matH;
+      renderer.setRenderTarget(rt2);
+      renderer.render(qScene, qCam);
+      renderer.setRenderTarget(null);               // 縦 + AO + 仕上げ
+      uniforms.tColor.value = rt2.texture;
       uniforms.tDepth.value = rt.depthTexture;
-      quad.material = ao ? matAO : mat;
+      quad.material = ao ? matVAO : matV;
       renderer.render(qScene, qCam);
     },
-    dispose() { rt?.dispose(); geo.dispose(); mat.dispose(); matAO.dispose(); },
+    dispose() { rt?.dispose(); rt2?.dispose(); geo.dispose(); matH.dispose(); matV.dispose(); matVAO.dispose(); },
   };
 }
