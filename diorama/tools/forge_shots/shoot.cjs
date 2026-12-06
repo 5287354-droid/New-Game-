@@ -2,7 +2,7 @@
 //   cd diorama && python3 -m http.server 8103 &
 //   node tools/forge_shots/shoot.cjs                 # 全部
 //   node tools/forge_shots/shoot.cjs nejiko,field    # 名前で絞りこみ
-// 直す前の版は git の 77b5920(第2回の判定に出した版)の parts.glb と forge.js を /before/ に出して撮る。
+// 直す前の版は git の f899281(第3回の判定に出した版)の parts.glb と forge.js を /before/ に出して撮る。
 // 数字は docs/shots/forge_stats.json に残す。
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -11,7 +11,7 @@ const path = require('path');
 
 const BASE = process.env.BASE || 'http://localhost:8103/tools/forge_shots/shots.html';
 const OUT = path.join(__dirname, '../../docs/shots');
-const BEFORE_REV = process.env.BEFORE_REV || '77b5920';   // 第2回の判定に出した版
+const BEFORE_REV = process.env.BEFORE_REV || 'f899281';   // 第3回の判定に出した版
 
 // 試作3体(第1回と同じ5行)
 const TRIAL = {
@@ -59,18 +59,12 @@ const OSA = {
 };
 const NAMES = {};
 
-// 直す前と後(ART_REVIEW 第2回で「直す」の2体 + 型の胴とおさがりのはまり方)
+// 直す前と後(ART_REVIEW 第3回: コロイシの斑点)
 const COMPARE = [
-  { species: 'koroishi', note: '橙の足2つ + まるい玉 → 足は石の色で石の下へ。地衣は石の上と横のまだら。石を横に平たく' },
-  { species: 'koroishi', shiny: true, label: '04 コロイシ(きらり)', note: '青い玉 + 水色の足 → 足は石の色。まだらは差し色' },
-  { species: 'nuihebi', note: '差し色 朱(マッチボウと同じ値)→ 藍のギンガム #2f5d8a' },
-  { species: 'matchbo', note: '(くらべる相手)マッチボウは変えていない' },
-  { species: 'inky', label: 'インキー + ひょうし木 ★3', spec: { osagari: { head: { from: 'kamishibai', star: 3 } } }, note: 'しずくの胴の先がとがって出る → 上が平らな首(半径 0.13)で終わる' },
-  { species: 'perari', label: 'ペラリ + つみきの冠', spec: { osagari: { head: 'tsumiking' } }, note: 'しずくの胴の首(ほかの頭でも)' },
-  { species: 'jarihebi', label: 'ジャリヘビ + 河原石 ★1', spec: { osagari: { head: 'koroishi' } }, note: '石の頭が胴を埋める → まる以外の胴では外接球の半径 0.32 まで縮める' },
-  { species: 'zenmainu', label: 'ゼンマイヌ + 河原石 ★1', spec: { osagari: { head: 'koroishi' } }, note: '四つ足でも同じ(縮める)' },
-  { species: 'nuihebi', label: 'ヌイヘビ + ぬい針 ★1', spec: { osagari: { back: 'felton' } }, note: '胴を回る糸の輪がへびで浮く → 針の根もとに3巻きの糸の束' },
-  { species: 'felton', note: 'フェルトン本体: 胴の糸の輪 → 針の根もとの糸の束' },
+  { species: 'koroishi', note: '六角の玉の斑点(ハチの巣・チーズに見える)→ ふちのぼけた不定形の地衣のしみ(シェーダー)。小石もまるく' },
+  { species: 'koroishi', shiny: true, label: '04 コロイシ(きらり)', note: 'きらりも同じ(しみは差し色)' },
+  { species: 'jarihebi', label: 'ジャリヘビ + 河原石 ★1', spec: { osagari: { head: 'koroishi' } }, note: 'おさがりの石にも、しみがついて回る(子の差し色で)' },
+  { species: 'nejiko', label: 'ネジコ + 河原石 ★3', spec: { osagari: { head: { from: 'koroishi', star: 3 } } }, note: '★3 金つぎとしみが重なっても読める' },
 ];
 
 (async () => {
@@ -130,7 +124,7 @@ const COMPARE = [
     if (want(id)) save(id + '.png', (await p.evaluate(([kind, which]) => window.__shots.field({ kind, which }), [kind, which])).url);
   }
   if (want('forge_compare')) {
-    save('forge_compare_r3.png', (await p.evaluate((rows) => window.__shots.compare({ rows, title: '第2回の版 → 第3回の版(直した5件)' }), COMPARE)).url);
+    save('forge_compare_r4.png', (await p.evaluate((rows) => window.__shots.compare({ rows, title: '第3回の版 → 第4回の版(コロイシのしみ)' }), COMPARE)).url);
   }
   if (want('tris')) stats.triangles = await p.evaluate(() => window.__shots.triTable());
   stats.errors = errors;
