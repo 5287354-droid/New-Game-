@@ -228,9 +228,10 @@ function tsumiki() {
   disc(b, 'C', 46, 24, ['N', 'E'], { start: 1, handles: [[44, 31], [39, 22]], stage: '試す→組む' });
   disc(b, 'D', 30, 24, ['W', 'N', 'E'], { start: 2, handles: [[21, 21]], stage: '組む' });
   disc(b, 'E', 30, 11, ['N', 'S'], { start: 1, handles: [[38, 9]], stage: '組む' });
-  // 台Dの上の積み木(北の腕の根もと横の台座。向き0で (31,21))
-  b.set(0, 31, 21, 'k', 1);
-  b.o('item', 0, 31, 21, { item: 'ts_block', kind: 'block', name: '積み木', note: '回転台Dの上。台といっしょに回る' });
+  // 台Dの上の積み木: 腕のない向き(向き0で南)のはしの台座 (30,28)。腕からは届かず、台のはしが橋に向いたときだけ、
+  // その橋の陸からつまめる。はじめ(向き2)は北の橋(R6)を向いている → D を回して自分の陸(R3・R4・R5)へ向ける
+  b.set(0, 30, 28, 'k', 1);
+  b.o('item', 0, 30, 28, { item: 'ts_block', kind: 'block', name: '積み木', note: '回転台Dのはしの台座。台といっしょに回る。橋の側からつまむ' });
   // 宝箱(11個)
   const chest = (id, x, z, item, qty, extra = {}) => b.o('chest', 0, x, z, { id, item, qty, ...extra });
   chest('ts_chest_start', 15, 46, 'patch', 2);
@@ -279,15 +280,15 @@ function tsumiki() {
     placed++;
   }
   b.spawns.push(
-    { l: 0, x0: 14, z0: 43, x1: 46, z1: 47, species: [['nejiko', 3], ['koroishi', 3], ['perari', 2]], lv: [2, 4], n: 3 },
-    { l: 0, x0: 2, z0: 30, x1: 24, z1: 41, species: [['koroishi', 3], ['watabou', 3], ['perari', 2]], lv: [3, 6], n: 4 },
-    { l: 0, x0: 36, z0: 30, x1: 58, z1: 41, species: [['nejiko', 3], ['watabou', 2], ['matchbo', 1]], lv: [4, 7], n: 4 },
-    { l: 0, x0: 2, z0: 2, x1: 24, z1: 18, species: [['watabou', 2], ['koroishi', 2], ['matchbo', 2]], lv: [6, 9], n: 4 },
-    { l: 0, x0: 36, z0: 2, x1: 58, z1: 18, species: [['nejiko', 2], ['perari', 2], ['matchbo', 2]], lv: [6, 9], n: 4 },
-    { l: 0, x0: 20, z0: 20, x1: 24, z1: 28, species: [['perari', 1], ['koroishi', 1]], lv: [5, 7], n: 1 },
-    { l: 0, disc: 'D', species: [['koroishi', 1]], lv: [5, 7], n: 1, note: '回転台の上。台といっしょに回る' },
-    { l: 0, disc: 'C', species: [['nejiko', 1]], lv: [5, 7], n: 1, note: '回転台の上。台といっしょに回る' },
-    { l: 0, x0: 2, z0: 30, x1: 58, z1: 41, species: [['matchbo', 1]], lv: [6, 8], n: 2, cond: 'evening' }
+    { l: 0, x0: 14, z0: 43, x1: 46, z1: 47, species: [['nejiko', 3], ['koroishi', 3], ['perari', 2]], lv: [2, 3], n: 3, pack: [1, 0, 0] },
+    { l: 0, x0: 2, z0: 30, x1: 24, z1: 41, species: [['koroishi', 3], ['watabou', 3], ['perari', 2]], lv: [3, 4], n: 4, pack: [0.8, 0.2, 0] },
+    { l: 0, x0: 36, z0: 30, x1: 58, z1: 41, species: [['nejiko', 3], ['watabou', 2], ['matchbo', 1]], lv: [4, 6], n: 4, pack: [0.8, 0.2, 0] },
+    { l: 0, x0: 2, z0: 2, x1: 24, z1: 18, species: [['watabou', 2], ['koroishi', 2], ['matchbo', 2]], lv: [6, 8], n: 4, pack: [0.5, 0.4, 0.1] },
+    { l: 0, x0: 36, z0: 2, x1: 58, z1: 18, species: [['nejiko', 2], ['perari', 2], ['matchbo', 2]], lv: [6, 8], n: 4, pack: [0.5, 0.4, 0.1] },
+    { l: 0, x0: 20, z0: 20, x1: 24, z1: 28, species: [['perari', 1], ['koroishi', 1]], lv: [5, 7], n: 1, pack: [0.8, 0.2, 0] },
+    { l: 0, disc: 'D', species: [['koroishi', 1]], lv: [5, 7], n: 1, pack: [0.8, 0.2, 0], note: '回転台の上。台といっしょに回る' },
+    { l: 0, disc: 'C', species: [['nejiko', 1]], lv: [5, 7], n: 1, pack: [0.8, 0.2, 0], note: '回転台の上。台といっしょに回る' },
+    { l: 0, x0: 2, z0: 30, x1: 58, z1: 41, species: [['matchbo', 1]], lv: [6, 8], n: 2, pack: [0.8, 0.2, 0], cond: 'evening' }
   );
   b.entries = { south: { l: 0, x: 30, z: 45 } };
   b.entry = 'south';
@@ -362,11 +363,11 @@ function forest() {
     keep.push([x, z]);
   }
   b.spawns.push(
-    { l: 0, x0: 0, z0: 0, x1: 13, z1: 45, species: [['inky', 3], ['felton', 2], ['watabou', 1]], lv: [7, 10], n: 4 },
-    { l: 0, x0: 18, z0: 0, x1: 26, z1: 47, species: [['jarihebi', 3], ['inky', 2], ['felton', 2]], lv: [8, 11], n: 4 },
-    { l: 0, x0: 34, z0: 0, x1: 41, z1: 47, species: [['jarihebi', 2], ['felton', 2], ['inky', 1]], lv: [9, 12], n: 3 },
-    { l: 0, x0: 0, z0: 0, x1: 55, z1: 47, species: [['origarasu', 2], ['hotarubin', 2]], lv: [9, 12], n: 4, cond: 'shadow' },
-    { l: 0, x0: 0, z0: 0, x1: 41, z1: 47, species: [['felton', 2]], lv: [8, 11], n: 2, cond: 'light' }
+    { l: 0, x0: 0, z0: 0, x1: 13, z1: 45, species: [['inky', 3], ['felton', 2], ['watabou', 1]], lv: [8, 10], n: 4, pack: [0.4, 0.4, 0.2] },
+    { l: 0, x0: 18, z0: 0, x1: 26, z1: 47, species: [['jarihebi', 3], ['inky', 2], ['felton', 2]], lv: [9, 11], n: 4, pack: [0.4, 0.4, 0.2] },
+    { l: 0, x0: 34, z0: 0, x1: 55, z1: 47, species: [['jarihebi', 2], ['felton', 2], ['inky', 1]], lv: [10, 13], n: 5, pack: [0.4, 0.4, 0.2] },
+    { l: 0, x0: 0, z0: 0, x1: 55, z1: 47, species: [['origarasu', 2], ['hotarubin', 2]], lv: [10, 12], n: 4, pack: [0.4, 0.4, 0.2], cond: 'shadow' },
+    { l: 0, x0: 0, z0: 0, x1: 41, z1: 47, species: [['felton', 2]], lv: [9, 11], n: 2, pack: [0.4, 0.4, 0.2], cond: 'light' }
   );
   b.entries = { south: { l: 0, x: 6, z: 45 } };
   b.entry = 'south';
@@ -490,8 +491,8 @@ function tower() {
   const led1 = arcCells(236, 258);
   raise(b, 0, led1, 3);
   chest(0, 247, 10, 'tw_room1', 'bigpatch', 2, { needs: ['tweezers'], note: '1階 西の高い段' });
-  put('socket', 0, besideOf(b, 0, led1, 262), { id: 'tw_sock1', kind: 'block', h: 2, name: '段のくぼみ', flag: 'tw_room1' });
-  put('item', 0, rim(100, 10), { item: 'tw_block1', kind: 'block', name: '積み木' });
+  put('socket', 0, besideOf(b, 0, led1, 262), { id: 'tw_sock1', kind: 'block', h: 2, accepts: ['tw_block1'], name: '段のくぼみ', flag: 'tw_room1' });
+  put('item', 0, rim(100, 10), { item: 'tw_block1', kind: 'block', shape: 'square', name: '四角い積み木' });
   chest(0, 80, 10, 'tw_chest_0_90', 'patch', 3);
   chest(0, 270, 10, 'tw_chest_0_270', 'paint', 1);
   b.o('sign', 0, 14, 21, { id: 'tw_sign1', text: '文字盤を調べると、針が進んで外周の床が90°回る' });
@@ -517,6 +518,8 @@ function tower() {
   // ---- 4階: 大きい歯車 → 西の回廊の軸(輪の外側の歯にかみ合う。r3 を2回で r4 が1回)。振り子。宝の部屋 = 南の奥(くさびで振り子を止める)
   put('item', 3, rim(282, 10), { item: 'tw_gear_large', kind: 'gear', size: 'large', name: '大きい歯車' });
   put('socket', 3, rim(300, 9), { id: 'tw_axle4', kind: 'gear', size: 'large', link: { from: 'r3', to: 'r4' }, name: '4階の歯車の軸(→5階・半分回す)' });
+  // 外した大きい歯車の置き台(どこにもつながっていない)。東の階段のそば。持ったままだと5階の積み木をつまめないため
+  put('socket', 3, rim(110, 10), { id: 'tw_gear_rest', kind: 'gear', size: 'large', name: '歯車の置き台' });
   for (const [deg, ph] of [[20, 0], [70, 2], [250, 3]]) put('pendulum', 3, rim(deg, 10), { id: `tw_pend_${deg}`, period: 4, phase: ph, cells: lineCells(deg) });
   put('pendulum', 3, rim(200, 10), { id: 'tw_pend_200', period: 4, phase: 1, cells: lineCells(200), jamSocket: 'tw_sock4' });
   put('socket', 3, rim(190, 10), { id: 'tw_sock4', kind: 'wedge', h: 2, name: '振り子の下のくぼみ', flag: 'tw_room4' });
@@ -529,8 +532,8 @@ function tower() {
   const led5 = arcCells(102, 122);
   raise(b, 4, led5, 3);
   chest(4, 112, 10, 'tw_chest_treasure', 'gearpin', 3, { needs: ['tweezers'], book: 'b_notebook', note: '5階 東の高い段(本「模型師の手帳」)' });
-  put('socket', 4, besideOf(b, 4, led5, 98), { id: 'tw_sock5', kind: 'block', h: 2, name: '段のくぼみ', flag: 'tw_room5' });
-  put('item', 4, rim(25, 10), { item: 'tw_block5', kind: 'block', name: '積み木' });
+  put('socket', 4, besideOf(b, 4, led5, 98), { id: 'tw_sock5', kind: 'block', h: 2, accepts: ['tw_block5'], name: '段のくぼみ', flag: 'tw_room5' });
+  put('item', 4, rim(25, 10), { item: 'tw_block5', kind: 'block', shape: 'arch', name: 'アーチの積み木' });
   chest(4, 340, 10, 'tw_chest_4_340', 'bigpatch', 2);
   b.o('sign', 4, 20, 8, { id: 'tw_sign5', text: '歯車を外せば、下の階だけ回せる' });
 
@@ -539,11 +542,11 @@ function tower() {
   b.o('clockface', 5, C, C, { id: 'tw_clock', needFlag: 'beatTokeimori', flag: 'ending', text: '塔の文字盤。針を動かすと……' });
 
   b.spawns.push(
-    { l: 0, x0: 0, z0: 0, x1: 24, z1: 24, species: [['zenmainu', 2], ['rousokun', 2]], lv: [11, 13], n: 2 },
-    { l: 1, x0: 0, z0: 0, x1: 24, z1: 24, species: [['zenmainu', 2], ['rousokun', 2], ['kamishibai', 1]], lv: [12, 14], n: 3 },
-    { l: 2, x0: 0, z0: 0, x1: 24, z1: 24, species: [['kamishibai', 2], ['tsumiking', 1]], lv: [13, 15], n: 3 },
-    { l: 3, x0: 0, z0: 0, x1: 24, z1: 24, species: [['tsumiking', 2], ['zenmainu', 2]], lv: [14, 16], n: 3, cond: 'beat' },
-    { l: 4, x0: 0, z0: 0, x1: 24, z1: 24, species: [['tsumiking', 2], ['kamishibai', 2], ['rousokun', 1]], lv: [15, 17], n: 3 }
+    { l: 0, x0: 0, z0: 0, x1: 24, z1: 24, species: [['zenmainu', 2], ['rousokun', 2]], lv: [13, 14], n: 2, pack: [0.4, 0.4, 0.2] },
+    { l: 1, x0: 0, z0: 0, x1: 24, z1: 24, species: [['zenmainu', 2], ['rousokun', 2], ['kamishibai', 1]], lv: [14, 15], n: 3, pack: [0.4, 0.4, 0.2] },
+    { l: 2, x0: 0, z0: 0, x1: 24, z1: 24, species: [['kamishibai', 2], ['tsumiking', 1]], lv: [15, 16], n: 3, pack: [0.4, 0.4, 0.2] },
+    { l: 3, x0: 0, z0: 0, x1: 24, z1: 24, species: [['tsumiking', 2], ['zenmainu', 2]], lv: [15, 17], n: 3, pack: [0.4, 0.4, 0.2], cond: 'beat' },
+    { l: 4, x0: 0, z0: 0, x1: 24, z1: 24, species: [['tsumiking', 2], ['kamishibai', 2], ['rousokun', 1]], lv: [16, 18], n: 3, pack: [0.3, 0.45, 0.25] }
   );
   return b.out();
 }

@@ -148,11 +148,11 @@ const geo = forge.build({
   },
 });
 // geo: THREE.BufferGeometry(index つき・1体 = 1形状 = 1描画)
-//   属性 position / normal / color(素材の色, linear) / aMat(vec4: スロット 0体 1差し色 2目, 素材, ★, きらり) / aPart(vec4: パーツ内の位置, 場所 0胴 1頭 2背中 3しっぽ)
+//   属性 position / normal / color(素材の色, linear) / aMat(vec4: スロット 0体 1差し色 2目 3光る, 素材, ★, きらり + 2×模様) / aPart(vec4: パーツ内の位置, 場所 0胴 1頭 2背中 3しっぽ)
 //   geo.userData = { species, shiny, parts: {head, back, tail: 付けている種}, triangles, height, scale }
 //   原点 = 足もとの中心。+Z が正面、+Y が上。高さはだいたい 1。ぬし・ボスは userData.scale 倍で置く
 
-const mat = forge.material('A');          // 'A' つやソフビ / 'B' マット塗装。全員で1つを共有(同じ文字なら同じ物が返る)
+const mat = forge.material();             // A+ 案(docs/ART_BIBLE.md §1-1)。全員で1つを共有。前の material('A') も同じ物を返す
 scene.add(new THREE.Mesh(geo, mat));      // 戦闘・図鑑: 1体 1 Mesh
 
 const batch = forge.batch(mat, { max: 24 });   // フィールド: BatchedMesh 1つ = 全員で1描画
@@ -168,6 +168,8 @@ mat.userData.uniforms.uTime.value = t;    // (予約。今は使っていない)
 - 規格: 1体 ≤ `TRI_LIMIT`(4000)△。どのおさがりの組み合わせでも超えない(`tests/forge.test.mjs` で 20×20 を確かめる)
 - 影はふつうの `castShadow` / `receiveShadow` でよい(頂点を動かしていないので、影のマテリアルの差しかえは要らない)
 - 焼くのは「組み上がったとき」に1回(配合・スカウト・読みこみ時)。毎フレーム焼かない
+- 色: `palette(sp, shiny)` は data/monsters.json の color / accent / shiny。光る部品(glow)の色は `GLOW_COLOR`、部品の模様は `PART_PATTERN`。`BODY_ACCENT_AS_BODY`(胴の差し色を地の色で塗る種)、`WRAP_HEADS`(胴を包む頭を、ほかの型では縮める)
+- 質感の値は `STYLE`(A+)と `MAT_FINISH`(素材ごとのつや・あらさ)。`createMonsterMaterial(over)` で一部だけ変えて試せる
 
 ## ui(UI/演出班 — `src/ui/` `css/ui.css`)
 
@@ -318,7 +320,7 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
   "lampStart": 2,                      // ランプの森だけ(0 東 / 1 真上 / 2 西)
   "groundShade": [[x,z]…]【新: 森の飾りの木陰。歩く影とは関係ない。影の魔物の出現に使う】,
   "decor": [ { "type": "flowers|backyard", "l", "x0", "z0", "x1", "z1" } ]【新: 描画だけの飾り】,
-  "spawns": [ { "l", "x0", "z0", "x1", "z1", "species": [[id, 重み]…], "lv": [下, 上], "n", "cond"?: "evening|shadow|light|beat", "disc"?: 台の上に出す【新】 } ],
+  "spawns": [ { "l", "x0", "z0", "x1", "z1", "species": [[id, 重み]…], "lv": [下, 上], "n", "cond"?: "evening|shadow|light|beat", "disc"?: 台の上に出す【新】, "pack"?: [1体,2体,3体の割合]【新】 } ],
   "rares": [ { "id", "species", "l", "x", "z", "lv", "needs"?: ["tweezers"], "shinyRate"? } ],
   "entries": { "home": {l,x,z}, ... }, "entry": "home"
 }
@@ -402,3 +404,175 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
 | `checkArea(id)` | 合否(全部届く・詰みなし・ピンセットの印・EXPECT の約束) |
 | `replayPlan(area, plan)` | 手順を grid.js の規則で通しで遊ぶ(QA の通しプレイの台本に使える) |
 | 手順のファイル | `tools/solver/plans/<area>.json` = `{targets: {id: {ops, steps:[{walk:[l,x,z]}, {use:id}, {exit:id}, {reach:id}]}}}` |
+
+## field(diorama-builder — `src/field/field.js` `src/field/monsters.js`、three に依存しない)
+
+```js
+import { createField } from './field/field.js';
+const f = createField(area, {
+  state: save.areas[area.id],          // { gs, opened:[id], rares:{id:true} }。なければ新しく作る(持っていた物は元へ)
+  flags: save.flags, abilities: save.abilities, clock: save.clock,
+  rng,                                 // core/rng.js の rng か種の数字
+  beat: (ms) => 拍の番号,              // 音響班の拍。省くと仮の defaultBeat(120 BPM = 500ms ごと)
+  entry: 'south' | at: {l,x,z}, dir,   // 入る場所
+  monsters: true, respawnMs: 90000,
+});
+let ev = f.update(dtMs);               // 毎フレーム。出来事の配列
+```
+
+| 関数 | 中身 |
+|---|---|
+| `hold(dir, run)` / `release()` | 押し続けでその向きへ1マスずつ歩く。dir は grid の DIRS の番号(0 東 +x / 1 南 +z / 2 西 -x / 3 北 -z)。カメラの向きに合わせて変えるのは UI 側 |
+| `walkTo([l,x,z])` / `tapObject(id)` | タップした所まで自動で歩く(出口・ランプ台は行き先のときだけ通る)。物なら、いちばん近い調べられるマスまで歩いて調べる。人形に触れる・ランプ台に乗る・ふさがれると止まる。振り子は待つ |
+| `interact()` / `use(id)` | 目の前の物(乗る物は足もと)を調べる・話す・動かす / 指定の物(となりにいるとき。向きも変える) |
+| `update(ms)` | 歩く(1マス 歩き 220ms・走り 130ms)・人形が歩く・振り子に押し戻される・出なくなった人形が戻る |
+| `setClock(clock)` | 時刻。時間帯が変わると住人が `night` の位置へ(夜)・夕方の魔物が出る/消える |
+| `battleEnd(puppetId, 'win'\|'scout'\|'flee'\|'lose')` | 戦闘のあと。win/scout は消えて `respawnMs` のあいだ出ない(レアはもう出ない `state.rares`)、flee は2秒触れない、lose は置いていない物が戻り `lost` |
+| `leave()` / `leaveState()` | エリアを出る。セーブの `areas[id]` に入れる `{gs, opened, rares}`(`gs.held` は null、運んでいた物は 'home'、くぼみに置いた物は置いたまま) |
+| `pos()` `player` `puppets` `gs` `view` `busy` | 今の様子。`busy` = 'battle' / 'left' / null(止まっているあいだ update は何もしない)。`view` は住人を時間帯の位置に置いたエリア(grid の関数にはこれを渡す) |
+
+**出来事**(`{ t, ... }`。描画と UI がアニメにする。座標は `[l,x,z]`)
+
+| t | 項目 | いつ |
+|---|---|---|
+| move | from, to, dir, run, dur, h, ladder | 1マス歩いた |
+| turn | dir | 向きを変えた |
+| stairs | id, from, to, up | 階段で別の階へ |
+| bump | at, why: blocked/pendulum | 進めなかった |
+| fall | at, back | 光の当たる谷に落ちて、直前の足場へ |
+| pushed | from, to, why: pendulum/exitClosed/holding | 押し戻された |
+| wait | why | 自動で歩いていて、振り子を待っている |
+| walkStart / arrive / stop / noPath / tooFar | to, steps, then / at / why / to | 自動で歩く |
+| rotate | kind: disc/ring, id, to, by, player(いっしょに回った), puppets:[{id,from,to}], linked(歯車で回った輪) | 回転台・外周の床が90°回った |
+| gearHalf | socket, gp | 大きい歯車が半回転(相手の輪はまだ回らない) |
+| lamp | id, lamp, shadow:[マス番号] | ランプの向きが変わった(影の Set の中身) |
+| pick / place / flag | item, from / item, socket, flag / flag | ピンセットでつまんだ・置いた・旗が立つ(立てるのはゲーム) |
+| gimmickFail | id, msg | need-tweezers / hands-full / wrong-kind / standing … |
+| chest / chestEmpty | id, item, qty, book?, flag?, shelf? | 宝箱・棚(1回だけ。`state.opened`) |
+| talk | id, name, role, lines, face | 人と話す(face = 人がこちらを向く向き) |
+| read | id, text, book?, role?, locked? | 看板・本・家具 |
+| encounter | puppet, species, lv, count(群れの数 1〜3。spawns[].pack の割合), rule, first: 'player'(後ろから触れた=先制)/'enemy'(後ろから触れられた)/null, rare, rareId, shinyRate | 人形に触れた → 戦闘 |
+| boss / goal | id, species, lv, flag / id, flag, text | ぬし・ボス / つなぎ目・塔の文字盤 |
+| exit / exitClosed / say | id, to, entry, state / id, needFlag / key:'dropFirst' | 出口(state はセーブに入れる)/ 閉じている / 部品を置いてから |
+| spawn / despawn / puppetMove / puppetTurn | puppet / id, why / id, from, to, dir / id, dir | 人形 |
+| npcMove / period | id, from, to / tod | 住人の時間帯の移動 / 時間帯が変わった |
+| lost | state | 戦闘で負けた |
+
+人形の形: `{ id, sp, lv, l, x, z, dir, rule(出現の表の行), rare, rareId?, asleep? }`。レアは光る台座で眠る(動かない)。回転台・外周の床の上の人形は、台といっしょに回る(`rotate.puppets`)。
+
+## audio(sound-lab)
+
+`src/audio/audio.js`(ES モジュール。three に依存しない)。外部の音声ファイルは使わず、すべて WebAudio で合成する。
+
+```js
+import * as audio from './audio/audio.js';
+```
+
+### 起こす
+
+| 関数 | 説明 |
+|---|---|
+| `initAudio({ target = window })` | 起動時に1回呼ぶ。最初の `pointerdown` / `touchend` / `keydown` / `mousedown` で AudioContext を起こす。画面が裏に回ると止め、戻ると再開する |
+| `unlock()` → `Promise<boolean>` | 手で起こす(タップの処理の中から呼ぶ)。起きたら true |
+| `isUnlocked()` → boolean | |
+
+起こす前に `playBgm` を呼んでもよい。拍の時計はその時点から進み、タップ後は **同じ拍の位置から** 鳴りはじめる(振り子とずれない)。起こす前の `sfx` は何もしない(0 を返す)。
+
+### BGM
+
+| 関数 | 説明 |
+|---|---|
+| `playBgm(name, { fade = 1.2, restart = false })` | 曲を切りかえる。古い曲は `fade` 秒で消え、新しい曲は頭から入る(クロスフェード)。同じ曲なら何もしない(`restart:true` で頭から)。`name = null` で止める |
+| `stopBgm({ fade = 1.0 })` | 止める |
+| `currentBgm()` → name / null | |
+
+曲の名前(`SONG_NAMES`):
+
+| name | 場面 | BPM | 拍子 | ループ |
+|---|---|---:|---|---|
+| `title` | タイトル | 80 | 4/4 | 64拍 |
+| `workbench` | 作業台(エリアを選ぶ) | 88 | 4/4 | 64拍 |
+| `village` | ネジマキ村 | 92 | 4/4 | 64拍 |
+| `tsumiki` | つみき野 | 116 | 4/4 | 64拍 |
+| `forest` | ランプの森 | 70 | 4/4 | 64拍 |
+| `tower` | ゼンマイ時計塔 | 108 | 4/4 | 64拍(**4拍で振り子が1往復**) |
+| `battle` | ふつうの戦闘 | 152 | 4/4 | 前奏16拍 + 64拍 |
+| `nushi` | ぬし戦(カゲボウシ) | 138 | 4/4 | 前奏8拍 + 64拍 |
+| `boss` | ボス戦(トケイモリ) | 164 | 4/4 | 前奏16拍 + 64拍 |
+| `ending` | エンディング | 72 | 4/4 | 64拍 |
+
+エリアのデータの `bgm`(`data/areas/*.json`)は、この名前をそのまま使っている。戦闘から戻るときは `playBgm(area.bgm)`(曲は頭から)。
+
+### 拍(振り子の通路が使う)
+
+| 関数 | 返すもの |
+|---|---|
+| `beat()` | `{ song, bpm, beats, phase, beat, bar, beatInBar, beatsPerBar, secPerBeat, loopBeat }` |
+| `pendulum(period = 4, phase = 0)` | 周期 `period` 拍の中の位置 0..1。`phase` は拍でずらす |
+| `onBeat(fn)` → 外す関数 | 拍が変わるたびに `fn(beat())` を呼ぶ |
+| `cycle(beats, period, phase)` | `pendulum` の中身(純粋な関数) |
+
+- `beats` は曲の頭からの拍(小数、ループしても増えつづける)。`phase` は拍の中の位置 0..1。`loopBeat` は曲の中の位置
+- **耳に届いている拍**を返す(`outputLatency` を引いてある)。毎フレーム呼んでよい(軽い)
+- 曲がないときも 120 BPM の時計を返す(`song: null`)。止まらない
+- 画面が裏に回って AudioContext が止まると、拍の時計も止まる(戻ると続きから)
+- 時計塔の振り子(`docs/maps/tower.md`: `period: 4`、拍の 2/4 の間ふさがる)の例:
+
+```js
+const x = audio.pendulum(4, p.phase ?? 0);     // 0..1(4拍で1往復)
+const blocked = x >= 0.25 && x < 0.75;          // 2/4 の間ふさぐ
+const swing = Math.sin(x * Math.PI * 2);        // 振り子の見た目の角度 -1..1
+```
+
+### 効果音・ジングル
+
+| 関数 | 説明 |
+|---|---|
+| `sfx(name, opt)` → 長さ(秒) | 効果音。共通の opt: `vol`(0..1.5、既定 1)・`when`(何秒後) |
+| `jingle(name, { duck = 0.18 })` → 長さ(秒) | ジングル。鳴っている間 BGM を `duck` 倍に下げ、終わったら 0.8 秒で戻す。`sfx(name)` でも呼べる |
+| `jingleLength(name)` → 秒 | 演出のタイミング合わせ用(起こす前でも使える) |
+
+ジングル(`JINGLE_NAMES`): `victory`(勝利 2.4秒)・`scout`(スカウト成功 1.5秒)・`breed`(配合完成 2.75秒)・`levelup`(レベルアップ 1.17秒)。ジングルは BGM の音量に従う。勝利のときは `playBgm(null, { fade: 0.3 })` のあと `jingle('victory')` がよい。
+
+効果音(`SFX_NAMES`):
+
+| name | いつ | opt |
+|---|---|---|
+| `cursor` | カーソルが動く | |
+| `ok` | 決定 | |
+| `cancel` | キャンセル・もどる | |
+| `pickup` | ピンセットでつまむ | |
+| `place` | ピンセットで置けた(パチッ) | |
+| `roof` / `roofClose` | 屋根が開く / 閉じる | |
+| `step` | 足音 | `ground`: 地面の文字 `g p f k d s L c m r B`(grid.js の WALK)か名前 `grass path wood board dirt sand ladder shadow stone rug` |
+| `turntable` | 回転台が回る(ゴロゴロ・カタカタ・ゴトン) | `dur`: 回る秒数(既定 0.7)。最後の「ゴトン」が `dur` 秒後 |
+| `lamp` | ランプの角度が変わる | |
+| `tick` | 文字盤の針が進む(カチッ) | |
+| `gear` | 歯車がかみ合う | |
+| `kintsugi` | 金つぎが光る | |
+| `chest` | 宝箱を開ける | |
+| `hit` / `hitWeak` | ヒット(通常 / 弱点) | |
+| `miss` | はずれ | |
+| `faint` | 倒れる(パタン) | |
+| `heal` | 回復 | |
+| `fall` | 谷に落ちて前の足場にもどる | |
+| `door` | 扉 | |
+| `buy` | 買い物 | |
+| `alarm` | ぬしが現れる合図 | |
+
+足音は1歩ごとに `sfx('step', { ground: level.t[z * w + x] })`。
+
+### 音量(BGM と効果音を別々に5段階)
+
+| 関数 | 説明 |
+|---|---|
+| `setBgmLevel(n)` / `setSeLevel(n)` → 丸めた n | `n` は 0..4(0 = 消音、既定 3)。範囲外は丸める |
+| `getLevels()` → `{ bgm, se }` | |
+
+音量は `localStorage` の `diorama.audio.v1` に自分で保存する(セーブデータとは別。版を上げる必要なし)。
+
+### 測定・試聴用(ゲームでは使わない)
+
+- `renderSong(name, { secs, fromBeat, sampleRate })` / `renderSfx(name, opt, { secs })` → `AudioBuffer`(OfflineAudioContext。本番と同じ通り道)
+- `songInfo(name)` → `{ label, bpm, bpb, key, len, loopStart, scoring, once }`
+- 試聴ページ `tools/audio/listen.html`、測定 `node tools/audio/levels.mjs`、本物の AudioContext での確認 `node tools/audio/live_check.mjs`
