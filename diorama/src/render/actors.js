@@ -77,7 +77,22 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
   scene.add(player);
 
   const batch = forge ? forge.batch(material, { max }) : null;
-  if (batch) { batch.mesh.name = 'fieldMonsters'; scene.add(batch.mesh); }
+  if (batch) {
+    batch.mesh.name = 'fieldMonsters';
+    // フィールドの魔物は影の描画をしない(三角形が倍になるため)。かわりに足もとに丸い影の札を置く(1回の描画)
+    batch.mesh.castShadow = false;
+    scene.add(batch.mesh);
+  }
+  const blobTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 4, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, color: '#1c1830' }), max);
+  blobs.name = 'monsterBlobs'; blobs.count = 0; blobs.renderOrder = 2; blobs.frustumCulled = false;
+  if (batch) batch.mesh.add(blobs);
   const list = new Map(); // id → { geo, pos, yaw, s, hop, phase, h }
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 
@@ -89,6 +104,9 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
     _v.set(a.s * (1 + hop * 0.06), a.s * breath * (1 + hop * 0.1 - (a.hop > 0.9 ? 0.15 : 0)), a.s * (1 + hop * 0.06));
     _m.compose(new THREE.Vector3(a.pos.x, a.pos.y + hop * 0.25 * a.s, a.pos.z), _q, _v);
     batch.move(id, _m);
+    const bi = a.blob;
+    _m.compose(new THREE.Vector3(a.pos.x, a.pos.y + 0.02, a.pos.z), new THREE.Quaternion(), _v.set(a.s * 0.9 * (1 - hop * 0.3), 1, a.s * 0.9 * (1 - hop * 0.3)));
+    blobs.setMatrixAt(bi, _m); blobs.instanceMatrix.needsUpdate = true;
   }
 
   function spawn(species, { pos = new THREE.Vector3(), yaw = 0, shiny = false, osagari, boss = false, s } = {}) {
@@ -96,7 +114,7 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
     const geo = forge.build({ species, shiny, osagari });
     const sc = (s ?? scale) * (boss ? geo.userData.scale : 1);
     const id = batch.add(geo, new THREE.Matrix4());
-    list.set(id, { geo, pos: pos.clone(), yaw, s: sc, hop: 0, phase: Math.random() * 6.28, h: geo.userData.height });
+    list.set(id, { geo, pos: pos.clone(), yaw, s: sc, hop: 0, phase: Math.random() * 6.28, h: geo.userData.height, blob: blobs.count++ });
     write(id);
     return id;
   }
@@ -116,7 +134,15 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
     spawn, placeNPCs,
     move(id, pos, yaw, { hop = 0 } = {}) { const a = list.get(id); if (!a) return; a.pos.copy(pos); if (yaw !== undefined) a.yaw = yaw; a.hop = hop; write(id); },
     show(id, v) { batch?.show(id, v); },
-    remove(id) { if (!list.has(id)) return; batch.remove(id); list.get(id).geo.dispose(); list.delete(id); },
+    remove(id) {
+      if (!list.has(id)) return;
+      const a = list.get(id);
+      batch.remove(id); a.geo.dispose(); list.delete(id);
+      // 影の札は最後の1枚と入れかえて詰める
+      const lastI = blobs.count - 1;
+      for (const b of list.values()) if (b.blob === lastI) { b.blob = a.blob; write([...list].find(([, v]) => v === b)[0]); }
+      blobs.count = lastI;
+    },
     headOf(id, out = new THREE.Vector3()) { const a = list.get(id); return a ? out.set(a.pos.x, a.pos.y + a.h * a.s, a.pos.z) : out; },
     walkPose(mesh, t) {
       const hop = Math.sin(t * Math.PI);

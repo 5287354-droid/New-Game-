@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="icon" href="data:,">
+<title>render アダプター + field の試し</title>
+<style>html,body{margin:0;height:100%;background:#2a211c;overflow:hidden}canvas{display:block;width:100vw;height:100vh}
+#log{position:fixed;left:8px;bottom:8px;background:#f4f1ea;border:2px solid #1a1714;border-radius:3px;font:700 11px/1.4 sans-serif;padding:4px 8px;max-width:60vw}</style>
+<script type="importmap">{ "imports": { "three": "../../vendor/three/three.module.js", "three/addons/": "../../vendor/three/addons/" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="log">矢印: 歩く / Z: 調べる / Q・E: 回す / クリック: そこへ歩く</div>
+<script type="module">
+// src/render/view.js(アダプター)を src/field/field.js にそのままつなぐ例。ゲーム本体のつなぎ方の見本
+import { createView } from '../../src/render/view.js';
+import { createField } from '../../src/field/field.js';
+import { createForge } from '../../src/forge/forge.js';
+
+const params = new URLSearchParams(location.search);
+const areaId = params.get('area') || 'village';
+const [area, monsters] = await Promise.all([fetch(`../../data/areas/${areaId}.json`).then((r) => r.json()), fetch('../../data/monsters.json').then((r) => r.json())]);
+let forge = null;
+try { forge = await createForge({ url: '../../assets/models/parts.glb', monsters }); } catch (e) { console.warn(e); }
+const view = createView({ canvas: document.getElementById('c'), forge, quality: params.get('q') || 'mid' });
+const field = createField(area, { abilities: { tweezers: true }, monsters: true, rng: 7 });
+view.setArea(area, { gs: field.gs, player: field.pos(), dir: field.player.dir, puppets: field.puppets, objects: field.view.objects });
+addEventListener('resize', () => view.resize());
+
+const log = document.getElementById('log');
+const KEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+let pending = [];
+addEventListener('keydown', (e) => {
+  if (KEY[e.key]) { pending.push(...field.hold(view.dirFor(KEY[e.key]), e.shiftKey)); e.preventDefault(); }
+  if (e.key === 'z' || e.key === 'Enter') pending.push(...field.interact());
+  if (e.key === 'q') view.rotate(-1);
+  if (e.key === 'e') view.rotate(1);
+});
+addEventListener('keyup', (e) => { if (KEY[e.key]) pending.push(...field.release()); });
+document.getElementById('c').addEventListener('click', (e) => { const c = view.pick(e.clientX, e.clientY); if (c) pending.push(...field.walkTo(c)); });
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(100, now - last); last = now;
+  const ev = [...pending, ...field.update(dt)];
+  pending = [];
+  view.events(ev, field);
+  for (const e of ev) if (!['move', 'puppetMove', 'puppetTurn', 'turn'].includes(e.t)) log.textContent = JSON.stringify(e).slice(0, 140);
+  if (ev.some((e) => e.t === 'encounter' || e.t === 'boss')) { log.textContent += ' → 戦闘(試し: すぐ終える)'; const id = ev.find((e) => e.t === 'encounter')?.puppet; setTimeout(() => view.events(field.battleEnd(id, 'flee'), field), 300); }
+  view.frame(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__view = { view, field, push: (evs) => pending.push(...evs), ready: true };
+</script>
+</body>
+</html>
