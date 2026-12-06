@@ -22,21 +22,11 @@ export const SPECIES_SCALE = { kageboushi: 1.35, tokeimori: 1.6 };
 
 const EYE_BASE = '#0d1424';
 
-// art-director の判定(docs/ART_REVIEW.md 第1回)で変えた色。data/monsters.json(game-designer の持ち場)に
-// 移したら、ここから消す。ここにある値が monsters.json より優先される
-export const COLOR_FIX = {
-  koroishi: { accent: '#d9893a', shiny: '#7fb0c8' },          // こけ → 橙の地衣(草に溶けない)/ きらりは明るさだけでなく色相も
-  watabou: { shiny: '#f2b6c6' },                                // 紫は影の予約色 → 桜色
-  matchbo: { color: '#efe3c8', accent: '#c8462c' },             // 肌色 → 白木のマッチ軸
-  jarihebi: { color: '#a89c86', accent: '#9a5a3c' },            // 灰の連なり → 黄土 + 赤さびの玉砂利
-  felton: { color: '#e0806a', accent: '#3a6ea5', shiny: '#8fc7d8' }, // 草に溶ける緑 → 珊瑚色 + 藍の糸
-  rousokun: { color: '#c8462c', accent: '#f2d27a', shiny: '#5f9fd8' }, // 白いロウ → 朱の和ろうそく + 金の絵付け
-  tsumiking: { color: '#d8cbb0', accent: '#d9a32a' },           // チーズに見える黄 → 石の積み木の生成り + 金の冠
-  haribote: { shiny: '#a9cde8' },                               // 生成り→白は見分けられない → 空色
-  hibachineko: { color: '#b8764a', accent: '#3a3330' },         // 黒猫+橙 → 素焼きの土色 + 墨
-  nuihebi: { color: '#e8dcc4', accent: '#c8462c' },             // 紫+黄 → 生成りの木綿 + 赤いギンガム
-  kageboushi: { accent: '#6a4fa8' },                            // マントの裏地 すみれ
-};
+// 胴の差し色のスロットを、地の色で塗る種(コロイシ: 石の下の足を目立たせない。ART_REVIEW 第2回)
+export const BODY_ACCENT_AS_BODY = { koroishi: true };
+// 胴を包む大きな頭: 生まれの型(home)以外の胴におさがりでつくときは、外接球の半径を radius まで縮める
+// (ART_BIBLE §1-7「大きさを変えない」の例外。ART_REVIEW 第2回)
+export const WRAP_HEADS = { koroishi: { home: 'maru', radius: 0.32 } };
 // 光る部品(glow スロット)の色。炎は外が橙・内が黄の2段(シェーダー)
 export const GLOW_COLOR = { default: '#ff6a1a', hotarubin: '#f2e36a', hibachineko: '#ff4a1a' };
 // 部品の模様(aMat.w に 2×模様 を足す): 1 ギンガム / 2 紙芝居の絵 / 3 和ろうそくの絵付けの花
@@ -81,7 +71,7 @@ export function partsFromScene(scene) {
 
 // ------------------------------------------------------------------ 色
 const _c = new THREE.Color(), _hsl = {};
-const col = (sp, k) => (COLOR_FIX[sp.id] && COLOR_FIX[sp.id][k]) || sp[k];
+const col = (sp, k) => sp[k];
 function shinyAccent(sp) {
   // きらりの差し色: 生まれつきの差し色を、色相を回して少し明るく
   _c.set(col(sp, 'accent')).getHSL(_hsl);
@@ -94,6 +84,16 @@ export function palette(sp, shiny = false) {
     eye: new THREE.Color(EYE_BASE),
     glow: new THREE.Color(GLOW_COLOR[sp.id] || GLOW_COLOR.default),
   };
+}
+
+// パーツの外接球の半径(つなぎ目から一番遠い頂点まで)
+const _radius = new Map();
+function partRadius(lib, name) {
+  if (_radius.has(name)) return _radius.get(name);
+  let r = 0;
+  for (const p of lib.parts[name] || []) { const P = p.geo.attributes.position; for (let i = 0; i < P.count; i++) r = Math.max(r, Math.hypot(P.getX(i), P.getY(i), P.getZ(i))); }
+  _radius.set(name, r || 1);
+  return r || 1;
 }
 
 // osagari の指定を正規化: 'tsumiking' または { from:'tsumiking', star:1..3, shinyFrom:'種id' }
@@ -117,7 +117,8 @@ export function buildMonster(lib, speciesById, spec) {
   const sock = lib.sockets[sp.body];
   if (!sock) throw new Error('forge: 胴のソケットがない ' + sp.body);
   const list = [];   // [{pieces, offset, kind, colors, star, shiny}]
-  list.push({ name: 'body_' + sp.body, offset: new THREE.Vector3(), kind: 0, colors: own, star: 0, shiny: !!spec.shiny });
+  const bodyColors = BODY_ACCENT_AS_BODY[sp.id] ? { ...own, accent: own.body } : own;
+  list.push({ name: 'body_' + sp.body, offset: new THREE.Vector3(), kind: 0, colors: bodyColors, star: 0, shiny: !!spec.shiny, scale: 1 });
   const used = { head: sp.id, back: sp.id, tail: sp.id };
   for (const place of PLACES) {
     const o = normOsagari(spec.osagari?.[place]);
@@ -130,7 +131,10 @@ export function buildMonster(lib, speciesById, spec) {
       colors = { ...colors, glow: palette(speciesById[from]).glow };
     }
     used[place] = from;
-    list.push({ name: `${place}_${from}`, offset: sock[place], kind: PART_KINDS[place], colors, star, shiny, pattern: PART_PATTERN[`${place}_${from}`] });
+    let scale = 1;
+    const wrap = place === 'head' && WRAP_HEADS[from];
+    if (wrap && wrap.home !== sp.body) scale = wrap.radius / partRadius(lib, `head_${from}`);
+    list.push({ name: `${place}_${from}`, offset: sock[place], kind: PART_KINDS[place], colors, star, shiny, pattern: PART_PATTERN[`${place}_${from}`], scale });
   }
   // 数える
   let nv = 0, ni = 0;
@@ -152,7 +156,7 @@ export function buildMonster(lib, speciesById, spec) {
       const pat = (it.pattern && it.pattern[slotName[p.slot]]) || 0;
       for (let i = 0; i < n; i++) {
         const k = (v0 + i) * 3, q = (v0 + i) * 4;
-        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        const x = P.getX(i) * it.scale, y = P.getY(i) * it.scale, z = P.getZ(i) * it.scale;
         pos[k] = x + it.offset.x; pos[k + 1] = y + it.offset.y; pos[k + 2] = z + it.offset.z;
         nor[k] = N.getX(i); nor[k + 1] = N.getY(i); nor[k + 2] = N.getZ(i);
         col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;

@@ -2,7 +2,7 @@
 //   cd diorama && python3 -m http.server 8103 &
 //   node tools/forge_shots/shoot.cjs                 # 全部
 //   node tools/forge_shots/shoot.cjs nejiko,field    # 名前で絞りこみ
-// 直す前の版は git の a6264f1(第1回の判定に出した版)の parts.glb と forge.js を /before/ に出して撮る。
+// 直す前の版は git の 77b5920(第2回の判定に出した版)の parts.glb と forge.js を /before/ に出して撮る。
 // 数字は docs/shots/forge_stats.json に残す。
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -11,7 +11,7 @@ const path = require('path');
 
 const BASE = process.env.BASE || 'http://localhost:8103/tools/forge_shots/shots.html';
 const OUT = path.join(__dirname, '../../docs/shots');
-const BEFORE_REV = process.env.BEFORE_REV || 'a6264f1';
+const BEFORE_REV = process.env.BEFORE_REV || '77b5920';   // 第2回の判定に出した版
 
 // 試作3体(第1回と同じ5行)
 const TRIAL = {
@@ -59,24 +59,18 @@ const OSA = {
 };
 const NAMES = {};
 
-// 直す前と後(ART_REVIEW 第1回で「直す」「作り直し」の種 + きらりだけ直した種)
+// 直す前と後(ART_REVIEW 第2回で「直す」の2体 + 型の胴とおさがりのはまり方)
 const COMPARE = [
-  { species: 'nejiko', note: '鍵を輪2つ → 平たい8の字の板を真後ろへ(真横で一番大きい)' },
-  { species: 'perari', note: '雪だるま → 1つのしずくの胴。紙は折り目の面を見せる(シェーダー)。しっぽは浮き輪 → ねじれた紙のリボン' },
-  { species: 'inky', note: '首の細いびん → 横に広い四角いインク壺 + コルク。背中のかたまり → ななめに刺さったつけペン' },
-  { species: 'koroishi', note: 'キノコ → 胴にめりこむ平たい楕円の河原石(目は前で埋める)。こけ → 橙の地衣' },
-  { species: 'matchbo', note: '作り直し: 赤い円すい → だ円のマッチの頭 + なびく2段の炎(発光)。肌色 → 白木。かま首の胴' },
-  { species: 'jarihebi', note: '作り直し: 灰の玉の連なり + とげ → 黄土と赤さびの玉砂利、こての三角の頭、しっぽの砂利の山' },
-  { species: 'felton', note: '緑 → 珊瑚色。触角のぽんぽん → 頭に直接つく毛玉。ぬい針を長く + 胴に1周の糸' },
-  { species: 'hotarubin', note: '太いびん → 細長いびん + 長い首。びんの下の水が光る(発光)。しっぽの玉も光る' },
-  { species: 'rousokun', note: '白いロウ → 朱の和ろうそく(上が広い)+ 絵付けの花。炎は2段の発光' },
-  { species: 'tsumiking', note: '黄色 → 石の生成り。頭を大小2つの積み木(上は 45°)に、冠は金' },
-  { species: 'hibachineko', note: '黒猫+橙 → 素焼きの土色 + 墨のひげ。火鉢 = 口の広い鉢 + 光る炭 + 火箸' },
-  { species: 'nuihebi', note: '紫+黄 → 生成りの木綿 + 赤いギンガムの当て布。かま首の胴' },
-  { species: 'burikishi', note: '円すいの羽かざり → 後ろへなびく扇の板3枚' },
-  { species: 'kageboushi', note: 'つば 1.0 → 0.78(肩幅の 1.3 倍)、帽子を後ろへ 15°。マントの裏地すみれ' },
-  { species: 'watabou', shiny: true, note: 'きらり 薄紫 → 桜色(紫は影の予約色)' },
-  { species: 'haribote', shiny: true, note: 'きらり 白 → 空色(64px で通常と見分ける)' },
+  { species: 'koroishi', note: '橙の足2つ + まるい玉 → 足は石の色で石の下へ。地衣は石の上と横のまだら。石を横に平たく' },
+  { species: 'koroishi', shiny: true, label: '04 コロイシ(きらり)', note: '青い玉 + 水色の足 → 足は石の色。まだらは差し色' },
+  { species: 'nuihebi', note: '差し色 朱(マッチボウと同じ値)→ 藍のギンガム #2f5d8a' },
+  { species: 'matchbo', note: '(くらべる相手)マッチボウは変えていない' },
+  { species: 'inky', label: 'インキー + ひょうし木 ★3', spec: { osagari: { head: { from: 'kamishibai', star: 3 } } }, note: 'しずくの胴の先がとがって出る → 上が平らな首(半径 0.13)で終わる' },
+  { species: 'perari', label: 'ペラリ + つみきの冠', spec: { osagari: { head: 'tsumiking' } }, note: 'しずくの胴の首(ほかの頭でも)' },
+  { species: 'jarihebi', label: 'ジャリヘビ + 河原石 ★1', spec: { osagari: { head: 'koroishi' } }, note: '石の頭が胴を埋める → まる以外の胴では外接球の半径 0.32 まで縮める' },
+  { species: 'zenmainu', label: 'ゼンマイヌ + 河原石 ★1', spec: { osagari: { head: 'koroishi' } }, note: '四つ足でも同じ(縮める)' },
+  { species: 'nuihebi', label: 'ヌイヘビ + ぬい針 ★1', spec: { osagari: { back: 'felton' } }, note: '胴を回る糸の輪がへびで浮く → 針の根もとに3巻きの糸の束' },
+  { species: 'felton', note: 'フェルトン本体: 胴の糸の輪 → 針の根もとの糸の束' },
 ];
 
 (async () => {
@@ -127,15 +121,16 @@ const COMPARE = [
   if (want('forge_silhouette_64')) {
     const r = await p.evaluate(() => window.__shots.silhouettes({}));
     save('forge_silhouette_64.png', r.url);
-    stats.iou = r.pairs.map((x) => ({ pair: `${x.an}/${x.bn}`, front: +x.iou[0].toFixed(3), side: +x.iou[1].toFixed(3), top: +x.iou[2].toFixed(3), over: x.max > 0.75 }));
+    const row = (x) => ({ pair: `${x.an}/${x.bn}`, front: +x.iou[0].toFixed(3), side: +x.iou[1].toFixed(3), top: +x.iou[2].toFixed(3), over: x.max > 0.75 });
+    stats.iou = r.pairs.map(row);
+    stats.iouCross10 = r.cross.map(row);
   }
   for (const [kind, which] of [['grass', 'after'], ['clay', 'after'], ['grass', 'before']]) {
     const id = `forge_field_${which === 'before' ? 'before' : 'Aplus'}_${kind}`;
     if (want(id)) save(id + '.png', (await p.evaluate(([kind, which]) => window.__shots.field({ kind, which }), [kind, which])).url);
   }
   if (want('forge_compare')) {
-    save('forge_compare_1.png', (await p.evaluate((rows) => window.__shots.compare({ rows, title: '直す前 → 直した後(1/2)' }), COMPARE.slice(0, 8))).url);
-    save('forge_compare_2.png', (await p.evaluate((rows) => window.__shots.compare({ rows, title: '直す前 → 直した後(2/2)' }), COMPARE.slice(8))).url);
+    save('forge_compare_r3.png', (await p.evaluate((rows) => window.__shots.compare({ rows, title: '第2回の版 → 第3回の版(直した5件)' }), COMPARE)).url);
   }
   if (want('tris')) stats.triangles = await p.evaluate(() => window.__shots.triTable());
   stats.errors = errors;
