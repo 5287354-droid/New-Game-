@@ -12,6 +12,7 @@
 //   高: 中 + SSAO 近似(深度8点)・ピクセル比 ≤2
 import * as THREE from 'three';
 import { createTiltShift } from './tiltshift.js';
+import { SHARED } from './materials.js';
 
 export const QUALITY = {
   low: { pr: 1, shadowType: THREE.PCFShadowMap, shadowSize: 1024, post: false, ao: false, label: '低' },
@@ -46,7 +47,7 @@ export function createRenderer(canvas) {
   sc.left = -22; sc.right = 22; sc.top = 22; sc.bottom = -22; sc.near = 1; sc.far = 120;
   scene.add(sun, sun.target);
   // 手前右からの、青みのある弱い補助光(影なし)。カメラ側を向いた壁が沈みすぎないように
-  const fill = new THREE.DirectionalLight('#c4d8ff', 0.55);
+  const fill = new THREE.DirectionalLight('#c4d8ff', 0.38);
   fill.position.set(0.5, 0.7, 0.9);
   scene.add(fill);
 
@@ -61,6 +62,7 @@ export function createRenderer(canvas) {
     renderer.setPixelRatio(pixelRatio());
     renderer.setSize(w, h, false);
     post.setSize(w, h, pixelRatio());
+    SHARED.uPR.value = pixelRatio();
   }
 
   function setQuality(name) {
@@ -85,13 +87,40 @@ export function createRenderer(canvas) {
     const texel = (sc.right - sc.left) / sun.shadow.mapSize.x;
     _t.set(Math.round(target.x / texel) * texel, 0, Math.round(target.z / texel) * texel);
     sun.target.position.copy(_t);
-    sun.position.copy(_t).addScaledVector(LIGHT_DIR, 60);
+    sun.position.copy(_t).addScaledVector(lightNow, 60);
+  }
+
+  // 主光の向き(ランプの森で卓上ランプの角度を変える)と、時刻の色。どちらもなめらかに移る
+  const lightNow = LIGHT_DIR.clone(), lightGoal = LIGHT_DIR.clone();
+  const colNow = new THREE.Color('#fff1dc'), colGoal = colNow.clone();
+  let intNow = 2.6, intGoal = 2.6;
+  function setLightDir(v, snap = false) { lightGoal.copy(v).normalize(); if (snap) lightNow.copy(lightGoal); }
+  const TIMES = {
+    morning: ['#ffe9d0', 2.3], day: ['#fff1dc', 2.6], evening: ['#ffc58f', 2.0], night: ['#a9b8ff', 0.9],
+  };
+  function setTimeOfDay(name, snap = false) {
+    const t = TIMES[name] || TIMES.day;
+    colGoal.set(t[0]); intGoal = t[1];
+    if (snap) { colNow.copy(colGoal); intNow = intGoal; }
+  }
+  let lastT = 0;
+  function stepLight() {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - (lastT || now)) / 1000); lastT = now;
+    const a = 1 - Math.exp(-dt * 3.5);
+    lightNow.lerp(lightGoal, a).normalize();
+    colNow.lerp(colGoal, a); intNow += (intGoal - intNow) * a;
+    sun.color.copy(colNow); sun.intensity = intNow;
   }
 
   const _f = new THREE.Vector3();
   let last = { calls: 0, triangles: 0 };
   function render(camera, o = {}) {
     renderer.info.reset();
+    stepLight();
+    // 影の範囲(半径)。戦闘の場では狭くして、影の描画を減らし、解像度を上げる
+    const sr = o.shadowRadius ?? 22;
+    if (sc.right !== sr) { sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.updateProjectionMatrix(); }
     if (o.target) {
       followLight(o.target);
       // 補助光はカメラの少し右から(カメラを回してもついてくる)
@@ -132,7 +161,8 @@ export function createRenderer(canvas) {
   setQuality('mid');
   return {
     renderer, scene, sun, hemi, fill, post,
-    resize, setQuality, render, autoQuality,
+    resize, setQuality, render, autoQuality, setLightDir, setTimeOfDay,
+    lightDir: () => lightNow,
     get quality() { return q; },
     stats: () => last,
     size: () => ({ w: cssW, h: cssH }),

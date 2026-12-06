@@ -14,3 +14,6 @@
 - [済 → docs/BALANCE.md](engineer → balancer)DESIGN §4 の式のままだと戦闘が1〜3ターンで終わる。弱点+素材ぞろいの魔法が一撃級(ロウソクン Lv10 ひのこ → ペラリ Lv10 に 97/57、コロイシ Lv4 ころがる → ネジコ Lv5 に 55/47)。`node tools/sim/battle_sim.mjs --preset all` の結果: カゲボウシ Lv14 配合あり 勝率31%・配合なし 0%、トケイモリ Lv20 1%。ぬしの手下・倍率・威力の見直しを
 - (balancer → engineer / diorama-builder)最初の1体の Lv を 5 に、野生の群れの数を 1〜3体(つみき野の入口は1体だけ)にしてほしい。割合と出現 Lv の案は docs/BALANCE.md §5(areas は作り直し中なので balancer は直していない)
 - (balancer → engineer)式の形の案(変えていない): ①野生の敵の AI を「期待ダメージ最大を7割」→5割に ② A²÷(A+D) はまもりが高い相手に弱い攻撃役が何もできない形。A×A÷(A+2D)×3 などを検討 ③回復わざが終盤に強すぎたら TUNE.healDiv 40→60。くわしくは docs/BALANCE.md §6
+- [済 → grid.js が正。INTERFACES の audio の例を `x < 0.5` に直し、grid.pendulumPose を足した。src/audio のコードは変更不要(cycle < 0.5 が grid と同じ)。tests/pendulum.test.mjs](tech-artist → sound-lab / diorama-builder)振り子の「ふさぐ拍」が2つある: grid.pendulumBlocks は `(beat+phase)%period < period/2`、INTERFACES の audio の例は `0.25 ≤ pendulum() < 0.75`。描画は grid に合わせた。どちらかにそろえてほしい
+- (tech-artist → art-director)主人公「見習いの人形」(src/render/actors.js)・影の橋のすみれ色・積み木の原色・戦闘の台の上面の判定を(RECON_RENDER の「待ちの項目」)
+- (tech-artist → engineer)src/main.js からは src/render/view.js の createView だけを呼べばよい。field とのつなぎ方は tools/proto/view.html

@@ -52,9 +52,17 @@ export function mulberry(a) {
   };
 }
 
+// すべての塗り素材で共有する uniform(ピクセル比 = 断面の斜線の間隔に使う)
+export const SHARED = { uPR: { value: 1 } };
+
 const VERT_HEAD = /* glsl */`
 varying vec3 vWPos;
+varying vec3 vLPos;
 uniform sampler2D tPaint;
+#ifdef DIO_PAT
+attribute float aPat;
+varying float vPat;
+#endif
 #ifdef DIO_CUT
 attribute float aCut;
 varying float vCut;
@@ -66,8 +74,12 @@ const VERT_BODY = /* glsl */`
   #ifdef USE_INSTANCING
     dioW = instanceMatrix * dioW;
   #endif
+  vLPos = dioW.xyz;          // メッシュの中での位置(回る台の上でも模様が流れない)
   dioW = modelMatrix * dioW;
   vWPos = dioW.xyz;
+  #ifdef DIO_PAT
+    vPat = aPat;
+  #endif
   #ifdef DIO_CUT
     vCut = aCut;
   #endif
@@ -75,8 +87,14 @@ const VERT_BODY = /* glsl */`
 `;
 const FRAG_HEAD = /* glsl */`
 varying vec3 vWPos;
+varying vec3 vLPos;
 uniform sampler2D tPaint;
 uniform float uPaintAmt;
+uniform float uPR;
+#ifdef DIO_PAT
+varying float vPat;
+float dioHash(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
+#endif
 uniform vec3 uSection;
 #ifdef DIO_CUT
 varying float vCut;
@@ -89,20 +107,49 @@ const FRAG_CUT = /* glsl */`
 `;
 const FRAG_PAINT = /* glsl */`
 {
-  vec2 pu = vWPos.xz + vec2(vWPos.y * 0.71, -vWPos.y * 0.53);
+  vec2 pu = vLPos.xz + vec2(vLPos.y * 0.71, -vLPos.y * 0.53);
   vec4 n1 = texture2D(tPaint, pu * 0.11);
   vec4 n2 = texture2D(tPaint, pu * 0.9 + 0.37);
   float m = (n1.r - 0.5) * 0.9 + (n2.g - 0.5) * 0.55 + (n2.b > 0.99 ? -0.25 : 0.0);
   diffuseColor.rgb *= 1.0 + m * uPaintAmt;
 }
+#ifdef DIO_PAT
+if (vPat > 0.5) {
+  vec2 q = vLPos.xz + 0.5;            // マスの角が整数
+  float shade = 1.0;
+  if (vPat < 1.5) {
+    // 石畳: 1×1 と 2×1 の石、段ごとに半マスずらす。継ぎ目は −15% の線(点なし)
+    float row = floor(q.y);
+    float sx = q.x + mod(row, 2.0) * 0.5;
+    float i = floor(sx), fx = fract(sx), fy = fract(q.y);
+    float gone0 = (mod(i, 2.0) > 0.5 && dioHash(vec2(floor(i * 0.5), row)) < 0.45) ? 1.0 : 0.0;
+    float gone1 = (mod(i + 1.0, 2.0) > 0.5 && dioHash(vec2(floor((i + 1.0) * 0.5), row)) < 0.45) ? 1.0 : 0.0;
+    float w = 0.035;
+    float lx = max((1.0 - gone0) * (1.0 - smoothstep(w * 0.5, w, fx)), (1.0 - gone1) * (1.0 - smoothstep(w * 0.5, w, 1.0 - fx)));
+    float ly = 1.0 - smoothstep(w * 0.5, w, min(fy, 1.0 - fy));
+    float stone = dioHash(vec2(floor((i + gone0) * 0.5 + i * (1.0 - gone0) * 0.37), row + 7.0));
+    shade = (0.965 + stone * 0.07) * (1.0 - 0.15 * max(lx, ly));
+  } else {
+    // 板の床: 幅 1/4 の板、長さ2で継ぎ目、段ごとにずらす
+    float row = floor(q.y * 4.0);
+    float bx = (q.x + dioHash(vec2(row, 3.0)) * 2.0) * 0.5;
+    float fx = fract(bx) * 2.0, fy = fract(q.y * 4.0) * 0.25;
+    float board = dioHash(vec2(floor(bx), row));
+    float line = max(1.0 - smoothstep(0.012, 0.024, min(fy, 0.25 - fy)), 1.0 - smoothstep(0.015, 0.03, min(fx, 2.0 - fx)));
+    shade = (0.94 + board * 0.12) * (1.0 - 0.22 * line);
+  }
+  diffuseColor.rgb *= shade;
+}
+#endif
 `;
 const FRAG_SECTION = /* glsl */`
 #ifdef DIO_CUT
 if (!gl_FrontFacing) {
-  // 断面: 生成りに、黒インクの斜線(説明書の断面図のハッチング)
-  float hz = mod(gl_FragCoord.x + gl_FragCoord.y, 9.0);
-  float ink = step(hz, 1.6);
-  gl_FragColor = vec4(mix(uSection, vec3(0.03, 0.025, 0.02), ink * 0.85), 1.0);
+  // 断面: 生成りに、黒インクの45°の斜線(説明書の断面図。間隔 4 CSS px・太さ 1.4 CSS px)
+  float period = 5.657 * uPR;
+  float hz = mod(gl_FragCoord.x + gl_FragCoord.y, period);
+  float ink = 1.0 - smoothstep(1.7 * uPR, 2.2 * uPR, hz);
+  gl_FragColor = vec4(mix(uSection, vec3(0.02, 0.018, 0.015), ink), 1.0);
 }
 #endif
 `;
@@ -110,7 +157,8 @@ if (!gl_FrontFacing) {
 function patch(shader, opts) {
   shader.uniforms.tPaint = { value: noiseTexture() };
   shader.uniforms.uPaintAmt = { value: opts.paintAmt ?? 0.35 };
-  shader.uniforms.uSection = { value: new THREE.Color(opts.section ?? '#efe3c8') };
+  shader.uniforms.uSection = { value: new THREE.Color(opts.section ?? '#f1e6cc') };
+  shader.uniforms.uPR = SHARED.uPR;
   shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_BODY);
   let fs = FRAG_HEAD + shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + FRAG_CUT);
   if (fs.includes('#include <map_fragment>') && !opts.depth) fs = fs.replace('#include <map_fragment>', '#include <map_fragment>\n' + FRAG_PAINT);
@@ -132,9 +180,11 @@ export function paint(opts = {}) {
     emissive: opts.emissive ?? 0x000000,
     emissiveIntensity: opts.emissiveIntensity ?? 1,
   });
-  if (opts.cut) m.defines = { DIO_CUT: '' };
+  m.defines = {};
+  if (opts.cut) m.defines.DIO_CUT = '';
+  if (opts.pattern) m.defines.DIO_PAT = '';
   m.onBeforeCompile = (s) => patch(s, opts);
-  m.customProgramCacheKey = () => 'paint' + (opts.cut ? 'C' : '') + (opts.section || '') + (opts.paintAmt ?? '');
+  m.customProgramCacheKey = () => 'paint' + (opts.cut ? 'C' : '') + (opts.pattern ? 'P' : '') + (opts.section || '') + (opts.paintAmt ?? '');
   m.userData.paintOpts = opts;
   return m;
 }

@@ -18,6 +18,7 @@ export function createCutaway() {
     attr.setUsage(THREE.DynamicDrawUsage);
     const cur = new Float32Array(n);
     for (let i = 0; i < n; i++) { cur[i] = items[i].top + 0.05; attr.array[i] = cur[i]; }
+    mesh.geometry = mesh.geometry.clone(); // 形を共有していても、切る高さはメッシュごと
     mesh.geometry.setAttribute('aCut', attr);
     const set = { mesh, items, attr, cur, hit: new Uint8Array(n) };
     sets.push(set);
@@ -25,14 +26,26 @@ export function createCutaway() {
   }
 
   // 1つの物が視線をふさぐか
+  const P = [0, 0];
   function occludes(it, u, slope, wasHit) {
-    const qx = it.x - E.x, qz = it.z - E.z;
+    let ix = it.x, iz = it.z;
+    if (it.ch) { worldOf(it.ch, ix, iz); ix = P[0]; iz = P[1]; }
+    const qx = ix - E.x, qz = iz - E.z;
     const along = qx * u.x + qz * u.y;
     if (along < 0.35 || along > 9) return false;
     const lat = Math.abs(qx * u.y - qz * u.x);
     const yRay = E.y + along * slope;
     const w = 1.05 + along * 0.16 + (wasHit ? 0.45 : 0);
     return lat < w && it.top > yRay - 0.35 - (wasHit ? 0.3 : 0);
+  }
+
+  // チャンク(回転台・外周の輪・持ち上げた2階)の中の物の、今の世界の位置
+  function worldOf(ch, x, z) {
+    if (ch.m) {
+      const a = ch.pivot.rotation.y, dx = x - ch.m.cx, dz = z - ch.m.cz;
+      P[0] = ch.m.cx + dx * Math.cos(a) + dz * Math.sin(a);
+      P[1] = ch.m.cz - dx * Math.sin(a) + dz * Math.cos(a);
+    } else { P[0] = x + ch.pivot.position.x; P[1] = z + ch.pivot.position.z; }
   }
 
   function update(dt, feet, camera, forced) {
@@ -46,7 +59,8 @@ export function createCutaway() {
       let dirty = false;
       for (let i = 0; i < s.items.length; i++) {
         const it = s.items[i];
-        const lift = it.lift || 0;
+        if (it.ch && !it.ch.pivot.parent.visible) continue;   // 隠した階
+        const lift = (it.ch ? it.ch.lift : 0) || it.lift || 0;
         const full = it.top + 0.05 + lift;
         if (lift > 0.01) {
           // 持ち上げて動かしている物(2階の分解図など)は切らない
