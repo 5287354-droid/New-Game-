@@ -44,13 +44,16 @@ export function createGame({ db, R, base = './' }) {
       let pressedChoice = false;
       while (!done) {
         await sleep(12);
-        if (o.choices && document.querySelector('.ui-dlg.is-choice') && !pressedChoice) {
+        const items = o.choices ? document.querySelectorAll('.ui-dlg.is-choice .ui-dlg__choices .ui-sel') : [];
+        if (items.length && !pressedChoice) {
+          // 選択肢は番号で直接えらぶ(マウスの位置でカーソルが動いても同じ結果になるように)
           pressedChoice = true;
           const n = g.debug.choices.length ? g.debug.choices.shift() : 0;
-          for (let i = 0; i < n; i++) UI.press('down');
-          await sleep(10);
+          (items[n] || items[0]).click();
+          continue;
         }
-        UI.press('a');
+        if (!o.choices) UI.press('a');
+        else if (!document.querySelector('.ui-dlg.is-choice')) UI.press('a');
       }
     }
     return p;
@@ -545,7 +548,7 @@ export function createGame({ db, R, base = './' }) {
       const cmds = {};
       const actors = b.field.ally.filter((k) => k && b.units[k].alive);
       if (!g.debug.auto && !(b.turn === 0 && b.first === 'enemy')) {
-        for (let i = 0; i < actors.length; i++) {
+        for (let i = 0; i < actors.length && !g.debug.auto; i++) {
           const key = actors[i];
           const r = await askOne(b, ui, key, i > 0);
           if (r === 'back') { i = Math.max(-1, i - 2); continue; }
@@ -592,7 +595,12 @@ export function createGame({ db, R, base = './' }) {
     });
     const items = av.items.map((id) => { const it = db.it(id); return { id, name: it.name, count: g.save.bag[id], target: it.hpAll ? 'all' : it.rev ? 'down' : it.scout || it.escape ? 'none' : 'ally' }; });
     const slot = slotOf(b, key);
-    const r = await ui.askCommand(slot, { skills, items, canScout: av.scout, canRun: av.run, canBack });
+    // おまかせ(デバッグの自動)に切りかわったら、コマンドの窓を閉じて自動で動く
+    let stop = false;
+    const toAuto = new Promise((res) => { const t = setInterval(() => { if (g.debug.auto || stop) { clearInterval(t); res({ cmd: 'auto' }); } }, 50); });
+    const r = await Promise.race([ui.askCommand(slot, { skills, items, canScout: av.scout, canRun: av.run, canBack }), toAuto]);
+    stop = true;
+    if (r.cmd === 'auto') ui.cancel();
     const tk = (t) => (t && t !== 'all' && /^[pf]\d$/.test(t) ? unitAt(b, t)?.key : undefined);
     switch (r.cmd) {
       case 'back': return 'back';

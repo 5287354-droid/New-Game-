@@ -55,7 +55,7 @@ async function battleByHand(page, who, name) {
   watch(page, '横');
   await page.goto(URL + '?nosw');
   await page.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
-  await D(page, () => localStorage.clear());
+  await D(page, () => { localStorage.clear(); window.__debug.game.R.setQuality('low'); });
   await page.waitForSelector('.ui-title', { timeout: 30000 });
   await shot(page, 'title_land');
 
@@ -65,6 +65,7 @@ async function battleByHand(page, who, name) {
   await shot(page, 'name_land');
   await D(page, () => window.__debug.auto(true, { speed: 8 }));
   await page.click('.ui-name button.ui-btn--ink');
+  await page.mouse.move(2, 2);
   await idle(page);
   let s = await status(page);
   expect(s.area === 'village' && s.flags.includes('wokeUp'), '自宅で目覚めた');
@@ -73,7 +74,7 @@ async function battleByHand(page, who, name) {
   // 親方から最初の1体(ネジコ)
   await D(page, () => { window.__debug.choices([0]); return window.__debug.talkTo('master'); });
   s = await status(page);
-  expect(s.flags.includes('gotStarter') && s.party.length === 1, '最初の1体: ' + s.party);
+  expect(s.flags.includes('gotStarter') && s.party.length === 1 && s.party[0].startsWith('nejiko'), '最初の1体: ' + s.party);
   // 村長 → つみき野がひらく
   await D(page, () => window.__debug.talkTo('chief'));
   s = await status(page);

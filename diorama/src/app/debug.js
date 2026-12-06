@@ -37,9 +37,11 @@ export function makeAppDebug(game) {
 
   // 1つの場所まで歩く(本物の walkTo。魔物に触れたら戦闘 → 自動なら勝ってから歩きなおす)
   async function walk(goal, tries = 25) {
+    const startArea = g.areaId;
     for (let i = 0; i < tries; i++) {
       await waitIdle();
-      if (!g.field) throw new Error('フィールドにいない');
+      if (!g.field) return 'left';
+      if (g.areaId !== startArea) return 'left'; // 出口でエリアを出た
       if (same(g.field.pos(), goal)) return true;
       let ev = g.field.walkTo(goal);
       if (ev[0]?.t === 'noPath') {
@@ -60,6 +62,7 @@ export function makeAppDebug(game) {
       await sleep(30);
     }
     await waitIdle();
+    if (!g.field || g.areaId !== startArea) return 'left';
     if (!same(g.field.pos(), goal)) throw new Error('着かない: ' + goal + ' いま ' + g.field.pos());
     return true;
   }

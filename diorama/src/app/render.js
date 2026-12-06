@@ -170,7 +170,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
         for (const s of ['head', 'back', 'tail']) { const p = mon.parts?.[s]; if (p) osagari[s] = { from: p.from, star: p.star, ...(p.shiny ? { shinyFrom: p.from } : {}) }; }
         const geo = forge.build({ species: mon.sp, shiny: !!mon.shiny, osagari });
         const mesh = new THREE.Mesh(geo, forgeMat);
-        const sc = (geo.userData.scale || 1) * 1.6;
+        const sc = (geo.userData.scale || 1) * 1.3;
         mesh.scale.setScalar(sc);
         mesh.castShadow = true;
         mesh.userData.h = (geo.userData.height || 1) * sc;
@@ -282,8 +282,8 @@ export async function createRenderAdapter(canvas, opts = {}) {
       st.time += dt;
       if (st.mode === 'battle') {
         const portrait = bCam.aspect < 1;
-        bCam.position.set(STAGE.x + Math.sin(st.time * 0.15) * 1.2, STAGE.y + (portrait ? 13 : 8.5), STAGE.z + (portrait ? 17 : 13));
-        bCam.lookAt(STAGE.x, STAGE.y + 0.6, STAGE.z - 0.3);
+        bCam.position.set(STAGE.x + Math.sin(st.time * 0.15) * 1.2, STAGE.y + (portrait ? 17 : 11), STAGE.z + (portrait ? 21 : 15));
+        bCam.lookAt(STAGE.x, STAGE.y + 0.4, STAGE.z - 1.0);
         for (const [, e] of st.battle.meshes) {
           e.hop = Math.max(0, e.hop - dt * 3); e.shake = Math.max(0, e.shake - dt * 4);
           e.mesh.position.copy(e.base);
