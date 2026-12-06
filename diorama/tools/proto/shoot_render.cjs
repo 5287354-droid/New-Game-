@@ -1,5 +1,6 @@
-// 描画の試作のスクショを撮り、renderer.info の数字を docs/shots/phase0_render_stats.json に残す。
-//   cd diorama && python3 -m http.server 8102 &   node tools/proto/shoot_render.cjs [名前の絞りこみ]
+// 描画の試作(Phase 2)のスクショを撮り、renderer.info(影の描画と後処理を含む1フレーム)を残す。
+//   cd diorama && python3 -m http.server 8102 &   node tools/proto/shoot_render.cjs [名前の一部,…]
+//   → docs/shots/p2_render_<名前>_<portrait|landscape>.png と docs/shots/p2_render_stats.json
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -7,44 +8,57 @@ const path = require('path');
 const BASE = process.env.BASE || 'http://localhost:8102/tools/proto/render.html';
 const OUT = path.join(__dirname, '../../docs/shots');
 const SIZES = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 } };
-// name, quality, at(l,x,z), 回転(Q/E の回数), 傾き [yaw, pitch]
+const d = 'window.__debug';
+// [名前, エリア, 画質, 始める場所, ページの中で順に実行する式, 待ち ms]
 const SHOTS = [
-  ['outside', 'mid', '0,19,16', 0, [0, 0]],
-  ['inside_home', 'mid', '0,5,6', 0, [0, 0]],
-  ['inside_chief_1f', 'mid', '0,33,25', 0, [0, 0]],
-  ['inside_chief_2f', 'mid', '1,33,24', 0, [0, 0]],
-  ['rotate_e', 'mid', '0,19,16', 1, [0, 0]],
-  ['rotate_tilt', 'mid', '0,12,15', -1, [-12, 10]],
-  ['behind_wall', 'mid', '0,33,1', 0, [0, 0]],
-  ['q_low', 'low', '0,19,16', 0, [0, 0]],
-  ['q_high', 'high', '0,19,16', 0, [0, 0]],
+  ['village_out', 'village', 'mid', '0,23,22', []],
+  ['village_in_attic', 'village', 'mid', '0,6,5', []],
+  ['village_in_chief', 'village', 'mid', '0,40,5', []],
+  ['village_section', 'village', 'mid', '0,9,6', [`window.__zoom = 0.42`, `${d}.tilt(-10, -8)`]],
+  ['village_rotate', 'village', 'mid', '0,30,22', [`${d}.rotate(1)`, `${d}.tilt(-12, 8)`]],
+  ['tsumiki_disc', 'tsumiki', 'mid', '0,30,31', [`${d}.use('D_h21_21')`, `${d}.use('D_h21_21')`]],
+  ['tsumiki_tweezers', 'tsumiki', 'mid', '0,30,45', [`${d}.hold('ts_block')`, `(() => { const s = ${d}.area.objects.find(o => o.type === 'socket' && o.kind === 'block'); return s ? ${d}.near(s.l, s.x, s.z) : ${d}.near(0, 31, 21); })()`]],
+  ['forest_lamp_east', 'forest', 'mid', '0,20,31', [`${d}.setGS(g => { g.lamp = 0; return g; }, true)`]],
+  ['forest_lamp_west', 'forest', 'mid', '0,12,41', [`${d}.setGS(g => { g.lamp = 2; return g; }, true)`]],
+  ['tower_1f_ring', 'tower', 'mid', '0,12,21', [`${d}.use('dial0')`, `${d}.snapGimmicks()`]],
+  ['tower_4f_pendulum', 'tower', 'mid', '3,12,2', [`${d}.hold('tw_gear_large')`, `${d}.near(3, 4, 7)`, `${d}.rotate(1)`]],
+  ['battle', 'village', 'mid', '0,23,23', [`${d}.startBattle()`]],
+  ['battle_hit', 'village', 'mid', '0,23,23', [`${d}.startBattle()`, `new Promise(r => setTimeout(r, 4500))`, `${d}.S.wobble('f1', 'head'); ${d}.S.fall('f2'); ${d}.S.hop('a0'); 1`], 900],
+  ['q_low', 'village', 'low', '0,23,22', []],
+  ['q_high', 'village', 'high', '0,23,22', []],
 ];
 
 (async () => {
   const filter = process.argv[2];
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const statsPath = path.join(OUT, 'phase0_render_stats.json');
+  const statsPath = path.join(OUT, 'p2_render_stats.json');
   const stats = fs.existsSync(statsPath) ? JSON.parse(fs.readFileSync(statsPath, 'utf8')) : {};
   for (const [orient, vp] of Object.entries(SIZES)) {
-    for (const [name, q, at, rot, tilt] of SHOTS) {
+    for (const [name, area, q, at, steps, wait] of SHOTS) {
       const id = `${name}_${orient}`;
       if (filter && !filter.split(',').some((f) => id.includes(f))) continue;
       const p = await b.newPage({ viewport: vp, deviceScaleFactor: 2 });
       p.on('pageerror', (e) => console.log('[err]', id, e.message));
-      await p.goto(`${BASE}?q=${q}&at=${at}`);
-      await p.waitForFunction(() => window.__debug?.ready, null, { timeout: 30000 });
-      await p.evaluate(([rot, tilt]) => { for (let i = 0; i < Math.abs(rot); i++) window.__debug.rotate(Math.sign(rot)); window.__debug.tilt(tilt[0], tilt[1]); }, [rot, tilt]);
-      await p.waitForTimeout(500);
+      await p.goto(`${BASE}?area=${area}&q=${q}&at=${at}`);
+      await p.waitForFunction(() => window.__debug?.ready, null, { timeout: 60000 });
+      for (const js of steps) await p.evaluate(js);
       await p.evaluate(() => window.__debug.snap());
-      await p.waitForTimeout(3500);   // 屋根・切り抜き・はがれる床の動きが落ち着くまで
-      const s = await p.evaluate(() => window.__debug.stats());
-      const file = `phase0_render_${id}.png`;
+      await p.waitForTimeout(wait ?? 4500);   // 屋根・切り抜き・回転・せり上がりが落ち着くまで
+      const s = await p.evaluate(() => ({ ...window.__debug.stats(), anchors: window.__debug.anchors() }));
+      const file = `p2_render_${id}.png`;
       await p.screenshot({ path: path.join(OUT, file) });
-      stats[id] = { file, quality: s.quality, triangles: s.triangles, calls: s.calls, geometries: s.geometries, textures: s.textures, programs: s.programs, open: s.open, player: s.player };
+      stats[id] = { file, area, quality: s.quality, triangles: s.triangles, calls: s.calls, geometries: s.geometries, textures: s.textures, programs: s.programs, open: s.open, player: s.player, battle: s.battle, anchors: Object.keys(s.anchors || {}).length };
       console.log(id, JSON.stringify(stats[id]));
       await p.close();
     }
   }
   fs.writeFileSync(statsPath, JSON.stringify(stats, null, 1));
   await b.close();
+  // 画像を 256 色にまとめて軽くする(python3 + PIL があれば)
+  try { require('child_process').execSync(`python3 -c "
+from PIL import Image;import glob
+for f in glob.glob('${OUT}/p2_render_*.png'):
+  im=Image.open(f)
+  if im.mode!='P': im.convert('RGB').quantize(256,method=Image.Quantize.MEDIANCUT,dither=Image.Dither.FLOYDSTEINBERG).save(f,optimize=True)
+"`); } catch (e) { console.log('PIL なし: 圧縮しない'); }
 })();

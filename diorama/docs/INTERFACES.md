@@ -576,3 +576,64 @@ const swing = Math.sin(x * Math.PI * 2);        // 振り子の見た目の角�
 - `renderSong(name, { secs, fromBeat, sampleRate })` / `renderSfx(name, opt, { secs })` → `AudioBuffer`(OfflineAudioContext。本番と同じ通り道)
 - `songInfo(name)` → `{ label, bpm, bpb, key, len, loopStart, scoring, once }`
 - 試聴ページ `tools/audio/listen.html`、測定 `node tools/audio/levels.mjs`、本物の AudioContext での確認 `node tools/audio/live_check.mjs`
+
+## render(tech-artist — `src/render/`)
+
+ゲーム本体は **`src/render/view.js` の `createView` 1つ** だけを呼ぶ(アダプター)。中の部品(renderer / camera / diorama / buildings / cutaway / gimmicks / actors / battlestage)は直接さわらなくてよい。つなぎ方の見本は `tools/proto/view.html`(field と view をそのままつないだ最小のページ)。
+
+```js
+import { createView } from './render/view.js';
+const view = createView({ canvas, forge, quality: 'mid' });   // forge = await createForge(...)。null でも動く(魔物・住人が出ない)
+await view.autoQuality();                                       // 最初の 2.5 秒の fps で 低/中/高 を決める(設定画面で変えるなら setQuality)
+
+// エリアに入る(読みこみ画面なし。前のエリアの形は捨てる)
+view.setArea(area, { gs: field.gs, player: field.pos(), dir: field.player.dir, puppets: field.puppets, objects: field.view.objects });
+
+// 毎フレーム: field の出来事をそのまま渡す → 描く
+const ev = field.update(dtMs);
+view.events(ev, field);                    // UI も同じ配列を読む
+view.frame(dtMs, { beat: audio.beat().beats });   // 振り子のゆれ(省略可。grid.pendulumBlocks と同じ拍の規則で見せる)
+addEventListener('resize', () => view.resize());
+```
+
+| 関数 | 中身 |
+|---|---|
+| `setArea(area, {gs, player, dir, puppets, objects})` | ジオラマ・建物・ギミック・人形・作業台を作る。`objects` に `field.view.objects` を渡すと、住人を時間帯の位置に置く |
+| `events(ev, field)` | field の出来事を見た目にする(下の表)。`field` は gs と主人公の位置を読むのに使う |
+| `frame(dtMs, {beat})` | 人形・ギミック・屋根・切り抜き・カメラを動かして描く |
+| `resize()` / `setQuality('low'\|'mid'\|'high')` / `autoQuality()` / `quality` | 画面の大きさ / 画質 |
+| `rotate(±1)` / `tilt(yaw, pitch)` | カメラを 90° 回す(Q/E・⟲⟳・2本指)/ ±15° 傾ける(ドラッグは view が自分で聞いている) |
+| `dirFor('up'\|'down'\|'left'\|'right')` | 画面の向き → field の dir 番号(カメラの向きに合わせる)。`field.hold(view.dirFor('up'), run)` |
+| `pick(clientX, clientY)` | タップした地面のマス `[l,x,z]`(なければ null)。`field.walkTo(view.pick(...))` |
+| `playerScreen()` / `puppetScreen(id)` / `npcScreen(id)` | 頭の上の画面の px `{x,y}`(吹き出し・「!」の位置) |
+| `setTimeOfDay('morning'\|'day'\|'evening'\|'night')` | 主光の色と強さ(field の `period` でも自動で変わる) |
+| `stats()` | `renderer.info` の数字 `{calls, triangles, geometries, textures, programs}`(影の描画と後処理を含む1フレーム) |
+| `battle.begin()` → Promise | 戦闘の場: 主人公の足もとから、そのエリアの丸い対戦台がせり上がる(0.9 秒、暗転なし)。フィールドの魔物はそのあいだ隠す |
+| `battle.place(key, geo, {side:'ally'\|'foe', slot:0\|1\|2})` | 人形を置く。slot 0・1 = 前列、2 = 後列。`geo = forge.build(...)`。key は UI と同じ(`a0`… / `f0`…) |
+| `battle.lunge(k, target)` / `hitStop(ms)` / `hop(k)` / `wobble(k, 'head'\|'back'\|'tail')` / `fall(k)` → Promise | 体当たり / ヒットストップ(UI の `fx.freeze(ms)` と同じ ms)/ ぽよんと跳ねる / 弱点でパーツが外れかけて戻る / パタンと横倒し |
+| `battle.swap(a, b)` / `battle.setSlot(k, slot)` → Promise | 前列・後列の入れかえ(はまりなおす動き。トケイモリ戦の台の回転にも使う) |
+| `battle.anchors()` | `{a0:{x,y}, f0:{x,y}, …}` 人形の頭の画面 px → そのまま `bt.setAnchors(view.battle.anchors())`(毎フレームでよい) |
+| `battle.end()` → Promise | 台が沈んでフィールドに戻る |
+
+### field の出来事 → 見た目
+
+| t | 見た目 |
+|---|---|
+| move | 主人公が `dur` ms で1マス進む(ぽよんと跳ねる。`ladder` は跳ねない) |
+| turn / talk(face) | 主人公 / 話した住人がその向きを向く |
+| stairs | 階段で移る。塔は今の階より上を隠す(`D.setViewLevel`) |
+| pushed / bump / fall | 押し戻される / その場でふるえる / 光の谷へ落ちて直前の足場へ戻る |
+| rotate | 回転台・外周の床が 0.75 秒で 90° 回る。`player` / `puppets` は台といっしょに回る |
+| gearHalf / lamp / pick / place / flag | ギミックの見た目を gs に合わせる(歯車・卓上ランプと主光と影の橋・手元に浮く物・くぼみの物) |
+| chest | 宝箱のふたが開く(`shelf` は何もしない) |
+| spawn / despawn / puppetMove / puppetTurn | フィールドの魔物(forge の人形、全員で1描画 + 足もとの丸い影) |
+| npcMove | 住人が時間帯の位置へ歩く |
+| period | 主光の色(朝・昼・夕・夜) |
+| encounter / boss | 何もしない(ゲームが `battle.begin()` を呼ぶ) |
+
+### 決まり
+
+- 性能: どの場面でも 三角形 15万・描画 150回 以内(`docs/RECON_RENDER.md` の表、`docs/shots/p2_render_stats.json`)。フィールドの魔物は影の描画をせず、足もとの丸い影の札で代える
+- 屋根: 建物の中(戸口を含む)に入ると、屋根が持ち上がって右へずれ、手前の壁が根もとで切れて断面(生成り + 45° の黒い斜線)が見える。2階・屋根裏のある建物は、1階にいると2階がまるごと右上の奥へ浮く(分解図)。外で屋根の陰に入る・画面の下 20% の帯に入った手前の屋根は消える
+- 塔: 内側の壁は腰の高さ、外壁の手前の半分は床から 0.95 で切った断面。今の階より上は描かない
+- 低いレベルの部品を直接使うときの形は、各ファイルの先頭のコメント(`renderer.js` `camera.js` `diorama.js` `buildings.js` `cutaway.js` `gimmicks.js` `actors.js` `battlestage.js` `workbench.js`)
