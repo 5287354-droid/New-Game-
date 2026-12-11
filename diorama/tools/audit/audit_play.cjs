@@ -156,7 +156,7 @@ async function plan(page, area, target, tries = 4) {
   }
   s = await status(page);
   say('配合の解禁', s.flags.includes('breedUnlocked'), s.flags.includes('openForest'), s.party);
-  await D(page, () => window.__debug.game.flowRun(() => window.__debug.game.openBreedUI()));
+  await D(page, () => { window.__debug.game.flowRun(() => window.__debug.game.openBreedUI()); });
   await page.waitForSelector('.ui-br', { timeout: 10000 }).catch(() => {});
   await shot(page, '08_breed');
   for (const k of ['Escape', 'x', 'x', 'x']) { await page.keyboard.press(k); await page.waitForTimeout(150); }
