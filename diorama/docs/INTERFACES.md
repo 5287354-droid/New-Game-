@@ -679,3 +679,16 @@ core の関数(`src/core/debug.js`: `state flags setFlag story goal skipTo give 
 ### 通しプレイ
 
 `python3 -m http.server 8104 &`(diorama で)→ `node tests/e2e/playthrough.cjs`。タイトル → 名前 → 最初の1体 → つみき野(手順) → 配合 → ランプの森のぬし → ピンセット → 塔の入口の歯車 → トケイモリ → 文字盤 → エンディング → 手動セーブ → 縦の画面でつづきから。スクショは `docs/shots/p3_*.png`、コンソールのエラーが1つでもあれば失敗。
+
+## 監査第1回の直しのための新しいつなぎ目(総司令官が決めた。tech-artist が作り、engineer が呼ぶ)
+
+すべて `src/render/view.js` の createView が返す view に足す(または `src/render/viewer.js` から export)。呼ぶ側(src/app/render.js のアダプター)は、関数がなければ何もしないように書く。
+
+| 関数 | 何をするか |
+|---|---|
+| `mountViewer(el, mon, {spin=true, drag=true}) → {set(mon), dispose()}`(src/render/viewer.js) | DOM の枠 el(タイトルの title-art、図鑑の dex-viewer、配合の breed-child / breed-child-final)に、forge の魔物1体を小さな3Dで描く。指やマウスで回せる。描画の上限に数えない別の小さな renderer でよいが、同時に動くのは1つまで(使わない枠は止める)。mon は stats の個体か {species, parts, shiny} |
+| `view.showStarters(mons) → Promise` / `view.hideStarters()` | 最初の3体を、フィールドの小さな丸台の上に並べてくるりと回す(選ぶ UI は engineer の ask のまま) |
+| `view.showWorkbench({boxes:[{id,label,locked,cleared,current}], onPick(id)})` / `view.hideWorkbench()` | 作業台を見下ろす画面。箱(エリア)をタップで選ぶと onPick。開いていない箱は布がかかる。ちぎれた橋の先にペン立て山脈 |
+| `view.playEnding(step) → Promise`  step = 'bell' / 'lines' / 'bridge' / 'preview' | エンディングの演出(鐘が鳴る、作業台の箱どうしに光の線、ちぎれた橋、次の箱の予告)。カメラも動く |
+| `view.playBreedAssembly(child, parents) → Promise` | 配合の①ランナーから切りはなす ②組み合わせる ③パチッとはまる、を3Dで(UI の番号つき演出と同時に呼ぶ) |
+| ぬしの姿 | マップの `boss` 物は、台座の上に forge の魔物を(大きめに)立たせる。render の中だけで済ませる |
