@@ -314,7 +314,8 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
   "levels": [ { "w": 48, "d": 40, "y": 0, "h": [高さ…], "t": "地面の種類の文字列" } ],   // マス番号 = z*w + x。描画の高さ = (y + h) * 0.5
   "objects": [ { "id", "type", "l", "x", "z", ... } ],
   "buildings": [ { "id", "name", "l": 0, "x0", "z0", "x1", "z1", "door": {x,z}, "doors"?: [{x,z}…]【新: 2マス幅の戸口】, "roof", "upper"?: 2階のレベル, "tall"?, "attic"?【新: upper が屋根裏】 } ],
-  "discs":  [ { "id", "l", "cx", "cz", "r": 4, "start", "arms": ["N","E"…]【新】, "stage"【新】, "palette"?: [台の上の積み木の色 3〜4]【新】 } ],    // つみき野の回転台
+  "discs":  [ { "id", "l", "cx", "cz", "r": 4, "start", "arms": ["N","E"…]【新】, "stage"【新】, "palette"?: [台の上の積み木の色 3〜4]【新】, "bridges": {N|E|S|W: {x,z,land}}【新: 4方向の橋と、その先の陸】, "handles": [{id,x,z,onDisc?}]【新】 } ],
+  "lands"?: [ { "id": "R0", "name": "入口", "l", "x0", "z0", "x1", "z1" } ]【新: つみき野の陸の名前と範囲】,    // つみき野の回転台
   "rings":  [ { "id", "l", "cx", "cz", "r1": 3, "r2": 8, "start", "spokes", "arcs", "stage" } ],     // 時計塔の外周の床
   "casters": [ ... ]【新: 影を落とす物。たたき台の shadow / canopies はやめた】,
   "lampStart": 2,                      // ランプの森だけ(0 東 / 1 真上 / 2 西)
@@ -392,7 +393,12 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
 | `pendulumBlocks(gs, o, beat)` / `pendulumPose(gs, o, beat)` | 振り子がふさいでいるか。くさびつきは、はさむまでずっと。拍は `(beat+phase)%period < period/2` の間(= `audio.cycle` < 0.5)/ 見た目 `{s, blocking, swing}`(描画・音と共通の規則) |
 | `exitOpen(area, gs, o, flags)` | 出口が開いているか(旗、またはその旗のくぼみに物がある) |
 | `resetLooseItems(gs)` / `mustDropBeforeExit(gs)` | エリアを出る・持ったまま負ける → 置いていない物は元に戻る / 出口で「部品を置いてから出よう」 |
-| 定数 | `WALK` `BLOCKING` `SOLID_SOCKETS` `DIRS` `STAND_ON` `GIMMICK_TYPES` |
+| `discLinks(area, gs, discId)` / `allDiscLinks(area, gs)` | 今の向きで腕がつながっている橋 `[{disc, dir:'N'\|'E'\|'S'\|'W', x, z, land}]`(land = 橋の先の陸の id) |
+| `discArmDirs(disc, k)` / `discHandles(area, discId?)` | 向き k のときの腕の向き / ハンドルの一覧 `[{id, disc, x, z, onDisc}]` |
+| `discPreview(area, gs, discId, turns=1)` | 回すとどうなるか `{now, next, open, close}`(向きの配列。ハンドルの前で「北がひらく・東が閉じる」の予告に) |
+| `linkDiff(area, before, after)` | 2つの状態のあいだで `{linked:[…], unlinked:[…]}`(discLinks と同じ形) |
+| `ringOpenings(area, gs, ringId)` | 時計塔の輪の今の通路 `{ring, l, spokes:[向き], arcs:[[向き,向き]]}`(スポーク=中心と区画、弧=区画どうし) |
+| 定数 | `WALK` `BLOCKING` `SOLID_SOCKETS` `DIRS` `STAND_ON` `GIMMICK_TYPES` `DIR_NAMES4`(N E S W) |
 
 規則のまとめ: ランプは 東(0)→真上(1)→西(2)→東。回転台・輪は時計回りに90°、台の上の主人公と物もいっしょに回る。歯車の軸は `link:{from,to}`: 小さい歯車は1:1、大きい歯車は印 `gp` が半回転ずつ進んで2回で1回。外すと切れる(外したとき gp は0に戻る)。軸の大きさ `socket.size` と歯車の大きさが合うときだけはまる。
 
@@ -429,6 +435,7 @@ let ev = f.update(dtMs);               // 毎フレーム。出来事の配列
 | `setClock(clock)` | 時刻。時間帯が変わると住人が `night` の位置へ(夜)・夕方の魔物が出る/消える |
 | `battleEnd(puppetId, 'win'\|'scout'\|'flee'\|'lose')` | 戦闘のあと。win/scout は消えて `respawnMs` のあいだ出ない(レアはもう出ない `state.rares`)、flee は2秒触れない、lose は置いていない物が戻り `lost` |
 | `leave()` / `leaveState()` | エリアを出る。セーブの `areas[id]` に入れる `{gs, opened, rares}`(`gs.held` は null、運んでいた物は 'home'、くぼみに置いた物は置いたまま) |
+| `links(discId?)` / `handlePreview()` | 今つながっている橋(grid.discLinks)/ 目の前のハンドルを回したときの予告 `{handle, disc, now, next, open, close}`(目の前がハンドルでなければ null) |
 | `pos()` `player` `puppets` `gs` `view` `busy` | 今の様子。`busy` = 'battle' / 'left' / null(止まっているあいだ update は何もしない)。`view` は住人を時間帯の位置に置いたエリア(grid の関数にはこれを渡す) |
 
 **出来事**(`{ t, ... }`。描画と UI がアニメにする。座標は `[l,x,z]`)
@@ -444,6 +451,7 @@ let ev = f.update(dtMs);               // 毎フレーム。出来事の配列
 | wait | why | 自動で歩いていて、振り子を待っている |
 | walkStart / arrive / stop / noPath / tooFar | to, steps, then / at / why / to | 自動で歩く |
 | rotate | kind: disc/ring, id, to, by, player(いっしょに回った), puppets:[{id,from,to}], linked(歯車で回った輪) | 回転台・外周の床が90°回った |
+| link / unlink | disc, dir, bridge:[l,x,z], land | 回転台の腕が橋とつながった・切れた(rotate のすぐあと。rotate にも `links` = 今の橋の一覧、輪の rotate には `openings`)|
 | gearHalf | socket, gp | 大きい歯車が半回転(相手の輪はまだ回らない) |
 | lamp | id, lamp, shadow:[マス番号] | ランプの向きが変わった(影の Set の中身) |
 | pick / place / flag | item, from / item, socket, flag / flag | ピンセットでつまんだ・置いた・旗が立つ(立てるのはゲーム) |
