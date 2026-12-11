@@ -638,3 +638,44 @@ addEventListener('resize', () => view.resize());
 - 屋根: 建物の中(戸口を含む)に入ると、屋根が持ち上がって右へずれ、手前の壁が根もとで切れて断面(生成り + 45° の黒い斜線)が見える。2階・屋根裏のある建物は、1階にいると2階がまるごと右上の奥へ浮く(分解図)。外で屋根の陰に入る・画面の下 20% の帯に入った手前の屋根は消える
 - 塔: 内側の壁は腰の高さ、外壁の手前の半分は床から 0.95 で切った断面。今の階より上は描かない
 - 低いレベルの部品を直接使うときの形は、各ファイルの先頭のコメント(`renderer.js` `camera.js` `diorama.js` `buildings.js` `cutaway.js` `gimmicks.js` `actors.js` `battlestage.js` `workbench.js`)
+
+## main / __debug(engineer — `index.html` `src/main.js` `src/app/`)
+
+### 組み立て
+
+| ファイル | 中身 |
+|---|---|
+| `index.html` | importmap(three)・`css/ui.css`・canvas `#scene`・`src/main.js` |
+| `src/main.js` | データを読み(`loadDBFetch`)、音(`app/audio.js`)・描画(`app/render.js`)・ゲーム(`app/game.js`)をつなぎ、`window.__debug` を付け、sw.js を登録(`?nosw` で登録しない) |
+| `src/app/render.js` | **描画のアダプター**。ゲームが描画を呼ぶのはここだけ(今は `render/view.js` の createView)。WebGL がなければ何もしない版になる |
+| `src/app/audio.js` | **音のアダプター**(`audio/audio.js`)。`bgm` `sfx` `jingle` `setLevels` `beatNo`(field の拍)`beatFloat`(振り子の見た目)`uiSfx`(UI の音の名前を音響班の名前へ) |
+| `src/app/game.js` | 場面の流れ: タイトル → 名前 → 自宅 → 村 ⇄ 作業台 ⇄ エリア、field の出来事 → 会話・宝箱・戦闘・ゴール・出口、お店・宿屋・預かり・配合台・メニュー・図鑑・エンディング・セーブ |
+| `src/app/script.js` | 台詞(DESIGN §2 の大筋。storyEvent の say キーで引く) |
+| `src/app/debug.js` | `window.__debug` |
+| `sw.js` `manifest.webmanifest` `precache.json` | PWA。`node tools/pwa/precache.mjs` で一覧を作りなおす(ファイルを足したら) |
+
+- 戦闘の札の key は UI と描画で共通: 味方 `a0 a1`(前列)`a2`(後列)/ 相手 `f0 f1 f2`。core の戦闘の魔物の key(`a0`〜`a5` = 手持ちの順、`e0`〜)とは別で、game.js が台の位置で引きかえる
+- オートセーブ: エリアに入る・塔の階に初めて着く・旗が立つ話・配合のあと・宿屋・ボスのあと・エンディング。宿屋は手動セーブも
+- 負け: お金半分 → 宿屋(ワタおかみのとなり)で目覚める。運んでいた物は元の場所へ
+
+### window.__debug
+
+core の関数(`src/core/debug.js`: `state flags setFlag story goal skipTo give gold addMon setLv healAll party battle turn autoTurn autoBattle winBattle loseBattle breedPreview breed save load exportText importText validate`)に加えて:
+
+| 関数 | 中身 |
+|---|---|
+| `ready` | 起動が終わると true |
+| `status()` | `{scene, area, pos, dir, flow, layer, busy, held, gold, clock, goal, flags, party, battle, render}` |
+| `waitIdle(ms)` → Promise | 会話・戦闘・UI・歩きが全部止まるまで待つ |
+| `auto(on, {speed})` | 自動モード: 会話は送りつづけ、選択肢は `choices` の順、戦闘はおまかせ(コマンドの窓が開いていても閉じて自動に)。speed は歩く速さの倍率 |
+| `choices([n,…])` | 次の選択肢で選ぶ番号を積む |
+| `newGame(name)` / `continueGame()` / `goto(area, {entry, at})` / `workbench()` | 場面へ(本物の関数) |
+| `walk([l,x,z])` / `use(id)` / `talkTo(id)` → Promise | 本物の walkTo / use / tapObject。魔物に触れたら戦闘(自動なら勝って歩きなおす) |
+| `playPlan(area, target, {fresh})` → Promise | ソルバーの手順 `tools/solver/plans/<area>.json` の targets[target] を本物の操作で再生(fresh: エリアに入りなおしてギミックをはじめの状態に) |
+| `battleWith([{sp,lv}] \| 'kageboushi' \| 'tokeimori')` → 結果 | 戦闘をはじめる |
+| `battleView()` / `menu()` / `dex()` / `press(key)` | 戦闘のようす / メニュー / 図鑑 / UI のキー |
+| `noEncounter(on)` / `timeScale(n)` / `advanceTime(分)` / `log()` | 出現なし / 時刻の進む速さ / 時刻を進める / ゲームの記録 |
+
+### 通しプレイ
+
+`python3 -m http.server 8104 &`(diorama で)→ `node tests/e2e/playthrough.cjs`。タイトル → 名前 → 最初の1体 → つみき野(手順) → 配合 → ランプの森のぬし → ピンセット → 塔の入口の歯車 → トケイモリ → 文字盤 → エンディング → 手動セーブ → 縦の画面でつづきから。スクショは `docs/shots/p3_*.png`、コンソールのエラーが1つでもあれば失敗。

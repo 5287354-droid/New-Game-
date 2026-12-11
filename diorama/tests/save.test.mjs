@@ -5,6 +5,7 @@ import { SAVE_VERSION, KEYS, migrate, newSave, validate, serialize, deserialize,
 import { createMonster } from '../src/core/stats.js';
 import { addCaught } from '../src/core/inventory.js';
 import { createBattle, submit } from '../src/core/battle.js';
+import { resetLooseItems as gridReset } from '../src/core/grid.js';
 
 test('v1 → v2 の移行: 中身が失われない', () => {
   const v1 = fixture('save_v1.json');
@@ -98,4 +99,7 @@ test('形の検査', () => {
   s.party.push('m99');
   assert.ok(validate(s).length);
   assert.deepEqual(resetLooseItems({ areas: { a: { gs: { items: {}, held: 'x' } } } }).areas.a.gs, { items: { x: 'home' }, held: null });
+  // grid.js の形(持っている物は items[名前] = 'held')と同じ結果になる
+  const gsGrid = { disc: {}, ring: {}, lamp: 0, gp: {}, items: { ts_ladder: 'held', ts_plank: 'ts_sock_plank' }, held: 'ts_ladder' };
+  assert.deepEqual(resetLooseItems({ areas: { t: { gs: structuredClone(gsGrid) } } }).areas.t.gs, gridReset(gsGrid));
 });
