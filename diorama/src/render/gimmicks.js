@@ -85,16 +85,18 @@ function geoDialFace(r = 2.2, rim = '#b8873a') {
 }
 function geoHand(len) { // 北(-z)を指す針
   return merge([
-    [new THREE.BoxGeometry(0.14, 0.04, len), '#1d1a17', m4(0, 0.12, -len / 2 + 0.15)],
-    [new THREE.ConeGeometry(0.16, 0.34, 4), '#1d1a17', m4(0, 0.12, -len, 0, -Math.PI / 2)],
+    [new THREE.BoxGeometry(0.2, 0.06, len), '#b8873a', m4(0, 0.13, -len / 2 + 0.15)],
+    [new THREE.ConeGeometry(0.24, 0.46, 4), '#b8873a', m4(0, 0.13, -len, 0, -Math.PI / 2)],
+    [new THREE.CylinderGeometry(0.22, 0.22, 0.1, 16), '#8a6a42', m4(0, 0.13, 0)],
   ]);
 }
 function geoPendulum(len) { // 原点 = 支点。下へ len
   return merge([
     [new THREE.BoxGeometry(0.5, 0.12, 0.2), '#3a2c22', m4(0, 0.06, 0)],
     [new THREE.BoxGeometry(0.06, len, 0.06), '#b8873a', m4(0, -len / 2, 0)],
-    [new THREE.CylinderGeometry(0.42, 0.42, 0.12, 24), '#c8a04a', m4(0, -len, 0, 0, 0, Math.PI / 2)],
-    [new THREE.CylinderGeometry(0.3, 0.3, 0.14, 24), '#a9533d', m4(0, -len, 0, 0, 0, Math.PI / 2)],
+    [new THREE.CylinderGeometry(0.56, 0.56, 0.14, 28), '#c8a04a', m4(0, -len, 0, 0, 0, Math.PI / 2)],
+    [new THREE.CylinderGeometry(0.4, 0.4, 0.16, 28), '#c8462c', m4(0, -len, 0, 0, 0, Math.PI / 2)],
+    [new THREE.TorusGeometry(0.56, 0.05, 6, 28), '#8a6a42', m4(0, -len, 0, Math.PI / 2)],
   ]);
 }
 function geoGear(r) {
@@ -188,6 +190,8 @@ export function createGimmicks(D, R, opts = {}) {
   const mChest = inst('chest', geoChestBody(), chests.length), mLid = inst('chestLid', geoChestLid(), chests.length);
   const mHandle = inst('handle', geoHandle(), handles.length);
   const mStation = inst('station', geoStation(), stations.length), mShade = inst('stationShade', geoStationShade(), stations.length, { shadow: false });
+  // ランプ台のかさの内側は明るい(発光はかさの内側だけ。ブルームなし)
+  const mShadeIn = inst('stationShadeIn', new THREE.CylinderGeometry(0.045, 0.16, 0.19, 12, 1, true).translate(0, -0.1, 0), stations.length, { shadow: false, material: new THREE.MeshBasicMaterial({ color: '#ffe3a8', side: THREE.BackSide }) });
   const mDial = inst('dial', geoDialFace(), dials.length, { shadow: false }), mHand = inst('dialHand', geoHand(1.6), dials.length + clocks.length);
   const mClock = inst('clockface', geoDialFace(2.9, '#d9b860'), clocks.length, { shadow: false });
   const mSock = {};
@@ -218,28 +222,93 @@ export function createGimmicks(D, R, opts = {}) {
   });
   const mPend = pendInfo.length ? inst('pendulum', geoPendulum(pendInfo.reduce((a, p) => a + p.len, 0) / pendInfo.length), pendInfo.length) : null;
 
-  // ---- ランプの森: 影の橋と、地面に落ちる影 ----
+  // ---- ランプの森: 影の橋と、地面に落ちる影(すみれ。ART_BIBLE §2-8) ----
+  // 影のマスの集まりごとに、角を丸めた輪郭(樹冠の形)で1つの形を作って持っておき、ランプの向きが変わったら入れかえる(0.5 秒でうつる)
   let shade = null;
   if ((area.casters && area.casters.length) || sockets.some((s) => s.kind === 'cutout')) {
-    const W = area.levels[0].w;
-    const union = new Map(); // key → {x,z,l,valley,from}
-    const add = (c, angle) => { for (const [x, z] of casterCells({ ...c, angle: c.angle ?? angle })) { const k = (c.l || 0) * 1e6 + z * W + x; if (!union.has(k)) union.set(k, { x, z, l: c.l || 0, valley: area.levels[c.l || 0].t[z * W + x] === 'c', ox: c.x ?? x, oz: c.z ?? z }); } };
-    for (const c of area.casters || []) add(c);
-    for (const s of sockets) if (s.kind === 'cutout' && s.caster) add({ l: s.l, x: s.x, z: s.z, ...s.caster });
-    const list = [...union.entries()];
-    const valley = list.filter(([, v]) => v.valley), ground = list.filter(([, v]) => !v.valley && area.levels[v.l].t[v.z * W + v.x] !== 'x');
-    const bridgeGeo = merge([
-      [new THREE.BoxGeometry(1.0, 0.08, 1.0), '#3a3150', m4(0, -0.04, 0)],
-      [new THREE.BoxGeometry(1.0, 0.012, 1.0), '#4a4066', m4(0, 0.006, 0)],
-    ]);
-    const mBridge = inst('shadowBridge', bridgeGeo, valley.length, { shadow: false });
-    const decalMat = new THREE.MeshBasicMaterial({ color: '#2a2342', transparent: true, opacity: 0.42, depthWrite: false });
-    const mDecal = inst('shadowDecal', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ground.length, { shadow: false, material: decalMat });
-    if (mDecal) mDecal.renderOrder = 2;
+    const W0 = area.levels[0].w;
+    const VIOLET = new THREE.Color('#3a3150'), SIDE = new THREE.Color('#2a2338'), RIM = new THREE.Color('#544872');
+    const cache = new Map();
+    const decode = (k) => { const l = Math.floor(k / 1e6), r = k - l * 1e6; return [l, r % W0, Math.floor(r / W0)]; };
+    function cellShape(x, z, has) {
+      // マスの四角。となり(縦・横・斜め)が影でない角は丸める = 樹冠の輪郭
+      const s = new THREE.Shape(), R = 0.34, h = 0.5;
+      const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      const rad = C.map(([sx, sz]) => (!has(x + sx, z) && !has(x, z + sz) ? R : 0));
+      for (let i = 0; i < 4; i++) {
+        const [cx, cz] = C[i].map((v) => v * h), [px, pz] = C[(i + 3) % 4].map((v) => v * h), [nx, nz] = C[(i + 1) % 4].map((v) => v * h);
+        const r = rad[i];
+        const inx = Math.sign(cx - px), inz = Math.sign(cz - pz), outx = Math.sign(nx - cx), outz = Math.sign(nz - cz);
+        const bx = cx - inx * r, bz = cz - inz * r;
+        if (i === 0) s.moveTo(bx, bz); else s.lineTo(bx, bz);
+        if (r) s.quadraticCurveTo(cx, cz, cx + outx * r, cz + outz * r);
+      }
+      s.closePath();
+      return s;
+    }
+    function build(set) {
+      const has = (x, z) => set.has(z * W0 + x);
+      const bridge = [], decal = [];
+      for (const k of set) {
+        const [l, x, z] = decode(k);
+        const t = area.levels[l].t[z * W0 + x];
+        if (t === 'x') continue;
+        const y = D.floorY(l, x, z);
+        const shape = cellShape(x, z, has);
+        if (t === 'c') {
+          // 谷の上: 影の橋(厚み 0.08)。上面すみれ・側面は暗いすみれ
+          const g = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }).rotateX(Math.PI / 2).translate(x, y, z);
+          const n = g.attributes.normal, cc = new Float32Array(n.count * 3);
+          for (let i = 0; i < n.count; i++) { const c = Math.abs(n.getY(i)) > 0.5 ? VIOLET : SIDE; cc.set([c.r, c.g, c.b], i * 3); }
+          g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+          g.deleteAttribute('uv');
+          bridge.push(g.index ? g.toNonIndexed() : g);
+          // 影の外に面した辺: 明るいすみれの細い縁
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (has(x + dx, z + dz)) continue;
+            const e = new THREE.BoxGeometry(dx ? 0.06 : 1.0, 0.02, dz ? 0.06 : 1.0).translate(x + dx * 0.47, y + 0.012, z + dz * 0.47);
+            const ec = new Float32Array(e.attributes.position.count * 3);
+            for (let i = 0; i < e.attributes.position.count; i++) ec.set([RIM.r, RIM.g, RIM.b], i * 3);
+            e.setAttribute('color', new THREE.BufferAttribute(ec, 3)); e.deleteAttribute('uv');
+            bridge.push(e.toNonIndexed());
+          }
+        } else {
+          decal.push(new THREE.ShapeGeometry(shape).rotateX(Math.PI / 2).translate(x, y + 0.014, z));
+        }
+      }
+      const grp = new THREE.Group();
+      let mb = null, md = null;
+      if (bridge.length) {
+        mb = new THREE.Mesh(mergeGeometries(bridge), paint({ vertexColors: true, roughness: 0.95, paintAmt: 0.05, side: THREE.DoubleSide }));
+        mb.name = 'shadowBridge'; mb.renderOrder = 2; grp.add(mb);
+      }
+      if (decal.length) {
+        // 地の色に すみれ を 45% 乗算(dst × (0.55 + 0.45 × すみれ))
+        const dm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendEquation: THREE.AddEquation });
+        md = new THREE.Mesh(mergeGeometries(decal.map((g) => (g.index ? g.toNonIndexed() : g))), dm);
+        md.name = 'shadowDecal'; md.renderOrder = 2; grp.add(md);
+      }
+      grp.name = 'shade';
+      return { grp, mb, md, f: 0 };
+    }
+    function setF(e, f) {
+      e.f = f;
+      e.grp.visible = f > 0.01;
+      if (e.mb) {
+        const tr = f < 0.995;
+        if (e.mb.material.transparent !== tr) { e.mb.material.transparent = tr; e.mb.material.needsUpdate = true; }
+        e.mb.material.opacity = tr ? f : 1; e.mb.material.depthWrite = f > 0.95;
+      }
+      if (e.md) e.md.material.color.setRGB(1, 1, 1).lerp(new THREE.Color(0.55 + 0.45 * VIOLET.r, 0.55 + 0.45 * VIOLET.g, 0.55 + 0.45 * VIOLET.b), f);
+    }
     shade = {
-      valley: valley.map(([k, v]) => ({ k, ...v, s: 0, y: D.floorY(v.l, v.x, v.z) + 0.0 })),
-      ground: ground.map(([k, v]) => ({ k, ...v, s: 0, y: D.floorY(v.l, v.x, v.z) + 0.014 })),
-      mBridge, mDecal, set: new Set(), t0: 0,
+      get(set, key) {
+        let e = cache.get(key);
+        if (!e) { e = build(set); setF(e, 0); root.add(e.grp); cache.set(key, e); }
+        return e;
+      },
+      cur: null, all: cache, setF,
     };
   }
 
@@ -273,9 +342,10 @@ export function createGimmicks(D, R, opts = {}) {
       D.bench.setLamp(dir);
     }
     if (shade) {
-      shade.set = shadowSet(area, gs);
-      shade.t0 = 0;
-      if (snap || first) for (const v of [...shade.valley, ...shade.ground]) v.s = shade.set.has(v.k) ? 1 : 0;
+      const set = shadowSet(area, gs);
+      const key = [...set].sort().join(',');
+      shade.cur = shade.get(set, key);
+      if (snap || first) for (const e of shade.all.values()) shade.setF(e, e === shade.cur ? 1 : 0);
     }
   }
 
@@ -322,7 +392,7 @@ export function createGimmicks(D, R, opts = {}) {
       setM(mStation, i, p);
       tmp2.set(p.x + 0.25, p.y + 0.66, p.z);
       _q.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-ld.x, -ld.y, -ld.z));
-      _m.compose(tmp2, _q, _s.set(1, 1, 1)); mShade.setMatrixAt(i, _m);
+      _m.compose(tmp2, _q, _s.set(1.6, 1.6, 1.6)); mShade.setMatrixAt(i, _m); mShadeIn?.setMatrixAt(i, _m);
     });
     // 文字盤と針(輪の回転と同じだけ)
     dials.forEach((o, i) => {
@@ -351,7 +421,7 @@ export function createGimmicks(D, R, opts = {}) {
         if (!visLevel(it)) { hide(mesh, i); return; }
         const p = worldPos(it, tmp), y = yawOf(it) + 0.3;
         if (it.kind === 'ladder') setM(mesh, i, p.setY(p.y + 0.05), y, -Math.PI / 2, 0, 1, 1.4);
-        else if (it.kind === 'cutout') setM(mesh, i, p.setY(p.y + 0.06), y, -Math.PI / 2);
+        else if (it.kind === 'cutout') setM(mesh, i, p.setY(p.y + 0.02), y + Math.PI / 4, 0, 0, 1.0);   // 置かれた木は必ず立てる
         else setM(mesh, i, p, y);
         // タグ
         tmp2.set(0.3, 0.12, 0.2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, y).add(p);
@@ -360,7 +430,7 @@ export function createGimmicks(D, R, opts = {}) {
       } else if (where === 'held') {
         if (!player) { hide(mesh, i); return; }
         const bob = Math.sin(clock * 3) * 0.05;
-        const p = tmp.copy(player.pos).add(tmp2.set(0.32, 1.05 + bob, 0.1));
+        const p = tmp.copy(player.pos).add(tmp2.set(0.3, 0.85 + bob, 0.1));
         setM(mesh, i, p, clock * 0.6, it.kind === 'ladder' ? -Math.PI / 2 : 0, 0, 0.55);
         tmp2.copy(p); tmp2.y += 0.25;
         if (mTweezers) setM(mTweezers, 0, tmp2, clock * 0.6);
@@ -417,18 +487,11 @@ export function createGimmicks(D, R, opts = {}) {
     });
     // 影
     if (shade) {
-      shade.t0 += dt;
-      const step = (list, mesh, valley) => list.forEach((v, i) => {
-        const want = shade.set.has(v.k) ? 1 : 0;
-        const delay = Math.hypot(v.x - v.ox, v.z - v.oz) * 0.05;          // 根もとから先へ、順に伸びる
-        if (shade.t0 > delay) v.s += (want - v.s) * (1 - Math.exp(-dt * 10));
-        if (v.s < 0.01) { hide(mesh, i); return; }
-        tmp.set(v.x, v.y, v.z);
-        if (valley) setM(mesh, i, tmp, 0, 0, 0, Math.min(1, v.s * 1.02), 1);
-        else setM(mesh, i, tmp, 0, 0, 0, v.s);
-      });
-      if (shade.mBridge) step(shade.valley, shade.mBridge, true);
-      if (shade.mDecal) step(shade.ground, shade.mDecal, false);
+      const k = 1 - Math.exp(-dt * 6);
+      for (const e of shade.all.values()) {
+        const want = e === shade.cur ? 1 : 0;
+        if (Math.abs(e.f - want) > 0.002) shade.setF(e, e.f + (want - e.f) * k);
+      }
     }
     for (const m of insts) m.instanceMatrix.needsUpdate = true;
   }

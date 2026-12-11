@@ -22,12 +22,13 @@ export const STORY = 1.5;     // 1階ぶんの壁の高さ
 
 // 地面の色と模様(0 なし / 1 石畳 / 2 板)。ART_BIBLE §2-1・§2-5
 const TILE = {
-  g: ['#78964f', 0], p: ['#d3c39f', 1], f: ['#b8875a', 2], k: ['#c7a170', 2], d: ['#a47a50', 0], s: ['#ddcfa2', 0],
-  m: ['#5e4636', 2], r: ['#a9533d', 0], B: ['#946640', 2], L: ['#946640', 2], c: ['#23262f', 0], e: ['#78964f', 0],
+  g: ['#78964f', 0], p: ['#d3c39f', 1], f: ['#b8875a', 2], k: ['#c9a06a', 2], d: ['#a47a50', 0], s: ['#ddcfa2', 0],
+  m: ['#5e4636', 2], r: ['#a9533d', 0], B: ['#946640', 2], L: ['#946640', 2], c: ['#2c3956', 0]   /* 光を受けて藍 #1f2a40 前後に見える(最も暗い所でも明るさ 12% 以上) */, e: ['#78964f', 0],
   w: ['#2f5e6c', 0], X: ['#9a958b', 0],
 };
 const AREA_GRASS = { forest: '#5b7444', tsumiki: '#7f9c50' };
-const BLOCK_COLORS = ['#c9503c', '#e0b23a', '#3f6fae', '#4e9a57', '#efe6d2', '#d07a3a']; // 積み木(原色。つみき野だけの例外)
+// 積み木: 塗装した木の6色(ART_BIBLE §2-7)。緑は使わない(草に溶ける)。白木(無塗装)を 1/6
+const BLOCK_COLORS = ['#c4513a', '#d9a53a', '#3e5f8f', '#3f8a7a', '#ece2cc', '#c9a06a'];
 const WALL = '#efdcbc', TIMBER = '#5a3f2c', GLASS = '#2c4258', FRAME = '#f6f1e4';
 
 const nonIdx = (g) => (g.index ? g.toNonIndexed() : g);
@@ -69,6 +70,9 @@ export function buildDiorama(area, scene, cutaway, opts = {}) {
     if (!L || x < 0 || z < 0 || x >= L.w || z >= L.d) return 'x';
     return L.t[z * L.w + x];
   };
+
+  // ---- 台・作業台・巨大な道具 ----
+  const bench = buildWorkbench(root, W, Dp, { round: dungeon });
 
   // ---- チャンク ----
   const levelGroups = area.levels.map((_, l) => { const g = new THREE.Group(); g.name = 'level' + l; root.add(g); return g; });
@@ -247,10 +251,19 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
         floor = floorY(l, x, z); bottom = l === 0 ? 0 : floor - 0.14;
         top = b ? (l === b.l ? (b.upper !== undefined ? b.floorUp - 0.14 : b.wallTop0) : b.top) : floor + STORY;
       }
-      const base = { x, z, top, stub: floor + 0.55, bid: b?.id, level: l, floor, ch: c, cutLow: floor + 0.95 };
+      const base = { x, z, top: dungeon ? top + 0.2 : top, stub: floor + 0.55, bid: b?.id, level: l, floor, ch: c, cutLow: floor + 0.95 };
       const corner = b && (x === b.x0 || x === b.x1) && (z === b.z0 || z === b.z1);
-      items.push({ ...base, body: true, m: new THREE.Matrix4().makeScale(1, top - bottom, 1).setPosition(x, bottom, z), c: col.set(corner ? TIMBER : dungeon ? '#dcc9a2' : WALL).offsetHSL(0, 0, (rnd() - 0.5) * 0.03).clone() });
+      items.push({ ...base, body: true, m: new THREE.Matrix4().makeScale(1, top - bottom, 1).setPosition(x, bottom, z), c: col.set(corner ? TIMBER : dungeon ? '#dcc9a2' : WALL).offsetHSL(0, 0, dungeon ? 0 : (rnd() - 0.5) * 0.03).clone() });
       if (corner) continue;
+      if (dungeon) {
+        // 塔の内壁: つながった壁 + 塗った木の笠木 + 腰の朱の帯 + 角の真鍮の鋲(ART_REVIEW 第3回)
+        items.push({ ...base, m: new THREE.Matrix4().makeScale(1.02, 0.09, 1.02).setPosition(x, top, z), c: new THREE.Color(TIMBER) });
+        items.push({ ...base, m: new THREE.Matrix4().makeScale(1.015, 0.12, 1.015).setPosition(x, Math.min(top - 0.3, floor + 0.3), z), c: new THREE.Color('#c8462c') });
+        const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dz]) => tAt(l, x + dx, z + dz) === 'W');
+        const wx = nb[0] || nb[1], wz = nb[2] || nb[3], nW = nb.filter(Boolean).length;
+        if (wx && wz && nW === 2) items.push({ ...base, m: new THREE.Matrix4().makeScale(0.22, 0.08, 0.22).setPosition(x, top + 0.09, z), c: new THREE.Color('#c8a04a') });
+        continue;
+      }
       items.push({ ...base, m: new THREE.Matrix4().makeScale(1.04, 0.22, 1.04).setPosition(x, floor - 0.02, z), c: new THREE.Color(TIMBER) });
       if (!dungeon) items.push({ ...base, m: new THREE.Matrix4().makeScale(1.03, 0.14, 1.03).setPosition(x, top - 0.12, z), c: new THREE.Color(TIMBER) });
       if (b) {
@@ -285,7 +298,7 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
       c.inner.add(m);
       cutaway?.add(m, list);
     };
-    mk(chamferBox(0.035), items.filter((w) => w.body), 'walls', true);
+    mk(dungeon ? trimBox : chamferBox(0.035), items.filter((w) => w.body), 'walls', true);   // 塔はマスごとの継ぎ目を見せない
     mk(trimBox, items.filter((w) => !w.body), 'wallTrims', false);
     allWallItems.push(...items);
   }
@@ -302,7 +315,7 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
       items.push({ x: k.x, z: k.z, top: k.top, stub: k.bottom + 0.6, level: k.l, floor: k.bottom, ch: c,
         m: m4(k.x, k.bottom, k.z, k.rock ? (rnd() - 0.5) * 0.3 : 0).multiply(new THREE.Matrix4().makeScale(s, h, s)), c: col.clone() });
     }
-    const m = new THREE.InstancedMesh(chamferBox(0.08), paint({ cut: true, roughness: 0.85, paintAmt: 0.2, section: '#efe3c8' }), items.length);
+    const m = new THREE.InstancedMesh(chamferBox(0.08), paint({ cut: true, roughness: 0.85, paintAmt: 0.12, section: '#efe3c8', chip: !c.blocks[0].rock }), items.length);
     items.forEach((w, i) => { m.setMatrixAt(i, w.m); m.setColorAt(i, w.c); });
     m.castShadow = m.receiveShadow = true;
     m.customDepthMaterial = cutDepth();
@@ -351,14 +364,15 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
       if (t.t !== 'g' || occupied.has('0,' + t.x + ',' + t.z)) continue;
       let edge = 0;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (tAt(0, t.x + dx, t.z + dz) !== 'g') edge++;
-      const n = Math.floor(rnd() * 1.8 + edge * 0.8);
+      const n = Math.floor((rnd() * 1.8 + edge * 0.8) * 0.5 + rnd() * 0.5);   // 数は前の半分
       for (let k = 0; k < n; k++) tufts.push([t.x + (rnd() - 0.5) * 0.8, t.top, t.z + (rnd() - 0.5) * 0.8, rnd() * 6.28, 0.7 + rnd() * 0.7]);
       const fl = flowerRect.some((r) => t.x >= r.x0 && t.x <= r.x1 && t.z >= r.z0 && t.z <= r.z1);
       if (fl || rnd() < 0.06) for (let k = 0; k < (fl ? 6 : 3); k++) flowers.push([t.x + (rnd() - 0.5) * 0.8, t.top, t.z + (rnd() - 0.5) * 0.8, rnd()]);
     }
-    const tuftCol = new THREE.Color(grassColor).offsetHSL(0.01, 0.08, -0.03);
+    const tuftCol = new THREE.Color(grassColor);
+    { const h = {}; tuftCol.getHSL(h); tuftCol.setHSL(h.h, h.s, h.l * 0.8); }   // 地の色の明るさ −20%(両面同じ色・法線は上向き)
     const tm = new THREE.InstancedMesh(tuftGeo, paint({ roughness: 1, paintAmt: 0.15, side: THREE.DoubleSide }), tufts.length);
-    tufts.forEach(([x, y, z, a, s], i) => { tm.setMatrixAt(i, m4(x, y, z, a, 0, 0, s)); tm.setColorAt(i, col.copy(tuftCol).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.06)); });
+    tufts.forEach(([x, y, z, a, s], i) => { tm.setMatrixAt(i, m4(x, y, z, a, 0, 0, s)); tm.setColorAt(i, col.copy(tuftCol).offsetHSL((rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * 0.03)); });
     tm.receiveShadow = true;
     tm.name = 'tufts';
     c0.inner.add(tm);
@@ -421,7 +435,7 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
           const s = 0.9 + rnd() * 0.3;
           const kind = t.kind || 'round';
           m.setMatrixAt(i, trunk ? new THREE.Matrix4().makeScale(1, kind === 'cone' ? 0.9 : 1.1, 1).setPosition(t.x, y, t.z) : m4(t.x, y, t.z, kind === 'cutout' ? Math.PI / 4 : rnd() * 6.28, 0, 0, s));
-          m.setColorAt(i, col.set(trunk ? '#7a5236' : kind === 'block' ? ['#c9503c', '#e0b23a', '#3f6fae', '#4e9a57'][(t.x * 3 + t.z) % 4] : color).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.06));
+          m.setColorAt(i, col.set(trunk ? '#7a5236' : kind === 'block' ? ['#c4513a', '#d9a53a', '#3e5f8f', '#3f8a7a'][(t.x * 3 + t.z) % 4] : color).offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.06));
           return { x: t.x, z: t.z, top: y + (TREE_TOP[kind] || 2.3) * s, stub: y + 0.32, level: t.l, floor: y, ch: c };
         });
         m.castShadow = !ruled; m.receiveShadow = true;
@@ -551,11 +565,70 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
     c.propsMesh = m;
   }
 
-  for (const c of [...chunks.values()]) { addTiles(c); addWater(c); addWalls(c); addBlocks(c); addFences(c); addTrees(c); addProps(c); }
-  addFlock();
+  // ---- 深い谷の壁: 台の断面と同じ地層 + 下へ藍のグラデーション(ART_BIBLE §2-8) ----
+  function addValleyWalls(c) {
+    // 谷の壁(谷の側を向く)と、台のふちの断面(外を向く。谷の所も地層が途切れない)
+    const cs = c.tiles.filter((t) => t.t === 'c' || (c.l === 0 && !c.m && (t.x === 0 || t.z === 0 || t.x === W - 1 || t.z === Dp - 1) && t.top > 0.15));
+    if (!cs.length) return;
+    const quads = [];
+    const navy = new THREE.Color('#3a4a70'), white = new THREE.Color('#ffffff');
+    for (const t of cs) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = tAt(t.l, t.x + dx, t.z + dz);
+        const nx = t.x + dx, nz = t.z + dz;
+        let topN;
+        const outside = nx < 0 || nz < 0 || nx >= W || nz >= Dp;
+        let y0 = t.top, y1;
+        if (outside) { y0 = 0; y1 = t.t === 'c' ? floorY(t.l, t.x, t.z) : t.top; }   // 台のふち: 0 から上面(谷はふちの高さ)まで
+        else if (t.t !== 'c' || n === 'c' || n === 'x') continue;
+        else y1 = floorY(t.l, nx, nz);
+        if (y1 - y0 < 0.05) continue;
+        // マスの境目に、谷の側を向いた四角
+        const ex = t.x + dx * (0.5 + (outside ? 0.004 : 0)), ez = t.z + dz * (0.5 + (outside ? 0.004 : 0));
+        const px = -dz * 0.5, pz = dx * 0.5;
+        const g = new THREE.BufferGeometry();
+        const P = [ex - px, y0, ez - pz, ex + px, y0, ez + pz, ex + px, y1, ez + pz, ex - px, y1, ez - pz];
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+        const sn = outside ? 1 : -1;   // 谷の壁は谷の側、台のふちは外を向く
+        g.setAttribute('normal', new THREE.Float32BufferAttribute([sn * dx, 0, sn * dz, sn * dx, 0, sn * dz, sn * dx, 0, sn * dz, sn * dx, 0, sn * dz], 3));
+        // 台の地層のテクスチャ: 上の端 = 草(v=1)、下へ 発泡材・合板まで(v=0.35)
+        const v0 = outside ? 0.74 : 0.35;   // ふちは 草と土の帯だけ(下は台の断面に続く)
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, v0, 1, v0, 1, 1, 0, 1], 2));
+        const cb = outside ? white : navy, ct = white;
+        g.setAttribute('color', new THREE.Float32BufferAttribute([cb.r, cb.g, cb.b, cb.r, cb.g, cb.b, ct.r, ct.g, ct.b, ct.r, ct.g, ct.b], 3));
+        // 外向き(谷の内側を向く)にそろえる
+        g.setIndex(dx + dz > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]);
+        quads.push(g.toNonIndexed());
+      }
+    }
+    if (!quads.length) return;
+    const m = new THREE.Mesh(mergeGeometries(quads), paint({ map: bench.base.material.map, vertexColors: true, roughness: 0.9, paintAmt: 0.1, side: THREE.DoubleSide }));
+    m.receiveShadow = true;
+    m.name = 'valleyWalls_' + c.key;
+    c.inner.add(m);
+  }
+  // ---- 回転台の円盤: 白木の円盤(厚み 0.25)+ ふちの目盛り12本(ART_BIBLE §2-7)。真鍮の軸は物の post(axle) ----
+  function addDiscPlate(c) {
+    if (c.kind !== 'disc') return;
+    const m = c.m;
+    const top = Math.min(...c.tiles.filter((t) => t.t === 'k').map((t) => t.top), floorY(m.l, m.cx, m.cz));
+    const R0 = m.r + 0.62;
+    const parts = [colored(nonIdx(new THREE.CylinderGeometry(R0, R0, 0.25, 48)), '#c9a06a', m4(m.cx, top - 0.125 + 0.002, m.cz))];
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      parts.push(colored(nonIdx(new THREE.BoxGeometry(0.05, 0.02, k % 3 ? 0.14 : 0.26)), '#3a2c22', m4(m.cx + Math.sin(a) * (R0 - 0.12), top + 0.004, m.cz + Math.cos(a) * (R0 - 0.12), a)));
+    }
+    parts.push(colored(nonIdx(new THREE.TorusGeometry(R0, 0.035, 6, 64)), '#b8873a', m4(m.cx, top - 0.02, m.cz, 0, Math.PI / 2)));
+    const mesh = new THREE.Mesh(mergeGeometries(parts), paint({ vertexColors: true, roughness: 0.8, paintAmt: 0.15 }));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.name = 'discPlate_' + c.key;
+    c.inner.add(mesh);
+  }
 
-  // ---- 台・作業台・巨大な道具 ----
-  const bench = buildWorkbench(root, W, Dp, { round: dungeon });
+  for (const c of [...chunks.values()]) { addTiles(c); addWater(c); addWalls(c); addBlocks(c); addFences(c); addTrees(c); addProps(c); addDiscPlate(c); }
+  addFlock();
+  for (const c of [...chunks.values()]) addValleyWalls(c);
+
 
   // 塔: 今の階より上を隠す
   let viewLevel = area.levels.length - 1;

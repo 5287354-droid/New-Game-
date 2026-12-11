@@ -1,0 +1,554 @@
+{
+ "village_out_portrait": {
+  "file": "p3_render_village_out_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 97216,
+  "calls": 75,
+  "geometries": 55,
+  "textures": 10,
+  "programs": 33,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_in_attic_portrait": {
+  "file": "p3_render_village_in_attic_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 90654,
+  "calls": 78,
+  "geometries": 57,
+  "textures": 9,
+  "programs": 33,
+  "open": [
+   "home"
+  ],
+  "player": {
+   "l": 0,
+   "x": 6,
+   "z": 5
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_in_chief_portrait": {
+  "file": "p3_render_village_in_chief_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 88002,
+  "calls": 64,
+  "geometries": 46,
+  "textures": 10,
+  "programs": 34,
+  "open": [
+   "chief"
+  ],
+  "player": {
+   "l": 0,
+   "x": 40,
+   "z": 5
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_section_portrait": {
+  "file": "p3_render_village_section_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 86476,
+  "calls": 69,
+  "geometries": 60,
+  "textures": 9,
+  "programs": 35,
+  "open": [
+   "home"
+  ],
+  "player": {
+   "l": 0,
+   "x": 9,
+   "z": 6
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_rotate_portrait": {
+  "file": "p3_render_village_rotate_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 101266,
+  "calls": 78,
+  "geometries": 59,
+  "textures": 10,
+  "programs": 34,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 30,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tsumiki_disc_portrait": {
+  "file": "p3_render_tsumiki_disc_portrait.png",
+  "area": "tsumiki",
+  "quality": "mid",
+  "triangles": 87496,
+  "calls": 79,
+  "geometries": 52,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 30,
+   "z": 31
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tsumiki_tweezers_portrait": {
+  "file": "p3_render_tsumiki_tweezers_portrait.png",
+  "area": "tsumiki",
+  "quality": "mid",
+  "triangles": 80764,
+  "calls": 70,
+  "geometries": 53,
+  "textures": 10,
+  "programs": 32,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 53,
+   "z": 23
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "forest_lamp_east_portrait": {
+  "file": "p3_render_forest_lamp_east_portrait.png",
+  "area": "forest",
+  "quality": "mid",
+  "triangles": 59321,
+  "calls": 46,
+  "geometries": 35,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 20,
+   "z": 31
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "forest_lamp_west_portrait": {
+  "file": "p3_render_forest_lamp_west_portrait.png",
+  "area": "forest",
+  "quality": "mid",
+  "triangles": 60781,
+  "calls": 45,
+  "geometries": 32,
+  "textures": 9,
+  "programs": 29,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 12,
+   "z": 41
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tower_1f_ring_portrait": {
+  "file": "p3_render_tower_1f_ring_portrait.png",
+  "area": "tower",
+  "quality": "mid",
+  "triangles": 39312,
+  "calls": 56,
+  "geometries": 39,
+  "textures": 9,
+  "programs": 25,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 12,
+   "z": 21
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tower_4f_pendulum_portrait": {
+  "file": "p3_render_tower_4f_pendulum_portrait.png",
+  "area": "tower",
+  "quality": "mid",
+  "triangles": 81502,
+  "calls": 94,
+  "geometries": 67,
+  "textures": 9,
+  "programs": 27,
+  "open": [],
+  "player": {
+   "l": 3,
+   "x": 3,
+   "z": 6
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "battle_portrait": {
+  "file": "p3_render_battle_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 111314,
+  "calls": 87,
+  "geometries": 77,
+  "textures": 10,
+  "programs": 35,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 23
+  },
+  "battle": true,
+  "anchors": 6
+ },
+ "battle_hit_portrait": {
+  "file": "p3_render_battle_hit_portrait.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 111314,
+  "calls": 89,
+  "geometries": 79,
+  "textures": 10,
+  "programs": 35,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 23
+  },
+  "battle": true,
+  "anchors": 6
+ },
+ "q_low_portrait": {
+  "file": "p3_render_q_low_portrait.png",
+  "area": "village",
+  "quality": "low",
+  "triangles": 97214,
+  "calls": 73,
+  "geometries": 54,
+  "textures": 8,
+  "programs": 31,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "q_high_portrait": {
+  "file": "p3_render_q_high_portrait.png",
+  "area": "village",
+  "quality": "high",
+  "triangles": 97216,
+  "calls": 75,
+  "geometries": 55,
+  "textures": 11,
+  "programs": 33,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_out_landscape": {
+  "file": "p3_render_village_out_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 111008,
+  "calls": 88,
+  "geometries": 57,
+  "textures": 10,
+  "programs": 33,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_in_attic_landscape": {
+  "file": "p3_render_village_in_attic_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 92666,
+  "calls": 73,
+  "geometries": 55,
+  "textures": 10,
+  "programs": 34,
+  "open": [
+   "home"
+  ],
+  "player": {
+   "l": 0,
+   "x": 6,
+   "z": 5
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_in_chief_landscape": {
+  "file": "p3_render_village_in_chief_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 88210,
+  "calls": 65,
+  "geometries": 47,
+  "textures": 10,
+  "programs": 34,
+  "open": [
+   "chief"
+  ],
+  "player": {
+   "l": 0,
+   "x": 40,
+   "z": 5
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_section_landscape": {
+  "file": "p3_render_village_section_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 84840,
+  "calls": 69,
+  "geometries": 56,
+  "textures": 10,
+  "programs": 34,
+  "open": [
+   "home"
+  ],
+  "player": {
+   "l": 0,
+   "x": 9,
+   "z": 6
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "village_rotate_landscape": {
+  "file": "p3_render_village_rotate_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 99852,
+  "calls": 82,
+  "geometries": 59,
+  "textures": 10,
+  "programs": 34,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 30,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tsumiki_disc_landscape": {
+  "file": "p3_render_tsumiki_disc_landscape.png",
+  "area": "tsumiki",
+  "quality": "mid",
+  "triangles": 89514,
+  "calls": 83,
+  "geometries": 52,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 30,
+   "z": 31
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tsumiki_tweezers_landscape": {
+  "file": "p3_render_tsumiki_tweezers_landscape.png",
+  "area": "tsumiki",
+  "quality": "mid",
+  "triangles": 82664,
+  "calls": 74,
+  "geometries": 52,
+  "textures": 10,
+  "programs": 31,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 53,
+   "z": 23
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "forest_lamp_east_landscape": {
+  "file": "p3_render_forest_lamp_east_landscape.png",
+  "area": "forest",
+  "quality": "mid",
+  "triangles": 60985,
+  "calls": 46,
+  "geometries": 34,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 20,
+   "z": 31
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "forest_lamp_west_landscape": {
+  "file": "p3_render_forest_lamp_west_landscape.png",
+  "area": "forest",
+  "quality": "mid",
+  "triangles": 59089,
+  "calls": 45,
+  "geometries": 32,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 12,
+   "z": 41
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tower_1f_ring_landscape": {
+  "file": "p3_render_tower_1f_ring_landscape.png",
+  "area": "tower",
+  "quality": "mid",
+  "triangles": 39272,
+  "calls": 55,
+  "geometries": 38,
+  "textures": 9,
+  "programs": 24,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 12,
+   "z": 21
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "tower_4f_pendulum_landscape": {
+  "file": "p3_render_tower_4f_pendulum_landscape.png",
+  "area": "tower",
+  "quality": "mid",
+  "triangles": 81430,
+  "calls": 92,
+  "geometries": 67,
+  "textures": 9,
+  "programs": 27,
+  "open": [],
+  "player": {
+   "l": 3,
+   "x": 3,
+   "z": 6
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "battle_landscape": {
+  "file": "p3_render_battle_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 114362,
+  "calls": 89,
+  "geometries": 79,
+  "textures": 10,
+  "programs": 35,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 23
+  },
+  "battle": true,
+  "anchors": 6
+ },
+ "battle_hit_landscape": {
+  "file": "p3_render_battle_hit_landscape.png",
+  "area": "village",
+  "quality": "mid",
+  "triangles": 114362,
+  "calls": 91,
+  "geometries": 81,
+  "textures": 10,
+  "programs": 35,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 23
+  },
+  "battle": true,
+  "anchors": 6
+ },
+ "q_low_landscape": {
+  "file": "p3_render_q_low_landscape.png",
+  "area": "village",
+  "quality": "low",
+  "triangles": 110750,
+  "calls": 85,
+  "geometries": 56,
+  "textures": 8,
+  "programs": 31,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ },
+ "q_high_landscape": {
+  "file": "p3_render_q_high_landscape.png",
+  "area": "village",
+  "quality": "high",
+  "triangles": 107772,
+  "calls": 88,
+  "geometries": 57,
+  "textures": 11,
+  "programs": 33,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 23,
+   "z": 22
+  },
+  "battle": false,
+  "anchors": 0
+ }
+}

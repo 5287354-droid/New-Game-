@@ -85,6 +85,7 @@ const cam = createDioramaCamera();
 cam.attach(canvas);
 const cutaway = createCutaway();
 const D = buildDiorama(area, R.scene, cutaway);
+R.setMood(area.id);
 const B = buildBuildings(D, R.scene);
 const G = createGimmicks(D, R, { accent: area.accent });
 let forge = null;

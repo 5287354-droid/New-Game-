@@ -27,21 +27,27 @@ export function createBattleStage(D, R, forge, opts = {}) {
   const material = opts.material || forge?.material('A+');
   // 台: 上面はエリアの地面の色、側面は作業台の台と同じ地層の断面
   const RADIUS = 3.4, H = 2.4;
-  const ground = { village: '#d3c39f', tsumiki: '#7f9c50', forest: '#5b7444', tower: '#5e4636' }[D.area.id] || '#78964f';
+  // 上面は塗装した木の濃い灰茶(ART_BIBLE §2-9)。白い魔物にも黒い魔物にも明るさで差がつく
   const sideMat = D.bench.base.material;
-  const topMat = D.bench.base.material.clone();
-  topMat.map = null; topMat.color.set(ground);
+  const topMat = new THREE.MeshStandardMaterial({ color: '#6e655a', roughness: 0.9 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, H, 48, 1, true), sideMat);
   body.position.y = -H / 2;
   const top = new THREE.Mesh(new THREE.CircleGeometry(RADIUS, 48).rotateX(-Math.PI / 2), topMat);
   // 縁の真鍮の輪と、陣を分ける線(説明書の破線ふう)
   const rim = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, 0.06, 6, 64).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b8873a', roughness: 0.35, metalness: 0.6 }));
-  const lineMat = new THREE.MeshBasicMaterial({ color: '#1a1714' });
+  const lineMat = new THREE.MeshBasicMaterial({ color: '#efe6d2' });   // 生成りの破線(説明書の切り取り線)
   const dashes = new THREE.Group();
   for (let k = -5; k <= 5; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.01, 0.05), lineMat); d.position.set(k * 0.6, 0.006, 0); dashes.add(d); }
+  // ふちの内側に、エリアのアクセント色の帯
+  const band = new THREE.Mesh(new THREE.RingGeometry(RADIUS - 0.2, RADIUS - 0.15, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: D.area.accent || '#e0a526' }));
+  band.position.y = 0.004;
+  // 立ち位置の円(生成りの細い円、直径 0.9)。rise のときに向きに合わせて置く
+  const spots = new THREE.Group();
+  const spotGeo = new THREE.RingGeometry(0.44, 0.46, 40).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(spotGeo, lineMat); r.position.y = 0.005; spots.add(r); }
   for (const m of [body, top, rim]) { m.castShadow = m !== top; m.receiveShadow = true; }
   const stage = new THREE.Group();
-  stage.add(body, top, rim, dashes);
+  stage.add(body, top, rim, dashes, band, spots);
   group.add(stage);
 
   const units = new Map(); // key → { mesh, side, slot, base, anim, h }
@@ -57,9 +63,12 @@ export function createBattleStage(D, R, forge, opts = {}) {
     const rx = -fwd.y, rz = fwd.x;            // 横
     return out.set(sx * rx + d * fwd.x, 0, sx * rz + d * fwd.y);
   }
-  function yawFor(side) { // 人形の正面(+Z)を相手へ
+  const toCam = new THREE.Vector2(0, 1);   // 台の中心からカメラへの水平の向き
+  function yawFor(side) { // 人形の正面(+Z)を相手へ向け、カメラ側へ 30° 回す(目と決め手が見える。§2-9)
     const f = side === 'ally' ? fwd : fwd.clone().negate();
-    return Math.atan2(f.x, f.y);
+    const a = Math.atan2(f.x, f.y), c = Math.atan2(toCam.x, toCam.y);
+    let d = Math.atan2(Math.sin(c - a), Math.cos(c - a));
+    return a + Math.sign(d) * Math.min(Math.abs(d), Math.PI / 6);
   }
 
   function rise(pos, camera) {
@@ -70,6 +79,9 @@ export function createBattleStage(D, R, forge, opts = {}) {
     fwd.set(fwd.x * c - fwd.y * s, fwd.x * s + fwd.y * c);
     group.position.copy(center);
     dashes.rotation.y = Math.atan2(fwd.x, fwd.y) + Math.PI / 2;   // 陣を分ける破線は、向き合う向きと直角
+    toCam.set(camera.position.x - pos.x, camera.position.z - pos.z).normalize();
+    let si = 0;
+    for (const side of ['ally', 'foe']) for (let k = 0; k < 3; k++) spots.children[si++].position.copy(slotWorld(side, k)).setY(0.005);
     group.visible = true;
     riseT = 0; riseGoal = 1;
     return new Promise((res) => (riseRes = res));

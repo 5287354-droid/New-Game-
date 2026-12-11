@@ -10,7 +10,7 @@
 //   A.update(dt)                               // 待機中の、ゆっくりした息(つぶれと伸び)
 //   A.headOf(id) → Vector3                     // 頭の位置(UI の吹き出し・数字に使う)
 //
-// 主人公は「ネジマキ村の見習いの人形」: 丸い頭のソフビ人形、藍の上着、山吹のスカーフ、背中にねじ巻き。
+// 主人公は「ネジマキ村の見習いの人形」(ART_BIBLE §2-6): 生成りの素体、藍の上着とつばのない作業帽、山吹のスカーフとたれ、背中に真鍮のピンセット。
 // 目は ART_BIBLE §1-3 の規格(暗いガラス玉、半径 0.075、左右 ±0.135、正面 +Z)。forge と同じ A+ の材質で塗る。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -39,29 +39,36 @@ function piece(geo, color, slot, mat, mtx) {
 }
 
 export function makePlayerGeometry() {
-  const BODY = '#3d6688', ACC = '#e0a526', SKIN = '#f0dcc2', SHOE = '#4a3426';
+  // ART_BIBLE §2-6: 2頭身(頭 = 全高の 45%)。色は 素体の生成り・藍の上着・山吹の差し色 の3色だけ
+  const BODY = '#3d6688', ACC = '#e0a526', DOLL = '#efe3cc', BRASS = '#c8a04a';
   const P = [];
-  // 足の裏の平ら(台に立つ)+ 靴
-  for (const sx of [-1, 1]) P.push(piece(new THREE.SphereGeometry(0.085, 12, 8), SHOE, SLOT.body, MAT.cloth, m4(sx * 0.09, 0.045, 0.02).multiply(new THREE.Matrix4().makeScale(1, 0.6, 1.3))));
+  // 足の裏の平ら(台に立つ)。足も素体
+  for (const sx of [-1, 1]) P.push(piece(new THREE.SphereGeometry(0.085, 12, 8), DOLL, SLOT.body, MAT.fire, m4(sx * 0.09, 0.045, 0.02).multiply(new THREE.Matrix4().makeScale(1, 0.6, 1.3))));
   // 上着(すそが広がったつりがね形)
   const prof = [[0.0, 0.07], [0.19, 0.07], [0.23, 0.12], [0.22, 0.24], [0.18, 0.38], [0.13, 0.5], [0.0, 0.52]].map(([r, y]) => new THREE.Vector2(r, y));
   P.push(piece(new THREE.LatheGeometry(prof, 20), BODY, SLOT.body, MAT.cloth));
-  // スカーフ(差し色)と、すそ結び
+  // スカーフ(差し色)と、後ろへなびく たれ2本(真上からも山吹が見える)
   P.push(piece(new THREE.TorusGeometry(0.13, 0.05, 8, 20), ACC, SLOT.accent, MAT.cloth, m4(0, 0.5, 0, 0, Math.PI / 2)));
-  P.push(piece(new THREE.BoxGeometry(0.07, 0.16, 0.04), ACC, SLOT.accent, MAT.cloth, m4(0.06, 0.4, 0.15, 0, 0.2, 0.25)));
-  // 腕(短い)
-  for (const sx of [-1, 1]) P.push(piece(new THREE.CapsuleGeometry(0.05, 0.14, 4, 8), BODY, SLOT.body, MAT.cloth, m4(sx * 0.2, 0.33, 0.02, 0, 0, sx * 0.35)));
-  // 頭(ロウのようになめらかなソフビ)
-  P.push(piece(new THREE.SphereGeometry(0.25, 24, 16), SKIN, SLOT.body, MAT.fire, m4(0, 0.76, 0).multiply(new THREE.Matrix4().makeScale(1, 0.94, 0.96))));
-  // ぼうし: 平たい丸ぼうしと、つまみ(差し色)
-  P.push(piece(new THREE.SphereGeometry(0.22, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), BODY, SLOT.body, MAT.cloth, m4(0, 0.86, -0.02, 0, -0.18, 0).multiply(new THREE.Matrix4().makeScale(1.08, 0.55, 1.08))));
-  P.push(piece(new THREE.SphereGeometry(0.045, 8, 6), ACC, SLOT.accent, MAT.cloth, m4(0, 0.99, -0.04)));
+  P.push(piece(new THREE.BoxGeometry(0.07, 0.025, 0.26), ACC, SLOT.accent, MAT.cloth, m4(-0.05, 0.47, -0.24, 0.25, 0.45)));
+  P.push(piece(new THREE.BoxGeometry(0.06, 0.025, 0.22), ACC, SLOT.accent, MAT.cloth, m4(0.06, 0.45, -0.22, -0.3, 0.6)));
+  // 腕(短い)と手(素体)
+  for (const sx of [-1, 1]) {
+    P.push(piece(new THREE.CapsuleGeometry(0.05, 0.12, 4, 8), BODY, SLOT.body, MAT.cloth, m4(sx * 0.2, 0.34, 0.02, 0, 0, sx * 0.35)));
+    P.push(piece(new THREE.SphereGeometry(0.048, 8, 6), DOLL, SLOT.body, MAT.fire, m4(sx * 0.245, 0.24, 0.03)));
+  }
+  // 頭(生成りの素体。肌色にしない)
+  P.push(piece(new THREE.SphereGeometry(0.24, 24, 16), DOLL, SLOT.body, MAT.fire, m4(0, 0.78, 0).multiply(new THREE.Matrix4().makeScale(1, 0.95, 0.96))));
+  // つばのない作業帽(頭の上半分を包む。ぽんぽんなし)
+  P.push(piece(new THREE.SphereGeometry(0.255, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), BODY, SLOT.body, MAT.cloth, m4(0, 0.8, -0.015, 0, -0.12, 0).multiply(new THREE.Matrix4().makeScale(1.02, 0.86, 1.02))));
+  P.push(piece(new THREE.TorusGeometry(0.245, 0.022, 6, 28), BODY, SLOT.body, MAT.cloth, m4(0, 0.8, -0.015, 0, Math.PI / 2 - 0.12)));
   // 目(規格)
-  for (const sx of [-1, 1]) P.push(piece(new THREE.SphereGeometry(0.075, 14, 10), '#0d1424', SLOT.eye, MAT.water, m4(sx * 0.135, 0.76, 0.2)));
-  // 背中のねじ巻き(真鍮)
-  P.push(piece(new THREE.CylinderGeometry(0.025, 0.025, 0.16, 8), ACC, SLOT.accent, MAT.tin, m4(0, 0.34, -0.25, 0, Math.PI / 2)));
-  P.push(piece(new THREE.TorusGeometry(0.07, 0.022, 6, 14), ACC, SLOT.accent, MAT.tin, m4(-0.07, 0.34, -0.33)));
-  P.push(piece(new THREE.TorusGeometry(0.07, 0.022, 6, 14), ACC, SLOT.accent, MAT.tin, m4(0.07, 0.34, -0.33)));
+  for (const sx of [-1, 1]) P.push(piece(new THREE.SphereGeometry(0.075, 14, 10), '#0d1424', SLOT.eye, MAT.water, m4(sx * 0.135, 0.76, 0.19)));
+  // 背中: 斜めに背負った真鍮のピンセット(先が左下、長さ 0.4 マス = 0.65)+ 藍の布帯
+  const tw = m4(0, 0.33, -0.25, 0, 0, -0.75);
+  P.push(piece(new THREE.BoxGeometry(0.035, 0.65, 0.03), BRASS, SLOT.accent, MAT.tin, tw.clone().multiply(m4(-0.025, 0, 0, 0, 0, 0.04))));
+  P.push(piece(new THREE.BoxGeometry(0.035, 0.65, 0.03), BRASS, SLOT.accent, MAT.tin, tw.clone().multiply(m4(0.025, 0, 0, 0, 0, -0.04))));
+  P.push(piece(new THREE.BoxGeometry(0.07, 0.06, 0.04), BRASS, SLOT.accent, MAT.tin, tw.clone().multiply(m4(0, 0.31, 0))));
+  P.push(piece(new THREE.TorusGeometry(0.205, 0.022, 6, 24), BODY, SLOT.body, MAT.cloth, m4(0, 0.33, -0.02, 0, Math.PI / 2, 0.75)));
   const g = mergeGeometries(P);
   g.computeBoundingBox();
   g.userData = { species: 'player', height: g.boundingBox.max.y, triangles: g.attributes.position.count / 3 };
@@ -73,7 +80,8 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
   const player = new THREE.Mesh(makePlayerGeometry(), material);
   player.castShadow = true; player.receiveShadow = true;
   player.name = 'player';
-  player.scale.setScalar(scale);
+  const pScale = 0.62 / 1.03;   // 主人公の全高 0.62 マス(魔物より小さい = 魔物が主役。§2-6)
+  player.scale.setScalar(pScale);
   scene.add(player);
 
   const batch = forge ? forge.batch(material, { max }) : null;
@@ -146,7 +154,8 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
     headOf(id, out = new THREE.Vector3()) { const a = list.get(id); return a ? out.set(a.pos.x, a.pos.y + a.h * a.s, a.pos.z) : out; },
     walkPose(mesh, t) {
       const hop = Math.sin(t * Math.PI);
-      mesh.scale.set(scale * (1 + hop * 0.04), scale * (1 + hop * 0.06), scale * (1 + hop * 0.04));
+      const sc = mesh === player ? pScale : scale;
+      mesh.scale.set(sc * (1 + hop * 0.04), sc * (1 + hop * 0.06), sc * (1 + hop * 0.04));
       mesh.rotation.z = Math.sin(t * Math.PI * 2) * 0.08;
       return hop * 0.09;
     },

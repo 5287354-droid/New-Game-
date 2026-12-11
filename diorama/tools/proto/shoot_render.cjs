@@ -1,12 +1,13 @@
 // 描画の試作(Phase 2)のスクショを撮り、renderer.info(影の描画と後処理を含む1フレーム)を残す。
 //   cd diorama && python3 -m http.server 8102 &   node tools/proto/shoot_render.cjs [名前の一部,…]
-//   → docs/shots/p2_render_<名前>_<portrait|landscape>.png と docs/shots/p2_render_stats.json
+//   → docs/shots/<PREFIX>_render_<名前>_<portrait|landscape>.png と docs/shots/<PREFIX>_render_stats.json(PREFIX は環境変数、既定 p3)
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
 const BASE = process.env.BASE || 'http://localhost:8102/tools/proto/render.html';
 const OUT = path.join(__dirname, '../../docs/shots');
+const PREFIX = process.env.PREFIX || 'p3';
 const SIZES = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 } };
 const d = 'window.__debug';
 // [名前, エリア, 画質, 始める場所, ページの中で順に実行する式, 待ち ms]
@@ -31,7 +32,7 @@ const SHOTS = [
 (async () => {
   const filter = process.argv[2];
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const statsPath = path.join(OUT, 'p2_render_stats.json');
+  const statsPath = path.join(OUT, PREFIX + '_render_stats.json');
   const stats = fs.existsSync(statsPath) ? JSON.parse(fs.readFileSync(statsPath, 'utf8')) : {};
   for (const [orient, vp] of Object.entries(SIZES)) {
     for (const [name, area, q, at, steps, wait] of SHOTS) {
@@ -45,7 +46,7 @@ const SHOTS = [
       await p.evaluate(() => window.__debug.snap());
       await p.waitForTimeout(wait ?? 4500);   // 屋根・切り抜き・回転・せり上がりが落ち着くまで
       const s = await p.evaluate(() => ({ ...window.__debug.stats(), anchors: window.__debug.anchors() }));
-      const file = `p2_render_${id}.png`;
+      const file = `${PREFIX}_render_${id}.png`;
       await p.screenshot({ path: path.join(OUT, file) });
       stats[id] = { file, area, quality: s.quality, triangles: s.triangles, calls: s.calls, geometries: s.geometries, textures: s.textures, programs: s.programs, open: s.open, player: s.player, battle: s.battle, anchors: Object.keys(s.anchors || {}).length };
       console.log(id, JSON.stringify(stats[id]));
@@ -57,7 +58,7 @@ const SHOTS = [
   // 画像を 256 色にまとめて軽くする(python3 + PIL があれば)
   try { require('child_process').execSync(`python3 -c "
 from PIL import Image;import glob
-for f in glob.glob('${OUT}/p2_render_*.png'):
+for f in glob.glob('${OUT}/${PREFIX}_render_*.png'):
   im=Image.open(f)
   if im.mode!='P': im.convert('RGB').quantize(256,method=Image.Quantize.MEDIANCUT,dither=Image.Dither.FLOYDSTEINBERG).save(f,optimize=True)
 "`); } catch (e) { console.log('PIL なし: 圧縮しない'); }
