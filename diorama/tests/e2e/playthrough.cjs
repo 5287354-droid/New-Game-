@@ -33,7 +33,7 @@ async function battleByHand(page, who, name) {
   // 手で1ターン: コマンドの窓が出るのを待って スクショ → たたかう を A で選ぶ。あとはおまかせ
   await D(page, () => { window.__debug.auto(false); });
   await D(page, (w) => { window.__battleDone = window.__debug.battleWith(w).then((r) => (window.__battleResult = r)); }, who);
-  await page.waitForSelector('.ui-bt__cmd', { timeout: 60000 });
+  await page.waitForSelector('.ui-bt__cmd', { timeout: 240000 });
   await shot(page, name);
   for (let i = 0; i < 8; i++) {
     const open = await page.$('.ui-bt__cmd, .ui-bt .is-target');

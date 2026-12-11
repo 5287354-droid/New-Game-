@@ -21,3 +21,8 @@ export function beatNo() {
 // UI の効果音の名前 → 音響班の名前
 const UI_SFX = { cursor: 'cursor', ok: 'ok', cancel: 'cancel', open: 'ok', close: 'cancel', snap: 'place', cut: 'cursor', slide: 'cursor', pop: 'ok', coin: 'buy', type: null, hit: 'hit', crit: 'hitWeak', heal: 'heal', miss: 'miss', fanfare: 'victory' };
 export function uiSfx(name, opt) { const n = UI_SFX[name]; if (n) sfx(n, opt); }
+// 拍(小数)。描画の振り子のゆれに使う
+export function beatFloat() {
+  try { if (A) return A.beat().beats; } catch { /* なし */ }
+  return (performance.now() - t0) / 500;
+}

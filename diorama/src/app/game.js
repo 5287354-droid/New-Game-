@@ -8,7 +8,7 @@ import { createBattle, submit, autoAction, availableCommands, applyBattleResult,
 import { breedPreview, breedInSave, canBreed, BREED_MIN_LV } from '../core/breed.js';
 import { newSave, createStore, exportText, importText } from '../core/save.js';
 import { addItem, count, useFieldItem, shopList, buy, sell, sellPrice, addCaught, toBox, toParty, reorderParty, restAtInn, hasAbleMonster, isFieldItem, isBattleItem, partyMons } from '../core/inventory.js';
-import { storyEvent, setFlag, has, areaOpen, nextGoal, advanceClock, completion, clockText, STARTERS } from '../core/story.js';
+import { storyEvent, setFlag, has, areaOpen, nextGoal, advanceClock, completion, clockText, timeOfDay, STARTERS } from '../core/story.js';
 import { createField } from '../field/field.js';
 import * as S from './script.js';
 import * as A from './audio.js';
@@ -166,9 +166,8 @@ export function createGame({ db, R, base = './' }) {
     g.field = f; g.area = area; g.areaId = id; g.scene = 'field';
     g.save.player = { ...g.save.player, area: id };
     if (!g.save.areas[id]) g.save.areas[id] = f.leaveState();
-    R.showArea(f.view, f.gs, { opened: f.state.opened, player: f.pos(), dir: f.player.dir });
-    R.setPuppets(f.puppets);
-    R.setHeld(f.gs.held);
+    R.setArea(f);
+    R.setTimeOfDay(timeOfDay(g.save.clock));
     UI.setArea(id);
     A.bgm(area.bgm || id);
     handle(f.update(0));
@@ -195,23 +194,20 @@ export function createGame({ db, R, base = './' }) {
   function handle(ev) {
     if (!ev || !ev.length) return;
     const f = g.field;
-    let pups = false, refresh = false, markers = false;
+    if (f) R.events(ev, f);
     const flows = [];
     for (const e of ev) {
       switch (e.t) {
-        case 'move': R.setPlayer(e.to, e.dir, e.dur); stepSound(e.to); break;
-        case 'turn': R.setPlayer(f.pos(), e.dir, 0); break;
-        case 'stairs': R.setPlayer(e.to, f.player.dir, 0); onFloor(e.to[0]); break;
-        case 'fall': R.setPlayer(e.back, f.player.dir, 160); A.sfx('fall'); break;
-        case 'pushed': R.setPlayer(e.to, f.player.dir, 160); break;
-        case 'rotate': refresh = true; A.sfx(e.kind === 'disc' ? 'turntable' : 'tick'); if (e.puppets?.length) pups = true; break;
+        case 'move': stepSound(e.to); break;
+        case 'stairs': onFloor(e.to[0]); break;
+        case 'fall': A.sfx('fall'); break;
+        case 'rotate': A.sfx(e.kind === 'disc' ? 'turntable' : 'tick'); break;
         case 'gearHalf': A.sfx('gear'); break;
-        case 'lamp': refresh = true; A.sfx('lamp'); break;
-        case 'pick': markers = true; A.sfx('pickup'); break;
-        case 'place': refresh = true; A.sfx('place'); break;
+        case 'lamp': A.sfx('lamp'); break;
+        case 'pick': A.sfx('pickup'); break;
+        case 'place': A.sfx('place'); break;
         case 'flag': flows.push(() => onFlag(e.flag)); break;
-        case 'spawn': case 'despawn': case 'puppetMove': case 'puppetTurn': pups = true; break;
-        case 'chest': flows.push(() => onChest(e)); markers = true; break;
+        case 'chest': flows.push(() => onChest(e)); break;
         case 'chestEmpty': flows.push(() => talk(['からっぽだ。'])); break;
         case 'talk': flows.push(() => onTalk(e)); break;
         case 'read': flows.push(() => onRead(e)); break;
@@ -222,14 +218,9 @@ export function createGame({ db, R, base = './' }) {
         case 'exitClosed': flows.push(() => talk([S.EXIT_CLOSED[e.needFlag] || 'まだ 通れない。'])); break;
         case 'say': if (e.key === 'dropFirst') flows.push(() => talk(['部品を置いてから 出よう。'])); break;
         case 'gimmickFail': flows.push(() => talk([S.GIMMICK_FAIL[e.msg] || 'うまく いかない。'])); break;
-        case 'lost': break;
         default: break;
       }
     }
-    if (refresh) R.refresh(f.gs, f.state.opened);
-    else if (markers) R.refreshMarkers(f.gs, f.state.opened);
-    R.setHeld(f.gs.held);
-    if (pups || refresh) R.setPuppets(f.puppets);
     if (flows.length) flowRun(async () => { for (const fn of flows) await fn(); });
   }
   let stepN = 0;
@@ -424,7 +415,6 @@ export function createGame({ db, R, base = './' }) {
       return;
     }
     A.bgm(g.area.bgm || g.areaId, { restart: true });
-    R.setPuppets(f.puppets);
     handle(ev);
   }
   function innSpot() {
@@ -438,23 +428,23 @@ export function createGame({ db, R, base = './' }) {
   }
 
   // UI の札の場所: p0 p1 = 前列、p2 = 後列 / f0 f1 f2
-  const slotOf = (b, key) => { const u = b.units[key]; const i = b.field[u.side].indexOf(key); return i < 0 ? null : (u.side === 'ally' ? 'p' : 'f') + i; };
-  const unitAt = (b, slot) => b.units[b.field[slot[0] === 'p' ? 'ally' : 'enemy'][+slot[1]]];
+  const slotOf = (b, key) => { const u = b.units[key]; const i = b.field[u.side].indexOf(key); return i < 0 ? null : (u.side === 'ally' ? 'a' : 'f') + i; };
+  const unitAt = (b, slot) => b.units[b.field[slot[0] === 'a' ? 'ally' : 'enemy'][+slot[1]]];
   function slotView(b, side, i) {
     const k = b.field[side][i];
     if (!k) return null;
     const u = b.units[k];
-    return { id: (side === 'ally' ? 'p' : 'f') + i, name: u.name, lv: u.mon.lv, mat: u.mat, hp: u.hp, maxHp: u.maxHp, mp: u.mp, maxMp: u.maxMp, row: i === 2 ? 'back' : 'front', status: u.status?.id, boss: u.isBoss };
+    return { id: (side === 'ally' ? 'a' : 'f') + i, name: u.name, lv: u.mon.lv, mat: u.mat, hp: u.hp, maxHp: u.maxHp, mp: u.mp, maxMp: u.maxMp, row: i === 2 ? 'back' : 'front', status: u.status?.id, boss: u.isBoss };
   }
   function renderSlots(b) {
     const out = {};
     for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) {
       const k = b.field[side][i];
-      out[(side === 'ally' ? 'a' : 'e') + i] = k ? { id: k, mon: b.units[k].mon, alive: b.units[k].alive } : null;
+      out[(side === 'ally' ? 'a' : 'f') + i] = k ? { id: k, mon: b.units[k].mon, alive: b.units[k].alive } : null;
     }
     return out;
   }
-  const fxSlot = (b, key) => { const u = b.units[key]; const i = b.field[u.side].indexOf(key); return i < 0 ? null : (u.side === 'ally' ? 'a' : 'e') + i; };
+  const fxSlot = (b, key) => slotOf(b, key);
 
   async function runBattle({ enemies, first = null, boss = null, puppet = null }) {
     const allies = partyMons(g.save);
@@ -462,12 +452,12 @@ export function createGame({ db, R, base = './' }) {
     const b = createBattle(db, { allies, enemies, rng: g.rng, bag: g.save.bag, first, flags: g.save.flags });
     g.battle = b; g.scene = 'battle';
     A.bgm(boss === 'tokeimori' ? 'boss' : boss ? 'nushi' : 'battle', { restart: true });
-    R.enterBattle(renderSlots(b), g.area?.accent);
+    await R.battleBegin(renderSlots(b));
     const views = (side) => [0, 1, 2].map((i) => slotView(b, side, i)).filter(Boolean);
     const ui = UI.createBattleUI({ allies: views('ally'), foes: views('enemy'), turn: 1 });
     g.battleUI = ui;
     const fast = () => g.debug.auto;
-    const anchorTimer = setInterval(() => { const a = R.anchors(); const m = {}; for (const [k, v] of Object.entries(a)) m[(k[0] === 'a' ? 'p' : 'f') + k[1]] = v; ui.setAnchors(m); }, 100);
+    const anchorTimer = setInterval(() => ui.setAnchors(R.anchors()), 100);
     const msg = (t, hold = 450) => (fast() ? Promise.resolve() : ui.message(t, { hold }));
     const nm = (key) => { const u = b.units[key]; return u.side === 'enemy' ? (b.kind === 'boss' && u.isBoss ? u.name : 'てきの ' + u.name) : u.name; };
     const syncAll = () => {
@@ -478,7 +468,7 @@ export function createGame({ db, R, base = './' }) {
     };
     const replaceAll = () => {
       for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) { const v = slotView(b, side, i); if (v) { try { ui.replace(v.id, v); } catch { /* 札がない */ } } }
-      R.setBattleSlots(renderSlots(b));
+      R.battlePlace(renderSlots(b));
     };
     const phaseUI = (turn) => {
       if (b.rule === 'kageboushi') ui.setPhase({ lamp: { now: phaseFor(b, turn), next: [phaseFor(b, turn + 1), phaseFor(b, turn + 2)] } });
@@ -498,14 +488,14 @@ export function createGame({ db, R, base = './' }) {
           case 'trait': if (e.trait === 'rattle') await msg('鈴の音が ひびいた!'); break;
           case 'surprised': break;
           case 'reinforce': replaceAll(); await msg(`${b.units[e.unit].name}が かけつけた!`); break;
-          case 'action': R.battleFx('act', fxSlot(b, e.actor)); await msg(e.skill === 'attack' ? `${nm(e.actor)}の こうげき!` : `${nm(e.actor)}の ${e.name}!`); break;
+          case 'action': if (e.targets?.length && b.units[e.targets[0]]?.side !== b.units[e.actor].side) R.lunge(fxSlot(b, e.actor), fxSlot(b, e.targets[0])); else R.battleFx('act', fxSlot(b, e.actor)); await msg(e.skill === 'attack' ? `${nm(e.actor)}の こうげき!` : `${nm(e.actor)}の ${e.name}!`); break;
           case 'fail': await msg(e.why === 'mp' ? 'MP が たりない!' : 'うまく 出せない!'); break;
           case 'cantAct': await msg(`${nm(e.actor)}は ねむっている……`); break;
           case 'wait': break;
           case 'miss': if (s) ui.pop(s, 0, 'miss'); A.sfx('miss'); await msg('はずれた!', 250); break;
           case 'damage': {
             if (s) ui.pop(s, e.amount, e.crit ? 'crit' : e.elem > 1 ? 'weak' : e.elem < 1 ? 'resist' : 'dmg', { newHp: e.hp });
-            R.battleFx('hit', fxSlot(b, e.target)); A.sfx(e.elem > 1 || e.crit ? 'hitWeak' : 'hit');
+            R.battleFx(e.elem > 1 ? 'weak' : 'hit', fxSlot(b, e.target)); if (e.crit || e.elem > 1) R.hitStop(60); A.sfx(e.elem > 1 || e.crit ? 'hitWeak' : 'hit');
             if (e.crit) await msg('急所に 当たった!', 250); else if (e.elem > 1) await msg('こうかは ばつぐんだ!', 250); else await (fast() ? 0 : sleep(260));
             break;
           }
@@ -575,7 +565,7 @@ export function createGame({ db, R, base = './' }) {
       if (e.type === 'defeat') await msg(`おかねを ${e.goldLost} G おとした……`, 500);
     }
     ui.destroy();
-    R.leaveBattle();
+    await R.battleEnd();
     g.battle = null; g.battleUI = null; g.scene = g.field ? 'field' : 'workbench';
     for (const e of more) if (e.type === 'learnFull') await learnFullFlow(b.units[e.unit].mon, e.skill);
     log('battle', res, b.turn);
@@ -720,15 +710,12 @@ export function createGame({ db, R, base = './' }) {
   } });
   function dirFromKeys() {
     if (!g.keys.size) return null;
-    const k = [...g.keys].pop();
-    const { up, right } = R.gridDirs();
-    const v = k === 'up' ? up : k === 'down' ? [-up[0], -up[1]] : k === 'right' ? right : [-right[0], -right[1]];
-    return G.DIRS.findIndex(([dx, dz]) => dx === Math.round(v[0]) && dz === Math.round(v[1]));
+    return R.dirFor([...g.keys].pop());
   }
   // タップで歩く
   function tapAt(clientX, clientY) {
     if (!fieldReady() || !R.pick) return;
-    const c = R.pick(clientX, clientY, g.field.player.l);
+    const c = R.pick(clientX, clientY);
     if (!c) return;
     const [l, x, z] = c;
     const o = g.field.view.objects.find((q) => q.l === l && q.x === x && q.z === z && !['tree', 'arch', 'stairs', 'exit', 'decor'].includes(q.type));
@@ -738,6 +725,10 @@ export function createGame({ db, R, base = './' }) {
   // ---------------------------------------------------------------- 毎フレーム
   let last = performance.now();
   function tick(now) {
+    requestAnimationFrame(tick);
+    try { step(now); } catch (e) { console.error('tick:', e); log('tick error', e.message); }
+  }
+  function step(now) {
     const dtR = Math.min(100, now - last); last = now;
     const dt = dtR * (g.debug.speed || 1);
     if (fieldReady()) {
@@ -751,8 +742,8 @@ export function createGame({ db, R, base = './' }) {
       advanceClock(g.save, dtR * g.debug.timeScale);
       if (Math.floor(before / 60) !== Math.floor(g.save.clock / 60)) handle(g.field.setClock(g.save.clock));
     }
-    R.frame(dtR / 1000);
-    requestAnimationFrame(tick);
+    g.frames = (g.frames || 0) + 1;
+    R.frame(dtR);
   }
 
   // ---------------------------------------------------------------- はじめる
