@@ -144,3 +144,67 @@
 2. 塔の 4F 以上は、下の階も描くので描画が 90 回をこえる。階を2つ下までに絞れば 60 回台になる
 3. レアの「光る台座で眠る」人形の台座、カゲボウシ戦の「光/影」の台、トケイモリ戦の台の回転は、戦闘の演出(ui-fx・engineer)と相談して足す
 4. 住人が建物の中にいるとき、屋根の下で見えない(屋根が開くのは主人公が入ったときだけ)。仕様どおりだが、窓からのぞける工夫を足してもよい
+
+
+---
+
+# Phase 3: 第3回判定の直し(tech-artist)
+
+スクショ: `docs/shots/p3_render_*.png`(p2 と同じ30場面)、数字 `docs/shots/p3_render_stats.json`。view.js と INTERFACES の render の節の関数の形は変えていない(足したのは `R.setMood` だけ。view が自分で呼ぶ)。
+
+| 項目 | 直したこと |
+|---|---|
+| 森の谷(最優先) | 谷底を藍(`#2c3956` の塗りで、光を受けて `#1f2a40` 前後)に。谷の壁は台の地層テクスチャ(草→土→発泡材→合板)+ 下へ藍のグラデーション。台の手前のふちにも谷の所で地層を張り、断面が途切れない |
+| 時計塔が外で開く(最優先) | 塔の下のホールに寄棟の屋根(朱土)をつけ、文字盤は塔の胴(=屋根と同じメッシュ)に入れた。開くのは中にいるときと、屋根が主人公をかくすときだけ(前と同じ規則)なので、外では閉じた塔に見える |
+| 影をすみれに・影の橋の形 | 地面の影は地の色に `#3a3150` を 45% 乗算(乗算ブレンドの札)。影の橋は影のマスの集まりの輪郭(角を丸めた樹冠の形)、上面 `#3a3150`・側面 `#2a2338`・外の辺に `#544872` の細い縁。ランプを変えると 0.5 秒でうつる |
+| 森の光・ランプ台 | 森だけ主光 −25%、半球光を藍寄り(`setMood`)。ランプ台のかさを 1.6 倍にし、内側を明るく(発光はかさの内側だけ) |
+| 森の倒れた木 | 置かれた切り絵の木は必ず立てる(寝かせて置いていたのをやめた) |
+| 積み木 | §2-7 の6色(朱・山吹・藍・青緑・生成り・白木 1/6)。緑をやめた。角の面取りだけ白木がはげて見える。回転台は白木の円盤(厚み 0.25)+ 目盛り12本 + 真鍮の縁。ふち 0.5 マスをあけるのは配置(diorama-builder)の仕事 |
+| 塔の内壁 | 継ぎ目の見えない箱でつながった壁に。塗った木の笠木、腰の朱の帯、L字の角だけ真鍮の鋲。振り子のおもりと針は真鍮で一回り大きく |
+| 対戦台 | 上面 `#6e655a`、生成りの破線、立ち位置の円(直径 0.9)、ふちの内側にアクセント色の帯、魔物はカメラ側へ 30° |
+| 断面 | 線 1 CSS px・間隔 6 CSS px(濃さ 85%)、切り口のふちに黒インク 1.5 px の輪郭 |
+| 草の房 | 数を半分に、色は地の色の明るさ −20%(両面同じ色・法線は上向きのまま) |
+| 主人公(§2-6) | 背中のねじ巻きをやめ、斜めに背負った真鍮のピンセット + 藍の布帯。頭と手は生成りの素体、ぽんぽんをやめつばのない作業帽、スカーフのたれ2本を後ろへ。全高 0.62 マス |
+| ついでに直した不具合 | 戦闘の場で、透ける屋根(transparent の材質)の後ろの色が後処理で赤・水色にこわれていた。屋根と影の橋は、消えていく途中だけ半透明にする。ぼかしで NaN が広がらないよう読み取りで直す |
+
+## renderer.info(Phase 3)
+
+| スクショ | 画質 | 三角形 | 描画 |
+|---|---|---:|---:|
+| battle_hit_landscape | mid | 114,362 | 91 |
+| battle_hit_portrait | mid | 111,314 | 89 |
+| battle_landscape | mid | 114,362 | 89 |
+| battle_portrait | mid | 111,314 | 87 |
+| forest_lamp_east_landscape | mid | 60,985 | 46 |
+| forest_lamp_east_portrait | mid | 59,321 | 46 |
+| forest_lamp_west_landscape | mid | 59,089 | 45 |
+| forest_lamp_west_portrait | mid | 60,781 | 45 |
+| q_high_landscape | high | 107,772 | 88 |
+| q_high_portrait | high | 97,216 | 75 |
+| q_low_landscape | low | 110,750 | 85 |
+| q_low_portrait | low | 97,214 | 73 |
+| tower_1f_ring_landscape | mid | 39,272 | 55 |
+| tower_1f_ring_portrait | mid | 39,312 | 56 |
+| tower_4f_pendulum_landscape | mid | 81,430 | 92 |
+| tower_4f_pendulum_portrait | mid | 81,502 | 94 |
+| tsumiki_disc_landscape | mid | 89,514 | 83 |
+| tsumiki_disc_portrait | mid | 87,496 | 79 |
+| tsumiki_tweezers_landscape | mid | 82,664 | 74 |
+| tsumiki_tweezers_portrait | mid | 80,764 | 70 |
+| village_in_attic_landscape | mid | 92,666 | 73 |
+| village_in_attic_portrait | mid | 90,654 | 78 |
+| village_in_chief_landscape | mid | 88,210 | 65 |
+| village_in_chief_portrait | mid | 88,002 | 64 |
+| village_out_landscape | mid | 111,008 | 88 |
+| village_out_portrait | mid | 97,216 | 75 |
+| village_rotate_landscape | mid | 99,852 | 82 |
+| village_rotate_portrait | mid | 101,266 | 78 |
+| village_section_landscape | mid | 84,840 | 69 |
+| village_section_portrait | mid | 86,476 | 69 |
+
+最大 三角形 114,362(15万の 76%)、描画 94 回(150 の 62%)。
+
+## 残り
+
+- つみき野の回転台は、積み木の配置が円盤のふちまで埋めているので、円盤の白木が少ししか見えない(配置は diorama-builder。第3回 §5 の申し送りどおり)
+- 塔 4F は下の階まで描くので描画 90 回台(上限内)

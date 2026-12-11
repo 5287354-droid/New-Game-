@@ -17,7 +17,8 @@ export function createCutaway() {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(n), 1);
     attr.setUsage(THREE.DynamicDrawUsage);
     const cur = new Float32Array(n);
-    for (let i = 0; i < n; i++) { cur[i] = items[i].top + 0.05; attr.array[i] = cur[i]; }
+    // 切っていないときは +1000 して送る(シェーダーが断面の輪郭を描かない)
+    for (let i = 0; i < n; i++) { cur[i] = items[i].top + 0.05; attr.array[i] = cur[i] + 1000; }
     mesh.geometry = mesh.geometry.clone(); // 形を共有していても、切る高さはメッシュごと
     mesh.geometry.setAttribute('aCut', attr);
     const set = { mesh, items, attr, cur, hit: new Uint8Array(n) };
@@ -64,7 +65,7 @@ export function createCutaway() {
         const full = it.top + 0.05 + lift;
         if (lift > 0.01) {
           // 持ち上げて動かしている物(2階の分解図など)は切らない
-          s.cur[i] = full; s.attr.array[i] = full; s.hit[i] = 0; dirty = true;
+          s.cur[i] = full; s.attr.array[i] = full + 1000; s.hit[i] = 0; dirty = true;
           continue;
         }
         let tgt = full;
@@ -77,7 +78,7 @@ export function createCutaway() {
         if (Math.abs(c - tgt) > 0.002) {
           s.cur[i] = c + (tgt - c) * a;
           if (Math.abs(s.cur[i] - tgt) < 0.004) s.cur[i] = tgt;
-          s.attr.array[i] = s.cur[i];
+          s.attr.array[i] = s.cur[i] >= full - 0.001 ? s.cur[i] + 1000 : s.cur[i];
           dirty = true;
         }
       }

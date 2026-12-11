@@ -63,6 +63,9 @@ uniform sampler2D tPaint;
 attribute float aPat;
 varying float vPat;
 #endif
+#ifdef DIO_CHIP
+varying float vChip;
+#endif
 #ifdef DIO_CUT
 attribute float aCut;
 varying float vCut;
@@ -80,6 +83,9 @@ const VERT_BODY = /* glsl */`
   #ifdef DIO_PAT
     vPat = aPat;
   #endif
+  #ifdef DIO_CHIP
+    vChip = 1.0 - max(abs(normal.x), max(abs(normal.y), abs(normal.z)));   // 面取りの斜めの面 = 角
+  #endif
   #ifdef DIO_CUT
     vCut = aCut;
   #endif
@@ -91,6 +97,9 @@ varying vec3 vLPos;
 uniform sampler2D tPaint;
 uniform float uPaintAmt;
 uniform float uPR;
+#ifdef DIO_CHIP
+varying float vChip;
+#endif
 #ifdef DIO_PAT
 varying float vPat;
 float dioHash(vec2 p) { return fract(sin(dot(p, vec2(41.31, 289.17))) * 15731.743); }
@@ -102,7 +111,9 @@ varying float vCut;
 `;
 const FRAG_CUT = /* glsl */`
 #ifdef DIO_CUT
-  if (vWPos.y > vCut) discard;
+  // aCut: 切る高さ。切っていないときは +1000 して送る(断面の輪郭を描かないため)
+  float dioCutH = vCut > 500.0 ? vCut - 1000.0 : vCut;
+  if (vWPos.y > dioCutH) discard;
 #endif
 `;
 const FRAG_PAINT = /* glsl */`
@@ -113,6 +124,10 @@ const FRAG_PAINT = /* glsl */`
   float m = (n1.r - 0.5) * 0.9 + (n2.g - 0.5) * 0.55 + (n2.b > 0.99 ? -0.25 : 0.0);
   diffuseColor.rgb *= 1.0 + m * uPaintAmt;
 }
+#ifdef DIO_CHIP
+// 積み木の角: 塗りがはげて白木が見える(角の明るさ +12% の細い線)
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.43, 0.25) * 1.12, step(0.12, vChip) * 0.75);
+#endif
 #ifdef DIO_PAT
 if (vPat > 0.5) {
   vec2 q = vLPos.xz + 0.5;            // マスの角が整数
@@ -144,12 +159,19 @@ if (vPat > 0.5) {
 `;
 const FRAG_SECTION = /* glsl */`
 #ifdef DIO_CUT
-if (!gl_FrontFacing) {
-  // 断面: 生成りに、黒インクの45°の斜線(説明書の断面図。間隔 4 CSS px・太さ 1.4 CSS px)
-  float period = 5.657 * uPR;
-  float hz = mod(gl_FragCoord.x + gl_FragCoord.y, period);
-  float ink = 1.0 - smoothstep(1.7 * uPR, 2.2 * uPR, hz);
-  gl_FragColor = vec4(mix(uSection, vec3(0.02, 0.018, 0.015), ink), 1.0);
+{
+  // 断面: 生成りに、黒インクの45°の細い斜線(線 1 CSS px・間隔 6 CSS px)。断面のまわりは黒インク 1.5 px の輪郭(ART_BIBLE §2-2 第3回)
+  float cutH = vCut > 500.0 ? vCut - 1000.0 : vCut;
+  bool dioCutOn = vCut < 500.0;
+  float px = (cutH - vWPos.y) / max(fwidth(vWPos.y), 1e-4);   // 切り口のふちからのピクセル数
+  if (dioCutOn && px < 1.5 * uPR) {
+    gl_FragColor = vec4(vec3(0.02, 0.018, 0.015), 1.0);
+  } else if (!gl_FrontFacing) {
+    float period = 8.485 * uPR;
+    float hz = mod(gl_FragCoord.x + gl_FragCoord.y, period);
+    float ink = 1.0 - smoothstep(1.1 * uPR, 1.6 * uPR, hz);
+    gl_FragColor = vec4(mix(uSection, vec3(0.02, 0.018, 0.015), ink * 0.85), 1.0);
+  }
 }
 #endif
 `;
@@ -183,8 +205,9 @@ export function paint(opts = {}) {
   m.defines = {};
   if (opts.cut) m.defines.DIO_CUT = '';
   if (opts.pattern) m.defines.DIO_PAT = '';
+  if (opts.chip) m.defines.DIO_CHIP = '';
   m.onBeforeCompile = (s) => patch(s, opts);
-  m.customProgramCacheKey = () => 'paint' + (opts.cut ? 'C' : '') + (opts.pattern ? 'P' : '') + (opts.section || '') + (opts.paintAmt ?? '');
+  m.customProgramCacheKey = () => 'paint' + (opts.cut ? 'C' : '') + (opts.pattern ? 'P' : '') + (opts.chip ? 'K' : '') + (opts.section || '') + (opts.paintAmt ?? '');
   m.userData.paintOpts = opts;
   return m;
 }

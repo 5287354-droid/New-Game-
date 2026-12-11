@@ -68,6 +68,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
     G.sync(gs, { snap: true });
     D.setViewLevel(player[0]);
     if (area.id !== 'forest') R.setLightDir(new THREE.Vector3(-0.62, 1.0, -0.42), true);
+    R.setMood(area.id);
     for (const pu of puppets) addPuppet(pu);
     for (const o of objects || area.objects) if (o.type === 'npc' && o.model) addNpc(o);
     cam.follow(S.p.pos); cam.snap();

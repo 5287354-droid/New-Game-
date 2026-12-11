@@ -103,6 +103,16 @@ export function createRenderer(canvas) {
     colGoal.set(t[0]); intGoal = t[1];
     if (snap) { colNow.copy(colGoal); intNow = intGoal; }
   }
+  // エリアの雰囲気(ランプの森: 主光 −25%・半球光を藍寄り。ART_BIBLE §2-8)
+  const mood = { sun: 1 };
+  const MOODS = {
+    default: { sun: 1, sky: '#d6e6ff', ground: '#8a6648', hemi: 1.15 },
+    forest: { sun: 0.75, sky: '#8e9cd0', ground: '#3e3a58', hemi: 1.0 },
+  };
+  function setMood(name) {
+    const m = MOODS[name] || MOODS.default;
+    mood.sun = m.sun; hemi.color.set(m.sky); hemi.groundColor.set(m.ground); hemi.intensity = m.hemi;
+  }
   let lastT = 0;
   function stepLight() {
     const now = performance.now();
@@ -110,7 +120,7 @@ export function createRenderer(canvas) {
     const a = 1 - Math.exp(-dt * 3.5);
     lightNow.lerp(lightGoal, a).normalize();
     colNow.lerp(colGoal, a); intNow += (intGoal - intNow) * a;
-    sun.color.copy(colNow); sun.intensity = intNow;
+    sun.color.copy(colNow); sun.intensity = intNow * mood.sun;
   }
 
   const _f = new THREE.Vector3();
@@ -161,7 +171,7 @@ export function createRenderer(canvas) {
   setQuality('mid');
   return {
     renderer, scene, sun, hemi, fill, post,
-    resize, setQuality, render, autoQuality, setLightDir, setTimeOfDay,
+    resize, setQuality, render, autoQuality, setLightDir, setTimeOfDay, setMood,
     lightDir: () => lightNow,
     get quality() { return q; },
     stats: () => last,

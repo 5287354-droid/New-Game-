@@ -49,6 +49,10 @@ function roofGeometry(b, rnd) {
     // 時計塔: 細くなった塔の胴 + 4面の文字盤 + 四角すいの屋根 + てっぺんの風見
     // ほかの建物の2倍以上の高さ。朱の屋根と真鍮の文字盤(ART_REVIEW §3-8)
     const s = Math.min(wx, wz, 6) - 1.6, H = 6.8;
+    // ホールの屋根(寄棟)。これがないと、外から見て塔の下が「空き箱」に見える(ART_REVIEW 第3回 §1-8)
+    const hip = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+    P(hip, '#a9533d', new THREE.Matrix4().makeScale(wx + OV * 2, 1.5, wz + OV * 2));
+    P(new THREE.BoxGeometry(wx + OV * 2, 0.12, wz + OV * 2), '#5a3f2c', m4(0, 0.06, 0));
     P(new THREE.BoxGeometry(s, H, s), '#efdcbc', m4(0, H / 2, 0));
     for (const yy of [H * 0.32, H * 0.9]) P(new THREE.BoxGeometry(s + 0.16, 0.16, s + 0.16), '#5a3f2c', m4(0, yy, 0));
     for (const [cx2, cz2] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P(new THREE.BoxGeometry(0.28, H, 0.28), '#5a3f2c', m4(cx2 * s / 2, H / 2, cz2 * s / 2));
@@ -68,7 +72,7 @@ function roofGeometry(b, rnd) {
     P(new THREE.ConeGeometry(s * 0.86, 3.6, 4), '#b04a35', m4(0, H + 0.3 + 1.8, 0, Math.PI / 4));
     P(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 6), '#2d2a26', m4(0, H + 4.3, 0));
     P(new THREE.BoxGeometry(0.7, 0.3, 0.04), '#b8873a', m4(0.2, H + 4.6, 0));
-    return { geo: mergeGeometries(parts), height: H + 4.8, width: s };
+    return { geo: mergeGeometries(parts), height: H + 4.8, width: Math.max(wx, wz) };
   }
 
   const halfW = Ww / 2 + OV;
@@ -116,7 +120,7 @@ export function buildBuildings(D, scene, opts = {}) {
   const list = D.blds.map((b) => {
     const color = b.id === accentId ? ACCENT_ROOF[D.area.id] : roofColor(b.roof);
     const { geo, height, width } = roofGeometry({ ...b, roof: color }, rnd);
-    const mat = paint({ vertexColors: true, roughness: 0.8, paintAmt: 0.18, transparent: true });
+    const mat = paint({ vertexColors: true, roughness: 0.8, paintAmt: 0.18 });
     const mesh = new THREE.Mesh(geo, mat);
     const top = b.top;
     const home = new THREE.Vector3(b.cx, top, b.cz);
@@ -218,7 +222,10 @@ export function buildBuildings(D, scene, opts = {}) {
         }
       }
       r.fade += ((occl ? 0 : 1) - r.fade) * (1 - Math.exp(-dt * 8));
-      r.mat.opacity = r.fade;
+      // 透かすのは消えていく途中だけ(ずっと半透明の扱いだと、後処理の HalfFloat で色がこわれる所があった)
+      const tr = r.fade < 0.995;
+      if (r.mat.transparent !== tr) { r.mat.transparent = tr; r.mat.needsUpdate = true; }
+      r.mat.opacity = tr ? Math.max(0, Math.min(1, r.fade)) : 1;
       r.mat.depthWrite = r.fade > 0.95;
       r.mesh.visible = r.fade > 0.04;
       if (r.fade < 0.9) r.mesh.castShadow = false;

@@ -26,16 +26,22 @@ float blurRadius(float y) {
   float k = smoothstep(uBand, uBand + uRange, dy > 0.0 ? dy : -dy * 1.1);
   return uMaxR * k * uTilt;   // ピクセル(σ)
 }
+// 壊れた値(NaN・Inf・負)がぼかしで広がらないように、読むたびに直す
+vec3 tex(vec2 uv) {
+  vec3 c = texture2D(tColor, uv).rgb;
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
+  return clamp(c, 0.0, 64.0);
+}
 vec3 gauss(vec2 uv, vec2 dir, float r) {
   // 13点のガウス(σ = r ピクセル、点の間隔 σ/2 = 縞が出ない)。r が小さいときは1点
-  if (r < 0.3) return texture2D(tColor, uv).rgb;
+  if (r < 0.3) return tex(uv);
   vec2 st = dir * (r * 0.5) / uRes;
-  vec3 c = texture2D(tColor, uv).rgb;
+  vec3 c = tex(uv);
   float ws = 1.0;
   for (int k = 1; k <= 6; k++) {
     float fk = float(k);
     float w = exp(-0.125 * fk * fk);
-    c += (texture2D(tColor, uv + st * fk).rgb + texture2D(tColor, uv - st * fk).rgb) * w;
+    c += (tex(uv + st * fk) + tex(uv - st * fk)) * w;
     ws += 2.0 * w;
   }
   return c / ws;
