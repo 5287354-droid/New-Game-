@@ -180,11 +180,14 @@ function village() {
 // 回転台: 半径4。中心の1マスは軸(通れない)。腕は中心の上下左右から長さ4(向き0のときの向きで書く)。ななめは柵
 const DV = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 function disc(b, id, cx, cz, arms, opts = {}) {
-  const D = { id, l: 0, cx, cz, r: 4, start: opts.start || 0, arms, stage: opts.stage };
+  const D = { id, l: 0, cx, cz, r: 4, start: opts.start || 0, arms, stage: opts.stage, palette: opts.palette };
   b.discs.push(D);
   for (let dz = -6; dz <= 6; dz++) for (let dx = -6; dx <= 6; dx++) {
     const q = dx * dx + dz * dz;
-    if (q <= 20.25) b.set(0, cx + dx, cz + dz, 'X', 2);
+    // 台の上: 腕のあいだの4すみに積み木を3つずつ(中心から 2.9 マスまで)。そのほかは何も置かない(x)ので、
+    // ふちの白木の円盤の帯(半径3〜4.6)が見える。x も歩けないので、腕の道筋は変わらない
+    if (q <= 8.41) b.set(0, cx + dx, cz + dz, 'X', 2);
+    else if (q <= 20.25) b.set(0, cx + dx, cz + dz, 'x', 1);
     else if (q <= 30.25) b.set(0, cx + dx, cz + dz, 'w', 0);
   }
   for (const a of arms) { const [dx, dz] = DV[a]; for (let i = 1; i <= 4; i++) b.set(0, cx + dx * i, cz + dz * i, 'k', 1); }
@@ -223,11 +226,11 @@ function tsumiki() {
   let alt = 0;
   for (const [c, x, z] of marks) if (c === 'X') b.set(0, x, z, 'X', camPiles.has(x + ',' + z) ? 4 : 2 + ((alt++ >> 2) % 2));
   // 回転台5枚(設計図 §2 の表)
-  disc(b, 'A', 30, 37, ['S'], { center: true, stage: '習う' });
-  disc(b, 'B', 14, 24, ['N', 'S'], { start: 1, handles: [[16, 31]], stage: '試す' });
-  disc(b, 'C', 46, 24, ['N', 'E'], { start: 1, handles: [[44, 31], [39, 22]], stage: '試す→組む' });
-  disc(b, 'D', 30, 24, ['W', 'N', 'E'], { start: 2, handles: [[21, 21]], stage: '組む' });
-  disc(b, 'E', 30, 11, ['N', 'S'], { start: 1, handles: [[38, 9]], stage: '組む' });
+  disc(b, 'A', 30, 37, ['S'], { palette: ['#c4513a', '#d9a53a', '#ece2cc'], center: true, stage: '習う' });
+  disc(b, 'B', 14, 24, ['N', 'S'], { palette: ['#3e5f8f', '#3f8a7a', '#ece2cc'], start: 1, handles: [[16, 31]], stage: '試す' });
+  disc(b, 'C', 46, 24, ['N', 'E'], { palette: ['#c4513a', '#3e5f8f', '#d9a53a'], start: 1, handles: [[44, 31], [39, 22]], stage: '試す→組む' });
+  disc(b, 'D', 30, 24, ['W', 'N', 'E'], { palette: ['#3f8a7a', '#d9a53a', '#c9a06a'], start: 2, handles: [[21, 21]], stage: '組む' });
+  disc(b, 'E', 30, 11, ['N', 'S'], { palette: ['#c4513a', '#3f8a7a', '#ece2cc', '#3e5f8f'], start: 1, handles: [[38, 9]], stage: '組む' });
   // 台Dの上の積み木: 腕のない向き(向き0で南)のはしの台座 (30,28)。腕からは届かず、台のはしが橋に向いたときだけ、
   // その橋の陸からつまめる。はじめ(向き2)は北の橋(R6)を向いている → D を回して自分の陸(R3・R4・R5)へ向ける
   b.set(0, 30, 28, 'k', 1);

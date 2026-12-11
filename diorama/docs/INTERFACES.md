@@ -314,7 +314,7 @@ Phase 1 のたたき台からの形はできるだけ保った。**変わった�
   "levels": [ { "w": 48, "d": 40, "y": 0, "h": [高さ…], "t": "地面の種類の文字列" } ],   // マス番号 = z*w + x。描画の高さ = (y + h) * 0.5
   "objects": [ { "id", "type", "l", "x", "z", ... } ],
   "buildings": [ { "id", "name", "l": 0, "x0", "z0", "x1", "z1", "door": {x,z}, "doors"?: [{x,z}…]【新: 2マス幅の戸口】, "roof", "upper"?: 2階のレベル, "tall"?, "attic"?【新: upper が屋根裏】 } ],
-  "discs":  [ { "id", "l", "cx", "cz", "r": 4, "start", "arms": ["N","E"…]【新】, "stage"【新】 } ],    // つみき野の回転台
+  "discs":  [ { "id", "l", "cx", "cz", "r": 4, "start", "arms": ["N","E"…]【新】, "stage"【新】, "palette"?: [台の上の積み木の色 3〜4]【新】 } ],    // つみき野の回転台
   "rings":  [ { "id", "l", "cx", "cz", "r1": 3, "r2": 8, "start", "spokes", "arcs", "stage" } ],     // 時計塔の外周の床
   "casters": [ ... ]【新: 影を落とす物。たたき台の shadow / canopies はやめた】,
   "lampStart": 2,                      // ランプの森だけ(0 東 / 1 真上 / 2 西)
