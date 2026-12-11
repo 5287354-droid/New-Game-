@@ -403,3 +403,20 @@ test('getView は画面に出す形', () => {
   assert.equal(v.field.ally[2].row, 'back');
   assert.ok('hp' in v.field.enemy[0] && 'maxHp' in v.field.enemy[0]);
 });
+
+test('トケイモリ戦: 先頭が倒れたまま・2体でも、前列に空きができず、どの魔物も1つの場所にだけいる', () => {
+  const party = [mk('koroishi', 20), mk('koroishi', 20), mk('matchbo', 18)];
+  party[0].hp = 0;
+  const b = B(party, bossEnemies(db, 'tokeimori', 3), { seed: 4 });
+  assert.deepEqual(b.field.ally, ['a1', 'a2', null]);
+  for (const k of b.roster.ally) { U(b, k).hp = U(b, k).maxHp = 99999; }
+  for (let t = 0; t < 8 && !b.over; t++) {
+    const ev = submit(b, {});
+    const f = b.field.ally;
+    assert.ok(f[0] && f[1], 'ターン' + b.turn + ' 前列に空き ' + JSON.stringify(f));
+    const live = f.filter(Boolean);
+    assert.equal(new Set(live).size, live.length, '同じ魔物が2か所');
+    assert.ok(!live.includes('a0'), 'たおれたまま始めた先頭は台に出ない');
+    if (ev.some((e) => e.type === 'rotate')) assert.ok(true);
+  }
+});

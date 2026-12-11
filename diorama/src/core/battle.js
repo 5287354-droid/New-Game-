@@ -606,7 +606,13 @@ function endTurn(b, ev) {
   if (checkEnd(b, ev)) return;
   // トケイモリ: 3時・9時のターンの終わりに台が回り、前列と後列が入れかわる(後列→前列1、前列1→前列2、前列2→後列)
   if (b.rule === 'tokeimori' && (handFor(T) === 1 || handFor(T) === 3)) {
-    for (const side of ['ally', 'enemy']) { const f = b.field[side]; b.field[side] = [f[2], f[0], f[1]]; }
+    for (const side of ['ally', 'enemy']) {
+      const f = b.field[side];
+      const n = [f[2], f[0], f[1]];
+      // 空いた場所(だれもいない)が前列に来たら、後列の魔物がそこへ出る(手持ちが2体以下のとき、前列に空きを作らない)
+      for (let i = 0; i < 2; i++) if (!n[i] && n[2]) { n[i] = n[2]; n[2] = null; }
+      b.field[side] = n;
+    }
     ev.push({ type: 'rotate', hand: handFor(T), field: { ally: [...b.field.ally], enemy: [...b.field.enemy] } });
   }
   // 控えから出す(味方)・後列を前へ

@@ -60,15 +60,25 @@ export function createGame({ db, R, base = './' }) {
   }
   async function talk(lines, name) {
     let last;
-    for (const l of lines) last = await say(typeof l === 'string' ? { name, text: l } : l);
-    dlg.close();
+    try { for (const l of lines) last = await say(typeof l === 'string' ? { name, text: l } : l); }
+    finally { dlg.close(); }
     return last;
   }
   async function ask(text, choices, name, cancel) { const r = await say({ name, text, choices, cancel }); dlg.close(); return r; }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function flowRun(fn) {
+  // 流れ(会話・戦闘・お店…)は1本ずつ順に。重なると会話の窓を取りあって止まる(監査 M8)
+  let chain = Promise.resolve();
+  let inFlow = 0;
+  function flowRun(fn) {
     g.flow++;
-    try { return await fn(); } catch (e) { console.error(e); } finally { g.flow--; }
+    const run = async () => {
+      inFlow++;
+      try { return await fn(); } catch (e) { console.error(e); } finally { inFlow--; g.flow--; if (!inFlow) { dlg.close(); } }
+    };
+    // いつも前の流れが終わってから(流れの中から呼んでも、今の流れのあとに並ぶ。流れの中で await しないこと)
+    const p = chain.then(run);
+    chain = p.catch(() => {});
+    return p;
   }
   function got(o) { return g.debug.auto ? Promise.resolve() : UI.showGot(o); }
   const itemName = (id) => db.items[id]?.name || id;
@@ -455,6 +465,8 @@ export function createGame({ db, R, base = './' }) {
     await R.battleBegin(renderSlots(b));
     const views = (side) => [0, 1, 2].map((i) => slotView(b, side, i)).filter(Boolean);
     const ui = UI.createBattleUI({ allies: views('ally'), foes: views('enemy'), turn: 1 });
+    // 札があるのは、はじめに魔物がいた場所だけ。札のない場所には数字も札の更新も出さない
+    const cards = new Set([...views('ally'), ...views('enemy')].map((v) => v.id));
     g.battleUI = ui;
     const fast = () => g.debug.auto;
     const anchorTimer = setInterval(() => ui.setAnchors(R.anchors()), 100);
@@ -463,11 +475,11 @@ export function createGame({ db, R, base = './' }) {
     const syncAll = () => {
       for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) {
         const v = slotView(b, side, i);
-        if (v) { try { ui.setMon(v.id, { hp: Math.max(0, v.hp), mp: v.mp, status: v.status || null }); } catch { /* 札がない場所 */ } }
+        if (v && cards.has(v.id)) ui.setMon(v.id, { hp: Math.max(0, v.hp), mp: v.mp, status: v.status || null });
       }
     };
     const replaceAll = () => {
-      for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) { const v = slotView(b, side, i); if (v) { try { ui.replace(v.id, v); } catch { /* 札がない */ } } }
+      for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) { const v = slotView(b, side, i); if (v && cards.has(v.id)) ui.replace(v.id, v); }
       R.battlePlace(renderSlots(b));
     };
     const phaseUI = (turn) => {
@@ -477,7 +489,8 @@ export function createGame({ db, R, base = './' }) {
 
     async function play(ev) {
       for (const e of ev) {
-        const s = e.target && b.units[e.target] ? slotOf(b, e.target) : null;
+        const s0 = e.target && b.units[e.target] ? slotOf(b, e.target) : null;
+        const s = s0 && cards.has(s0) ? s0 : null;
         switch (e.type) {
           case 'start':
             await msg(b.kind === 'boss' ? `${nm(b.roster.enemy[0])}が あらわれた!` : `やせいの ${b.units[b.roster.enemy[0]].name}${b.roster.enemy.length > 1 ? 'たち' : ''}が あらわれた!`, 700);
@@ -536,7 +549,7 @@ export function createGame({ db, R, base = './' }) {
     let guard = 0;
     while (!b.over && guard++ < 300) {
       const cmds = {};
-      const actors = b.field.ally.filter((k) => k && b.units[k].alive);
+      const actors = b.field.ally.filter((k) => k && b.units[k].alive && cards.has(slotOf(b, k)));
       if (!g.debug.auto && !(b.turn === 0 && b.first === 'enemy')) {
         for (let i = 0; i < actors.length && !g.debug.auto; i++) {
           const key = actors[i];
