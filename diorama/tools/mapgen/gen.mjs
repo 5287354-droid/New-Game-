@@ -197,8 +197,18 @@ function disc(b, id, cx, cz, arms, opts = {}) {
   if (opts.center) b.o('handle', 0, cx, cz, { id: id + '_hc', disc: id, onDisc: true, name: `台${id}の軸のハンドル` });
   else b.o('post', 0, cx, cz, { id: id + '_axle', text: '回転台の軸。', axle: id });
   for (const [hx, hz] of opts.handles || []) b.o('handle', 0, hx, hz, { id: `${id}_h${hx}_${hz}`, disc: id, name: `台${id}のハンドル` });
+  // 手がかり用: 4方向の橋(中心から5マス)と、そのハンドル
+  D.bridges = Object.fromEntries(Object.entries(DV).map(([k, [dx, dz]]) => [k, { x: cx + dx * 5, z: cz + dz * 5 }]));
+  D.handles = [...(opts.center ? [{ id: id + '_hc', x: cx, z: cz, onDisc: true }] : []), ...(opts.handles || []).map(([hx, hz]) => ({ id: `${id}_h${hx}_${hz}`, x: hx, z: hz }))];
   return D;
 }
+
+// 陸の名前(設計図 tsumiki.md §2)。橋の先がどの陸かを手がかりに出す
+const TS_LANDS = [
+  ['R0', '入口', 14, 43, 46, 47], ['R1', '西の野', 2, 30, 24, 41], ['R2', '東の野', 36, 30, 58, 41], ['R3', '中の小道', 26, 30, 34, 31],
+  ['R4', '西の小島', 20, 20, 24, 28], ['R5', '東の小島', 36, 20, 40, 28], ['R6', '北の小道', 26, 17, 34, 18], ['R7', '北西', 2, 2, 24, 18],
+  ['R8', '北東', 36, 2, 58, 18], ['R9', 'ゴール', 26, 1, 34, 5], ['R10', '西のすみ', 2, 20, 8, 28], ['R11', '東のすみ', 52, 20, 58, 28],
+];
 
 function tsumiki() {
   const W = 60, D = 48;
@@ -231,6 +241,13 @@ function tsumiki() {
   disc(b, 'C', 46, 24, ['N', 'E'], { palette: ['#c4513a', '#3e5f8f', '#d9a53a'], start: 1, handles: [[44, 31], [39, 22]], stage: '試す→組む' });
   disc(b, 'D', 30, 24, ['W', 'N', 'E'], { palette: ['#3f8a7a', '#d9a53a', '#c9a06a'], start: 2, handles: [[21, 21]], stage: '組む' });
   disc(b, 'E', 30, 11, ['N', 'S'], { palette: ['#c4513a', '#3f8a7a', '#ece2cc', '#3e5f8f'], start: 1, handles: [[38, 9]], stage: '組む' });
+  b.lands = TS_LANDS.map(([id, name, x0, z0, x1, z1]) => ({ id, name, l: 0, x0, z0, x1, z1 }));
+  for (const d of b.discs) for (const [k, br] of Object.entries(d.bridges)) {
+    const [dx, dz] = DV[k];
+    const lx = br.x + dx, lz = br.z + dz;
+    const land = b.lands.find((q) => lx >= q.x0 && lx <= q.x1 && lz >= q.z0 && lz <= q.z1);
+    br.land = land ? land.id : null;
+  }
   // 台Dの上の積み木: 腕のない向き(向き0で南)のはしの台座 (30,28)。腕からは届かず、台のはしが橋に向いたときだけ、
   // その橋の陸からつまめる。はじめ(向き2)は北の橋(R6)を向いている → D を回して自分の陸(R3・R4・R5)へ向ける
   b.set(0, 30, 28, 'k', 1);
