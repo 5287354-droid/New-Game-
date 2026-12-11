@@ -48,8 +48,21 @@ async function battleByHand(page, who, name) {
   return r;
 }
 
+const SAVE_FILE = path.join(require('os').tmpdir(), 'diorama_clear_save.json');
 (async () => {
   const browser = await chromium.launch(LAUNCH);
+  // --portrait-only: 前に通したときのクリアずみのセーブで、縦の画面だけ確かめる
+  if (!args.includes('--portrait-only')) await landscape(browser);
+  await portrait(browser);
+  await browser.close();
+  const errs = errors.filter((e) => !/GL Driver Message/.test(e));
+  say(`コンソールのエラー ${errs.length} 件`);
+  for (const e of errs) console.log('  ' + e);
+  if (errs.length) process.exit(1);
+  say('通しプレイ OK');
+})().catch((e) => { console.error('失敗:', e.message); for (const x of errors) console.log('  ' + x); process.exit(1); });
+
+async function landscape(browser) {
   // ---------------------------------------------------------------- 横
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, '横');
@@ -167,37 +180,57 @@ async function battleByHand(page, who, name) {
   await page.waitForSelector('.ui-menu', { timeout: 10000 });
   await shot(page, 'menu_land');
   await page.keyboard.press('x');
+  fs.writeFileSync(SAVE_FILE, await D(page, () => localStorage.getItem('diorama.save.v1')));
   await page.close();
+}
+
+async function portrait(browser) {
+  let s;
 
   // ---------------------------------------------------------------- 縦(つづきから)
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const p2 = await ctx.newPage();
   watch(p2, '縦');
-  // 横のセーブを持ちこむ
+  // 横で通したクリアずみのセーブを持ちこむ
   await p2.goto(URL + '?nosw');
   await p2.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
+  if (!fs.existsSync(SAVE_FILE)) {
+    // 横を通していないとき: __debug でクリアずみの状態を作ってセーブする
+    await D(p2, async () => {
+      const d = window.__debug; localStorage.clear(); d.auto(true, { speed: 8 });
+      await d.newGame('ピン'); await d.waitIdle();
+      d.skipTo('ending'); for (const f of ['tw_f2', 'tw_f3', 'tw_f4', 'tw_f5', 'tw_f6', 'ending']) d.setFlag(f);
+      for (const [sp, lv] of [['burikishi', 24], ['nuihebi', 22], ['kamishibai', 21]]) d.addMon(sp, lv);
+      await d.goto('tower', { at: [5, 12, 12] }); await d.waitIdle(); d.save('manual');
+    });
+    fs.writeFileSync(SAVE_FILE, await D(p2, () => localStorage.getItem('diorama.save.v1')));
+  }
+  await D(p2, (t) => { localStorage.clear(); localStorage.setItem('diorama.save.v1', t); }, fs.readFileSync(SAVE_FILE, 'utf8'));
+  await p2.reload();
+  await p2.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
+  await D(p2, () => window.__debug.game.R.setQuality('low'));
   await p2.waitForSelector('.ui-title', { timeout: 30000 });
   await shot(p2, 'title_port');
-  const hasSave = await D(p2, () => window.__debug.game.store.has('manual'));
-  if (hasSave) {
-    await p2.tap('.ui-title .ui-sel >> nth=1');
-    await D(p2, () => window.__debug.waitIdle(120000));
-    s = await status(p2);
-    expect(s.flags.includes('ending'), '縦: つづきから(クリアずみのセーブ)');
-    await shot(p2, 'tower_port');
-    await D(p2, () => window.__debug.goto('village', { entry: 'south' }));
-    await idle(p2);
-    await shot(p2, 'village_port');
-    await battleByHand(p2, [{ sp: 'koroishi', lv: 8 }, { sp: 'nejiko', lv: 8 }], 'battle_port');
-    await D(p2, () => window.__debug.menu());
-    await p2.waitForSelector('.ui-menu', { timeout: 10000 });
-    await shot(p2, 'menu_port');
-  }
-  await browser.close();
-
-  const errs = errors.filter((e) => !/GL Driver Message/.test(e));
-  say(`コンソールのエラー ${errs.length} 件`);
-  for (const e of errs) console.log('  ' + e);
-  if (errs.length) process.exit(1);
-  say('通しプレイ OK');
-})().catch((e) => { console.error('失敗:', e.message); for (const x of errors) console.log('  ' + x); process.exit(1); });
+  // 「つづきから」をタップ
+  await p2.tap('.ui-title .ui-sel >> nth=1');
+  await D(p2, () => { window.__debug.auto(true, { speed: 8 }); return window.__debug.waitIdle(180000); });
+  s = await status(p2);
+  expect(s.flags.includes('ending') && s.area === 'tower', '縦: つづきから(クリアずみのセーブ)');
+  await shot(p2, 'tower_port');
+  await D(p2, () => window.__debug.goto('village', { entry: 'south' }));
+  await idle(p2);
+  await shot(p2, 'village_port');
+  await D(p2, () => window.__debug.goto('forest', { entry: 'south' }));
+  await idle(p2);
+  await shot(p2, 'forest_port');
+  await battleByHand(p2, [{ sp: 'koroishi', lv: 8 }, { sp: 'nejiko', lv: 8 }], 'battle_port');
+  await D(p2, () => { window.__debug.auto(false); window.__debug.menu(); });
+  await p2.waitForSelector('.ui-menu', { timeout: 10000 });
+  await shot(p2, 'menu_port');
+  await p2.keyboard.press('x');
+  await idle(p2);
+  await D(p2, () => { window.__debug.dex(); });
+  await p2.waitForSelector('.ui-dex', { timeout: 10000 });
+  await shot(p2, 'dex_port');
+  await ctx.close();
+}
