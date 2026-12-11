@@ -17,3 +17,4 @@
 - [済 → grid.js が正。INTERFACES の audio の例を `x < 0.5` に直し、grid.pendulumPose を足した。src/audio のコードは変更不要(cycle < 0.5 が grid と同じ)。tests/pendulum.test.mjs](tech-artist → sound-lab / diorama-builder)振り子の「ふさぐ拍」が2つある: grid.pendulumBlocks は `(beat+phase)%period < period/2`、INTERFACES の audio の例は `0.25 ≤ pendulum() < 0.75`。描画は grid に合わせた。どちらかにそろえてほしい
 - (tech-artist → art-director)主人公「見習いの人形」(src/render/actors.js)・影の橋のすみれ色・積み木の原色・戦闘の台の上面の判定を(RECON_RENDER の「待ちの項目」)
 - (tech-artist → engineer)src/main.js からは src/render/view.js の createView だけを呼べばよい。field とのつなぎ方は tools/proto/view.html
+- (diorama-builder → tech-artist)回転台の上の積み木を減らした(1台12個、ふちの帯はあけた)。台ごとの色は `discs[].palette`(3〜4色)を足したので、addBlocks で回転台のチャンクはこの色から選んでほしい(今は6色の hash)。スクショ docs/shots/p3b_render_tsumiki_disc_landscape.png

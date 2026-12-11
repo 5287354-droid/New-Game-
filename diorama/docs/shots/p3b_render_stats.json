@@ -1,0 +1,20 @@
+{
+ "tsumiki_disc_landscape": {
+  "file": "p3b_render_tsumiki_disc_landscape.png",
+  "area": "tsumiki",
+  "quality": "mid",
+  "triangles": 74682,
+  "calls": 82,
+  "geometries": 52,
+  "textures": 10,
+  "programs": 30,
+  "open": [],
+  "player": {
+   "l": 0,
+   "x": 30,
+   "z": 31
+  },
+  "battle": false,
+  "anchors": 0
+ }
+}
