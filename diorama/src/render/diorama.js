@@ -310,7 +310,9 @@ diffuseColor.a = mix(0.82, 0.5, vShore);
     for (const k of c.blocks) {
       const h = k.top - k.bottom;
       const s = k.rock ? 0.96 + rnd() * 0.06 : 0.98;
-      col.set(k.rock ? '#8f8a80' : BLOCK_COLORS[(k.x * 7 + k.z * 13 + Math.round(k.top * 2) * 5) % BLOCK_COLORS.length]);
+      // 回転台の上は台の palette(3〜4色)から。(x + 2z) mod n なので、となりあう積み木は同じ色にならない
+      const pal = c.kind === 'disc' && c.m.palette?.length ? c.m.palette : null;
+      col.set(k.rock ? '#8f8a80' : pal ? pal[(((k.x + 2 * k.z + Math.round(k.top * 2)) % pal.length) + pal.length) % pal.length] : BLOCK_COLORS[(k.x * 7 + k.z * 13 + Math.round(k.top * 2) * 5) % BLOCK_COLORS.length]);
       if (k.rock) col.offsetHSL(0, 0, (rnd() - 0.5) * 0.08);
       items.push({ x: k.x, z: k.z, top: k.top, stub: k.bottom + 0.6, level: k.l, floor: k.bottom, ch: c,
         m: m4(k.x, k.bottom, k.z, k.rock ? (rnd() - 0.5) * 0.3 : 0).multiply(new THREE.Matrix4().makeScale(s, h, s)), c: col.clone() });
