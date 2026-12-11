@@ -388,20 +388,13 @@ def inky():
 
 
 def koroishi():
-    # 決め手: 胴の大半を包む、横に平たい河原石(高さ ≤ 幅の 0.75)+ 上と横の地衣のまだら(差し色、面積 15〜25%)
-    # 胴の足とおなか(差し色のスロット)は、forge.js の BODY_ACCENT_AS_BODY で石の色に塗る
+    # 決め手: 胴の大半を包む、横に平たい河原石(高さ ≤ 幅の 0.75)。地衣は形でなく模様(forge.js の PART_PATTERN 4:
+    # ふちのぼけた不定形のしみ、差し色、上と横だけ)。胴の足とおなかは BODY_ACCENT_AS_BODY で石の色に塗る
     A, B, C, cz = 0.53, 0.49, 0.32, -0.2
-    spots = []
-    for k, (th, ph, r) in enumerate([(0.3, 0.9, 0.1), (1.4, 0.7, 0.08), (2.3, 1.0, 0.11), (3.1, 0.6, 0.09), (3.9, 0.95, 0.1),
-                                     (4.7, 0.75, 0.085), (5.5, 1.05, 0.1), (0.0, 0.15, 0.12), (2.6, 0.3, 0.1)]):
-        # (方位, 天頂からの角, 半径): 石の面の少し内側に玉を置き、外へ出る丸い斑点にする
-        x, y, z = A * math.sin(ph) * math.cos(th), B * math.sin(ph) * math.sin(th), C * math.cos(ph)
-        if y < -0.25 and z < 0.2:
-            continue   # 顔(目のまわり)には置かない
-        spots.append(P('sphere', (x * 0.93, y * 0.93, cz + z * 0.9), (r, r, r * 0.6), mat='accent', seg=6, rings=4))
-    join('head_koroishi', [P('sphere', (0, 0, cz), (A, B, C), seg=18, rings=10, noise=0.02)] + spots + eyes(-0.435, -0.1))
-    join('back_koroishi', [P('ico', (0.13 * (i - 1), 0.04 + 0.02 * (i % 2), 0.0 + 0.06 * (i % 2)), (0.11, 0.1, 0.09), mat='accent', seg=1, noise=0.03) for i in range(3)])
-    join('tail_koroishi', [P('ico', (0.03 * i, 0.07 + 0.13 * i, 0.04 - 0.01 * i), (0.1 - i * 0.02,) * 3, mat='accent', seg=1, noise=0.02) for i in range(3)])
+    join('head_koroishi', [P('sphere', (0, 0, cz), (A, B, C), seg=20, rings=12, noise=0.02)] + eyes(-0.435, -0.1))
+    # 小石は角ばった多面体(六角の面に見える)をやめ、まるい小石に
+    join('back_koroishi', [P('sphere', (0.13 * (i - 1), 0.04 + 0.02 * (i % 2), 0.0 + 0.06 * (i % 2)), (0.11, 0.1, 0.075), mat='accent', seg=10, rings=6, noise=0.015) for i in range(3)])
+    join('tail_koroishi', [P('sphere', (0.03 * i, 0.07 + 0.13 * i, 0.04 - 0.01 * i), (0.1 - i * 0.02, 0.1 - i * 0.02, 0.075 - i * 0.015), mat='accent', seg=10, rings=6, noise=0.01) for i in range(3)])
 
 def watabou():
     # 決め手: 綿毛のかんむり(頭の上に放射状の玉)と、玉を連ねた綿のつばさ

@@ -29,11 +29,12 @@ export const BODY_ACCENT_AS_BODY = { koroishi: true };
 export const WRAP_HEADS = { koroishi: { home: 'maru', radius: 0.32 } };
 // 光る部品(glow スロット)の色。炎は外が橙・内が黄の2段(シェーダー)
 export const GLOW_COLOR = { default: '#ff6a1a', hotarubin: '#f2e36a', hibachineko: '#ff4a1a' };
-// 部品の模様(aMat.w に 2×模様 を足す): 1 ギンガム / 2 紙芝居の絵 / 3 和ろうそくの絵付けの花
+// 部品の模様(aMat.w に 2×模様 を足す): 1 ギンガム / 2 紙芝居の絵 / 3 和ろうそくの絵付けの花 / 4 地衣のしみ
 export const PART_PATTERN = {
   head_nuihebi: { accent: 1 }, back_nuihebi: { accent: 1 }, tail_nuihebi: { accent: 1 },
   head_kamishibai: { body: 2 },
   head_rousokun: { body: 3 },
+  head_koroishi: { body: 4 },   // 地衣のしみ(差し色。ふちのぼけた不定形。ART_REVIEW 第3回)
 };
 
 // ------------------------------------------------------------------ 読みこみ
@@ -145,14 +146,14 @@ export function buildMonster(lib, speciesById, spec) {
     for (const p of pieces) { nv += p.geo.attributes.position.count; ni += p.geo.index ? p.geo.index.count : p.geo.attributes.position.count; }
   }
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
-  const amat = new Float32Array(nv * 4), apart = new Float32Array(nv * 4);
+  const amat = new Float32Array(nv * 4), apart = new Float32Array(nv * 4), col2 = new Float32Array(nv * 3);
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let v0 = 0, i0 = 0;
   const slotName = ['body', 'accent', 'eye', 'glow'];
   for (const it of list) {
     for (const p of it.pieces) {
       const P = p.geo.attributes.position, N = p.geo.attributes.normal, n = P.count;
-      const c = it.colors[slotName[p.slot]];
+      const c = it.colors[slotName[p.slot]], c2 = it.colors.accent;
       const pat = (it.pattern && it.pattern[slotName[p.slot]]) || 0;
       for (let i = 0; i < n; i++) {
         const k = (v0 + i) * 3, q = (v0 + i) * 4;
@@ -160,6 +161,7 @@ export function buildMonster(lib, speciesById, spec) {
         pos[k] = x + it.offset.x; pos[k + 1] = y + it.offset.y; pos[k + 2] = z + it.offset.z;
         nor[k] = N.getX(i); nor[k + 1] = N.getY(i); nor[k + 2] = N.getZ(i);
         col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+        col2[k] = c2.r; col2[k + 1] = c2.g; col2[k + 2] = c2.b;
         amat[q] = p.slot; amat[q + 1] = matId; amat[q + 2] = p.slot >= 2 ? 0 : it.star; amat[q + 3] = (it.shiny ? 1 : 0) + 2 * pat;
         apart[q] = x; apart[q + 1] = y; apart[q + 2] = z; apart[q + 3] = it.kind;
       }
@@ -174,6 +176,7 @@ export function buildMonster(lib, speciesById, spec) {
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aMat', new THREE.BufferAttribute(amat, 4));
   g.setAttribute('aPart', new THREE.BufferAttribute(apart, 4));
+  g.setAttribute('aCol2', new THREE.BufferAttribute(col2, 3));   // そのパーツの差し色(模様に使う)
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -254,6 +257,11 @@ const FRAG_SURFACE = /* glsl */`
       float core = 1.0 - step(0.03, r);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.82, 0.48), petal);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.45, 0.3), core);
+    } else if (dPat == 4) {                 // 地衣のしみ: ふちのぼけた不定形のまだら(上と横だけ。顔の正面には出さない)
+      float n = dioFbm(vPart.xyz * 7.0 + 2.3) + 0.25 * dioNoise(vPart.xyz * 26.0);
+      float up = smoothstep(-0.35, 0.1, dN.y) * (1.0 - smoothstep(0.55, 0.8, dN.z) * (1.0 - smoothstep(-0.02, 0.12, vPart.y)));
+      float m = smoothstep(0.61, 0.69, n) * up;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vCol2 * mix(0.85, 1.1, dioNoise(vPart.xyz * 40.0)), 0.92 * m);
     }
     if (dMid == 2) {            // 紙: 繊維 + ざら紙の粒 + 折り目(面の切りかえ。法線は normal_fragment で平らに)
       float f1 = dioNoise(dP * vec3(9.0, 140.0, 9.0) + 3.1);
@@ -367,13 +375,13 @@ export function createMonsterMaterial(over = {}) {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aMat; attribute vec4 aPart;
-varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN;`)
+attribute vec4 aMat; attribute vec4 aPart; attribute vec3 aCol2;
+varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vMat = aMat; vPart = aPart; vObj = position; vObjN = normal;`);
+vMat = aMat; vPart = aPart; vObj = position; vObjN = normal; vCol2 = aCol2;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN;
+varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2;
 uniform float uSurf, uAccentSat, uTinMetal, uSSS, uCoat, uCoatRough, uRough, uEdge, uSheen, uCavity, uTime;
 uniform vec2 uFinish[6];
 uniform vec3 uIris, uPatInk;
@@ -439,7 +447,7 @@ if (dH != 0.0) normal = dioBump(-vViewPosition, normal, dH, faceDirection);`)
   material.sheenColor = vec3(dSheen) * mix(vec3(1.0), diffuseColor.rgb, 0.5);
 #endif`);
   };
-  mat.customProgramCacheKey = () => 'dio-monster-aplus-v2';
+  mat.customProgramCacheKey = () => 'dio-monster-aplus-v3';
   return mat;
 }
 

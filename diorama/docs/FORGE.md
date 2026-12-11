@@ -1,6 +1,18 @@
 # 魔物の工房(monster-forge): A+ 案 と パーツの規格
 
-2026-11-28 / ブランチ wt/forge-p2c / art-director の第3回の判定用(第1回・第2回の判定は `docs/ART_REVIEW.md`)
+2026-12-06 / ブランチ wt/forge-p3 / art-director の第4回の判定用(第1〜3回の判定は `docs/ART_REVIEW.md`)
+
+## 第4回に出す直し(ART_REVIEW 第3回: コロイシの斑点)
+
+| 対象 | 何をどう直したか |
+|---|---|
+| コロイシの地衣 | 低ポリの玉(六角の板に見え、ハチの巣・チーズに見えた)をやめ、**シェーダーの模様 4「地衣のしみ」**に: パーツ座標の fBm のしきい値(0.61〜0.69 でふちをぼかす)+ 細かいノイズで色ムラ。上と横の面だけ、顔の正面には出さない。面積はおよそ 20% |
+| 色の渡し方 | 模様が差し色を使えるように、頂点属性 **`aCol2`(そのパーツの差し色)** を足した。おさがりの石では子の差し色、きらりではきらりの差し色でしみが出る |
+| 背中・しっぽの小石 | 角ばった多面体(六角の面)→ まるい小石(UV 球 + 弱いでこぼこ) |
+
+- 前後比較: `docs/shots/forge_compare_r4.png`(左 = 第3回の版 `f899281`、右 = 今回。通常・きらり・おさがりの石・★3 金つぎと重ねた場合)
+- 8方向: `forge_Aplus_koroishi.png`。並び: `forge_Aplus_all20.png`。64px: `forge_silhouette_64.png`(形は変えていないので IoU は同じ: 同じ型の最大 0.746、ちがう型の最大 0.739)
+- コロイシ 2,332△(頭 776・背中 300・しっぽ 300)。規格違反 0、2回ビルドして同じバイト列、おさがりの最悪 3,418△、`node tests/run_all.mjs` 106 件合格
 
 ## 第3回に出す直し(ART_REVIEW 第2回の5件)
 
@@ -150,9 +162,9 @@ IoU は、1体ずつ外接球で枠いっぱいに撮った 64px のシルエッ
 ## 自動チェック(`python3 tools/blender/check_parts.py --repro --write` が下を書きかえる)
 
 <!-- check_parts:begin -->
-- 対象: `assets/models/parts.glb`  783,784 バイト  sha256 `96d911d22f69ade9…`
-- パーツ 66 個(胴6 + 20種×3)、三角形の合計 33,150
-- 2回ビルドしたバイト列: **同じ**(`96d911d22f69` / `96d911d22f69`)
+- 対象: `assets/models/parts.glb`  789,044 バイト  sha256 `6c2a6d09cedf8224…`
+- パーツ 66 個(胴6 + 20種×3)、三角形の合計 33,494
+- 2回ビルドしたバイト列: **同じ**(`6c2a6d09cedf` / `6c2a6d09cedf`)
 - 違反: **0 件**
 
 | No | 種 | 型 | 胴 | 頭 | 背中 | しっぽ | **組み立て後** |
@@ -160,7 +172,7 @@ IoU は、1体ずつ外接球で枠いっぱいに撮った 64px のシルエッ
 | 1 | ネジコ | maru | 956 | 1216 | 584 | 480 | **3,236** |
 | 2 | ペラリ | shizuku | 764 | 438 | 192 | 124 | **1,518** |
 | 3 | インキー | shizuku | 764 | 752 | 142 | 46 | **1,704** |
-| 4 | コロイシ | maru | 956 | 912 | 60 | 60 | **1,988** |
+| 4 | コロイシ | maru | 956 | 776 | 300 | 300 | **2,332** |
 | 5 | ワタボウシ | tori | 672 | 1286 | 600 | 300 | **2,858** |
 | 6 | マッチボウ | hebi | 840 | 872 | 516 | 172 | **2,400** |
 | 7 | オリガラス | tori | 672 | 366 | 16 | 12 | **1,066** |
@@ -177,7 +189,7 @@ IoU は、1体ずつ外接球で枠いっぱいに撮った 64px のシルエッ
 | 18 | ブリキシ | ningyo | 736 | 1040 | 364 | 154 | **2,294** |
 | 19 | カゲボウシ | ningyo | 736 | 1028 | 504 | 160 | **2,428** |
 | 20 | トケイモリ | yotsuashi | 988 | 1008 | 572 | 544 | **3,112** |
-| | 20体の合計 | | | | | | **44,786** |
+| | 20体の合計 | | | | | | **45,130** |
 
 おさがりで一番重くなる組み合わせ(その型の胴 + 頭の最大 1286 + 背中の最大 600 + しっぽの最大 544):
 
@@ -194,7 +206,7 @@ IoU は、1体ずつ外接球で枠いっぱいに撮った 64px のシルエッ
 | `back_burikishi` | 364 | accent/body | `back_felton` | 558 | accent | `back_haribote` | 348 | accent/body |
 | `back_hibachineko` | 400 | accent/body/glow | `back_hotarubin` | 520 | accent | `back_inky` | 142 | accent/body |
 | `back_jarihebi` | 200 | accent/body | `back_kageboushi` | 504 | accent/body | `back_kamishibai` | 168 | accent/body |
-| `back_koroishi` | 60 | accent | `back_matchbo` | 516 | accent/body | `back_nejiko` | 584 | accent |
+| `back_koroishi` | 300 | accent | `back_matchbo` | 516 | accent/body | `back_nejiko` | 584 | accent |
 | `back_nuihebi` | 324 | accent | `back_origarasu` | 16 | accent/body | `back_perari` | 192 | body |
 | `back_rousokun` | 356 | accent | `back_tokeimori` | 572 | accent/body | `back_tsumiking` | 450 | accent/body |
 | `back_watabou` | 600 | body | `back_zenmainu` | 428 | accent/body | `body_hebi` | 840 | accent/body |
@@ -202,14 +214,14 @@ IoU は、1体ずつ外接球で枠いっぱいに撮った 64px のシルエッ
 | `body_tori` | 672 | accent/body | `body_yotsuashi` | 988 | accent/body | `head_burikishi` | 1040 | accent/body/eye |
 | `head_felton` | 948 | accent/body/eye | `head_haribote` | 624 | accent/body/eye | `head_hibachineko` | 820 | accent/body/eye |
 | `head_hotarubin` | 828 | accent/body/eye/glow | `head_inky` | 752 | accent/body/eye | `head_jarihebi` | 632 | accent/body/eye |
-| `head_kageboushi` | 1028 | accent/body/eye | `head_kamishibai` | 780 | accent/body/eye | `head_koroishi` | 912 | accent/body/eye |
+| `head_kageboushi` | 1028 | accent/body/eye | `head_kamishibai` | 780 | accent/body/eye | `head_koroishi` | 776 | body/eye |
 | `head_matchbo` | 872 | accent/eye/glow | `head_nejiko` | 1216 | accent/body/eye | `head_nuihebi` | 876 | accent/body/eye |
 | `head_origarasu` | 366 | accent/body/eye | `head_perari` | 438 | accent/body/eye | `head_rousokun` | 980 | accent/body/eye/glow |
 | `head_tokeimori` | 1008 | accent/body/eye | `head_tsumiking` | 618 | accent/body/eye | `head_watabou` | 1286 | accent/body/eye |
 | `head_zenmainu` | 832 | accent/body/eye | `tail_burikishi` | 154 | accent/body | `tail_felton` | 168 | accent |
 | `tail_haribote` | 316 | accent/body | `tail_hibachineko` | 104 | accent/body | `tail_hotarubin` | 188 | accent/glow |
 | `tail_inky` | 46 | accent/body | `tail_jarihebi` | 140 | accent/body | `tail_kageboushi` | 160 | accent/body |
-| `tail_kamishibai` | 216 | accent | `tail_koroishi` | 60 | accent | `tail_matchbo` | 172 | accent/body |
+| `tail_kamishibai` | 216 | accent | `tail_koroishi` | 300 | accent | `tail_matchbo` | 172 | accent/body |
 | `tail_nejiko` | 480 | accent | `tail_nuihebi` | 228 | accent/body | `tail_origarasu` | 12 | accent |
 | `tail_perari` | 124 | accent | `tail_rousokun` | 168 | body | `tail_tokeimori` | 544 | accent/body |
 | `tail_tsumiking` | 136 | accent/body | `tail_watabou` | 300 | accent | `tail_zenmainu` | 320 | accent/body |
