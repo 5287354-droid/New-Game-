@@ -200,8 +200,14 @@ export function buildBuildings(D, scene, opts = {}) {
       const isIn = inside(b, p);
       if (isIn) anyOpen = true;
       // 画面の下 20% の帯に入った手前の屋根は、半分だけ持ち上げてずらす(ART_REVIEW §3-3)
-      _v.copy(r.home); _v.y += r.height * 0.5; _v.project(camera);
-      const front = !isIn && _v.y < -0.6 && _v.y > -1.6 && Math.abs(_v.x) < 1.4;
+      // 屋根の手前の下の角を画面に写して、下 30% の帯にかかるかを見る(監査 H3)
+      let front = false;
+      if (!isIn) {
+        for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+          _v.set(sx ? (sx < 0 ? b.x0 - 0.5 : b.x1 + 0.5) : b.cx, r.top, sz ? (sz < 0 ? b.z0 - 0.5 : b.z1 + 0.5) : b.cz).project(camera);
+          if (_v.y < -0.4 && _v.y > -1.3 && Math.abs(_v.x) < 1.2) { front = true; break; }
+        }
+      }
       spring(r, 'open', 'vel', isIn ? 1 : 0, dt);
       const o = Math.max(0, r.open);
       // 屋根: 持ち上げて、画面の右へずらし、少し傾ける
@@ -221,7 +227,9 @@ export function buildBuildings(D, scene, opts = {}) {
           if (x > b.x0 - 0.5 - OV && x < b.x1 + 0.5 + OV && z > b.z0 - 0.5 - OV && z < b.z1 + 0.5 + OV && y < r.top + r.height) { occl = true; break; }
         }
       }
-      r.fade += ((occl ? 0 : 1) - r.fade) * (1 - Math.exp(-dt * 8));
+      // 持ち上がった屋根は、上がりきるころに消す(画面の前をふさがない。監査 H3)
+      const openFade = 1 - THREE.MathUtils.smoothstep(o, 0.35, 0.85);
+      r.fade += ((occl ? 0 : openFade) - r.fade) * (1 - Math.exp(-dt * 8));
       // 透かすのは消えていく途中だけ(ずっと半透明の扱いだと、後処理の HalfFloat で色がこわれる所があった)
       const tr = r.fade < 0.995;
       if (r.mat.transparent !== tr) { r.mat.transparent = tr; r.mat.needsUpdate = true; }

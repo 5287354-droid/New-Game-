@@ -31,7 +31,8 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
     const vf = fov * D2R;
     const hf = 2 * Math.atan(Math.tan(vf / 2) * s.aspect);
     const p = (s.pitch + s.dragPitch) * D2R;
-    const byH = 13 / (2 * Math.tan(hf / 2));
+    // 縦画面は横 9 マス(主人公が小さくなりすぎないように。監査 M4)、横画面は 13 マス
+    const byH = (s.aspect < 0.8 ? 9 : 13) / (2 * Math.tan(hf / 2));
     const byV = (19 * Math.sin(p)) / (2 * Math.tan(vf / 2));
     return Math.max(byH, byV);
   }
@@ -40,7 +41,20 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
     const a = 1 - Math.exp(-dt * 7);
     s.yaw += (s.k * 90 - s.yaw) * (1 - Math.exp(-dt * 9));
     s.zoom += (s.zoomTarget - s.zoom) * (1 - Math.exp(-dt * 4));
-    s.target.lerp(s.targetGoal, a);
+    // エリアの外(カッターマット)ばかり映らないよう、注視点をエリアの中へ寄せる(台のふちは 2 マスまで見せる)
+    const goal = s.targetGoal.clone();
+    if (s.bounds) {
+      const vf = fov * D2R, hf = 2 * Math.atan(Math.tan(vf / 2) * s.aspect);
+      const p0 = (s.pitch + s.dragPitch) * D2R, d0 = baseDistance() * s.zoomTarget;
+      const halfW = d0 * Math.tan(hf / 2), halfD = (d0 * Math.tan(vf / 2)) / Math.sin(p0);
+      const k = ((Math.round(s.yaw / 90) % 4) + 4) % 4;
+      const [hx, hz] = k % 2 ? [halfD, halfW] : [halfW, halfD];
+      const b = s.bounds, m = 2;
+      const clampAx = (v, lo, hi, h) => (hi - lo + 2 * m <= 2 * h ? (lo + hi) / 2 : Math.min(Math.max(v, lo - m + h), hi + m - h));
+      goal.x = clampAx(goal.x, b.x0, b.x1, hx);
+      goal.z = clampAx(goal.z, b.z0, b.z1, hz);
+    }
+    s.target.lerp(goal, a);
     const yaw = (s.yaw + s.dragYaw) * D2R;
     const p = (s.pitch + s.dragPitch) * D2R;
     const d = baseDistance() * s.zoom;
@@ -80,7 +94,8 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
 
   return {
     camera, state: s, rotate, setZoom, follow, setAspect, update, gridDirs, forward, attach,
+    setBounds(b) { s.bounds = b; },   // { x0, x1, z0, z1 } か null
     setTilt(yaw, p) { s.dragYaw = THREE.MathUtils.clamp(yaw, -15, 15); s.dragPitch = THREE.MathUtils.clamp(p, -15, 15); },
-    snap() { s.yaw = s.k * 90; s.zoom = s.zoomTarget; s.target.copy(s.targetGoal); },
+    snap() { s.yaw = s.k * 90; s.zoom = s.zoomTarget; s.target.copy(s.targetGoal); update(0.0001); s.target.copy(s.targetGoal); const b = s.bounds; if (b) { for (let i = 0; i < 60; i++) update(0.2); } },
   };
 }
