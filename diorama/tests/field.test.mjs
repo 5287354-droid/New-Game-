@@ -245,3 +245,15 @@ test('群れの数: 出現の表の pack の割合で 1〜3 体(BALANCE.md §5)�
   const tw = loadArea('tower');
   assert.deepEqual(tw.spawns.find((s) => s.l === 4).lv, [16, 18]);
 });
+
+test('回転台: 回すと「つながった」「切れた」の出来事と、今の橋の一覧。ハンドルの前で予告', () => {
+  const area = loadArea('tsumiki');
+  const f = createField(area, { monsters: false, at: { l: 0, x: 21, z: 22 }, dir: 3 }); // 台Dのハンドル (21,21) の前
+  assert.deepEqual(f.handlePreview().open, ['N']);
+  const ev = f.interact();
+  const link = ev.find((e) => e.t === 'link');
+  assert.deepEqual([link.disc, link.dir, link.land, link.bridge], ['D', 'N', 'R6', [0, 30, 19]]);
+  assert.deepEqual(ev.find((e) => e.t === 'unlink').land, 'R5');
+  assert.deepEqual(ev.find((e) => e.t === 'rotate').links.map((q) => q.land).sort(), ['R3', 'R4', 'R6']);
+  assert.deepEqual(f.links('D').map((q) => q.dir).sort(), ['N', 'S', 'W']);
+});

@@ -79,6 +79,13 @@ export class Field {
   puppetAt(l, x, z) { return this.puppets.find((p) => p.l === l && p.x === x && p.z === z); }
   pos() { return [this.player.l, this.player.x, this.player.z]; }
   objById(id) { return this.view.objects.find((o) => o.id === id); }
+  // 手がかり: 今つながっている橋の一覧(台を省くと全部)/ 目の前のハンドルを回すとどう変わるか
+  links(discId) { return discId ? G.discLinks(this.view, this.gs, discId) : G.allDiscLinks(this.view, this.gs); }
+  handlePreview() {
+    const o = this.target();
+    if (!o || o.type !== 'handle') return null;
+    return { handle: o.id, disc: o.disc, ...G.discPreview(this.view, this.gs, o.disc) };
+  }
 
   // ------------------------------------------------------------ 歩く
   hold(dir, run = false) { this.held = { dir, run }; this.path = null; return []; }
@@ -357,7 +364,11 @@ export class Field {
       case 'handle': {
         const d = this.area.discs.find((q) => q.id === o.disc);
         const pups = this.rotatePuppets(d, 1, (p) => p.l === d.l && G.inDisc(d, p.x, p.z));
-        ev.push({ t: 'rotate', kind: 'disc', id: d.id, to: r.gs.disc[d.id], by: o.id, player: carried, puppets: pups });
+        ev.push({ t: 'rotate', kind: 'disc', id: d.id, to: r.gs.disc[d.id], by: o.id, player: carried, puppets: pups, links: G.discLinks(this.view, r.gs, d.id) });
+        // つながった・切れた橋(描画は橋を光らせる / 音を鳴らす)
+        const diff = G.linkDiff(this.view, before, r.gs);
+        for (const q of diff.unlinked) ev.push({ t: 'unlink', disc: q.disc, dir: q.dir, bridge: [d.l, q.x, q.z], land: q.land });
+        for (const q of diff.linked) ev.push({ t: 'link', disc: q.disc, dir: q.dir, bridge: [d.l, q.x, q.z], land: q.land });
         break;
       }
       case 'dial': {
@@ -365,7 +376,7 @@ export class Field {
           const n = (r.gs.ring[rg.id] - before.ring[rg.id] + 4) % 4;
           if (!n) continue;
           const pups = this.rotatePuppets(rg, n, (p) => p.l === rg.l && G.inRing(rg, p.x, p.z));
-          ev.push({ t: 'rotate', kind: 'ring', id: rg.id, to: r.gs.ring[rg.id], by: o.id, player: carried && this.player.l === rg.l, puppets: pups, linked: rg.id !== o.ring });
+          ev.push({ t: 'rotate', kind: 'ring', id: rg.id, to: r.gs.ring[rg.id], by: o.id, player: carried && this.player.l === rg.l, puppets: pups, linked: rg.id !== o.ring, openings: G.ringOpenings(this.view, r.gs, rg.id) });
         }
         for (const k of Object.keys(r.gs.gp)) if (r.gs.gp[k] !== before.gp[k]) ev.push({ t: 'gearHalf', socket: k, gp: r.gs.gp[k] });
         break;

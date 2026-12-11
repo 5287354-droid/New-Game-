@@ -197,3 +197,29 @@ test('くぼみの accepts: 形の合う積み木だけはまる(ほかの階の
   gs = G.applyInteract(a, gs, a.objects[1], [0, 8, 6], T).gs;
   assert.equal(G.applyInteract(a, gs, a.objects[2], [0, 12, 11], T).ok, true);
 });
+
+test('回転台の手がかり: つながっている橋・陸・ハンドル・1回まわしたときの予告', () => {
+  const ts = loadArea('tsumiki');
+  const gs = G.newGimmickState(ts);
+  // 台D はじめ k=2: 腕 東・南・西 → R5・R3・R4
+  const d = G.discLinks(ts, gs, 'D');
+  assert.deepEqual(d.map((q) => q.dir).sort(), ['E', 'S', 'W']);
+  assert.deepEqual(Object.fromEntries(d.map((q) => [q.dir, q.land])), { E: 'R5', S: 'R3', W: 'R4' });
+  assert.deepEqual(d.find((q) => q.dir === 'S'), { disc: 'D', dir: 'S', x: 30, z: 29, land: 'R3' });
+  assert.deepEqual(G.discLinks(ts, gs, 'A').map((q) => q.land), ['R0']);
+  assert.deepEqual(G.discHandles(ts, 'C').map((h) => h.id).sort(), ['C_h39_22', 'C_h44_31']);
+  assert.deepEqual(G.discHandles(ts, 'A')[0].onDisc, true);
+  const pv = G.discPreview(ts, gs, 'D');
+  assert.deepEqual(pv.open, ['N']);
+  assert.deepEqual(pv.close, ['E']);
+  const gs2 = { ...gs, disc: { ...gs.disc, D: 3 } };
+  const diff = G.linkDiff(ts, gs, gs2);
+  assert.deepEqual(diff.linked.map((q) => q.disc + q.dir + q.land), ['DNR6']);
+  assert.deepEqual(diff.unlinked.map((q) => q.disc + q.dir + q.land), ['DER5']);
+  // すべての台の4方向の橋に陸の名前がある
+  for (const disc of ts.discs) for (const br of Object.values(disc.bridges)) assert.ok(br.land, disc.id);
+  // 時計塔の輪
+  const tw = loadArea('tower');
+  const tg = G.newGimmickState(tw);
+  assert.deepEqual(G.ringOpenings(tw, tg, 'r3'), { ring: 'r3', l: 3, spokes: ['N'], arcs: [['E', 'S']] });
+});

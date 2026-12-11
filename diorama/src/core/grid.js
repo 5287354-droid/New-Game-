@@ -142,6 +142,61 @@ export function socketContent(gs, socketId) {
   return null;
 }
 
+// ---------------------------------------------------------------- 回転台・輪の手がかり(どの橋・区画とつながっているか)
+export const DIR_NAMES4 = ['N', 'E', 'S', 'W']; // 時計回り
+const turnDir = (d, k) => DIR_NAMES4[(DIR_NAMES4.indexOf(d) + k + 4) % 4];
+
+// 台の腕が、今どの向きを向いているか(向き0の arms を k 回まわした向き)
+export function discArmDirs(disc, k) {
+  return (disc.arms || []).map((a) => turnDir(a, k));
+}
+
+// 今の向きで、台の腕がつながっている橋の一覧 [{ disc, dir, x, z, land }]。
+//   bridges が JSON に無い古いデータでも、中心から r+1 マスの位置として計算する
+export function discLinks(area, gs, discId) {
+  const d = (area.discs || []).find((q) => q.id === discId);
+  if (!d) return [];
+  const k = gs.disc[d.id] || 0;
+  return discArmDirs(d, k).map((dir) => {
+    const br = d.bridges?.[dir];
+    const [dx, dz] = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] }[dir];
+    return { disc: d.id, dir, x: br ? br.x : d.cx + dx * (d.r + 1), z: br ? br.z : d.cz + dz * (d.r + 1), land: br?.land ?? null };
+  });
+}
+export function allDiscLinks(area, gs) {
+  return (area.discs || []).flatMap((d) => discLinks(area, gs, d.id));
+}
+
+// 台のハンドル(調べると回る物)の一覧 [{ id, disc, x, z, onDisc }]
+export function discHandles(area, discId) {
+  return area.objects.filter((o) => o.type === 'handle' && (!discId || o.disc === discId)).map((o) => ({ id: o.id, disc: o.disc, x: o.x, z: o.z, onDisc: !!o.onDisc }));
+}
+
+// 1回まわすと、つながりがどう変わるか(手がかりの予告): { now:[dir], next:[dir], open:[dir], close:[dir] }
+export function discPreview(area, gs, discId, turns = 1) {
+  const d = (area.discs || []).find((q) => q.id === discId);
+  if (!d) return null;
+  const k = gs.disc[d.id] || 0;
+  const now = discArmDirs(d, k), next = discArmDirs(d, k + turns);
+  return { now, next, open: next.filter((x) => !now.includes(x)), close: now.filter((x) => !next.includes(x)) };
+}
+
+// 時計塔の輪: 今の向きのスポーク(中心と区画をつなぐ)と弧(区画どうしをつなぐ)
+export function ringOpenings(area, gs, ringId) {
+  const r = (area.rings || []).find((q) => q.id === ringId);
+  if (!r) return null;
+  const k = gs.ring[r.id] || 0;
+  return { ring: r.id, l: r.l, spokes: (r.spokes || []).map((a) => turnDir(a, k)), arcs: (r.arcs || []).map(([a, b]) => [turnDir(a, k), turnDir(b, k)]) };
+}
+
+// 2つの状態のあいだで、新しくつながった・切れた橋 { linked:[...], unlinked:[...] }(field の出来事に使う)
+export function linkDiff(area, before, after) {
+  const key = (q) => q.disc + ':' + q.dir;
+  const a = allDiscLinks(area, before), b = allDiscLinks(area, after);
+  const ak = new Set(a.map(key)), bk = new Set(b.map(key));
+  return { linked: b.filter((q) => !ak.has(key(q))), unlinked: a.filter((q) => !bk.has(key(q))) };
+}
+
 // ---------------------------------------------------------------- 影(ランプの森)
 // 影を落とす物(caster)は、幹のマス (x,z) ではなく、幹の1つ南の列 z+1 から wide 列ぶん、
 // 光と反対の向きへ、幹の列から len マス落ちる(angle 0 東の光 → 西へ / 2 西の光 → 東へ)。
