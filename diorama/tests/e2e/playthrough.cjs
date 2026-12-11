@@ -151,7 +151,8 @@ async function battleByHand(page, who, name) {
 
   // 文字盤 → エンディング → セーブ
   await D(page, () => window.__debug.choices([0]));
-  const r5 = await D(page, () => window.__debug.playPlan('tower', 'tw_clock', { fresh: false }));
+  // ボスの部屋の文字盤をタップ(となりまで歩いて調べる)
+  const r5 = await D(page, () => window.__debug.talkTo('tw_clock'));
   say('文字盤', JSON.stringify(r5).slice(0, 200));
   s = await status(page);
   expect(s.flags.includes('ending'), 'エンディング');

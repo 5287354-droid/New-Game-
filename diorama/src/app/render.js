@@ -46,7 +46,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
   }
   const safe = (fn) => { try { return fn(); } catch (e) { return null; } };
 
-  return {
+  const api = {
     ok: true, view, forge,
     get quality() { return view.quality; },
     setQuality: (q) => view.setQuality(q),
@@ -54,7 +54,16 @@ export async function createRenderAdapter(canvas, opts = {}) {
     setArea(field) {
       view.setArea(field.view, { gs: field.gs, player: field.pos(), dir: field.player.dir, puppets: field.puppets, objects: field.view.objects });
     },
-    events(ev, field) { if (ev && ev.length) view.events(ev, field); },
+    events(ev, field) {
+      if (!ev || !ev.length) return;
+      try { view.events(ev, field); }
+      catch (e) {
+        // r160 の BatchedMesh は消した形状の枠を使いまわさないので、人形が出入りしつづけると枠が尽きる(ISSUES に報告)。
+        // そのときはエリアを組みなおして枠を空にする(見た目は今の field の状態のまま)
+        if (/Maximum geometry count/.test(e.message)) { console.warn('人形の枠が尽きたので組みなおす'); api.setArea(field); }
+        else throw e;
+      }
+    },
     frame(dtMs) { view.frame(dtMs, { beat: beatFloat() }); },
     resize: () => view.resize(),
     rotateCam: (d) => view.rotate(d),
@@ -79,6 +88,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
     async battleEnd() { placed.clear(); await view.battle.end(); },
     stats: () => ({ ...view.stats(), quality: view.quality }),
   };
+  return api;
 }
 
 function makeNull() {

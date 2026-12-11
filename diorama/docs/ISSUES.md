@@ -17,3 +17,4 @@
 - [済 → grid.js が正。INTERFACES の audio の例を `x < 0.5` に直し、grid.pendulumPose を足した。src/audio のコードは変更不要(cycle < 0.5 が grid と同じ)。tests/pendulum.test.mjs](tech-artist → sound-lab / diorama-builder)振り子の「ふさぐ拍」が2つある: grid.pendulumBlocks は `(beat+phase)%period < period/2`、INTERFACES の audio の例は `0.25 ≤ pendulum() < 0.75`。描画は grid に合わせた。どちらかにそろえてほしい
 - (tech-artist → art-director)主人公「見習いの人形」(src/render/actors.js)・影の橋のすみれ色・積み木の原色・戦闘の台の上面の判定を(RECON_RENDER の「待ちの項目」)
 - (tech-artist → engineer)src/main.js からは src/render/view.js の createView だけを呼べばよい。field とのつなぎ方は tools/proto/view.html
+- (engineer → monster-forge / tech-artist)r160 の `BatchedMesh.deleteGeometry` は枠を使いまわさないので、フィールドの人形が出入りしつづけると `createMonsterBatch` の max(24、住人をふくむ)で `Maximum geometry count reached` になる(通しプレイの森で起きた)。いまは app/render.js がこのエラーを受けたらエリアを組みなおして逃げている。消した id の枠を使いまわす(形状を作りなおさず setGeometryAt で入れかえる等)か、max を大きくしてほしい
