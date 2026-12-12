@@ -75,8 +75,13 @@ export function mountViewer(el, mon, { spin = true, drag = true } = {}) {
       const geo = geoOfMon(m);
       mesh = new THREE.Mesh(geo, forge.material());
       mesh.castShadow = true;
-      const s = 0.95 / Math.max(0.6, geo.userData.height || 1);
+      // 形の大きさに合わせて、台(直径 1.3)に収まる大きさにする。足もとを台の上(y=0)にそろえる
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox, sz = bb.getSize(new THREE.Vector3());
+      const s = Math.min(1.05 / Math.max(0.01, sz.y), 1.25 / Math.max(0.01, sz.x, sz.z));
       mesh.scale.setScalar(s);
+      mesh.position.set(-(bb.min.x + bb.max.x) / 2 * s, -bb.min.y * s, -(bb.min.z + bb.max.z) / 2 * s);
+      mesh.userData.fitScale = s;
       st.pivot.add(mesh);
     } catch (e) { console.warn('viewer: 組めない', e.message); }
   }
@@ -130,7 +135,10 @@ export function playBreedAssembly(child, parents = [], el) {
   const st = v.stage;
   let geo;
   try { geo = geoOfMon(child); } catch (e) { v.dispose(); return Promise.resolve(); }
-  const s = 0.95 / Math.max(0.6, geo.userData.height || 1);
+  geo.computeBoundingBox();
+  const bb0 = geo.boundingBox, sz0 = bb0.getSize(new THREE.Vector3());
+  const s = Math.min(1.05 / Math.max(0.01, sz0.y), 1.25 / Math.max(0.01, sz0.x, sz0.z));
+  const off = new THREE.Vector3(-(bb0.min.x + bb0.max.x) / 2, -bb0.min.y, -(bb0.min.z + bb0.max.z) / 2);
   // aPart.w(0胴 1頭 2背中 3しっぽ)でパーツに切り分ける
   const ap = geo.attributes.aPart, I = geo.index.array, groups = [[], [], [], []];
   for (let i = 0; i < I.length; i += 3) groups[Math.min(3, Math.round(ap.getW(I[i])))].push(I[i], I[i + 1], I[i + 2]);
@@ -141,7 +149,7 @@ export function playBreedAssembly(child, parents = [], el) {
     g.setIndex(idx); g.computeBoundingBox();
     const m = new THREE.Mesh(g, forge.material()); m.castShadow = true;
     const c = g.boundingBox.getCenter(new THREE.Vector3());
-    const holder = new THREE.Group(); holder.add(m); m.position.copy(c).negate(); holder.userData.home = c.clone();
+    const holder = new THREE.Group(); holder.add(m); m.position.copy(c).negate(); holder.userData.home = c.clone().add(off);
     holder.scale.setScalar(s); st.pivot.add(holder);
     return holder;
   }).filter(Boolean);

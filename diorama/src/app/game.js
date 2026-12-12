@@ -811,6 +811,9 @@ export function createGame({ db, R, base = './' }) {
       advanceClock(g.save, dtR * g.debug.timeScale);
       if (Math.floor(before / 60) !== Math.floor(g.save.clock / 60)) handle(g.field.setClock(g.save.clock));
     }
+    // 右上の ≡ と A・⟲⟳ は、フィールドにいるときだけ(戦闘・作業台・タイトルでは札や画面にかぶるので隠す)
+    const padMode = g.scene === 'field' ? 'field' : 'hidden';
+    if (padMode !== g.padMode) { g.padMode = padMode; pad.setMode(padMode); }
     g.frames = (g.frames || 0) + 1;
     R.frame(dtR);
   }

@@ -23,7 +23,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
     return makeNull();
   }
   const placed = new Map(); // key → 個体の id(同じ個体なら置きなおさない)
-  let viewerMod, activeViewer = null;
+  let activeViewer = null;
 
   function geoOf(mon) {
     const osagari = {};
@@ -93,12 +93,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
     async mountViewer(el, mon, o) {
       if (!el) return null;
       try {
-        if (viewerMod === undefined) {
-          // viewer.js があるときだけ読む(ない間に読むと 404 がコンソールに出る)。ファイルの一覧は precache.json
-          const list = await fetch('precache.json').then((r) => r.json()).catch(() => ({ files: [] }));
-          viewerMod = list.files.includes('src/render/viewer.js') ? await import('../render/viewer.js').catch(() => null) : null;
-        }
-        const fn = viewerMod?.mountViewer || view.mountViewer;
+        const fn = view.mountViewer;
         if (!fn) return null;
         if (activeViewer && activeViewer.el !== el) { safe(() => activeViewer.h.dispose()); activeViewer = null; }
         if (activeViewer) { safe(() => activeViewer.h.set(mon)); return activeViewer.h; }

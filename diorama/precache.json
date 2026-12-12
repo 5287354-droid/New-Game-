@@ -1,5 +1,5 @@
 {
- "made": "2026-12-11T07:36:42.152Z",
+ "made": "2026-12-12T03:13:36.677Z",
  "files": [
   "./",
   "index.html",
@@ -39,13 +39,16 @@
   "src/render/renderer.js",
   "src/render/tiltshift.js",
   "src/render/view.js",
+  "src/render/viewer.js",
   "src/render/workbench.js",
+  "src/render/workbenchscene.js",
   "src/ui/battle.js",
   "src/ui/breed.js",
   "src/ui/dex.js",
   "src/ui/dialog.js",
   "src/ui/dom.js",
   "src/ui/fx.js",
+  "src/ui/icon.js",
   "src/ui/index.js",
   "src/ui/input.js",
   "src/ui/menu.js",
