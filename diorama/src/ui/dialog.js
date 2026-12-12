@@ -19,6 +19,8 @@ export function createDialog(opt = {}) {
     choicesWrap = h('div', { class: 'ui-dlg__choices' });
     box.append(choicesWrap);
     ui = openLayer(box, { from: 'down', sound: 'open', noNav: false, onBack: () => advance(true), onKey: (k) => { if (k === 'a' && !box.classList.contains('is-choice')) { advance(); return true; } return false; }, scope: () => choicesWrap });
+    // 画面のどこをタップしても進む(枠の外の幕)
+    ui.el.insertBefore(h('div', { class: 'ui-dlg__catch', on: { click: () => advance() } }), ui.el.firstChild);
   }
 
   function advance(isBack) {

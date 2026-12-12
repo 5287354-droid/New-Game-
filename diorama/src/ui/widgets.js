@@ -2,6 +2,7 @@
 import { h, pn, num, uiRoot, sfx, clear } from './dom.js';
 import { pushLayer, popLayer, setCur } from './input.js';
 import { setGauge, snapIn } from './fx.js';
+import { monIcon } from './icon.js';
 
 /** 素材の色(monsters.json の materials と同じ。データがなくても動くように持っておく) */
 export const MAT = {
@@ -62,7 +63,7 @@ export function gauge(ratio, mp = false) {
 export function monCard(mon) {
   const down = mon.down || mon.hp <= 0;
   return h('span', { class: 'ui-mon' },
-    h('span', { class: 'ui-mon__face' + (down ? ' is-down' : ''), style: { '--c': mon.color || (MAT[mon.mat] || MAT.none).color } }),
+    h('span', { class: 'ui-mon__face' }, monIcon({ ...mon, down, color: mon.color || (MAT[mon.mat] || MAT.none).color }, 40)),
     h('span', { class: 'ui-mon__top' }, h('span', { class: 'ui-mon__name' }, mon.name), matChip(mon.mat),
       mon.status ? h('span', { class: 'ui-status' }, STATUS[mon.status] || mon.status) : null,
       h('span', { class: 'ui-mon__lv' }, mon.lv)),

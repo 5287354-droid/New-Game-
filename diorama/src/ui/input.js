@@ -23,6 +23,7 @@ export const KEYMAP = {
  * scope は矢印で動く範囲(なければ el)。
  */
 export function pushLayer(layer) {
+  layer.openedAt = performance.now();
   stack.push(layer);
   notify();
   queueMicrotask(() => ensureCur(layer));
@@ -94,6 +95,20 @@ function move(scope, dir) {
   }
   if (best) setCur(best);
 }
+
+// ---- 開いた直後の「同じタップの click」を捨てる(C2) ----
+// スマホでは pointerdown(≡)で層が開き、そのあと同じ指の click が新しくできた幕に落ちて、層がすぐ閉じていた。
+// 層が開いてから新しい pointerdown が来るまでの、本物の(isTrusted)click は、その層にもその下にも届けない。
+// キーボードの決定(el.click())は isTrusted でないので、ふつうに通る。
+let lastDown = -1;
+document.addEventListener('pointerdown', () => { lastDown = performance.now(); }, true);
+document.addEventListener('click', (ev) => {
+  if (!ev.isTrusted || !stack.length) return;
+  const L = stack[stack.length - 1];
+  if (lastDown < L.openedAt && performance.now() - L.openedAt < 1500) {
+    ev.stopPropagation(); ev.preventDefault();
+  }
+}, true);
 
 // マウス・指を乗せたら、そこにカーソル
 document.addEventListener('pointerover', (ev) => {
