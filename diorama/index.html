@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#f4f1ea">
+<meta name="description" content="机の上のジオラマを、ソフビ人形の魔物と冒険する3D配合育成RPG(体験版)">
+<title>ジオラマ魔物記 体験版</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/ui.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #2a211c; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+  #scene { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #f4f1ea; font: 700 14px/1.6 "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif; letter-spacing: .1em; }
+  .is-ready #boot { display: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="boot">ジオラマを くみたて中……</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
