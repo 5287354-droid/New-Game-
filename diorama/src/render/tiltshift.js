@@ -156,7 +156,7 @@ export function createTiltShift(renderer) {
       const ao = !!o.ao;
       ensureRT(W, H, ao);
       uniforms.uFocusY.value = o.focusY ?? 0.45;
-      uniforms.uTilt.value = o.tilt === false ? 0 : 1;
+      uniforms.uTilt.value = o.tilt === false ? 0 : typeof o.tilt === 'number' ? o.tilt : 1;   // 数なら ぼかしの強さの倍率
       uniforms.uAO.value = ao ? (o.aoStrength ?? 0.7) : 0;
       uniforms.uNear.value = camera.near; uniforms.uFar.value = camera.far;
       uniforms.uExposure.value = renderer.toneMappingExposure;

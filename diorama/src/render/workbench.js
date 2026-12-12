@@ -204,7 +204,8 @@ export function buildWorkbench(root, W, D, { round = false, lightDir } = {}) {
   const occluders = [
     { obj: giants, center: new THREE.Vector3(px, y0 + 10, pz), r: 9 },
     { obj: giants, center: new THREE.Vector3(jx + 0.5, y0 + 2.5, jz + 3), r: 6 },
-    { obj: head, r: 7.5 }, { obj: arm1, r: 2 }, { obj: arm2, r: 2 }, { obj: joint, r: 2 },
+    // 卓上ランプは1つの組(どれか1つを隠したら全部隠す)。腕は長い棒なので、棒の上の何点かで調べる(seg。監査 R-L2)
+    { obj: head, r: 7.5, group: 'lamp' }, { obj: arm1, r: 2, seg: true, group: 'lamp' }, { obj: arm2, r: 2, seg: true, group: 'lamp' }, { obj: joint, r: 2, group: 'lamp' },
   ];
   return { group: g, base, setLamp, lampHead: head, occluders };
 }

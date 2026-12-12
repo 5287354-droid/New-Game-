@@ -20,6 +20,28 @@ const AREA_LOOK = {
   forest: { top: '#5b7444', accent: '#34508a' },
   tower: { top: '#5e4636', accent: '#c8462c' },
 };
+// 画面の上で同じ大きさに見える札(Sprite・sizeAttenuation なし)。高さは frame() が画面の px から決める
+function makeLabel(text, accent, dashed) {
+  const font = '900 64px "Hiragino Kaku Gothic StdN", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif';
+  const meas = document.createElement('canvas').getContext('2d'); meas.font = font;
+  const tw = Math.ceil(meas.measureText(text).width), h = 112, band = accent ? 26 : 0;
+  const w = Math.max(200, tw + band + 64);
+  const tex = canvasTex(w, h, (c) => {
+    c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, w, h);
+    if (accent) { c.fillStyle = accent; c.fillRect(0, 0, band, h); }
+    c.strokeStyle = '#1a1714'; c.lineWidth = 8;
+    if (dashed) c.setLineDash([20, 12]);
+    c.strokeRect(4, 4, w - 8, h - 8);
+    c.fillStyle = '#1a1714'; c.font = font; c.textBaseline = 'middle'; c.textAlign = 'center';
+    c.fillText(text, band + (w - band) / 2, h / 2 + 4);
+  });
+  tex.anisotropy = 1; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false }));
+  sp.center.set(0.5, 1);   // 札の上のふちを置き場所に(箱の手前に下がる)
+  sp.renderOrder = 20;
+  sp.userData.aspect = w / h;
+  return sp;
+}
 const lookOf = (id) => AREA_LOOK[Object.keys(AREA_LOOK).find((k) => String(id).includes(k))] || { top: '#8a8a70', accent: '#e0a526' };
 
 // 箱の上の小さなジオラマ(エリアごとの目印の形)
@@ -75,15 +97,15 @@ export function createWorkbenchScene({ canvas, R }) {
   const camera = new THREE.PerspectiveCamera(30, 1, 1, 500);
   const camNow = { pos: new THREE.Vector3(10, 40, 50), look: new THREE.Vector3(10, Y, 4) };
   const camGoal = { pos: camNow.pos.clone(), look: camNow.look.clone() };
-  let active = false, opts = null, boxes = [], clock = 0, lineAnim = null;
+  let active = false, opts = null, boxes = [], clock = 0, lineAnim = null, labels = [], viewShift = 0, viewShiftGoal = 0;
   const group = new THREE.Group(); root.add(group);
   const strata = bench.base.material;
   const rnd = mulberry(3);
 
   function clear() {
-    group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== strata) o.material.map?.dispose?.(); } });
+    group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.material !== strata) o.material.map?.dispose?.(); } if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); } });
     group.clear();
-    boxes = [];
+    boxes = []; labels = [];
   }
 
   let portrait = false;
@@ -104,18 +126,13 @@ export function createWorkbenchScene({ canvas, R }) {
       top.receiveShadow = true;
       const mini = new THREE.Mesh(miniTop(b.id, rnd), paint({ vertexColors: true, roughness: 0.8, paintAmt: 0.1 }));
       mini.position.y = H + 0.06; mini.castShadow = mini.receiveShadow = true;
-      // 名札(生成りの紙・黒インク・エリアの色の帯)
-      const tex = canvasTex(512, 128, (c, w, h) => {
-        c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, w, h);
-        c.fillStyle = L.accent; c.fillRect(0, 0, 26, h);
-        c.strokeStyle = '#1a1714'; c.lineWidth = 8; c.strokeRect(4, 4, w - 8, h - 8);
-        c.fillStyle = '#1a1714'; c.font = '900 64px "Noto Sans JP", sans-serif'; c.textBaseline = 'middle';
-        c.fillText(b.locked ? '? ? ?' : b.label || b.id, 48, h / 2 + 4);
-      });
-      const plate = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: tex }));
-      plate.position.set(0, H * 0.5, Dd / 2 + 0.02);
+      // 名札(監査 R-M2): 箱の手前に下がる札。いつもカメラを向き、画面の上で同じ大きさ(文字 ≈ 16px)に描く。
+      //   生成りの紙・黒インクのふち・エリアの色の帯。布の箱は破線のふちで「? ? ?」
+      const plate = makeLabel(b.locked ? '? ? ?' : b.label || b.id, b.locked ? null : L.accent, b.locked);
+      plate.position.set(0, b.locked ? 0.1 : 0.25, Dd / 2 + (b.locked ? 1.15 : 0.35));
       g.add(box, top, mini, plate);
-      const it = { b, g, box, H, W, Dd, pick: [box, top, mini, plate] };
+      labels.push(plate);
+      const it = { b, g, box, H, W, Dd, pick: [box, top, mini] };
       if (b.locked) {
         // 布: 箱の上に平らに乗り、ふちから垂れる(ふちにしわ)
         const geo = new THREE.PlaneGeometry(W + 2.2, Dd + 2.2, 40, 32).rotateX(-Math.PI / 2);
@@ -153,20 +170,37 @@ export function createWorkbenchScene({ canvas, R }) {
     const lx = last ? last.g.position.x + (portrait ? 0 : W / 2) : 0;
     const mx = portrait ? 0 : lx + 13, mz = portrait ? (last ? last.g.position.z : 0) - Dd / 2 - 11 : -3;
     const mount = new THREE.Group(); mount.position.set(mx, Y, mz); group.add(mount);
-    const mbox = new THREE.Mesh(new THREE.BoxGeometry(6, 1.4, 5).translate(0, 0.7, 0), strata); mbox.castShadow = mbox.receiveShadow = true;
+    const MW = 7.6;   // 山脈の箱の幅
+    const mbox = new THREE.Mesh(new THREE.BoxGeometry(MW, 1.4, 5).translate(0, 0.7, 0), strata); mbox.castShadow = mbox.receiveShadow = true;
+    // 色鉛筆を寄せて立て、鉛筆の先で山の形を作る(監査 R-L4)。峰ごとに、まん中ほど長い鉛筆 → 先の高さが円すい = 山の稜線。
+    //   主峰・二の峰・小さな峰の3つ(高さのいちばん高い峰を採る)。低い所は鉛筆を立てない(峰のあいだの谷・すそ野)。
+    //   削った木の部分(生成り)が雪をかぶった峰に見える。芯は鉛筆の色
     const peaks = [];
-    const pc = ['#41557f', '#a5584a', '#c9ad52', '#6c8456', '#3e4a56', '#2d2a26'];
-    for (let i = 0; i < 11; i++) {
-      const h = 2.5 + rnd() * 4.5, x = -2.3 + (i % 6) * 0.9 + rnd() * 0.3, z = -1.5 + Math.floor(i / 6) * 1.8 + rnd() * 0.5;
-      peaks.push(colored(nonIdx(new THREE.CylinderGeometry(0.32, 0.32, h, 10)), pc[i % pc.length], m4(x, 1.4 + h / 2, z, 0, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2)));
-      peaks.push(colored(nonIdx(new THREE.ConeGeometry(0.32, 0.6, 10)), '#e2ded4', m4(x, 1.4 + h + 0.3, z)));
+    const pc = ['#41557f', '#a5584a', '#c9ad52', '#6c8456', '#3e4a56', '#8a5a8c', '#c8462c', '#3f8a7a'];
+    const PEAKS = [[-0.9, -0.4, 2.2, 6.6], [2.0, 0.1, 1.55, 4.4], [-2.85, 0.5, 1.15, 2.7]];   // [x, z, 半径, 高さ]
+    const heightAt = (x, z) => Math.max(...PEAKS.map(([px, pz, r, h]) => h * (1 - Math.hypot(x - px, (z - pz) * 1.15) / r)));
+    const sp = 0.5;
+    let ci = 0;
+    for (let row = 0; row * sp * 0.866 < 4.5; row++) {
+      const z = -2.2 + row * sp * 0.866;
+      for (let x = -MW / 2 + 0.3 + (row % 2) * sp / 2; x < MW / 2 - 0.25; x += sp) {
+        const jx = x + (rnd() - 0.5) * 0.06, jz = z + (rnd() - 0.5) * 0.06;
+        const h0 = heightAt(jx, jz);
+        if (h0 < 0.35) continue;
+        const h = h0 + 0.35 + (rnd() - 0.5) * 0.3;
+        const col = pc[(ci++ * 5) % pc.length];
+        const r = 0.23;
+        peaks.push(colored(nonIdx(new THREE.CylinderGeometry(r, r, h, 6)), col, m4(jx, 1.4 + h / 2, jz, rnd() * 1.0)));
+        peaks.push(colored(nonIdx(new THREE.ConeGeometry(r, 0.56, 6)), '#efe3cc', m4(jx, 1.4 + h + 0.28, jz)));
+        peaks.push(colored(nonIdx(new THREE.ConeGeometry(r * 0.32, 0.18, 6)), col, m4(jx, 1.4 + h + 0.47, jz)));
+      }
     }
     const pk = new THREE.Mesh(mergeGeometries(peaks), paint({ vertexColors: true, roughness: 0.5 })); pk.castShadow = true;
     // 霧の代わりの、まだ開いていない「布」を半分だけ
     mount.add(mbox, pk);
     // 橋: 手前の箱から伸びて、まん中でちぎれている(垂れ下がった板2枚)
     const planks = [];
-    const bx0 = lx, bx1 = portrait ? mx : mx - 3, bz0 = last ? last.g.position.z - (portrait ? Dd / 2 : 0) : 0, bz1 = portrait ? mz + 2.5 : mz, by = Y + 1.3;
+    const bx0 = lx, bx1 = portrait ? mx : mx - MW / 2, bz0 = last ? last.g.position.z - (portrait ? Dd / 2 : 0) : 0, bz1 = portrait ? mz + 2.5 : mz, by = Y + 1.3;
     const N = 16;
     for (let i = 0; i < N; i++) {
       const t = (i + 0.5) / N;
@@ -180,12 +214,8 @@ export function createWorkbenchScene({ canvas, R }) {
     if (!portrait) for (const sgn of [-1, 1]) planks.push(colored(nonIdx(new THREE.CylinderGeometry(0.02, 0.02, (bx1 - bx0) * 0.4, 4)), '#d9cfb6', m4(bx0 + (bx1 - bx0) * 0.2, by + 0.45, bz0 + sgn * 0.6 + (mz - bz0) * 0.2, 0, 0, Math.PI / 2)));
     const bridge = new THREE.Mesh(mergeGeometries(planks), paint({ vertexColors: true, roughness: 0.85 })); bridge.castShadow = true;
     group.add(bridge);
-    const mtag = canvasTex(512, 128, (c, w, h) => {
-      c.fillStyle = '#f4f1ea'; c.fillRect(0, 0, w, h); c.strokeStyle = '#1a1714'; c.lineWidth = 8; c.setLineDash([22, 12]); c.strokeRect(6, 6, w - 12, h - 12);
-      c.fillStyle = '#1a1714'; c.font = '900 56px "Noto Sans JP", sans-serif'; c.textBaseline = 'middle'; c.fillText('ペン立て山脈', 40, h / 2 + 4);
-    });
-    const mplate = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.85), new THREE.MeshBasicMaterial({ map: mtag }));
-    mplate.position.set(0, 0.7, 2.52); mount.add(mplate);
+    const mplate = makeLabel('ペン立て山脈', null, true);
+    mplate.position.set(0, 0.2, 2.9); mount.add(mplate); labels.push(mplate);
     // 光の線(エンディング)
     const lines = [];
     for (let i = 0; i + 1 < boxes.length; i++) {
@@ -198,7 +228,8 @@ export function createWorkbenchScene({ canvas, R }) {
     const span = boxes.length ? boxes[boxes.length - 1].g.position.x - boxes[0].g.position.x : 0;
     const zs = boxes.map((q) => q.g.position.z).concat([mz]);
     const xs = boxes.map((q) => q.g.position.x);
-    return { span, portrait, xMin: Math.min(...xs, 0) - W / 2 - 1, xMax: mx + 4, zMin: Math.min(...zs) - 3, zMax: Math.max(...zs, 0) + Dd / 2 + 1, bridgeAt: new THREE.Vector3((bx0 + bx1) / 2, by, (bz0 + mz) / 2), mountAt: new THREE.Vector3(mx, Y + 3, mz), lines };
+    return { span, portrait, xMin: Math.min(...xs, 0) - W / 2 - 1, xMax: mx + MW / 2 + 0.5, zMin: Math.min(...zs) - 3, zMax: Math.max(...zs, 0) + Dd / 2 + 2.6,   // 手前の箱の名札のぶん(監査 R-M2)
+ bridgeAt: new THREE.Vector3((bx0 + bx1) / 2, by, (bz0 + mz) / 2), mountAt: new THREE.Vector3(mx, Y + 3, mz), lines };
   }
 
   let info = null;
@@ -244,6 +275,19 @@ export function createWorkbenchScene({ canvas, R }) {
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
 
+  // エンディングの寄りの絵(監査 R-L5): 下の会話の窓に入らないよう、絵を画面の上へずらす(view offset)。
+  //   寄りのあいだは巨大な道具(ペン立て・ランプ)を隠し、ペン立て山脈と見まちがえないようにする
+  function showProps(on) {
+    for (const o of bench.occluders || []) o.obj.visible = on && !(info?.portrait);
+    const lb = bench.group.getObjectByName('lampBase'); if (lb) lb.visible = on && !(info?.portrait);
+  }
+  // 寄りのカメラの位置: 向きは off のまま、幅 needW が画面の幅に収まるまで離す(縦の画面で寄りすぎない)
+  function closeOffset(off, needW) {
+    const hf = 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+    const d = Math.max(off.length(), needW / (2 * Math.tan(hf / 2)));
+    return off.clone().setLength(d);
+  }
+  function closeUp() { viewShiftGoal = 0.17; showProps(false); }
   function move(pos, look, ms) {
     camGoal.pos.copy(pos); camGoal.look.copy(look);
     return new Promise((r) => setTimeout(r, ms));
@@ -252,7 +296,7 @@ export function createWorkbenchScene({ canvas, R }) {
   return {
     get active() { return active; },
     show(o = {}) {
-      opts = o; info = build(o.boxes || []); active = true; fitCamera();
+      opts = o; info = build(o.boxes || []); active = true; viewShiftGoal = 0; showProps(true); fitCamera();
       camNow.pos.copy(camGoal.pos).add(new THREE.Vector3(0, 6, 8)); camNow.look.copy(camGoal.look);
     },
     hide() { active = false; opts = null; clear(); },
@@ -266,13 +310,16 @@ export function createWorkbenchScene({ canvas, R }) {
     },
     async bridge() {
       if (!active) this.show({ boxes: [] });
+      closeUp();
       const a = info.bridgeAt;
-      await move(a.clone().add(new THREE.Vector3(-2, 9, 13)), a, 2600);
+      await move(a.clone().add(closeOffset(new THREE.Vector3(-2, 9, 13), 11)), a, 2600);
     },
     async preview() {
       if (!active) this.show({ boxes: [] });
+      closeUp();
       const a = info.mountAt;
-      await move(a.clone().add(new THREE.Vector3(-5, 8, 15)), a, 3000);
+      // 正面のやや低い所から、鉛筆の先の稜線が空(マット)を背に見えるように
+      await move(a.clone().add(closeOffset(new THREE.Vector3(-3, 5.6, 25), 10)), a.clone().add(new THREE.Vector3(0, 1.4, 0)), 3000);
     },
     frame(dt, aspect) {
       clock += dt;
@@ -286,6 +333,14 @@ export function createWorkbenchScene({ canvas, R }) {
       camNow.pos.lerp(camGoal.pos, k); camNow.look.lerp(camGoal.look, k);
       camera.position.copy(camNow.pos).add(new THREE.Vector3(Math.sin(clock * 0.3) * 0.4, 0, 0));
       camera.lookAt(camNow.look);
+      viewShift += (viewShiftGoal - viewShift) * k;
+      if (Math.abs(viewShift) > 0.002) camera.setViewOffset(1000 * aspect, 1000, 0, 1000 * viewShift, 1000 * aspect, 1000);
+      else if (camera.view?.enabled) camera.clearViewOffset();
+      // 名札: 画面の高さの px で決める(縦 844 で 36px、横 390 で 27px。文字はその 6 割)。sizeAttenuation なしの Sprite の
+      //   scale 1 は、画面の高さの 1 / P[1][1] × 1/2 にあたる
+      const Hpx = canvas.clientHeight || 600, px = THREE.MathUtils.clamp(Hpx * 0.06, 27, 36);
+      const sy = (px / Hpx) * 2 / camera.projectionMatrix.elements[5];
+      for (const l of labels) l.scale.set(sy * l.userData.aspect, sy, 1);
       for (const it of boxes) {
         if (it.ring) it.ring.material.opacity = 0.55 + 0.4 * Math.sin(clock * 3);
         it.hop = Math.max(0, (it.hop || 0) - dt); it.wiggle = Math.max(0, (it.wiggle || 0) - dt);
@@ -300,7 +355,8 @@ export function createWorkbenchScene({ canvas, R }) {
         });
       }
       _p.copy(camNow.look).project(camera);
-      return { scene, camera, focusY: (_p.y + 1) / 2 };
+      // 箱を選ぶ間は、ぼかしを弱く(名札が読めるように)。エンディングの寄りはふつうの強さ
+      return { scene, camera, focusY: (_p.y + 1) / 2, tilt: viewShiftGoal > 0 ? 1 : 0.4 };
     },
   };
 }

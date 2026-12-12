@@ -295,7 +295,7 @@ export function createGimmicks(D, R, opts = {}) {
       let mb = null, md = null;
       if (bridge.length) {
         mb = new THREE.Mesh(mergeGeometries(bridge), paint({ vertexColors: true, roughness: 0.95, paintAmt: 0.05, side: THREE.DoubleSide }));
-        mb.name = 'shadowBridge'; mb.renderOrder = 2; grp.add(mb);
+        mb.name = 'shadowBridge'; mb.renderOrder = 2; mb.castShadow = true; grp.add(mb);   // 谷の底に橋の影が落ちて、浮いた板だと分かる(監査 R-M8)
       }
       if (decal.length) {
         // 地の色に すみれ を 45% 乗算(dst × (0.55 + 0.45 × すみれ))
