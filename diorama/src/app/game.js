@@ -60,15 +60,26 @@ export function createGame({ db, R, base = './' }) {
   }
   async function talk(lines, name) {
     let last;
-    for (const l of lines) last = await say(typeof l === 'string' ? { name, text: l } : l);
-    dlg.close();
+    try { for (const l of lines) last = await say(typeof l === 'string' ? { name, text: l } : l); }
+    finally { dlg.close(); }
     return last;
   }
   async function ask(text, choices, name, cancel) { const r = await say({ name, text, choices, cancel }); dlg.close(); return r; }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function flowRun(fn) {
+  const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // 流れ(会話・戦闘・お店…)は1本ずつ順に。重なると会話の窓を取りあって止まる(監査 M8)
+  let chain = Promise.resolve();
+  let inFlow = 0;
+  function flowRun(fn) {
     g.flow++;
-    try { return await fn(); } catch (e) { console.error(e); } finally { g.flow--; }
+    const run = async () => {
+      inFlow++;
+      try { return await fn(); } catch (e) { console.error(e); } finally { inFlow--; g.flow--; if (!inFlow) { dlg.close(); } }
+    };
+    // いつも前の流れが終わってから(流れの中から呼んでも、今の流れのあとに並ぶ。流れの中で await しないこと)
+    const p = chain.then(run);
+    chain = p.catch(() => {});
+    return p;
   }
   function got(o) { return g.debug.auto ? Promise.resolve() : UI.showGot(o); }
   const itemName = (id) => db.items[id]?.name || id;
@@ -113,10 +124,12 @@ export function createGame({ db, R, base = './' }) {
     UI.setArea('workbench');
     g.titleUI = UI.openTitle({
       hasSave: g.store.has('manual') || g.store.has('auto'), version: VERSION,
-      onNew: () => { g.titleUI = null; flowRun(nameEntry); },
-      onContinue: () => { g.titleUI = null; flowRun(continueGame); },
+      onNew: () => { g.titleUI = null; R.disposeViewer(); flowRun(nameEntry); },
+      onContinue: () => { g.titleUI = null; R.disposeViewer(); flowRun(continueGame); },
       onSettings: () => flowRun(settingsFromTitle),
     });
+    // 表紙の3D(ネジコが回る)
+    R.mountViewer(g.titleUI?.artEl, createMonster(db, { sp: 'nejiko', lv: 1, shiny: false }));
   }
   async function settingsFromTitle() {
     const q = await ask('画質を えらんでください', ['低', '中', '高'], '設定', 1);
@@ -128,13 +141,13 @@ export function createGame({ db, R, base = './' }) {
       UI.openNameEntry({ title: 'お名前シールに なまえを書く', initial: 'ピン', max: 6, onDone: (n) => { res(newGame(n)); }, onCancel: () => { title(); res(); } });
     });
   }
-  function closeTitle() { if (g.titleUI) { try { g.titleUI.close(); } catch { /* もう閉じている */ } g.titleUI = null; } }
+  function closeTitle() { R.disposeViewer(); if (g.titleUI) { try { g.titleUI.close(); } catch { /* もう閉じている */ } g.titleUI = null; } }
   async function newGame(name = 'ピン') {
     closeTitle();
     g.save = newSave(name);
     storyEvent(g.save, 'name', { name });
     await enterArea('village', { entry: 'home', quiet: true });
-    await talk(S.INTRO);
+    await talk([...S.STORY_OPEN, ...S.INTRO_NOTE, isTouch() ? S.CONTROLS.touch : S.CONTROLS.keys]);
     storyEvent(g.save, 'wake');
     autosave();
   }
@@ -163,7 +176,7 @@ export function createGame({ db, R, base = './' }) {
       beat: () => A.beatNo(), entry: o.at ? undefined : (o.entry || area.entry), at: o.at ? { l: o.at[0], x: o.at[1], z: o.at[2] } : undefined, dir: o.dir,
       monsters: !g.debug.noEncounter,
     });
-    g.field = f; g.area = area; g.areaId = id; g.scene = 'field';
+    g.field = f; g.area = area; g.areaId = id; g.scene = 'field'; g.lastArea = id; g.inside = null;
     g.save.player = { ...g.save.player, area: id };
     if (!g.save.areas[id]) g.save.areas[id] = f.leaveState();
     R.setArea(f);
@@ -184,9 +197,21 @@ export function createGame({ db, R, base = './' }) {
     A.bgm('workbench');
     autosave();
     const opts = BOX_AREAS.filter((a) => areaOpen(g.save, a));
-    const labels = opts.map((a) => AREA_NAMES[a] + (a === 'village' ? '(工房・宿屋)' : ''));
-    const i = await ask('作業台の上に、ジオラマの箱が ならんでいる。どの箱へ 入る?', labels, '作業台');
-    const id = opts[i ?? 0] || 'village';
+    const cleared = { village: has(g.save, 'gotStarter'), tsumiki: has(g.save, 'clearTsumiki'), forest: has(g.save, 'beatKageboushi'), tower: has(g.save, 'beatTokeimori') };
+    const boxes = [...BOX_AREAS, 'tower'].map((a) => ({ id: a, label: AREA_NAMES[a], locked: a === 'tower' ? true : !areaOpen(g.save, a), cleared: cleared[a], current: a === g.lastArea }));
+    let id;
+    // 作業台を見下ろす画面で、箱をタップして選ぶ(描画)。塔は村の時計塔の入口から。自動(デバッグ)は choices の順
+    const picked = new Promise((res) => {
+      if (g.debug.auto) { const n = g.debug.choices.length ? g.debug.choices.shift() : 0; return res(opts[n] || opts[0]); }
+      if (!R.showWorkbench({ boxes, onPick: (a) => { if (opts.includes(a)) res(a); } })) res(null);
+    });
+    id = await picked;
+    R.hideWorkbench();
+    if (!id) {
+      const labels = opts.map((a) => AREA_NAMES[a] + (a === 'village' ? '(工房・宿屋)' : ''));
+      const i = await ask('作業台の上に、ジオラマの箱が ならんでいる。どの箱へ 入る?', labels, '作業台');
+      id = opts[i ?? 0] || 'village';
+    }
     await enterArea(id, { entry: 'south' });
   }
 
@@ -198,8 +223,8 @@ export function createGame({ db, R, base = './' }) {
     const flows = [];
     for (const e of ev) {
       switch (e.t) {
-        case 'move': stepSound(e.to); break;
-        case 'stairs': onFloor(e.to[0]); break;
+        case 'move': stepSound(e.to); roofSound(e.to); break;
+        case 'stairs': onFloor(e.to[0]); roofSound(e.to); break;
         case 'fall': A.sfx('fall'); break;
         case 'rotate': A.sfx(e.kind === 'disc' ? 'turntable' : 'tick'); break;
         case 'gearHalf': A.sfx('gear'); break;
@@ -222,6 +247,14 @@ export function createGame({ db, R, base = './' }) {
       }
     }
     if (flows.length) flowRun(async () => { for (const fn of flows) await fn(); });
+  }
+  // 建物に入る・出る → 屋根が開く・閉じる音(監査 M2)
+  function roofSound([l, x, z]) {
+    const b = (g.area?.buildings || []).find((q) => (q.l === l || q.upper === l) && x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
+    const id = b ? b.id : null;
+    if (id === g.inside) return;
+    if (id && !g.inside) A.sfx('roof'); else if (!id && g.inside) A.sfx('roofClose');
+    g.inside = id;
   }
   let stepN = 0;
   function stepSound([l, x, z]) {
@@ -287,7 +320,11 @@ export function createGame({ db, R, base = './' }) {
   async function talkMaster(name) {
     if (!has(g.save, 'gotStarter')) {
       await talk(S.MASTER['bolt.starter'], name);
+      // 3体が工房の台の上でくるりと回る(描画)。選ぶのは会話の選択肢
+      const shown = R.showStarters(STARTERS.map((sp) => createMonster(db, { sp, lv: 5, shiny: false })));
+      if (!g.debug.auto) await Promise.race([shown, sleep(1500)]);
       const i = await ask(S.MASTER.starterPick, STARTERS.map((s) => S.MASTER.starterDesc[s]), name);
+      R.hideStarters();
       const sp = STARTERS[i ?? 0];
       const mon = createMonster(db, { sp, lv: 5, rng: g.rng, born: 'starter', shiny: false });
       addCaught(g.save, mon);
@@ -361,14 +398,28 @@ export function createGame({ db, R, base = './' }) {
         };
       },
       onConfirm: ({ a, b, parts, skills }) => {
+        const parentA = structuredClone(g.save.monsters[a]), parentB = structuredClone(g.save.monsters[b]);
         const r = breedInSave(db, g.save, a, b, { parts, skills, items: useItems, rng: g.rng });
         if (!r.ok) return { name: '失敗' };
         A.jingle('breed');
         if (r.newParts.some((p) => p.gold)) A.sfx('kintsugi');
-        return { name: db.sp(r.child.sp).name, species: { name: db.sp(r.child.sp).name }, uid: r.uid };
+        return { name: db.sp(r.child.sp).name, species: { name: db.sp(r.child.sp).name }, uid: r.uid, parents: [parentA, parentB] };
+      },
+      onStage: (el, info) => {
+        if (info.phase === 'preview' && info.a && info.b) {
+          const p = breedPreview(db, g.save.monsters[info.a], g.save.monsters[info.b], { flags: g.save.flags, items: useItems });
+          if (!p.child) return;
+          const parts = {};
+          for (const pk of info.pick?.parts || []) { const c = p.partChoices.find((q) => q.from === pk.from && q.slot === pk.slot); if (c) parts[pk.slot] = { from: c.src.split('.')[0], slot: c.src.split('.')[1], star: c.star, shiny: c.shiny }; }
+          R.mountViewer(el, createMonster(db, { sp: p.child.id, lv: 1, shiny: false, parts }));
+        } else if (info.phase === 'assemble' && info.result?.uid) {
+          const child = g.save.monsters[info.result.uid];
+          R.mountViewer(el, child);
+          R.playBreedAssembly(child, info.result.parents || []);
+        }
       },
       onDone: () => { autosave(); },
-      onClose: done,
+      onClose: () => { R.disposeViewer(); done(); },
     }));
   }
 
@@ -455,6 +506,8 @@ export function createGame({ db, R, base = './' }) {
     await R.battleBegin(renderSlots(b));
     const views = (side) => [0, 1, 2].map((i) => slotView(b, side, i)).filter(Boolean);
     const ui = UI.createBattleUI({ allies: views('ally'), foes: views('enemy'), turn: 1 });
+    // 札があるのは、はじめに魔物がいた場所だけ。札のない場所には数字も札の更新も出さない
+    const cards = new Set([...views('ally'), ...views('enemy')].map((v) => v.id));
     g.battleUI = ui;
     const fast = () => g.debug.auto;
     const anchorTimer = setInterval(() => ui.setAnchors(R.anchors()), 100);
@@ -463,11 +516,11 @@ export function createGame({ db, R, base = './' }) {
     const syncAll = () => {
       for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) {
         const v = slotView(b, side, i);
-        if (v) { try { ui.setMon(v.id, { hp: Math.max(0, v.hp), mp: v.mp, status: v.status || null }); } catch { /* 札がない場所 */ } }
+        if (v && cards.has(v.id)) ui.setMon(v.id, { hp: Math.max(0, v.hp), mp: v.mp, status: v.status || null });
       }
     };
     const replaceAll = () => {
-      for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) { const v = slotView(b, side, i); if (v) { try { ui.replace(v.id, v); } catch { /* 札がない */ } } }
+      for (const side of ['ally', 'enemy']) for (let i = 0; i < 3; i++) { const v = slotView(b, side, i); if (v && cards.has(v.id)) ui.replace(v.id, v); }
       R.battlePlace(renderSlots(b));
     };
     const phaseUI = (turn) => {
@@ -477,7 +530,8 @@ export function createGame({ db, R, base = './' }) {
 
     async function play(ev) {
       for (const e of ev) {
-        const s = e.target && b.units[e.target] ? slotOf(b, e.target) : null;
+        const s0 = e.target && b.units[e.target] ? slotOf(b, e.target) : null;
+        const s = s0 && cards.has(s0) ? s0 : null;
         switch (e.type) {
           case 'start':
             await msg(b.kind === 'boss' ? `${nm(b.roster.enemy[0])}が あらわれた!` : `やせいの ${b.units[b.roster.enemy[0]].name}${b.roster.enemy.length > 1 ? 'たち' : ''}が あらわれた!`, 700);
@@ -536,7 +590,7 @@ export function createGame({ db, R, base = './' }) {
     let guard = 0;
     while (!b.over && guard++ < 300) {
       const cmds = {};
-      const actors = b.field.ally.filter((k) => k && b.units[k].alive);
+      const actors = b.field.ally.filter((k) => k && b.units[k].alive && cards.has(slotOf(b, k)));
       if (!g.debug.auto && !(b.turn === 0 && b.first === 'enemy')) {
         for (let i = 0; i < actors.length && !g.debug.auto; i++) {
           const key = actors[i];
@@ -545,6 +599,10 @@ export function createGame({ db, R, base = './' }) {
           cmds[key] = r;
           if (r.cmd === 'run' || r.cmd === 'scout') break;
         }
+      } else if (g.debug.auto && g.debug.autoScout && b.kind === 'wild' && g.save.party.length < g.debug.autoScout && actors.length) {
+        // おまかせのスカウト(通しプレイ用): 手持ちが少ないとき、弱った相手を誘う。ふつうの遊び手と同じコマンド
+        const weak = b.field.enemy.map((k) => k && b.units[k]).filter((u) => u && u.alive && u.hp / u.maxHp < 0.5 && !g.save.party.some((uid) => g.save.monsters[uid].sp === u.sp))[0];
+        if (weak) cmds[actors[0]] = { cmd: 'scout', target: weak.key };
       }
       const ev = submit(b, cmds);
       await play(ev);
@@ -633,7 +691,12 @@ export function createGame({ db, R, base = './' }) {
     if (!has(g.save, 'beatTokeimori')) return;
     storyEvent(g.save, 'ending');
     A.bgm('ending');
-    await talk(S.ENDING);
+    for (const step of ['bell', 'lines', 'bridge']) {
+      const anim = R.playEnding(step);
+      if (S.ENDING[step]) await talk(S.ENDING[step]);
+      if (!g.debug.auto) await anim;
+    }
+    if (!g.debug.auto) await R.playEnding('preview');
     const c = completion(db, g.save);
     if (!g.debug.auto) await UI.fx.banner('体験版は ここまで', { sub: `図鑑 ${c.caught}/${c.total}(${c.dexPct}%) ・ 部品表 ${c.parts}/${c.partsTotal}`, kind: 'done', hold: 2600 });
     await talk([`図鑑 ${c.caught} / ${c.total} しゅ(${c.dexPct}%)、部品表 ${c.parts} / ${c.partsTotal}(金 ${c.goldParts})。`, 'あそんでくれて ありがとう!']);
@@ -648,7 +711,12 @@ export function createGame({ db, R, base = './' }) {
   function openDexUI() {
     const state = {};
     for (const s of Object.values(db.species)) state[s.id] = g.save.dex.caught[s.id] ? 'caught' : g.save.dex.seen[s.id] ? 'seen' : 'unseen';
-    return waitClose((done) => UI.openDex({ species: Object.values(db.species).sort((a, b) => a.no - b.no), state, bom: g.save.dex.parts, bodies: db.bodies, onClose: done }));
+    return waitClose((done) => UI.openDex({
+      species: Object.values(db.species).sort((a, b) => a.no - b.no), state, bom: g.save.dex.parts, bodies: db.bodies,
+      // 見た・仲間にした種だけ、右のページで3Dを回して見られる
+      onSelect: (id, el) => { if (state[id] !== 'unseen') R.mountViewer(el, createMonster(db, { sp: id, lv: 1, shiny: false })); },
+      onClose: () => { R.disposeViewer(); done(); },
+    }));
   }
   function openMenu() {
     if (!g.save || g.scene !== 'field') return;
@@ -674,6 +742,7 @@ export function createGame({ db, R, base = './' }) {
     }));
   }
   function applySettings(s) {
+    if (s.quality && s.quality !== g.settings.quality) g.qualityPicked = true;
     g.settings = { ...g.settings, ...s };
     R.setQuality(g.settings.quality);
     A.setLevels({ bgm: Math.min(4, g.settings.bgm), se: Math.min(4, g.settings.se) });
@@ -751,6 +820,12 @@ export function createGame({ db, R, base = './' }) {
     const s = g.store.loadSettings();
     const lv = A.getLevels();
     applySettings({ quality: s.quality || R.quality || 'mid', bgm: s.bgm ?? lv.bgm, se: s.se ?? lv.se });
+    // 画質の設定がまだなら、最初の数秒の速さで 低/中/高 を決める(監査 M1)
+    const qp = new URLSearchParams(location.search).get('q');
+    if (qp) applySettings({ quality: qp });
+    else if (!s.quality) {
+      Promise.resolve(R.autoQuality()).then(() => { if (g.settings.quality === (s.quality || 'mid') && !g.qualityPicked) applySettings({ quality: R.quality }); }).catch(() => {});
+    }
     UI.setSfx((name, opt) => A.uiSfx(name, opt));
     UI.setMaterials(db.materials);
     requestAnimationFrame(tick);
