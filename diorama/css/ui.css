@@ -552,7 +552,7 @@
 .ui-br__slot.is-cur { background: var(--accent); color: var(--on-accent); }
 .ui-br__plus { font: 800 28px/1 var(--font-num); }
 .ui-br__child { display: grid; grid-template-columns: 1fr; gap: 8px; }
-.ui-br__stage { min-height: 200px; flex: 1; }
+.ui-br__stage { min-height: 110px; }
 .ui-br__pred { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ui-br__pred h3 { margin: 0; font-size: 22px; font-weight: 900; }
 .ui-br__stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 10px; font-size: 12px; }
@@ -590,6 +590,8 @@
 .ui-asm svg .arrow { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .ui-asm svg .arrowhead { fill: var(--ink); }
 .ui-asm svg text { font-family: var(--font-num); font-weight: 800; font-size: 13px; fill: var(--ink); }
+.ui-asm svg .tag rect { fill: var(--paper); stroke: var(--ink); stroke-width: 1.5; }
+.ui-asm svg .tag.hand rect { fill: var(--accent); }
 .ui-asm svg .lab { font-family: var(--font-jp); font-weight: 700; font-size: 10px; }
 .ui-asm svg .snap { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
 .ui-asm svg .pachi { font-family: var(--font-jp); font-weight: 900; font-size: 18px; }
@@ -602,13 +604,13 @@
   .ui-spread::before { left: 0; right: 0; top: var(--fold, 46%); bottom: auto; width: auto; height: 10px; margin: -5px 0 0; background: linear-gradient(0deg, transparent 0 4px, var(--ink) 4px 6px, transparent 6px), var(--paper-2); border: 0; border-top: 1px solid var(--ink-3); border-bottom: 1px solid var(--ink-3); }
   .ui-page { padding: 10px 12px 26px; }
   .ui-asm__panels { grid-template-columns: 1fr; grid-template-rows: repeat(3, 1fr); }
+  .ui-br__slot { min-height: 48px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .ui-page { padding: 8px 14px 22px; }
   .ui-head { padding-bottom: 4px; margin-bottom: 6px; }
   .ui-head h2 { font-size: 16px; }
   .ui-head .ui-close { width: 40px; height: 40px; }
-  .ui-br__stage { min-height: 120px; }
 }
 
 /* ======================================================
@@ -630,7 +632,13 @@
 .ui-dexcell.is-seen .ui-dexcell__sil::before, .ui-dexcell.is-seen .ui-dexcell__sil::after { background: var(--paper); }
 .ui-dexcell__mark { position: absolute; right: 3px; top: 3px; font-size: 10px; }
 .ui-dexcell.is-cur .ui-pn { background: var(--ink); }
-.ui-dex__view { min-height: 180px; flex: 1.2; }
+.ui-dex__r, .ui-br__r { display: flex; flex-direction: column; gap: 8px; }
+.ui-dex__r > *, .ui-br__r > * { flex: none; }
+.ui-dex__r > .ui-slot3d, .ui-br__r > .ui-slot3d { flex: 1 1 0; min-height: 110px; }
+.ui-dex__info { max-height: 46%; overflow-y: auto; overscroll-behavior: contain; }
+.ui-br__r > .ui-br__child { max-height: 50%; overflow-y: auto; overscroll-behavior: contain; }
+.ui-br__warn { margin-bottom: 8px; line-height: 1.4; }
+.ui-dex__view { min-height: 110px; }
 .ui-dex__info { display: flex; flex-direction: column; gap: 6px; }
 .ui-dex__title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .ui-dex__title h3 { margin: 0; font-size: 22px; font-weight: 900; }

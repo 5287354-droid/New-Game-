@@ -27,6 +27,7 @@ export function openBreed(d) {
 
   const stepsEl = h('div', { class: 'ui-br__steps' });
   const leftBody = h('div', { class: 'ui-page__scroll' });
+  const rightBody = h('div', { class: 'ui-page__scroll ui-br__r' });
   const footL = h('div', { class: 'ui-br__foot' });
   const stage = h('div', { class: 'ui-slot3d ui-br__stage', 'data-label': 'CHILD 3D', data: { slot: 'breed-child' } });
   const predEl = h('div', { class: 'ui-br__child' });
@@ -35,9 +36,10 @@ export function openBreed(d) {
     stepsEl, leftBody, footL, h('span', { class: 'ui-page__folio' }, 'P.12'));
   const right = h('section', { class: 'ui-page' },
     h('div', { class: 'ui-head' }, pn('H-2'), h('h2', null, 'できあがり予想')),
-    h('div', { class: 'ui-page__scroll' }, stage, predEl), h('span', { class: 'ui-page__folio' }, 'P.13'));
+    rightBody, h('span', { class: 'ui-page__folio' }, 'P.13'));
+  rightBody.append(stage, predEl);
   const spread = h('div', { class: 'ui-spread ui-br', style: { '--fold': '58%' } }, left, right);
-  const ui = openLayer(spread, { scrim: true, from: 'up', onBack: () => back(), scope: () => left });
+  const ui = openLayer(spread, { scrim: true, from: 'up', onBack: () => back(), menuCloses: true, onMenu: () => { if (!st.busy) close(); }, scope: () => left });
 
   function close() { ui.close(); d.onClose && d.onClose(); }
   function back() { if (st.step === 0) { if (st.b) { st.b = null; render(); } else if (st.a) { st.a = null; render(); } else close(); } else { st.step--; render(); } }
@@ -51,6 +53,7 @@ export function openBreed(d) {
   // ---------- 左のページ ----------
   function render() {
     renderSteps();
+    spread.style.setProperty('--fold', st.step === 0 ? '70%' : '58%'); // 縦では、親をえらぶ間は一覧を広く
     put(footL, );
     if (st.step === 0) stepParents();
     else if (st.step === 1) stepPreview();
@@ -82,7 +85,7 @@ export function openBreed(d) {
     }));
     put(leftBody, 
       h('div', { class: 'ui-br__pair' }, slotBox(st.a, '親 1 を えらぶ'), h('span', { class: 'ui-br__plus' }, '+'), slotBox(st.b, '親 2 を えらぶ')),
-      h('div', { class: 'ui-note', style: { marginBottom: '10px' } }, h('div', { class: 'ui-note__h' }, '注意'), `Lv${minLv} 以上の2体から、1体の子が組み上がります。親の2体は いなくなります。`),
+      h('div', { class: 'ui-small ui-mute ui-br__warn' }, h('b', null, '注意 '), `Lv${minLv} 以上の2体から1体の子。親の2体は いなくなります。`),
       runner('B', 'なかま と あずかり', list));
     footL.append(h('span', { class: 'count' }, `${[st.a, st.b].filter(Boolean).length} / 2`),
       h('div', { class: 'ui-btnrow' }, btn('つぎへ ▶', () => { st.step = 1; render(); }, 'ui-btn--ink', { disabled: !(st.a && st.b && st.pred && st.pred.ok !== false) })));
@@ -188,6 +191,7 @@ export function openBreed(d) {
   // ---------- 組み立て ----------
   async function confirm() {
     const pick = { a: st.a, b: st.b, parts: st.parts.slice(), skills: st.skills.slice() };
+    st.busy = true; // 組み立て中は Esc で閉じない
     const result = await d.onConfirm(pick);
     await playAssembly(result, pick);
   }
@@ -207,7 +211,8 @@ export function openBreed(d) {
       h('div', { class: 'ui-asm__panels' }, ...panels), doneRow);
     spread.append(asm);
     snapIn(asm, { from: 'scale', burst: false, sound: 'open' });
-    const svgs = [svgCut(handSlots), svgJoin(handSlots), svgSnap(handSlots)];
+    const tags = partTags(pick);
+    const svgs = [svgCut(handSlots, tags), svgJoin(handSlots, tags), svgSnap(handSlots, tags)];
     panels.forEach((p, i) => p.append(svgs[i]));
     const sp = reduced() ? 0.01 : 1;
 
@@ -247,6 +252,7 @@ export function openBreed(d) {
     panels[2].append(slot3d);
     d.onStage && d.onStage(slot3d, { phase: 'assemble', result, pick });
     const fig = svgs[2].querySelector('.fig');
+    fig.style.visibility = 'hidden'; // 3D の子が主役。2D の線画は後ろに透けさせない
     for (const s of svgs[2].querySelectorAll('[data-snap]')) {
       await anim(s, [{ transform: 'translate(0,-16px)', opacity: 0 }, { transform: 'translate(0,2px)', opacity: 1, offset: 0.7 }, { transform: 'translate(0,0)', opacity: 1 }], 200 * sp, 'cubic-bezier(.3,1.6,.5,1)');
       s.style.opacity = 1;
@@ -271,6 +277,16 @@ export function openBreed(d) {
     setCur(ok, true);
     ui.layer.scope = () => doneRow;
   }
+  // 実際に子が持つパーツの名札(おさがり=親のパーツ名、うまれつき=子の種のパーツ名)
+  function partTags(pick) {
+    const out = {};
+    for (const s of SLOTS) {
+      const inh = (pick.parts || []).find((x) => x.slot === s);
+      const src = inh && byId(pick[inh.from] || st[inh.from]);
+      out[s] = inh && src && src.parts && src.parts[s] ? src.parts[s].label : ((st.pred && st.pred.native && st.pred.native[s]) || {}).label || '—';
+    }
+    return out;
+  }
   async function on(p) { p.classList.remove('is-wait'); p.classList.add('is-on'); snapIn(p.querySelector('header .ui-step'), { sound: 'snap' }); await wait(reduced() ? 0 : 160); }
   function done(p) { p.classList.remove('is-on'); p.querySelector('header .ui-step').classList.add('is-done'); }
   function anim(el, kf, ms, easing = 'cubic-bezier(.2,.9,.25,1)') {
@@ -292,12 +308,17 @@ const SHAPE = {
   back: (x, y, hand) => `<path class="part${hand ? ' hand' : ''}" d="M${x - 12} ${y + 10} L${x - 8} ${y - 12} L${x} ${y - 4} L${x + 8} ${y - 12} L${x + 12} ${y + 10} Z"/>`,
   tail: (x, y, hand) => `<path class="part${hand ? ' hand' : ''}" d="M${x - 14} ${y + 6} Q${x - 4} ${y - 16} ${x + 14} ${y - 8} Q${x + 2} ${y - 4} ${x - 4} ${y + 10} Z"/>`,
 };
-function svgCut(hand) {
+const TAG_DY = { head: 22, back: 22, tail: 20 };
+function tag(txt, x, y, hand) {
+  const t = String(txt || '').slice(0, 7), w = Math.max(26, t.length * 10 + 8);
+  return `<g class="tag${hand ? ' hand' : ''}"><rect x="${x - w / 2}" y="${y - 8}" width="${w}" height="13" rx="2"/><text class="lab" x="${x}" y="${y + 2}" text-anchor="middle">${t}</text></g>`;
+}
+function svgCut(hand, tags = {}) {
   // ランナーの枠 + 4つの部品(胴・頭・背中・しっぽ)。おさがりのパーツはアクセント色
   const pos = { body: [62, 100], head: [62, 40], back: [140, 40], tail: [140, 100] };
   let parts = '', gates = '';
   for (const [k, [x, y]] of Object.entries(pos)) {
-    parts += `<g data-p="${k}">${k === 'body' ? SHAPE.body(x, y) : SHAPE[k](x, y, hand.has(k))}<text x="${x + (k === 'body' ? 24 : 16)}" y="${y + (k === 'body' ? 24 : 18)}">${{ body: 'A1', head: 'A2', back: 'A3', tail: 'A4' }[k]}</text></g>`;
+    parts += `<g data-p="${k}">${k === 'body' ? SHAPE.body(x, y) : SHAPE[k](x, y, hand.has(k))}<text x="${x + (k === 'body' ? 24 : 16)}" y="${y + (k === 'body' ? 24 : 18)}">${{ body: 'A1', head: 'A2', back: 'A3', tail: 'A4' }[k]}</text>${k === 'body' ? '' : tag(tags[k], x, y + TAG_DY[k] + 4, hand.has(k))}</g>`;
     const gx = x < 100 ? x + (k === 'body' ? 30 : 17) : x - 17, gy = y;
     const rx = 100;
     gates += `<g class="gatecut" data-part="${k}" data-at="${(gx + rx) / 2 - 10},${gy - 12}"><rect class="gate" x="${Math.min(gx, rx)}" y="${gy - 2.5}" width="${Math.abs(rx - gx)}" height="5"/></g>`;
@@ -307,16 +328,16 @@ function svgCut(hand) {
     ${gates}${parts}
     <g class="nipper" style="transform:translate(150px,10px)"><path class="ink" d="M10 22 L2 2" /><g class="jaw"><path class="ink" d="M10 22 L18 2"/></g><path class="ink" d="M10 22 L4 40 M10 22 L18 40" stroke-width="4"/></g>`);
 }
-function svgJoin(hand) {
+function svgJoin(hand, tags = {}) {
   return svg(`${SHAPE.body(100, 98)}
-    <g data-move="0,26">${SHAPE.head(100, 34, hand.has('head'))}</g>
-    <g data-move="-22,18">${SHAPE.back(158, 62, hand.has('back'))}</g>
-    <g data-move="18,4">${SHAPE.tail(40, 104, hand.has('tail'))}</g>
+    <g data-move="0,26">${SHAPE.head(100, 34, hand.has('head'))}${tag(tags.head, 100, 56, hand.has('head'))}</g>
+    <g data-move="-22,18">${SHAPE.back(158, 62, hand.has('back'))}${tag(tags.back, 158, 84, hand.has('back'))}</g>
+    <g data-move="18,4">${SHAPE.tail(40, 104, hand.has('tail'))}${tag(tags.tail, 40, 126, hand.has('tail'))}</g>
     <path class="arrow" d="M100 48 L100 60"/><path class="arrowhead" d="M94 60 L106 60 L100 68 Z"/>
     <path class="arrow" d="M150 70 L136 78"/><path class="arrowhead" d="M138 72 L134 84 L130 76 Z"/>
     <path class="arrow" d="M52 104 L62 104"/><path class="arrowhead" d="M62 98 L62 110 L70 104 Z"/>`);
 }
-function svgSnap(hand) {
+function svgSnap(hand, tags = {}) {
   return svg(`<ellipse cx="100" cy="132" rx="56" ry="8" fill="none" stroke="#1B1915" stroke-width="2" stroke-dasharray="4 4"/>
     <g class="fig" style="transform-origin:100px 90px">${SHAPE.body(100, 98)}
       <g data-snap style="opacity:0">${SHAPE.head(100, 60, hand.has('head'))}</g>

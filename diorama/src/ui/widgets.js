@@ -81,7 +81,7 @@ export function openLayer(el, o = {}) {
   uiRoot().insertBefore(wrap, uiRoot().querySelector('.ui-fxlayer'));
   let resolve;
   const closed = new Promise((r) => (resolve = r));
-  const layer = pushLayer({ el: wrap, scope: o.scope, onBack: o.onBack, onKey: o.onKey, noNav: o.noNav, menuCloses: o.menuCloses });
+  const layer = pushLayer({ el: wrap, scope: o.scope, onBack: o.onBack, onKey: o.onKey, noNav: o.noNav, menuCloses: o.menuCloses, onMenu: o.onMenu });
   if (o.snap !== false) snapIn(el, { from: o.from || 'scale', sound: o.sound ?? 'open', burst: false });
   let done = false;
   return {
