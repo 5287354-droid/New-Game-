@@ -10,16 +10,16 @@ import { GROW } from '../../src/core/stats.js';
 export const CONSTS = {
   TUNE: { powDiv: 28 },
   GROW: { xpA: 1, xpP: 3, xpDiv: 1, goldDiv: 2 },
-  BOSS: { kageboushi: { lv: 13, minionLv: 9 }, tokeimori: { lv: 19, minionLv: 12, reinforce: 1 } },
+  BOSS: { kageboushi: { lv: 12, minionLv: 8 }, tokeimori: { lv: 19, minionLv: 10, reinforce: 1 } },
 };
 // 種族: base は上書きする値だけ、learn は [Lv, わざ] の表をまるごと
 export const SPECIES = {
   // つみき野
-  nejiko: { xp: 18, gold: 10 },
-  perari: { base: { hp: 34, mp: 18, atk: 14, def: 12, spd: 15, int: 12 }, xp: 18, gold: 9, learn: [[1, 'tackle'], [1, 'papercut'], [6, 'papershield'], [10, 'heal'], [12, 'fold'], [23, 'confetti']] },
-  inky: { xp: 13, gold: 9 },
+  nejiko: { base: { hp: 40 }, xp: 18, gold: 10 },
+  perari: { base: { hp: 36, mp: 18, atk: 14, def: 12, spd: 15, int: 12 }, xp: 18, gold: 9, learn: [[1, 'tackle'], [1, 'papercut'], [5, 'fold'], [6, 'papershield'], [10, 'heal'], [23, 'confetti']] },
+  inky: { base: { hp: 41, def: 12, int: 14 }, xp: 13, gold: 9, learn: [[1, 'tackle'], [1, 'splash'], [5, 'inkshot'], [12, 'heal'], [18, 'rustrain'], [25, 'wave']] },
   koroishi: { base: { hp: 43, atk: 14, def: 16, spd: 8, int: 7 }, xp: 17, gold: 9, learn: [[1, 'tackle'], [6, 'roll'], [8, 'stoneskin'], [14, 'pebble'], [18, 'cover'], [22, 'quake']] },
-  watabou: { base: { hp: 31, mp: 14, atk: 13, def: 10, spd: 18, int: 12 }, xp: 17, gold: 9 },
+  watabou: { base: { hp: 31, mp: 14, atk: 13, def: 10, spd: 18, int: 12 }, xp: 17, gold: 9, learn: [[1, 'tackle'], [4, 'stitch'], [7, 'fluff'], [12, 'lullaby'], [15, 'mend'], [20, 'healall']] },
   matchbo: { xp: 21, gold: 11, base: { hp: 32, def: 11, int: 11 } },
   // ランプの森
   origarasu: { base: { hp: 31, mp: 15, atk: 15, def: 12, spd: 17, int: 13 }, xp: 13, gold: 10, learn: [[1, 'papercut'], [1, 'shadowstep'], [14, 'fold'], [15, 'glue'], [22, 'confetti']] },
@@ -31,8 +31,8 @@ export const SPECIES = {
   rousokun: { xp: 15, gold: 7 },
   tsumiking: { xp: 16, gold: 8 },
   kamishibai: { xp: 16, gold: 8, learn: [[1, 'papercut'], [1, 'lullaby'], [14, 'heal'], [18, 'confetti'], [24, 'healall']] },
-  tokeimori: { hpMul: 2.6, base: { atk: 13, def: 17, spd: 13, int: 10 }, learn: [[1, 'gearsaw'], [1, 'windup'], [1, 'clang'], [1, 'rustrain']] },
-  kageboushi: { xp: 60, gold: 50, hpMul: 2.7, base: { atk: 12, spd: 15, int: 11 } },
+  tokeimori: { hpMul: 2.9, base: { atk: 13, def: 17, spd: 13, int: 10 }, learn: [[1, 'gearsaw'], [1, 'windup'], [1, 'clang'], [1, 'rustrain']] },
+  kageboushi: { xp: 60, gold: 50, hpMul: 2.45, base: { atk: 12, spd: 15, int: 11 } },
 };
 // スカウトの値(HP 1/4 で 3〜5 回に1回)
 export const SCOUT = { nejiko: 0.2, perari: 0.2, inky: 0.19, koroishi: 0.22, watabou: 0.2, matchbo: 0.17, origarasu: 0.17, jarihebi: 0.18, felton: 0.19, hotarubin: 0.17, zenmainu: 0.17, rousokun: 0.17, tsumiking: 0.16, kamishibai: 0.16, haribote: 0.1 };

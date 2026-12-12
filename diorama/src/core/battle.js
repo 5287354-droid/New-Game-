@@ -111,8 +111,8 @@ function addUnit(b, side, mon, i) {
 // ぬし・ボス戦の敵のならび(DESIGN §4-8)。ぬしは前列の左
 // ぬし・ボスの Lv と手下(balancer が調整する定数)
 export const BOSS = {
-  kageboushi: { lv: 13, minion: 'origarasu', minionLv: 9, minions: 2 },
-  tokeimori: { lv: 19, minion: 'zenmainu', minionLv: 12, minions: 2, reinforce: 1 },
+  kageboushi: { lv: 12, minion: 'origarasu', minionLv: 8, minions: 2 },
+  tokeimori: { lv: 19, minion: 'zenmainu', minionLv: 10, minions: 2, reinforce: 1 },
 };
 export function bossEnemies(db, which, rng) {
   const c = BOSS[which];
