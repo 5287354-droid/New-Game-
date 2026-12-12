@@ -205,7 +205,11 @@ export function createGame({ db, R, base = './' }) {
       if (g.debug.auto) { const n = g.debug.choices.length ? g.debug.choices.shift() : 0; return res(opts[n] || opts[0]); }
       if (!R.showWorkbench({ boxes, onPick: (a) => { if (opts.includes(a)) res(a); } })) res(null);
     });
+    // 案内の札(説明書の見出しの形)
+    const hint = UI.h('div', { class: 'ui-wbhint' }, UI.h('b', null, '作業台'), UI.h('span', null, isTouch() ? '入る箱を タップ' : '入る箱を クリック'), UI.h('small', null, '布の箱は まだ開かない'));
+    if (!g.debug.auto) UI.uiRoot().append(hint);
     id = await picked;
+    hint.remove();
     R.hideWorkbench();
     if (!id) {
       const labels = opts.map((a) => AREA_NAMES[a] + (a === 'village' ? '(工房・宿屋)' : ''));

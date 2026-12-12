@@ -86,13 +86,17 @@ export function createWorkbenchScene({ canvas, R }) {
     boxes = [];
   }
 
+  let portrait = false;
   function build(list) {
     clear();
+    portrait = (canvas.clientWidth || 1) / (canvas.clientHeight || 1) < 0.8;
     const n = list.length;
     const W = 5.2, Dd = 4.2, H = 1.4, gap = 2.6;
     list.forEach((b, i) => {
       const L = lookOf(b.id);
-      const x = (i - (n - 1) / 2) * (W + gap), z = (i % 2 ? -1.4 : 1.0);
+      // 横長: 左から右へ1列 / 縦長: 手前(下)から奥(上)へ、左右にずらして並べる(縦でも箱が小さくならない)
+      const x = portrait ? (i % 2 ? 1.7 : -1.7) : (i - (n - 1) / 2) * (W + gap);
+      const z = portrait ? ((n - 1) / 2 - i) * (Dd + 2.4) : (i % 2 ? -1.4 : 1.0);
       const g = new THREE.Group(); g.position.set(x, Y, z); group.add(g);
       const box = new THREE.Mesh(new THREE.BoxGeometry(W, H, Dd).translate(0, H / 2, 0), strata);
       box.castShadow = box.receiveShadow = true;
@@ -146,8 +150,8 @@ export function createWorkbenchScene({ canvas, R }) {
     });
     // ちぎれた橋と、その先の「ペン立て山脈」(次の箱の予告)
     const last = boxes[boxes.length - 1];
-    const lx = last ? last.g.position.x + W / 2 : 0;
-    const mx = lx + 13, mz = -3;
+    const lx = last ? last.g.position.x + (portrait ? 0 : W / 2) : 0;
+    const mx = portrait ? 0 : lx + 13, mz = portrait ? (last ? last.g.position.z : 0) - Dd / 2 - 11 : -3;
     const mount = new THREE.Group(); mount.position.set(mx, Y, mz); group.add(mount);
     const mbox = new THREE.Mesh(new THREE.BoxGeometry(6, 1.4, 5).translate(0, 0.7, 0), strata); mbox.castShadow = mbox.receiveShadow = true;
     const peaks = [];
@@ -162,18 +166,18 @@ export function createWorkbenchScene({ canvas, R }) {
     mount.add(mbox, pk);
     // 橋: 手前の箱から伸びて、まん中でちぎれている(垂れ下がった板2枚)
     const planks = [];
-    const bx0 = lx, bx1 = mx - 3, bz0 = last ? last.g.position.z : 0, by = Y + 1.3;
+    const bx0 = lx, bx1 = portrait ? mx : mx - 3, bz0 = last ? last.g.position.z - (portrait ? Dd / 2 : 0) : 0, bz1 = portrait ? mz + 2.5 : mz, by = Y + 1.3;
     const N = 16;
     for (let i = 0; i < N; i++) {
       const t = (i + 0.5) / N;
       if (t > 0.42 && t < 0.62) continue;
-      const x = bx0 + (bx1 - bx0) * t, z = bz0 + (mz - bz0) * t;
+      const x = bx0 + (bx1 - bx0) * t, z = bz0 + (bz1 - bz0) * t;
       let y = by + Math.sin(t * Math.PI) * 0.4, rx = 0, rz = 0;
       if (t > 0.36 && t <= 0.42) { y -= 0.6; rz = -0.9; }     // ちぎれて垂れた板
       if (t >= 0.62 && t < 0.68) { y -= 0.7; rz = 0.8; }
-      planks.push(colored(nonIdx(new THREE.BoxGeometry(0.5, 0.08, 1.3)), i % 2 ? '#946640' : '#a77748', m4(x, y, z, Math.atan2(bx1 - bx0, mz - bz0) + Math.PI / 2, rx, rz)));
+      planks.push(colored(nonIdx(new THREE.BoxGeometry(0.5, 0.08, 1.3)), i % 2 ? '#946640' : '#a77748', m4(x, y, z, Math.atan2(bx1 - bx0, bz1 - bz0) + Math.PI / 2, rx, rz)));
     }
-    for (const sgn of [-1, 1]) planks.push(colored(nonIdx(new THREE.CylinderGeometry(0.02, 0.02, (bx1 - bx0) * 0.4, 4)), '#d9cfb6', m4(bx0 + (bx1 - bx0) * 0.2, by + 0.45, bz0 + sgn * 0.6 + (mz - bz0) * 0.2, 0, 0, Math.PI / 2)));
+    if (!portrait) for (const sgn of [-1, 1]) planks.push(colored(nonIdx(new THREE.CylinderGeometry(0.02, 0.02, (bx1 - bx0) * 0.4, 4)), '#d9cfb6', m4(bx0 + (bx1 - bx0) * 0.2, by + 0.45, bz0 + sgn * 0.6 + (mz - bz0) * 0.2, 0, 0, Math.PI / 2)));
     const bridge = new THREE.Mesh(mergeGeometries(planks), paint({ vertexColors: true, roughness: 0.85 })); bridge.castShadow = true;
     group.add(bridge);
     const mtag = canvasTex(512, 128, (c, w, h) => {
@@ -192,15 +196,31 @@ export function createWorkbenchScene({ canvas, R }) {
       geo.setDrawRange(0, 0); m.visible = false; group.add(m); lines.push(m);
     }
     const span = boxes.length ? boxes[boxes.length - 1].g.position.x - boxes[0].g.position.x : 0;
-    return { span, bridgeAt: new THREE.Vector3((bx0 + bx1) / 2, by, (bz0 + mz) / 2), mountAt: new THREE.Vector3(mx, Y + 3, mz), lines };
+    const zs = boxes.map((q) => q.g.position.z).concat([mz]);
+    const xs = boxes.map((q) => q.g.position.x);
+    return { span, portrait, xMin: Math.min(...xs, 0) - W / 2 - 1, xMax: mx + 4, zMin: Math.min(...zs) - 3, zMax: Math.max(...zs, 0) + Dd / 2 + 1, bridgeAt: new THREE.Vector3((bx0 + bx1) / 2, by, (bz0 + mz) / 2), mountAt: new THREE.Vector3(mx, Y + 3, mz), lines };
   }
 
   let info = null;
   function fitCamera() {
     const asp = camera.aspect, span = (info?.span || 20) + 12;
     const vf = (camera.fov * Math.PI) / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
-    const d = Math.max(span / (2 * Math.tan(hf / 2)), 22 / (2 * Math.tan(vf / 2))) * 0.95;
-    const cx = (info?.span ? 0 : 0) + 1.5;
+    if (info?.portrait) {
+      // 縦: 奥行き(箱の列 + 山脈)が画面の高さに、幅 13 マスが画面の幅に収まる距離
+      const depth = info.zMax - info.zMin, cz = (info.zMax + info.zMin) / 2, p = 0.95;
+      const d = Math.max(13 / (2 * Math.tan(hf / 2)), (depth * Math.sin(p) + 4) / (2 * Math.tan(vf / 2)));
+      camGoal.look.set(0, Y + 1, cz + 1);
+      for (const o of bench.occluders || []) o.obj.visible = false;   // 縦は卓上ランプと巨大な道具が箱の列にかぶる
+      const lb = bench.group.getObjectByName('lampBase'); if (lb) lb.visible = false;
+      camGoal.pos.set(0, Y + 1 + d * Math.sin(p), cz + d * Math.cos(p));
+      return;
+    }
+    for (const o of bench.occluders || []) o.obj.visible = true;
+    { const lb = bench.group.getObjectByName('lampBase'); if (lb) lb.visible = true; }
+    // 横: 箱の列と、ちぎれた橋の先のペン立て山脈まで、まとめて画面の幅に収める
+    const wspan = info?.xMax != null ? info.xMax - info.xMin : span;
+    const d = Math.max(wspan / (2 * Math.tan(hf / 2)), 20 / (2 * Math.tan(vf / 2))) * 1.12;
+    const cx = info?.xMax != null ? (info.xMax + info.xMin) / 2 : 1.5;
     camGoal.look.set(cx, Y + 1, -0.5);
     camGoal.pos.set(cx, Y + 1 + d * Math.sin(0.95), -0.5 + d * Math.cos(0.95));
   }
@@ -256,7 +276,12 @@ export function createWorkbenchScene({ canvas, R }) {
     },
     frame(dt, aspect) {
       clock += dt;
-      if (camera.aspect !== aspect) { camera.aspect = aspect; camera.updateProjectionMatrix(); if (!lineAnim || !lineAnim.moved) fitCamera(); }
+      if (camera.aspect !== aspect) {
+        camera.aspect = aspect; camera.updateProjectionMatrix();
+        // 縦横が入れかわったら並べなおす
+        if (active && opts && (aspect < 0.8) !== portrait) { info = build(opts.boxes || []); }
+        if (!lineAnim || !lineAnim.moved) fitCamera();
+      }
       const k = 1 - Math.exp(-dt * 2.2);
       camNow.pos.lerp(camGoal.pos, k); camNow.look.lerp(camGoal.look, k);
       camera.position.copy(camNow.pos).add(new THREE.Vector3(Math.sin(clock * 0.3) * 0.4, 0, 0));
