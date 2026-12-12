@@ -31,8 +31,8 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
     const vf = fov * D2R;
     const hf = 2 * Math.atan(Math.tan(vf / 2) * s.aspect);
     const p = (s.pitch + s.dragPitch) * D2R;
-    // 縦画面は横 9 マス(主人公が小さくなりすぎないように。監査 M4)、横画面は 13 マス
-    const byH = (s.aspect < 0.8 ? 9 : 13) / (2 * Math.tan(hf / 2));
+    // 縦画面は横 8 マス(主人公が小さくなりすぎないように。監査 M4・R-M7)、横画面は 13 マス
+    const byH = (s.aspect < 0.8 ? 8 : 13) / (2 * Math.tan(hf / 2));   // 縦は 8 マス(監査 R-M7: 主人公をもう一回り大きく)
     const byV = (19 * Math.sin(p)) / (2 * Math.tan(vf / 2));
     return Math.max(byH, byV);
   }
@@ -51,8 +51,21 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
       const [hx, hz] = k % 2 ? [halfD, halfW] : [halfW, halfD];
       const b = s.bounds, m = 2;
       const clampAx = (v, lo, hi, h) => (hi - lo + 2 * m <= 2 * h ? (lo + hi) / 2 : Math.min(Math.max(v, lo - m + h), hi + m - h));
+      // 縦: 画面の下には A・B ボタンと会話の窓がある。注視点を主人公より奥(画面の上)へ少し上げておき、
+      //     端の寄せのあとでも主人公が画面の下 25% に入らないよう、主人公と注視点のずれを画面の縦の 0.2 までにする(監査 R-M7)
+      const portrait = s.aspect < 0.8;
+      const yr = k * Math.PI / 2, fx = -Math.sin(yr), fz = -Math.cos(yr);   // 地面の上の「画面の上」の向き
+      const halfV = k % 2 ? hx : hz, halfH = k % 2 ? hz : hx;
+      if (portrait) { goal.x += fx * halfV * 0.12; goal.z += fz * halfV * 0.12; }
       goal.x = clampAx(goal.x, b.x0, b.x1, hx);
       goal.z = clampAx(goal.z, b.z0, b.z1, hz);
+      if (portrait) {
+        const px = s.targetGoal.x - goal.x, pz = s.targetGoal.z - goal.z;
+        const up = THREE.MathUtils.clamp(px * fx + pz * fz, -halfV * 0.2, halfV * 0.5);    // − = 主人公が画面のまん中より下
+        const rt = THREE.MathUtils.clamp(px * -fz + pz * fx, -halfH * 0.62, halfH * 0.62);
+        goal.x = s.targetGoal.x - (up * fx + rt * -fz);
+        goal.z = s.targetGoal.z - (up * fz + rt * fx);
+      }
     }
     s.target.lerp(goal, a);
     const yaw = (s.yaw + s.dragYaw) * D2R;

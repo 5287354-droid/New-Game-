@@ -19,7 +19,7 @@ import { createGimmicks } from './gimmicks.js';
 import { createActors } from './actors.js';
 import { createBattleStage } from './battlestage.js';
 import * as grid from '../core/grid.js';
-import { mountViewer, setViewerForge, playBreedAssembly } from './viewer.js';
+import { mountViewer, setViewerForge, setViewerQuality, getViewerStats, playBreedAssembly } from './viewer.js';
 import { createWorkbenchScene } from './workbenchscene.js';
 
 const DIR_V = [[1, 0], [0, 1], [-1, 0], [0, -1]];            // field の dir(0 東 / 1 南 / 2 西 / 3 北)
@@ -43,6 +43,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
   function resize(w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight) { W = w; H = h; R.resize(w, h); cam.setAspect(w / h); }
   resize();
   if (quality) R.setQuality(quality);
+  setViewerQuality(R.quality);
   setViewerForge(forge);
   let WB = null;   // 作業台の画面(はじめて使うときに作る)
 
@@ -168,7 +169,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
     const dt = Math.min(0.05, dtMs / 1000);
     if (WB && WB.active) {   // 作業台の画面
       const o = WB.frame(dt, W / H);
-      R.render(o.camera, { scene: o.scene, focusY: THREE.MathUtils.clamp(o.focusY, 0.25, 0.75), shadowRadius: 22 });
+      R.render(o.camera, { scene: o.scene, focusY: THREE.MathUtils.clamp(o.focusY, 0.25, 0.75), shadowRadius: 22, tilt: o.tilt });
       return;
     }
     if (!S) return;
@@ -228,25 +229,42 @@ export function createView({ canvas, forge = null, quality } = {}) {
   }
 
   // ---- カメラの前をふさぐ巨大な道具を隠す(監査 H3) ----
-  const _c = new THREE.Vector3(), _seg = new THREE.Vector3(), _q = new THREE.Vector3();
+  const _c = new THREE.Vector3(), _seg = new THREE.Vector3(), _q = new THREE.Vector3(), _a = new THREE.Vector3(), _up = new THREE.Vector3();
+  function blocks(_c, r, C, L2, focusDist) {
+    // 視線(カメラ → 主人公)にいちばん近い点との距離
+    const t = THREE.MathUtils.clamp(_q.subVectors(_c, C).dot(_seg) / L2, 0, 1);
+    const dist = _q.copy(C).addScaledVector(_seg, t).distanceTo(_c);
+    if (_c.distanceTo(C) < r + 4) return true;
+    // 画面に入っていて、カメラに主人公より近く、視線に近い
+    if (t > 0.02 && t < 0.98 && dist < r + 3.5) return true;
+    _q.copy(_c).project(cam.camera);
+    return Math.abs(_q.x) < 1.3 && Math.abs(_q.y) < 1.3 && _q.z < 1 && _c.distanceTo(C) < focusDist * 0.75;
+  }
   function hideOccluders(focus) {
     const occ = S.D.bench.occluders || [];
-    const hidden = new Set();
+    const hidden = new Set(), groups = new Set();
     const C = cam.camera.position;
     _seg.subVectors(focus, C);
-    const L2 = _seg.lengthSq();
+    const L2 = _seg.lengthSq(), fd = C.distanceTo(focus);
     for (const o of occ) {
-      if (o.center) _c.copy(o.center); else o.obj.getWorldPosition(_c);
-      // 視線(カメラ → 主人公)にいちばん近い点との距離
-      const t = THREE.MathUtils.clamp(_q.subVectors(_c, C).dot(_seg) / L2, 0, 1);
-      const dist = _q.copy(C).addScaledVector(_seg, t).distanceTo(_c);
-      const near = _c.distanceTo(C) < o.r + 4;
-      // 画面に入っていて、カメラに主人公より近く、視線に近い
-      const inFront = t > 0.02 && t < 0.98 && dist < o.r + 3.5;
-      if (near || inFront) hidden.add(o.obj);
-      else if (!hidden.has(o.obj)) { _q.copy(_c).project(cam.camera); if (Math.abs(_q.x) < 1.3 && Math.abs(_q.y) < 1.3 && _q.z < 1 && _c.distanceTo(C) < C.distanceTo(focus) * 0.75) hidden.add(o.obj); }
+      if (hidden.has(o.obj)) continue;
+      let hit = false;
+      if (o.seg) {
+        // 長い棒(ランプの腕): 両はしと途中の点で調べる
+        _up.set(0, o.obj.scale.y / 2, 0).applyQuaternion(o.obj.quaternion);
+        o.obj.parent?.updateWorldMatrix(true, false);
+        for (let i = 0; i <= 6 && !hit; i++) {
+          _a.copy(o.obj.position).addScaledVector(_up, (i / 3) - 1);
+          if (o.obj.parent) _a.applyMatrix4(o.obj.parent.matrixWorld);
+          hit = blocks(_a, o.r, C, L2, fd);
+        }
+      } else {
+        if (o.center) _c.copy(o.center); else o.obj.getWorldPosition(_c);
+        hit = blocks(_c, o.r, C, L2, fd);
+      }
+      if (hit) { hidden.add(o.obj); if (o.group) groups.add(o.group); }
     }
-    for (const o of occ) o.obj.visible = !hidden.has(o.obj);
+    for (const o of occ) o.obj.visible = !(hidden.has(o.obj) || (o.group && groups.has(o.group)));
   }
 
   // ---- 最初の3体(監査 H5): 主人公の前に小さな丸台を3つ並べ、魔物がくるりと回る ----
@@ -354,9 +372,11 @@ export function createView({ canvas, forge = null, quality } = {}) {
       const v = key === 'up' ? up : key === 'down' ? [-up[0], -up[1]] : key === 'right' ? right : [-right[0], -right[1]];
       return DIR_V.findIndex(([x, z]) => x === v[0] && z === v[1]);
     },
-    setQuality: (q) => R.setQuality(q), autoQuality: () => R.autoQuality(), get quality() { return R.quality; },
+    setQuality: (q) => { R.setQuality(q); setViewerQuality(R.quality); }, autoQuality: () => R.autoQuality().then((r) => { setViewerQuality(R.quality); return r; }), get quality() { return R.quality; },
     setTimeOfDay: (t) => R.setTimeOfDay(TOD[t] || t),
-    stats: () => R.stats(),
+    // 本編の数字 + 小さな3D(viewer)の数字。total は両方を足した1フレーム分(性能の上限の数え方。監査 R-M6)
+    stats: () => { const r = R.stats(), v = getViewerStats(); return { ...r, viewer: v, total: { calls: r.calls + (v.active ? v.calls : 0), triangles: r.triangles + (v.active ? v.triangles : 0) } }; },
+    viewerStats: () => getViewerStats(),
     // UI の吹き出し・数字の位置(画面の px)
     playerScreen: () => screenOf(_v.copy(S.p.pos).setY(S.p.pos.y + 0.8)),
     puppetScreen: (id) => { const q = S.puppets.get(id); return q ? screenOf(S.A.headOf(q.bid)) : null; },

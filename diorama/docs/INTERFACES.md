@@ -700,3 +700,17 @@ core の関数(`src/core/debug.js`: `state flags setFlag story goal skipTo give 
 | `view.playEnding(step) → Promise`  step = 'bell' / 'lines' / 'bridge' / 'preview' | エンディングの演出(鐘が鳴る、作業台の箱どうしに光の線、ちぎれた橋、次の箱の予告)。カメラも動く |
 | `view.playBreedAssembly(child, parents) → Promise` | 配合の①ランナーから切りはなす ②組み合わせる ③パチッとはまる、を3Dで(UI の番号つき演出と同時に呼ぶ) |
 | ぬしの姿 | マップの `boss` 物は、台座の上に forge の魔物を(大きめに)立たせる。render の中だけで済ませる |
+
+## 監査第2回の直し: 描画の数字と小さな3D(tech-artist が作った。R-M6)
+
+| 関数 | 何をするか |
+|---|---|
+| `getViewerStats()`(src/render/viewer.js から export) | 小さな3D(図鑑・配合・タイトル)の最後の1枚の数字 `{active, calls, triangles, w, h, pixelRatio, fps, quality}`。`active` は今動いている枠があるか。ふつうは 4 回・約 4 千△(台・縁・丸い影・魔物) |
+| `setViewerQuality('low'\|'mid'\|'high')`(同) | 小さな3Dのピクセル比(低 1 / 中 1.5 / 高 2。端末の devicePixelRatio を超えない)。`view.setQuality` と `view.autoQuality` が自分で呼ぶので、ふつうは呼ばなくてよい |
+| `view.stats()` | 本編の `{calls, triangles, geometries, textures, programs}` に、`viewer`(上の getViewerStats)と `total: {calls, triangles}`(本編 + 動いている小さな3D。性能の上限 150 回・15 万△はこの数で見る)を足した。`__debug.status().render` にそのまま出る |
+| `view.viewerStats()` | `getViewerStats()` と同じ |
+
+- 小さな3Dの軽さ: アンチエイリアスなし・影の地図なし(足もとの丸い影の札)・描くのは 30fps まで・タブが隠れている / 枠の大きさが 0 の間は描かない。どの枠も動いていない時間が 8 秒つづくと renderer を捨てて WebGL のコンテキストを返し、次の `mountViewer` で作りなおす。台・縁・丸い影の形は使いまわす
+- 寄り(R-M1): 台と魔物を包む球が、枠の縦横の厳しい方に余白 4% で収まる距離。横長・低い枠でも切れない。枠そのものの高さ(ページの見える高さより大きい)は UI 班
+- 本編を層(図鑑・配合の紙)の下で止める・間引くのは engineer(src/app/game.js の `step()`)。`view.frame()` を呼ばなければ本編は描かない
+- 作業台の名札(R-M2)は、カメラを向く Sprite(画面の高さの 6%、27〜36px)。布の箱は破線のふちで「? ? ?」。タップの当たりは今までどおり箱・上面・小さなジオラマ・布
