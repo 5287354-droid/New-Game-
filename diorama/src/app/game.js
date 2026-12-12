@@ -599,6 +599,10 @@ export function createGame({ db, R, base = './' }) {
           cmds[key] = r;
           if (r.cmd === 'run' || r.cmd === 'scout') break;
         }
+      } else if (g.debug.auto && g.debug.autoScout && b.kind === 'wild' && g.save.party.length < g.debug.autoScout && actors.length) {
+        // おまかせのスカウト(通しプレイ用): 手持ちが少ないとき、弱った相手を誘う。ふつうの遊び手と同じコマンド
+        const weak = b.field.enemy.map((k) => k && b.units[k]).filter((u) => u && u.alive && u.hp / u.maxHp < 0.5 && !g.save.party.some((uid) => g.save.monsters[uid].sp === u.sp))[0];
+        if (weak) cmds[actors[0]] = { cmd: 'scout', target: weak.key };
       }
       const ev = submit(b, cmds);
       await play(ev);

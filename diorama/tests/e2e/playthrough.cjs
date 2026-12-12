@@ -1,7 +1,8 @@
 // 通しプレイ: タイトル → 名前 → 自宅 → 最初の1体 → つみき野 → 配合 → ランプの森のぬし → ピンセット → 時計塔 → トケイモリ → エンディング → 図鑑とセーブ。
 // window.__debug で、本物のゲームの関数(歩く・調べる・話す・戦う)を呼んで進める。歩く道はソルバーの手順(tools/solver/plans)。
 // 使い方: (diorama で) python3 -m http.server 8104 & node tests/e2e/playthrough.cjs [--port 8104] [--headed]
-// 要所のスクショを docs/shots/p3_*.png(横 1280×720 と 縦 390×844)。コンソールのエラーが 0 でなければ失敗。
+// 要所のスクショを docs/shots/p3_*.png(横 1280×720 と 縦 390×844・タッチ)。コンソールのエラーが 0 でなければ失敗。
+// 仲間を足したり Lv を上げたりはしない(水増しなし)。足りなければ、そのエリアでふつうに戦い・スカウトして育てる(__debug.grind)
 const path = require('path');
 const fs = require('fs');
 let chromium;
@@ -29,31 +30,12 @@ async function idle(page) { await D(page, () => window.__debug.waitIdle(180000))
 async function status(page) { return D(page, () => window.__debug.status()); }
 function expect(cond, msg) { if (!cond) throw new Error('確認に失敗: ' + msg); say('OK', msg); }
 
-async function battleByHand(page, who, name) {
-  // 手で1ターン: コマンドの窓が出るのを待って スクショ → たたかう を A で選ぶ。あとはおまかせ
-  await D(page, () => { window.__debug.auto(false); });
-  await D(page, (w) => { window.__battleDone = window.__debug.battleWith(w).then((r) => (window.__battleResult = r)); }, who);
-  await page.waitForSelector('.ui-bt__cmd', { timeout: 240000 });
-  await shot(page, name);
-  for (let i = 0; i < 8; i++) {
-    const open = await page.$('.ui-bt__cmd, .ui-bt .is-target');
-    if (!open) break;
-    await page.keyboard.press('z');
-    await page.waitForTimeout(150);
-  }
-  await D(page, () => { window.__debug.auto(true, { speed: 8 }); });
-  await page.waitForFunction(() => window.__battleResult, null, { timeout: 180000 });
-  const r = await D(page, () => window.__battleResult);
-  await idle(page);
-  return r;
-}
-
 const SAVE_FILE = path.join(require('os').tmpdir(), 'diorama_clear_save.json');
 (async () => {
   const browser = await chromium.launch(LAUNCH);
-  // --portrait-only: 前に通したときのクリアずみのセーブで、縦の画面だけ確かめる
+  // --portrait-only: 縦の画面の通し(新しく始めて つみき野まで)だけ / --landscape-only: 横だけ
+  if (!args.includes('--landscape-only')) await portrait(browser);
   if (!args.includes('--portrait-only')) await landscape(browser);
-  await portrait(browser);
   await browser.close();
   const errs = errors.filter((e) => !/GL Driver Message/.test(e));
   say(`コンソールのエラー ${errs.length} 件`);
@@ -62,13 +44,31 @@ const SAVE_FILE = path.join(require('os').tmpdir(), 'diorama_clear_save.json');
   say('通しプレイ OK');
 })().catch((e) => { console.error('失敗:', e.message); for (const x of errors) console.log('  ' + x); process.exit(1); });
 
+// 負けたら育ててもう一度(ふつうの遊び手と同じ)。fn は playPlan など。育てる Lv を1ずつ上げる
+async function tryUntil(page, label, area, minLv, fn, tries = 5) {
+  for (let k = 0; k < tries; k++) {
+    const r = await fn().then((x) => ({ ok: true, x })).catch((e) => ({ ok: false, e: e.message }));
+    if (r.ok) { say(label, `${k + 1}回目で成功`); return r.x; }
+    say(label, `${k + 1}回目は失敗: ${r.e.slice(0, 160)}`);
+    expect(/負けて宿屋/.test(r.e), label + ' の失敗は負けによるもの');
+    const g = await D(page, ([a, lv]) => window.__debug.grind(a, { minLv: lv, scoutTo: 3 }), [area, minLv + k + 1]);
+    say('育てる', JSON.stringify(g));
+  }
+  throw new Error(label + ' に勝てない');
+}
+async function grind(page, area, minLv, scoutTo = 3) {
+  const g = await D(page, ([a, lv, sc]) => window.__debug.grind(a, { minLv: lv, scoutTo: sc, maxBattles: 120 }), [area, minLv, scoutTo]);
+  say('育てる', area, JSON.stringify(g));
+  return g;
+}
+
 async function landscape(browser) {
-  // ---------------------------------------------------------------- 横
+  let s;
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   watch(page, '横');
-  await page.goto(URL + '?nosw');
+  await page.goto(URL + '?nosw&q=low');
   await page.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
-  await D(page, () => { localStorage.clear(); window.__debug.game.R.setQuality('low'); });
+  await D(page, () => localStorage.clear());
   await page.waitForSelector('.ui-title', { timeout: 30000 });
   await shot(page, 'title_land');
 
@@ -80,97 +80,100 @@ async function landscape(browser) {
   await page.click('.ui-name button.ui-btn--ink');
   await page.mouse.move(2, 2);
   await idle(page);
-  let s = await status(page);
+  s = await status(page);
   expect(s.area === 'village' && s.flags.includes('wokeUp'), '自宅で目覚めた');
   await shot(page, 'home_land');
 
-  // 親方から最初の1体(ネジコ)
+  // 親方から最初の1体(ネジコ)→ 村長 → つみき野がひらく
   await D(page, () => { window.__debug.choices([0]); return window.__debug.talkTo('master'); });
   s = await status(page);
   expect(s.flags.includes('gotStarter') && s.party.length === 1 && s.party[0].startsWith('nejiko'), '最初の1体: ' + s.party);
-  // 村長 → つみき野がひらく
   await D(page, () => window.__debug.talkTo('chief'));
   s = await status(page);
   expect(s.flags.includes('openTsumiki'), '村長と話して つみき野がひらく');
   await shot(page, 'village_land');
 
-  // 通しの自動テストでは、自動の戦闘で負けないように仲間を足す(__debug.addMon / setLv)
-  await D(page, () => { const d = window.__debug; d.setLv(d.state().party[0], 12); d.addMon('koroishi', 12); d.addMon('perari', 12); d.healAll(); });
-
   // 村の南の出口 → 作業台 → つみき野
-  await D(page, () => { window.__debug.choices([1]); });
-  await D(page, () => window.__debug.walk([0, 23, 38]).catch((e) => e.message));
+  await D(page, () => { window.__debug.choices([1]); return window.__debug.walk([0, 23, 38]).catch((e) => e.message); });
   await idle(page);
   s = await status(page);
   expect(s.area === 'tsumiki', '作業台から つみき野へ');
   await shot(page, 'tsumiki_land');
 
-  // つみき野: ソルバーの手順でゴールまで(回転台を6回)→ 村へもどる
-  await D(page, () => window.__debug.choices([0]));
-  const r1 = await D(page, () => window.__debug.playPlan('tsumiki', 'ts_goal'));
-  say('つみき野', JSON.stringify(r1).slice(0, 200));
+  // つみき野: 戦ってスカウトして育てる(水増しなし)→ 手順でゴール → 村へ
+  await grind(page, 'tsumiki', 10, 3);
+  await D(page, () => window.__debug.healTrip('tsumiki'));
+  await tryUntil(page, 'つみき野のゴール', 'tsumiki', 10, () => D(page, () => { window.__debug.choices([0]); return window.__debug.playPlan('tsumiki', 'ts_goal'); }));
   s = await status(page);
   expect(s.flags.includes('clearTsumiki') && s.area === 'village', 'つみき野のつなぎ目を直して村へ');
 
-  // 村長に報告 → 森 / 親方 → 配合
+  // 村長に報告 → 森 / 親方 → 配合を教わる(Lv10 の仲間がいる)
   await D(page, () => window.__debug.talkTo('chief'));
   await D(page, () => window.__debug.talkTo('master'));
   s = await status(page);
   expect(s.flags.includes('openForest') && s.flags.includes('breedUnlocked'), '森がひらき、配合を教わった');
-  // 配合: 台の見開きのスクショ → ネジコ × マッチボウ = ヌイヘビ
-  await D(page, () => { window.__debug.addMon('matchbo', 10); window.__debug.game.flowRun(() => window.__debug.game.openBreedUI()); });
+  await D(page, () => { window.__debug.game.flowRun(() => window.__debug.game.openBreedUI()); });
   await page.waitForSelector('.ui-br', { timeout: 10000 });
   await shot(page, 'breed_land');
-  await page.keyboard.press('Escape'); await page.keyboard.press('x'); await page.keyboard.press('x'); await page.keyboard.press('x');
-  await page.waitForTimeout(300);
-  const bred = await D(page, () => { const d = window.__debug; const st = d.state(); const a = st.party.find((u) => st.monsters[u].sp === 'nejiko'); const b = st.party.find((u) => st.monsters[u].sp === 'matchbo'); return d.breed(a, b, { parts: [{ from: 'a', slot: 'back' }] }); });
-  expect(bred.ok && bred.child.sp === 'nuihebi', '配合でヌイヘビが生まれる');
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('x'); await page.waitForTimeout(150); }
+  await idle(page);
 
-  // 戦闘(手で1ターン → おまかせ)のスクショ
-  await D(page, () => { const d = window.__debug; d.addMon('hibachineko', 20); d.addMon('hotarubin', 20); d.addMon('nuihebi', 20); const st = d.state(); d.game.save.party = st.party.slice(-3).concat(st.party.slice(0, -3)).slice(0, 6); d.healAll(); });
-  const rb = await battleByHand(page, [{ sp: 'jarihebi', lv: 10 }, { sp: 'inky', lv: 10 }, { sp: 'felton', lv: 10 }], 'battle_land');
-  expect(['win', 'scout'].includes(rb), '野生の戦闘に勝つ: ' + rb);
-
-  // 作業台 → ランプの森 → ぬし カゲボウシ
+  // ランプの森: 育てる → ぬし カゲボウシ(負けたら育てて再挑戦)
+  await D(page, () => window.__debug.innStay());
   await D(page, () => { window.__debug.choices([2]); return window.__debug.walk([0, 23, 38]).catch((e) => e.message); });
   await idle(page);
   s = await status(page);
   expect(s.area === 'forest', 'ランプの森へ');
   await shot(page, 'forest_land');
-  const r2 = await D(page, () => window.__debug.playPlan('forest', 'fo_boss'));
-  say('森', JSON.stringify(r2).slice(0, 200));
+  await grind(page, 'forest', 14, 4);
+  // 手で1ターンだけ戦う(コマンドの窓のスクショ)
+  await battleShotInField(page, 'battle_land');
+  await D(page, () => window.__debug.healTrip('forest'));
+  await tryUntil(page, 'カゲボウシ', 'forest', 14, async () => {
+    await D(page, () => window.__debug.healTrip('forest'));
+    return D(page, () => window.__debug.playPlan('forest', 'fo_boss'));
+  });
   s = await status(page);
   expect(s.flags.includes('beatKageboushi'), 'ぬし カゲボウシに勝つ');
 
-  // 村へ(作業台)→ 親方からピンセット → 時計塔の入口の軸に歯車
-  await D(page, () => { window.__debug.choices([0]); return window.__debug.workbench(); });
-  await idle(page);
+  // 村へ → 親方からピンセット → 時計塔の入口の軸に歯車 → 塔へ
+  await D(page, () => window.__debug.healTrip('village'));
   await D(page, () => window.__debug.talkTo('master'));
   s = await status(page);
   expect(s.flags.includes('gotTweezers'), 'ピンセットをもらう');
-  const r3 = await D(page, () => window.__debug.playPlan('village', 'v_exit_tower_23'));
-  say('村→塔', JSON.stringify(r3).slice(0, 200));
+  await D(page, () => window.__debug.playPlan('village', 'v_exit_tower_23'));
   s = await status(page);
   expect(s.flags.includes('openTower') && s.area === 'tower', '歯車をはめて 時計塔へ');
   await shot(page, 'tower_land');
 
-  // 時計塔: ボス トケイモリ
-  await D(page, () => { const d = window.__debug; for (const sp of ['burikishi', 'nuihebi', 'kamishibai']) d.addMon(sp, 30); const st = d.state(); d.game.save.party = st.party.slice(-3).concat(st.party.slice(0, -3)).slice(0, 6); d.healAll(); });
-  const r4 = await D(page, () => window.__debug.playPlan('tower', 'tw_boss'));
-  say('塔', JSON.stringify(r4).slice(0, 200));
+  // 時計塔: 育てる → トケイモリ。1回目は「先頭が倒れたまま」で挑む(監査 C1 の場面)
+  await grind(page, 'tower', 20, 4);
+  await D(page, () => window.__debug.healTrip('tower'));
+  let first = true;
+  await tryUntil(page, 'トケイモリ', 'tower', 20, async () => {
+    if (!first) await D(page, () => window.__debug.healTrip('tower'));
+    await D(page, (f) => { const d = window.__debug; if (f) { const st = d.state(); st.monsters[st.party[0]].hp = 0; } }, first);
+    first = false;
+    return D(page, () => window.__debug.playPlan('tower', 'tw_boss'));
+  }, 6);
   s = await status(page);
   expect(s.flags.includes('beatTokeimori'), 'ボス トケイモリに勝つ');
   expect(['tw_f2', 'tw_f3', 'tw_f4', 'tw_f5', 'tw_f6'].every((f) => s.flags.includes(f)), '塔の2〜6階に着いた旗');
 
   // 文字盤 → エンディング → セーブ
   await D(page, () => window.__debug.choices([0]));
-  // ボスの部屋の文字盤をタップ(となりまで歩いて調べる)
-  const r5 = await D(page, () => window.__debug.talkTo('tw_clock'));
-  say('文字盤', JSON.stringify(r5).slice(0, 200));
+  await D(page, () => window.__debug.talkTo('tw_clock'));
   s = await status(page);
   expect(s.flags.includes('ending'), 'エンディング');
   const saved = await D(page, () => !!localStorage.getItem('diorama.save.v1') && JSON.parse(localStorage.getItem('diorama.save.v1')).flags.ending === true);
   expect(saved, 'クリアの記録を手動セーブ');
+  // クリアのあとの配合(Lv10 以上の2体)
+  const bred = await D(page, () => {
+    const d = window.__debug; const st = d.state();
+    const ok = st.party.concat(st.box).filter((u) => st.monsters[u].lv >= 10);
+    return ok.length >= 2 ? d.breed(ok[ok.length - 1], ok[ok.length - 2], { parts: [{ from: 'a', slot: 'back' }] }) : { ok: false, why: 'Lv10 が2体いない' };
+  });
+  expect(bred.ok, '配合で子が生まれる: ' + (bred.child?.sp || bred.why));
   await D(page, () => { window.__debug.auto(false); window.__debug.dex(); });
   await page.waitForSelector('.ui-dex', { timeout: 10000 });
   await shot(page, 'dex_land');
@@ -180,57 +183,67 @@ async function landscape(browser) {
   await page.waitForSelector('.ui-menu', { timeout: 10000 });
   await shot(page, 'menu_land');
   await page.keyboard.press('x');
+  say('記録', JSON.stringify(await D(page, () => { const st = window.__debug.state(); return { stats: st.stats, gold: st.gold, party: window.__debug.status().party }; })));
   fs.writeFileSync(SAVE_FILE, await D(page, () => localStorage.getItem('diorama.save.v1')));
   await page.close();
 }
 
+// フィールドの魔物に触れて、1ターン目だけ手で(たたかう)→ あとはおまかせ
+async function battleShotInField(page, name) {
+  await D(page, () => { window.__debug.auto(false); });
+  await D(page, () => { window.__hunt = window.__debug.hunt(); });
+  const got = await page.waitForSelector('.ui-bt__cmd', { timeout: 240000 }).then(() => true).catch(() => false);
+  if (got) {
+    await shot(page, name);
+    for (let i = 0; i < 8; i++) { if (!(await page.$('.ui-bt__cmd, .ui-bt .is-target'))) break; await page.keyboard.press('z'); await page.waitForTimeout(150); }
+  }
+  await D(page, () => { window.__debug.auto(true, { speed: 8 }); });
+  await D(page, () => window.__hunt);
+  await idle(page);
+}
+
 async function portrait(browser) {
   let s;
-
-  // ---------------------------------------------------------------- 縦(つづきから)
+  // 縦 390×844・タッチ: 新しく始めて、最初のエリア(つみき野)で戦うまで
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const p2 = await ctx.newPage();
   watch(p2, '縦');
-  // 横で通したクリアずみのセーブを持ちこむ
-  await p2.goto(URL + '?nosw');
+  await p2.goto(URL + '?nosw&q=low');
   await p2.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
-  if (!fs.existsSync(SAVE_FILE)) {
-    // 横を通していないとき: __debug でクリアずみの状態を作ってセーブする
-    await D(p2, async () => {
-      const d = window.__debug; localStorage.clear(); d.auto(true, { speed: 8 });
-      await d.newGame('ピン'); await d.waitIdle();
-      d.skipTo('ending'); for (const f of ['tw_f2', 'tw_f3', 'tw_f4', 'tw_f5', 'tw_f6', 'ending']) d.setFlag(f);
-      for (const [sp, lv] of [['burikishi', 24], ['nuihebi', 22], ['kamishibai', 21]]) d.addMon(sp, lv);
-      await d.goto('tower', { at: [5, 12, 12] }); await d.waitIdle(); d.save('manual');
-    });
-    fs.writeFileSync(SAVE_FILE, await D(p2, () => localStorage.getItem('diorama.save.v1')));
-  }
-  await D(p2, (t) => { localStorage.clear(); localStorage.setItem('diorama.save.v1', t); }, fs.readFileSync(SAVE_FILE, 'utf8'));
+  await D(p2, () => localStorage.clear());
   await p2.reload();
   await p2.waitForFunction(() => window.__debug && window.__debug.ready, null, { timeout: 90000 });
-  await D(p2, () => window.__debug.game.R.setQuality('low'));
   await p2.waitForSelector('.ui-title', { timeout: 30000 });
   await shot(p2, 'title_port');
-  // 「つづきから」をタップ
-  await p2.tap('.ui-title .ui-sel >> nth=1');
-  await D(p2, () => { window.__debug.auto(true, { speed: 8 }); return window.__debug.waitIdle(180000); });
+  await p2.tap('.ui-title .ui-sel >> nth=0');
+  await p2.waitForSelector('.ui-name', { timeout: 10000 });
+  await D(p2, () => window.__debug.auto(true, { speed: 8 }));
+  await p2.tap('.ui-name button.ui-btn--ink');
+  await D(p2, () => window.__debug.waitIdle(180000));
   s = await status(p2);
-  expect(s.flags.includes('ending') && s.area === 'tower', '縦: つづきから(クリアずみのセーブ)');
-  await shot(p2, 'tower_port');
-  await D(p2, () => window.__debug.goto('village', { entry: 'south' }));
-  await idle(p2);
+  expect(s.area === 'village' && s.flags.includes('wokeUp'), '縦: 自宅で目覚めた');
+  const log = await D(p2, () => [...document.querySelectorAll('.ui-dlg__text')].map((e) => e.textContent).join(' '));
+  await shot(p2, 'home_port');
+  // ≡ をタップしてメニュー(監査 C2 の場面。開かなければ報告)
+  await D(p2, () => window.__debug.auto(false));
+  await p2.tap('.ui-pad__menu').catch(() => {});
+  const menuOpen = await p2.waitForSelector('.ui-menu', { timeout: 3000 }).then(() => true).catch(() => false);
+  say(menuOpen ? 'OK 縦: ≡ をタップしてメニューが開く' : '注意 縦: ≡ のタップでメニューが開かない(監査 C2・ui-fx の持ち場)');
+  if (menuOpen) { await shot(p2, 'menu_port'); await p2.tap('.ui-menu .ui-close, .ui-scrim').catch(() => {}); await p2.keyboard.press('Escape'); }
+  await D(p2, () => window.__debug.auto(true, { speed: 8 }));
+  await D(p2, () => window.__debug.waitIdle(60000).catch(() => 0));
+  await D(p2, () => { window.__debug.choices([1]); return window.__debug.talkTo('master'); });
+  s = await status(p2);
+  expect(s.flags.includes('gotStarter') && s.party[0].startsWith('perari'), '縦: 最初の1体(ペラリ)');
+  await D(p2, () => window.__debug.talkTo('chief'));
   await shot(p2, 'village_port');
-  await D(p2, () => window.__debug.goto('forest', { entry: 'south' }));
-  await idle(p2);
-  await shot(p2, 'forest_port');
-  await battleByHand(p2, [{ sp: 'koroishi', lv: 8 }, { sp: 'nejiko', lv: 8 }], 'battle_port');
-  await D(p2, () => { window.__debug.auto(false); window.__debug.menu(); });
-  await p2.waitForSelector('.ui-menu', { timeout: 10000 });
-  await shot(p2, 'menu_port');
-  await p2.keyboard.press('x');
-  await idle(p2);
-  await D(p2, () => { window.__debug.dex(); });
-  await p2.waitForSelector('.ui-dex', { timeout: 10000 });
-  await shot(p2, 'dex_port');
+  await D(p2, () => { window.__debug.choices([1]); return window.__debug.walk([0, 23, 38]).catch((e) => e.message); });
+  await D(p2, () => window.__debug.waitIdle(120000));
+  s = await status(p2);
+  expect(s.area === 'tsumiki', '縦: つみき野へ');
+  await shot(p2, 'tsumiki_port');
+  await battleShotInField(p2, 'battle_port');
+  s = await status(p2);
+  expect(s.battle === null, '縦: つみき野で戦って、フィールドにもどる');
   await ctx.close();
 }

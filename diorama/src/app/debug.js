@@ -5,6 +5,8 @@ import * as G from '../core/grid.js';
 import { makeCoreDebug } from '../core/debug.js';
 import { getView } from '../core/battle.js';
 import { nextGoal } from '../core/story.js';
+import { calcStats } from '../core/stats.js';
+import { reorderParty } from '../core/inventory.js';
 
 export function makeAppDebug(game) {
   const g = game;
@@ -76,8 +78,93 @@ export function makeAppDebug(game) {
     return ev.map((e) => e.t);
   }
 
+  // ---------------------------------------------------------------- ふつうに戦って育てる(通しプレイ用)
+  const AREA_IDX = { village: 0, tsumiki: 1, forest: 2 };
+  const top3 = () => g.save.party.slice(0, 3).map((u) => g.save.monsters[u]);
+  function hpRatio() {
+    const ms = top3();
+    return ms.reduce((a, m) => a + Math.max(0, m.hp) / calcStats(g.db, m).hp, 0) / ms.length;
+  }
+  // 宿屋(ワタおかみ)に泊まる: 話す → 宿屋の窓の「とまる」を押す
+  async function innStay() {
+    await waitIdle();
+    g.handle(g.field.tapObject('wata'));
+    for (let i = 0; i < 600; i++) {
+      const b = document.querySelector('.ui-inn .ui-btn--ink');
+      if (b && !b.disabled) { b.click(); break; }
+      await sleep(50);
+    }
+    await waitIdle();
+  }
+  // いちばん近い人形まで歩いて触れる(戦闘になる)。人形がいなければ false
+  async function hunt() {
+    const f = g.field;
+    const pups = f.puppets.filter((p) => !p.rare && !(p.stun > 0));
+    let best = null;
+    for (const p of pups) {
+      const path = G.findPath(f.view, f.gs, f.pos(), (l, x, z) => l === p.l && Math.abs(x - p.x) + Math.abs(z - p.z) === 1, 30000);
+      if (path && (!best || path.length < best.n)) best = { p, n: path.length, end: path[path.length - 1] };
+    }
+    if (!best) return false;
+    const b0 = g.save.stats.battles || 0;
+    await walk(best.end, 3).catch(() => {});
+    await waitIdle();
+    if ((g.save.stats.battles || 0) > b0) return true;
+    // となりに着いたら、人形の方へ1歩
+    const p = g.field?.puppets.find((q) => q.id === best.p.id);
+    if (p && g.field) {
+      const d = G.DIRS.findIndex(([dx, dz]) => g.field.player.x + dx === p.x && g.field.player.z + dz === p.z);
+      if (d >= 0) { g.field.hold(d); await sleep(30); g.handle(g.field.update(300)); g.field.release(); }
+    }
+    await waitIdle();
+    return (g.save.stats.battles || 0) > b0;
+  }
+  async function backTo(areaId) {
+    await waitIdle();
+    if (g.areaId === areaId) return;
+    if (areaId === 'tower') {
+      if (g.areaId !== 'village') { g.debug.choices.push(0); await run(() => g.workbench()); await waitIdle(); }
+      await walk([0, 23, 12]); await waitIdle();
+      return;
+    }
+    g.debug.choices.push(Object.keys(AREA_IDX).filter((a) => g.save.flags[{ village: 'named', tsumiki: 'openTsumiki', forest: 'openForest' }[a]]).indexOf(areaId));
+    await run(() => g.workbench());
+    await waitIdle();
+  }
+  async function healTrip(areaId) {
+    if (g.areaId !== 'village') { g.debug.choices.push(0); await run(() => g.workbench()); await waitIdle(); }
+    await innStay();
+    await backTo(areaId);
+  }
+  /**
+   * そのエリアの魔物とふつうに戦って、台に出る3体がみな minLv になるまで育てる。
+   * 手持ちが scoutTo 体より少なければスカウトもする。HP が heal より少なくなったら宿屋へ。負けたら宿屋で目覚めて、もどる
+   */
+  async function grind(areaId, { minLv = 5, scoutTo = 3, heal = 0.45, maxBattles = 80 } = {}) {
+    g.debug.autoScout = scoutTo;
+    let n = 0, lost = 0;
+    const d0 = g.save.stats.defeats || 0;
+    try {
+      while (n < maxBattles) {
+        const ms = top3();
+        if (ms.length >= Math.min(3, scoutTo) && ms.every((m) => m.lv >= minLv)) break;
+        if (g.areaId !== areaId) await backTo(areaId);
+        if (hpRatio() < heal || top3().some((m) => m.hp <= 0)) { await healTrip(areaId); continue; }
+        const fought = await hunt();
+        if (!fought) { await sleep(300); g.handle(g.field?.update(2000) || []); n += 0.2; continue; }
+        n++;
+        // 仲間の並び: 強い3体を前へ(メニューの「ならび」と同じ関数)
+        const order = g.save.party.slice().sort((a, b) => g.save.monsters[b].lv - g.save.monsters[a].lv);
+        reorderParty(g.save, order);
+      }
+    } finally { g.debug.autoScout = 0; }
+    lost = (g.save.stats.defeats || 0) - d0;
+    return { battles: Math.round(n), lost, party: status().party };
+  }
+
   const api = {
     ...core,
+    grind, innStay, healTrip, backTo, hunt,
     ready: false,
     game: g,
     status, waitIdle, walk, use,
@@ -112,8 +199,10 @@ export function makeAppDebug(game) {
       await waitIdle();
       if (fresh || g.areaId !== areaId) await run(() => g.enterArea(areaId, { entry: g.areas[areaId]?.entry || undefined, fresh: true }));
       await waitIdle();
+      const defeats0 = g.save.stats.defeats || 0;
       const done = [];
       for (const [i, st] of plan.steps.entries()) {
+        if ((g.save.stats.defeats || 0) > defeats0) throw new Error(`負けて宿屋へ(手順${i}の前): ${JSON.stringify(status())}`);
         try {
           if (st.walk) await walk(st.walk);
           else if (st.use) await use(st.use);
@@ -124,6 +213,7 @@ export function makeAppDebug(game) {
         if (g.areaId !== areaId && i < plan.steps.length - 1) break; // 出口でエリアを出た
       }
       await waitIdle();
+      if ((g.save.stats.defeats || 0) > defeats0) throw new Error('負けて宿屋へ: ' + JSON.stringify(status()));
       return { steps: done.length, ...status() };
     },
   };
