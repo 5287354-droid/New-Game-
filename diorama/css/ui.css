@@ -390,10 +390,6 @@
 
 /* なかまの札 */
 .ui-mon { display: grid; grid-template-columns: auto 1fr; gap: 0 9px; align-items: center; width: 100%; }
-.ui-mon__face { width: 46px; height: 46px; border: var(--line) solid var(--ink); border-radius: 50%; background: var(--c, var(--paper-2)); position: relative; overflow: hidden; grid-row: span 2; }
-.ui-mon__face::before, .ui-mon__face::after { content: ''; position: absolute; top: 40%; width: 9px; height: 9px; border-radius: 50%; background: var(--ink); }
-.ui-mon__face::before { left: 26%; } .ui-mon__face::after { right: 26%; }
-.ui-mon__face.is-down { background-image: var(--hatch); }
 .ui-mon__top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ui-mon__name { font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-mon__lv { font-family: var(--font-num); font-weight: 800; font-size: 15px; margin-left: auto; white-space: nowrap; }
@@ -428,62 +424,103 @@
 .ui-msgline.is-err { color: var(--red); }
 
 /* ======================================================
-   戦闘
+   戦闘(v2: 札は小さく、台の外へ。コマンドの欄はたためる)
+   縦: 敵の札は上の1列、味方の札は下の欄のすぐ上の1列
+   横: 味方の札は左の縦の列、敵の札は右の縦の列、下にメッセージとコマンド
+   まん中(safeRect())は 3D の台と人形のために空けておく
    ====================================================== */
-.ui-bt { position: absolute; inset: 0; pointer-events: none; }
+.ui-bt { position: absolute; inset: 0; pointer-events: none; --tag-w: 1fr; }
 .ui-bt > * { pointer-events: auto; }
-.ui-bt__foes { position: absolute; left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); top: calc(8px + var(--safe-t)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.ui-bt__allies { position: absolute; left: max(8px, var(--safe-l)); right: max(8px, var(--safe-r)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.ui-bt__low { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 max(8px, var(--safe-r)) calc(8px + var(--safe-b)) max(8px, var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
+.ui-bt__foes, .ui-bt__allies { position: absolute; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 6px; left: max(6px, var(--safe-l)); right: max(6px, var(--safe-r)); }
+.ui-bt__foes { top: calc(14px + var(--safe-t)); }
+.ui-bt__allies { bottom: calc(var(--low-h, 160px) + 18px + var(--safe-b)); }
+.ui-bt__low { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 max(6px, var(--safe-r)) calc(6px + var(--safe-b)) max(6px, var(--safe-l)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .ui-bt__low > * { pointer-events: auto; }
-.ui-bt__phase { position: absolute; right: max(8px, var(--safe-r)); top: calc(96px + var(--safe-t)); }
+.ui-bt__phase { position: absolute; right: max(6px, var(--safe-r)); top: calc(70px + var(--safe-t)); }
 
-.ui-bm { /* 戦闘の札(1体) */
-  position: relative; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 3px; padding: 3px 6px 5px; min-width: 0; text-align: left;
-}
-.ui-bm__row { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.ui-bm__no { font: 800 12px/1 var(--font-num); background: var(--ink); color: var(--paper); padding: 2px 3px; border-radius: 1px; }
-.ui-bm__name { font-size: 13px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.ui-bm__lv { font: 800 13px/1 var(--font-num); white-space: nowrap; }
-.ui-bm__lv::before { content: 'Lv'; font-size: 10px; }
-.ui-bm .ui-gauge { height: 7px; margin-top: 3px; }
-.ui-bm .ui-gauge--mp { height: 5px; margin-top: 2px; border-width: 1.5px; }
-.ui-bm__nums { display: flex; justify-content: space-between; font: 700 13px/1 var(--font-num); margin-top: 2px; }
-.ui-bm__nums small { font-size: 10px; font-family: var(--font-jp); }
-.ui-bm__st { position: absolute; right: -2px; top: -9px; display: flex; gap: 2px; }
-.ui-bm__row2 { position: absolute; left: 6px; top: -9px; font: 800 10px/1 var(--font-num); background: var(--paper); border: 1.5px solid var(--ink); padding: 1px 3px; letter-spacing: .08em; }
-.ui-bm.is-back { margin-top: 10px; border-style: dashed; }
+/* 札(1体)— 高さ約 42px */
+.ui-bm { position: relative; display: block; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 3px; padding: 4px 5px 4px; min-width: 0; min-height: 40px; text-align: left; }
+.ui-bm__tab { position: absolute; left: 4px; top: -11px; display: flex; gap: 2px; font: 800 11px/1 var(--font-num); letter-spacing: .04em; }
+.ui-bm__tab, .ui-bm__tab i { background: var(--ink); color: var(--paper); padding: 2px 4px 1px; border-radius: 1px; font-style: normal; }
+.ui-bm__tab i { background: var(--paper); color: var(--ink); border: 1px solid var(--ink); padding: 1px 3px 0; margin: -1px -3px -1px 2px; }
+.ui-bm.is-foe .ui-bm__tab { background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); padding: 1px 3px 0; }
+.ui-bm__st { position: absolute; right: -2px; top: -10px; display: flex; gap: 2px; }
+.ui-bm__row { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.ui-bm__mat { flex: none; width: 9px; height: 9px; border: 1.5px solid var(--ink); background: var(--c, #ccc); }
+.ui-bm__name { flex: 1; min-width: 0; font-size: 13px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; letter-spacing: -.03em; }
+.ui-bm__name.is-long { font-size: 11.5px; letter-spacing: -.05em; }
+.ui-bm__lv { flex: none; font: 800 13px/1 var(--font-num); white-space: nowrap; }
+.ui-bm__lv::before { content: 'Lv'; font-size: 9px; }
+.ui-bm__hp { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.ui-bm__hp .ui-gauge { flex: 1; height: 7px; }
+.ui-bm__hp .ui-num { flex: none; min-width: 22px; font-size: 13px; line-height: 1; text-align: right; }
+.ui-bm__mp { margin-top: 2px; }
+.ui-bm__mp .ui-gauge { height: 5px; border-width: 1.5px; }
+.ui-bm__mp .ui-num { font-size: 11px; }
+.ui-bm.is-back { border-style: dashed; }
 .ui-bm.is-down { background-color: var(--paper-2); background-image: var(--hatch-soft); color: var(--ink-2); }
 .ui-bm.is-down .ui-bm__name { text-decoration: line-through; }
 .ui-bm.is-actor { border-width: var(--line-b); background: var(--accent); color: var(--on-accent); }
 .ui-bm.is-actor .ui-gauge { border-color: var(--ink); }
-.ui-bm.is-target { cursor: pointer; }
-.ui-bm.is-target::after { content: ''; position: absolute; inset: -6px; border: var(--line) dashed var(--ink); border-radius: 5px; pointer-events: none; }
+.ui-bm.is-target { cursor: pointer; min-height: 44px; }
+.ui-bm.is-target::after { content: ''; position: absolute; inset: -5px; border: var(--line) dashed var(--ink); border-radius: 5px; pointer-events: none; }
 .ui-bm.is-target.is-cur { background: var(--accent); color: var(--on-accent); }
 .ui-bm.is-target.is-cur::after { border-style: solid; border-width: var(--line-b); }
-.ui-bm.is-foe .ui-bm__no { background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); }
 
-/* 3D の人形の上に出す、対象の印(▼ 部品番号) */
+/* メッセージ(1〜2行) */
+.ui-bt__msg { position: relative; background: var(--paper); border: var(--line-b) solid var(--ink); border-radius: 4px; padding: 7px 12px 6px; min-height: 44px; font-size: 15px; line-height: 1.45; }
+.ui-bt__msg .ui-bt__turn { position: absolute; left: 10px; top: -11px; font: 800 12px/1 var(--font-num); background: var(--ink); color: var(--paper); padding: 3px 5px; letter-spacing: .1em; }
+
+/* コマンドの欄 */
+.ui-bt__panel { position: relative; }
+.ui-bt__panel .ui-runner { padding: 16px 8px 8px 24px; }
+.ui-bt__panel .ui-runner__tag span { white-space: nowrap; max-width: 52vw; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 22px; }
+.ui-bt__no { display: flex; align-items: center; padding: 0 6px; font: 800 13px/1 var(--font-num); font-style: normal; border-left: var(--line) solid var(--ink); }
+.ui-bt__fold, .ui-bt__prev { position: absolute; top: -16px; height: 30px; min-width: 76px; padding: 0 8px; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 3px; font-size: 12px; white-space: nowrap; }
+.ui-bt__fold { right: 10px; }
+.ui-bt__prev { right: 94px; }
+.ui-bt__fold::after, .ui-bt__prev::after { content: ''; position: absolute; inset: -8px -2px; }
+.ui-bt__cmd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+.ui-bt__cmd .ui-part { min-height: 44px; }
+.ui-bt__cmd .ui-part__main { font-size: 15px; }
+.ui-bt__sub { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; max-height: 34vh; overflow-y: auto; padding: 2px 2px 2px 18px; margin-left: -16px; }
+.ui-bt__sub .ui-part { min-height: 44px; }
+.ui-bt__sub .ui-part__main { font-size: 14px; }
+.ui-bt__actor { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 13px; min-height: 36px; }
+.ui-bt__actor b { font-size: 14px; white-space: nowrap; }
+.ui-bt__actor > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ui-bt__actor .ui-btn { margin-left: auto; min-height: 36px; padding: 2px 10px; font-size: 13px; }
+/* たたんだとき: つまみと札の名前だけ */
+.ui-bt.is-folded .ui-bt__panel .ui-runner__body, .ui-bt.is-folded .ui-bt__panel .ui-bt__prev { display: none; }
+.ui-bt.is-folded .ui-bt__panel .ui-runner { padding: 14px 8px 6px; min-height: 30px; }
+.ui-bt.is-folded .ui-bt__panel .ui-runner::before { display: none; }
+
+/* 横の画面(スマホ横・パソコン): 札は左右の縦の列 */
+@media (orientation: landscape) {
+  .ui-bt__allies, .ui-bt__foes { grid-template-columns: 1fr; width: clamp(140px, 19vw, 210px); top: calc(16px + var(--safe-t)); bottom: auto; gap: 14px; }
+  .ui-bt__allies { left: max(6px, var(--safe-l)); right: auto; }
+  .ui-bt__foes { right: max(6px, var(--safe-r)); left: auto; }
+  .ui-bt__phase { top: calc(8px + var(--safe-t)); right: auto; left: calc(clamp(140px, 19vw, 210px) + 14px + var(--safe-l)); }
+  .ui-bt__low { flex-direction: row; align-items: flex-end; gap: 8px; }
+  .ui-bt__low .ui-bt__msg { flex: 1; min-width: 0; }
+  .ui-bt__low .ui-bt__panel { width: min(52%, 470px); flex: none; }
+  .ui-bt__sub { max-height: 40vh; }
+  .ui-bt__panel .ui-runner__tag span { max-width: 22vw; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .ui-bm { min-height: 38px; padding: 3px 5px; }
+  .ui-bt__allies, .ui-bt__foes { gap: 13px; }
+  .ui-bt__cmd { gap: 5px 6px; }
+  .ui-bt__cmd .ui-part { min-height: 40px; padding-top: 2px; padding-bottom: 2px; }
+  .ui-bt__sub { max-height: 46vh; }
+  .ui-bt__sub .ui-part { min-height: 40px; }
+  .ui-bt__msg { min-height: 40px; font-size: 14px; padding: 6px 10px 5px; }
+  .ui-bt__actor { margin-bottom: 4px; }
+}
 .ui-mark { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; pointer-events: auto; cursor: pointer; padding: 6px; }
 .ui-mark .ui-pn { font-size: 16px; height: 24px; }
 .ui-mark::after { content: ''; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-top: 11px solid var(--ink); margin-top: 2px; animation: ui-bob .7s steps(2) infinite; }
 .ui-mark.is-cur .ui-pn { background: var(--accent); color: var(--on-accent); outline: var(--line) solid var(--ink); }
-
-.ui-bt__msg { position: relative; background: var(--paper); border: var(--line-b) solid var(--ink); border-radius: 4px; padding: 8px 14px; min-height: 52px; font-size: 15.5px; line-height: 1.55; }
-.ui-bt__msg .ui-bt__turn { position: absolute; left: 10px; top: -12px; font: 800 13px/1 var(--font-num); background: var(--ink); color: var(--paper); padding: 4px 6px; letter-spacing: .1em; }
-.ui-bt__panel { position: relative; }
-.ui-bt__cmd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; }
-.ui-bt__cmd .ui-part { padding-left: 6px; min-height: 50px; }
-.ui-bt__cmd .ui-part__main { font-size: 15px; }
-.ui-bt__sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; max-height: 38vh; overflow-y: auto; padding: 2px 2px 2px 18px; margin-left: -16px; }
-.ui-bt__sub .ui-part { min-height: 46px; }
-.ui-bt__sub .ui-part__main { font-size: 14px; }
-.ui-bt__actor { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 13px; }
-.ui-bt__actor b { font-size: 15px; }
-.ui-bt__actor .ui-btn { margin-left: auto; min-height: 36px; padding: 2px 10px; font-size: 13px; }
-.ui-bt__hint { font-size: 12px; color: var(--ink-2); margin: -2px 0 4px; }
-
-/* ランプの予告・時計の針 */
 .ui-gaugeplate { background: var(--paper); border: var(--line) solid var(--ink); border-radius: 3px; padding: 4px 8px 6px; width: 132px; font-size: 11px; }
 .ui-gaugeplate__h { display: flex; align-items: center; gap: 4px; border-bottom: 1.5px solid var(--ink); padding-bottom: 2px; margin-bottom: 4px; }
 .ui-lamp { display: flex; gap: 4px; }
@@ -500,21 +537,6 @@
 .ui-clock .next { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 3 3; transform-origin: 30px 30px; }
 .ui-clock .hub { fill: var(--ink); }
 
-/* 戦闘: 縦(スマホ) */
-.ui-bt__allies { bottom: calc(var(--low-h, 200px) + 14px + var(--safe-b)); }
-/* 戦闘: 横 — 左に札、右にコマンド */
-@media (orientation: landscape) and (max-height: 600px) {
-  .ui-bt__foes { left: auto; right: max(8px, var(--safe-r)); width: 47%; top: calc(6px + var(--safe-t)); }
-  .ui-bt__allies { left: max(8px, var(--safe-l)); right: auto; width: 47%; bottom: calc(var(--low-h, 70px) + 12px + var(--safe-b)); }
-  .ui-bt__low { flex-direction: row; align-items: flex-end; }
-  .ui-bt__low .ui-bt__msg { flex: 1; min-height: 56px; }
-  .ui-bt__low .ui-bt__panel { width: 47%; flex: none; }
-  .ui-bt__cmd { grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
-  .ui-bt__cmd .ui-part { min-height: 44px; }
-  .ui-bt__sub { max-height: 52vh; }
-  .ui-bt__phase { top: auto; left: max(8px, var(--safe-l)); right: auto; top: calc(8px + var(--safe-t)); }
-  .ui-bt.has-panel .ui-bt__allies { bottom: calc(var(--msg-h, 70px) + 16px + var(--safe-b)); }
-}
 
 /* ======================================================
    配合(組立説明書の見開き)
@@ -763,3 +785,40 @@
 .ui-inn { padding-top: 16px; }
 .ui-dex__tabs .ui-btn { padding: 2px 10px; }
 .ui-pad.is-layer > * { visibility: hidden; }
+
+/* ===== 魔物の小さな印(icon.js) ===== */
+.ui-icon { display: inline-block; flex: none; line-height: 0; }
+.ui-icon svg { display: block; overflow: visible; }
+.ui-icon .bd { stroke: none; }
+.ui-icon .sh { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linejoin: round; }
+.ui-icon .ln { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+.ui-icon .eye { fill: var(--ink); }
+.ui-icon .hl { fill: var(--paper-3); }
+.ui-icon.is-down .bd { opacity: .45; }
+.ui-mon__face { width: 44px; height: 44px; border: var(--line) solid var(--ink); border-radius: 4px; background: var(--paper-3); display: flex; align-items: center; justify-content: center; overflow: hidden; grid-row: span 2; }
+.ui-mon__face::before, .ui-mon__face::after { display: none; }
+.ui-part.is-cur .ui-mon__face { background: var(--paper); }
+.ui-dexcell__ic { margin-top: 8px; line-height: 0; }
+.ui-dexcell__ic.is-seen .eye { fill: var(--paper); }
+.ui-dexcell__ic.is-seen .hl { display: none; }
+@media (max-width: 420px) { .ui-mon__face { width: 38px; height: 38px; } .ui-mon__face .ui-icon, .ui-mon__face svg { width: 34px !important; height: 34px !important; } }
+
+/* 会話: 画面のどこをタップしても進む */
+.ui-dlg__catch { position: absolute; inset: 0; background: transparent; cursor: pointer; }
+/* 戦闘: わざ・どうぐの欄は、コマンドの欄と同じ高さ(2段)。それより多いときはスクロール */
+.ui-bt__sub { max-height: 98px; }
+@media (orientation: landscape) and (max-height: 520px) { .ui-bt__sub { max-height: 90px; } }
+.ui-bt__fold, .ui-bt__prev { height: 38px; top: -24px; min-width: 84px; font-size: 13px; }
+.ui-bt__prev { right: 102px; }
+.ui-bt__allies { bottom: calc(var(--low-h, 160px) + 28px + var(--safe-b)); }
+@media (orientation: landscape) { .ui-bt__allies { bottom: auto; } .ui-bt__low { padding-top: 26px; } }
+.ui-bt__sub .ui-part { height: 46px; min-height: 46px; overflow: hidden; }
+.ui-bt__sub { max-height: 104px; }
+.ui-bt__low { gap: 24px; }
+@media (orientation: landscape) { .ui-bt__low { gap: 8px; } }
+@media (orientation: landscape) and (max-height: 520px) { .ui-bt__sub .ui-part { height: 42px; min-height: 42px; } .ui-bt__sub { max-height: 96px; } }
+/* 大きい画面では札も少し大きく */
+@media (min-width: 1100px) and (min-height: 650px) {
+  .ui-bm__name { font-size: 15px; } .ui-bm__lv { font-size: 15px; } .ui-bm { padding: 5px 7px; min-height: 48px; }
+  .ui-bt__msg { font-size: 16px; }
+}

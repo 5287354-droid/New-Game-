@@ -4,6 +4,7 @@ export { uiRoot, setArea, setSfx, AREAS, h } from './dom.js';
 export { press, setFallback, hasLayer, KEYMAP } from './input.js';
 export * as fx from './fx.js';
 export { setMaterials } from './widgets.js';
+export { setSpecies, monIcon } from './icon.js';
 export { createDialog } from './dialog.js';
 export { createPad } from './pad.js';
 export { openMenu } from './menu.js';

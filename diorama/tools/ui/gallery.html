@@ -36,7 +36,7 @@ const portrait = innerHeight > innerWidth;
 Object.assign(document.getElementById('bg').style, { backgroundImage: `url(../../docs/shots/phase0_render_outside_${portrait ? 'portrait' : 'landscape'}.png)`, backgroundSize: '175%', backgroundPosition: '50% 55%' });
 
 const SCENES = ['title', 'name', 'field', 'dialog', 'dialog_choice', 'note', 'menu', 'party', 'detail', 'items', 'settings', 'save',
-  'battle', 'battle_skill', 'battle_target', 'battle_lamp', 'battle_clock', 'breed', 'breed_parts', 'breed_skills', 'breed_asm',
+  'battle', 'battle_skill', 'battle_target', 'battle_lamp', 'battle_clock', 'battle_fold', 'breed', 'breed_parts', 'breed_skills', 'breed_asm',
   'dex', 'bom', 'shop', 'inn', 'storage', 'got'];
 const nav = document.getElementById('nav');
 for (const s of SCENES) { const a = document.createElement('a'); a.href = `?scene=${s}`; a.textContent = s; if (s === scene) a.className = 'on'; nav.append(a); }
@@ -85,8 +85,8 @@ const items = [
 const settings = { quality: 'mid', bgm: 3, se: 4 };
 
 function dolls(list) {
-  // 3D の人形のかわり(仮の印)。戦闘の数字・対象の印はこの位置に出る
-  const W = innerWidth, H = innerHeight, out = {};
+  // 3D の人形のかわり(仮の印)。戦闘の数字・対象の印はこの位置に出る。x,y は px
+  const W = 1, H = 1, out = {};
   document.body.insertAdjacentHTML('beforeend', '<div class="dummy-stage"></div>');
   list.forEach(([id, x, y, c]) => {
     const d = document.createElement('div'); d.className = 'dummy-doll'; d.style.left = x * W + 'px'; d.style.top = y * H + 'px'; d.style.setProperty('--c', c); document.body.append(d);
@@ -97,7 +97,7 @@ function dolls(list) {
 
 async function battle(kind) {
   const foes = [
-    { id: 'f0', name: 'コロイシ', lv: 8, mat: 'stone', hp: 40, maxHp: 52 },
+    { id: 'f0', name: 'オリガラス', lv: 8, mat: 'paper', hp: 40, maxHp: 52 },
     { id: 'f1', name: 'マッチボウ', lv: 9, mat: 'fire', hp: 48, maxHp: 48, status: kind === 'battle' ? 'sleep' : null },
     { id: 'f2', name: 'ワタボウシ', lv: 7, mat: 'cloth', hp: 30, maxHp: 30, row: 'back' },
   ];
@@ -106,16 +106,22 @@ async function battle(kind) {
   const al = party.slice(0, 3).map((m, i) => ({ id: 'a' + i, name: m.name, lv: m.lv, mat: m.mat, hp: m.hp, maxHp: m.maxHp, mp: m.mp, maxMp: m.maxMp, status: m.status, row: i === 2 ? 'back' : 'front' }));
   const bt = UI.createBattleUI({ allies: al, foes, turn: 3 });
   const P = portrait;
-  const anchors = dolls([
-    ...foes.map((f, i) => [f.id, P ? 0.25 + 0.25 * i : 0.55 + 0.14 * i, P ? (f.row === 'back' ? 0.33 : 0.4) : (f.row === 'back' ? 0.36 : 0.44), '#b8a07a']),
-    ...al.map((a, i) => [a.id, P ? 0.25 + 0.25 * i : 0.12 + 0.13 * i, P ? (a.row === 'back' ? 0.6 : 0.54) : (a.row === 'back' ? 0.54 : 0.6), party[i].color]),
-  ]);
-  bt.setAnchors(anchors);
   if (kind === 'battle_lamp') bt.setPhase({ lamp: { now: 'shadow', next: ['shadow', 'light'] } });
   if (kind === 'battle_clock') bt.setPhase({ clock: { hand: 1, nextIn: 2 } });
   await fx.wait(500);
   const ctx = { skills: party[0].skills, items: items.map((i) => ({ ...i, target: i.target === 'none' ? 'foe' : i.target })), canScout: kind !== 'battle_clock', canRun: kind === 'battle' };
   window.__ui.cmd = bt.askCommand('a0', ctx).then((r) => (window.__ui.result = r));
+  await fx.wait(120);
+  // tech-artist のカメラのかわり: UI にかくれない範囲(safeRect)に、味方と敵の人形を収める
+  const r = bt.safeRect(), rw = r.x1 - r.x0, rh = r.y1 - r.y0;
+  const X = (i, n) => r.x0 + rw * (0.5 + (i - (n - 1) / 2) * Math.min(0.3, 0.9 / n));
+  const anchors = dolls([
+    ...foes.map((f, i) => [f.id, X(i, foes.length), r.y0 + rh * (f.row === 'back' ? 0.36 : 0.46), '#b8a07a']),
+    ...al.map((a, i) => [a.id, X(i, al.length), r.y0 + rh * (a.row === 'back' ? 0.84 : 0.95), party[i].color]),
+  ]);
+  window.__ui.safe = r;
+  Object.assign(document.querySelector('.dummy-stage').style, { left: r.x0 + 'px', top: r.y0 + rh * 0.18 + 'px', width: rw + 'px', height: rh * 0.86 + 'px', margin: 0 });
+  bt.setAnchors(anchors);
   if (kind === 'battle_skill') { await fx.wait(80); document.querySelectorAll('.ui-bt__cmd .ui-part')[1].click(); }
   if (kind === 'battle_target') {
     await fx.wait(80); document.querySelectorAll('.ui-bt__cmd .ui-part')[1].click();
@@ -164,7 +170,7 @@ async function run() {
       if (scene === 'detail') { await fx.wait(300); document.querySelectorAll('.ui-sheet .ui-part')[0].click(); }
       break;
     }
-    case 'battle': case 'battle_skill': case 'battle_target': case 'battle_lamp': case 'battle_clock': await battle(scene); break;
+    case 'battle': case 'battle_skill': case 'battle_target': case 'battle_lamp': case 'battle_clock': case 'battle_fold': await battle(scene); if (scene === 'battle_fold') window.__ui.bt.fold(true); break;
     case 'breed': case 'breed_parts': case 'breed_skills': case 'breed_asm': {
       const br = UI.openBreed({ candidates: party, predict, onConfirm: (p) => ({ name: 'ヌイヘビ', pick: p }), onDone: (r) => (window.__ui.bred = r) });
       window.__ui.breed = br;

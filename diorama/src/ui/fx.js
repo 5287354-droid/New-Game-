@@ -19,14 +19,20 @@ const KIND_LABEL = { crit: '急所', weak: '弱点', resist: 'いまひとつ', 
  */
 export function popNumber(x, y, value, o = {}) {
   const kind = o.kind || 'dmg';
-  const dir = o.dir || ((flip++ & 1) ? 'l' : 'r');
+  let dir = o.dir || ((flip++ & 1) ? 'l' : 'r');
   const len = kind === 'crit' || kind === 'weak' ? 46 : 34;
-  const dx = dir === 'r' ? len : -len, dy = -len * 0.85;
+  // 画面のはしで札が切れないように、線の向きを変える
+  if (dir === 'r' && x + len + 70 > innerWidth) dir = 'l';
+  else if (dir === 'l' && x - len - 70 < 0) dir = 'r';
+  const down = y - len * 0.85 - 26 < 0;
+  const dx = dir === 'r' ? len : -len, dy = down ? len * 0.85 : -len * 0.85;
   const label = KIND_LABEL[kind];
   const text = kind === 'miss' ? 'MISS' : (kind === 'heal' || kind === 'mp' ? '+' : '') + value;
-  const svg = `<svg class="ui-pop__lead" width="${Math.abs(dx) + 8}" height="${Math.abs(dy) + 8}" style="left:${dir === 'r' ? -4 : dx - 4}px;top:${dy - 4}px">
-    <circle cx="${dir === 'r' ? 4 : Math.abs(dx) + 4}" cy="${Math.abs(dy) + 4}" r="3"/>
-    <line x1="${dir === 'r' ? 4 : Math.abs(dx) + 4}" y1="${Math.abs(dy) + 4}" x2="${dir === 'r' ? Math.abs(dx) + 4 : 4}" y2="4"/></svg>`;
+  const W = Math.abs(dx) + 8, Hh = Math.abs(dy) + 8;
+  const ox = dir === 'r' ? 4 : Math.abs(dx) + 4, oy = down ? 4 : Math.abs(dy) + 4;
+  const svg = `<svg class="ui-pop__lead" width="${W}" height="${Hh}" style="left:${dir === 'r' ? -4 : dx - 4}px;top:${down ? -4 : dy - 4}px">
+    <circle cx="${ox}" cy="${oy}" r="3"/>
+    <line x1="${ox}" y1="${oy}" x2="${ox + dx}" y2="${oy + dy}"/></svg>`;
   const tag = h('div', { class: 'ui-pop__tag' }, h('b', { class: 'ui-num' }, text), label ? h('i', null, label) : null);
   const el = h('div', { class: `ui-pop ui-pop--${kind} ui-pop--${dir}`, style: { left: x + 'px', top: y + 'px' }, html: svg });
   tag.style.left = dx + 'px'; tag.style.top = dy + 'px';

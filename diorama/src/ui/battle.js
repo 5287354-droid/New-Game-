@@ -44,7 +44,9 @@ export function createBattleUI(init) {
   uiRoot().insertBefore(wrap, uiRoot().querySelector('.ui-fxlayer'));
 
   // 下のパネルの高さに合わせて、味方の札の位置を決める
+  let maxLowH = 0;
   const ro = new ResizeObserver(() => {
+    if (!panelEl.hidden && !(typeof folded !== 'undefined' && folded)) maxLowH = Math.max(maxLowH, lowEl.offsetHeight);
     el.style.setProperty('--low-h', lowEl.offsetHeight + 'px');
     el.style.setProperty('--msg-h', msgEl.offsetHeight + 'px');
   });
@@ -57,20 +59,29 @@ export function createBattleUI(init) {
     renderTag(m.id);
     return t;
   }
+  function slotNo(id) {
+    // 札の番号は台の位置(a0 a1 a2 / f0 f1 f2)から。位置が分からなければ並びの順
+    const mm = /^[af](\d)$/.exec(id);
+    if (mm) return +mm[1] + 1;
+    const m = mons.get(id);
+    return (m.side === 'foe' ? init.foes : init.allies).findIndex((x) => x.id === id) + 1;
+  }
+  const noOf = (id) => ((mons.get(id)?.side || (/^f/.test(id) ? 'foe' : 'ally')) === 'foe' ? 'E-' : 'P-') + slotNo(id);
   function renderTag(id) {
     const m = mons.get(id), t = tags.get(id);
+    if (!m || !t) return;
     const isFoe = m.side === 'foe';
-    const idx = (isFoe ? init.foes : init.allies).findIndex((x) => x.id === id);
     t.classList.toggle('is-back', m.row === 'back');
     t.classList.toggle('is-down', m.hp <= 0);
-    put(t, 
-      m.row === 'back' ? h('span', { class: 'ui-bm__row2' }, 'BACK') : null,
+    const nm = String(m.name || '');
+    put(t,
+      h('span', { class: 'ui-bm__tab' }, (isFoe ? 'E-' : 'P-') + slotNo(id), m.row === 'back' ? h('i', null, 'BACK') : null),
       h('span', { class: 'ui-bm__st' }, m.status ? h('span', { class: 'ui-status' }, STATUS[m.status] || m.status) : null, m.boss ? h('span', { class: 'ui-status' }, 'ぬし') : null),
-      h('span', { class: 'ui-bm__row' }, h('span', { class: 'ui-bm__no' }, (isFoe ? 'E-' : 'P-') + (idx + 1)), h('span', { class: 'ui-bm__name' }, m.name), h('span', { class: 'ui-bm__lv' }, m.lv)),
-      h('span', { class: 'ui-bm__row' }, matChip(m.mat)),
-      (m.hpG = gauge(m.hp / m.maxHp)),
-      !isFoe && m.maxMp ? (m.mpG = gauge((m.mp || 0) / m.maxMp, true)) : null,
-      !isFoe ? h('span', { class: 'ui-bm__nums' }, h('span', null, h('small', null, 'HP '), (m.hpN = num(m.hp))), h('span', null, h('small', null, 'MP '), (m.mpN = num(m.mp ?? 0)))) : null);
+      h('span', { class: 'ui-bm__row' },
+        h('i', { class: 'ui-bm__mat', style: { '--c': (MAT[m.mat] || MAT.none).color }, title: (MAT[m.mat] || MAT.none).name }),
+        h('span', { class: 'ui-bm__name' + (nm.length >= 6 ? ' is-long' : '') }, nm), h('span', { class: 'ui-bm__lv' }, m.lv)),
+      h('span', { class: 'ui-bm__hp' }, (m.hpG = gauge(m.hp / m.maxHp)), !isFoe ? (m.hpN = num(Math.max(0, m.hp))) : null),
+      !isFoe && m.maxMp ? h('span', { class: 'ui-bm__hp ui-bm__mp' }, (m.mpG = gauge((m.mp || 0) / m.maxMp, true)), (m.mpN = num(m.mp ?? 0))) : null);
   }
   for (const m of init.foes) mons.set(m.id, { ...m, side: 'foe', row: m.row || 'front' });
   for (const m of init.allies) mons.set(m.id, { ...m, side: 'ally', row: m.row || 'front' });
@@ -122,9 +133,13 @@ export function createBattleUI(init) {
   /** 3D の人形の画面上の位置。{ id: {x, y} }(頭の上)。数字・対象の印に使う */
   function setAnchors(a) { anchors = { ...anchors, ...a }; }
   function anchorOf(id) {
-    if (anchors[id]) return anchors[id];
-    const r = tags.get(id).getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: mons.get(id).side === 'foe' ? r.bottom + 30 : r.top - 10 };
+    const a = anchors[id];
+    if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) return a;
+    const t = tags.get(id);
+    if (!t) return { x: innerWidth / 2, y: innerHeight * 0.4 };   // 札も人形の位置もない場所: 画面の真ん中に出す(落ちない)
+    const r = t.getBoundingClientRect();
+    const foe = mons.get(id)?.side === 'foe' || /^f/.test(id);
+    return { x: r.left + r.width / 2, y: foe ? r.bottom + 30 : r.top - 10 };
   }
 
   /**
@@ -135,7 +150,8 @@ export function createBattleUI(init) {
    */
   function pop(id, value, kind = 'dmg', o = {}) {
     const a = anchorOf(id);
-    const p = popNumber(a.x, a.y, value, { kind, delay: o.delay, dir: mons.get(id).side === 'foe' ? 'r' : 'l' });
+    const side = mons.get(id)?.side || (/^f/.test(String(id)) ? 'foe' : 'ally');
+    const p = popNumber(a.x, a.y, value, { kind, delay: o.delay, dir: side === 'foe' ? 'r' : 'l' });
     if (o.newHp !== undefined) setTimeout(() => setMon(id, { hp: o.newHp }), (o.delay || 0) + 80);
     if (kind === 'crit' || kind === 'weak') setTimeout(() => freeze(60), (o.delay || 0) + 90);
     return p;
@@ -186,6 +202,31 @@ export function createBattleUI(init) {
     clearTargets();
   }
   let backFn = null;
+  // コマンドの欄をたたむ(台の上の人形を見たいとき)。たたんでも つまみ(44px)は残る
+  let folded = false;
+  function setFold(on) {
+    folded = on == null ? !folded : !!on;
+    el.classList.toggle('is-folded', folded);
+    panelEl.querySelectorAll('.ui-bt__fold').forEach((b) => (b.textContent = folded ? '▲ ひらく' : '▼ たたむ'));
+  }
+  function foldBtn() {
+    return h('button', { class: 'ui-bt__fold', type: 'button', 'aria-label': 'コマンドの欄をたたむ', on: { click: (e) => { e.stopPropagation(); sfx('cursor'); setFold(); } } }, folded ? '▲ ひらく' : '▼ たたむ');
+  }
+  function safeRect() {
+    const W = innerWidth, H = innerHeight;
+    const vis = (e) => e && !e.hidden && e.offsetParent !== null ? e.getBoundingClientRect() : null;
+    const land = W > H;
+    const f = vis(foesEl), a = vis(alliesEl);
+    // コマンドの欄が開いたときの高さで数える(欄が出たり消えたりしても、カメラが動かないように)
+    const lowH = Math.max(lowEl.offsetHeight, maxLowH || (land ? 124 : 176));
+    const lowTop = H - lowH - 6;
+    if (land) {
+      const x0 = a ? a.right + 6 : 0, x1 = f ? f.left - 6 : W;
+      return { x0, y0: 0, x1, y1: lowTop };
+    }
+    const aH = a ? a.height : 0;
+    return { x0: 0, y0: f ? f.bottom + 6 : 0, x1: W, y1: lowTop - aH - 24 };
+  }
 
   /**
    * 1体ぶんのコマンドを聞く。
@@ -206,8 +247,14 @@ export function createBattleUI(init) {
     return new Promise((resolve) => {
       const done = (r) => { tags.get(actorId).classList.remove('is-actor'); hidePanel(); cb && cb(r); resolve(r); };
       const isBack = actor.row === 'back';
-      const head = (title, back) => h('div', { class: 'ui-bt__actor' }, pn(tags.get(actorId).querySelector('.ui-bm__no').textContent, 'ui-pn--line'), h('b', null, actor.name), title ? h('span', null, '— ' + title) : null,
+      const head = (title, back) => h('div', { class: 'ui-bt__actor' }, pn(noOf(actorId), 'ui-pn--line'), h('b', null, actor.name), title ? h('span', null, '— ' + title) : null,
         back ? btn('もどる', back) : ctx.canBack ? btn('ひとり前へ', () => done({ cmd: 'back' })) : null);
+      const subRunner = (letter, title, grid, back) => {
+        const r = runner(letter, title + ' — ' + actor.name, [grid]);
+        r.querySelector('.ui-runner__tag').append(h('em', { class: 'ui-bt__no' }, noOf(actorId)));
+        r.append(foldBtn(), h('button', { class: 'ui-bt__prev ui-sel', type: 'button', on: { click: () => { sfx('cancel'); back(); } } }, '◀ もどる'));
+        return r;
+      };
       const top = () => {
         backFn = ctx.canBack ? () => done({ cmd: 'back' }) : null;
         message(ctx.prompt || `${actor.name}は どうする?`, { hold: Infinity, speed: 0 });
@@ -218,7 +265,11 @@ export function createBattleUI(init) {
           onClick: () => onCmd(k),
         }));
         const grid = h('div', { class: 'ui-bt__cmd' }, ...items);
-        showPanel(runner('A', 'コマンド', [head(), grid]), grid);
+        const r = runner('A', 'コマンド — ' + actor.name, [grid]);
+        r.querySelector('.ui-runner__tag').append(h('em', { class: 'ui-bt__no' }, noOf(actorId)));
+        r.append(foldBtn());
+        if (ctx.canBack) r.append(h('button', { class: 'ui-bt__prev ui-sel', type: 'button', on: { click: () => { sfx('cancel'); done({ cmd: 'back' }); } } }, '◀ ひとり前'));
+        showPanel(r, grid);
       };
       const onCmd = (k) => {
         if (k === 'attack') return pickTarget({ side: 'foe', melee: true }, top).then((t) => t && done({ cmd: 'attack', target: t }));
@@ -246,7 +297,7 @@ export function createBattleUI(init) {
           return b;
         });
         const grid = h('div', { class: 'ui-bt__sub' }, ...list);
-        showPanel(runner('B', 'わざ', [head('わざ', top), grid]), grid);
+        showPanel(subRunner('B', 'わざ', grid, top), grid);
       };
       const itemMenu = () => {
         backFn = top;
@@ -259,14 +310,14 @@ export function createBattleUI(init) {
           },
         }));
         const grid = h('div', { class: 'ui-bt__sub' }, ...list);
-        showPanel(runner('C', 'どうぐ', [head('どうぐ', top), grid]), grid);
+        showPanel(subRunner('C', 'どうぐ', grid, top), grid);
       };
       const swapMenu = () => {
         backFn = top;
         const others = [...mons.values()].filter((m) => m.side === 'ally' && m.id !== actorId && m.row !== actor.row);
         const list = others.map((m, i) => part({ code: 'D-' + (i + 1), label: m.name, sub: (m.row === 'back' ? '後列' : '前列') + ' と入れかえる', end: h('span', { class: 'ui-num' }, m.hp + '/' + m.maxHp), disabled: m.hp <= 0 && actor.row === 'back', onClick: () => done({ cmd: 'swap', swapWith: m.id }) }));
         const grid = h('div', { class: 'ui-bt__sub' }, ...(list.length ? list : [h('div', { class: 'ui-mute' }, '入れかえる あいてが いない')]));
-        showPanel(runner('D', 'いれかえ', [head('いれかえ(前列 ⇄ 後列)', top), grid]), grid);
+        showPanel(subRunner('D', 'いれかえ 前⇄後', grid, top), grid);
       };
       // 対象をえらぶ: 札と、3D の人形の上の印のどちらでも
       const pickTarget = (o, back) => new Promise((res) => {
@@ -286,7 +337,7 @@ export function createBattleUI(init) {
           if (o.el && BEATS[o.el] === m.mat) t.dataset.weak = '1';
           const a = anchors[m.id];
           if (a) {
-            const mk = h('button', { class: 'ui-mark', type: 'button', style: { left: a.x + 'px', top: a.y + 'px' }, on: { click: () => pick(m.id) } }, pn(t.querySelector('.ui-bm__no').textContent));
+            const mk = h('button', { class: 'ui-mark', type: 'button', style: { left: a.x + 'px', top: a.y + 'px' }, on: { click: () => pick(m.id) } }, pn(noOf(m.id)));
             marksEl.append(mk);
             t.addEventListener('pointerenter', () => mk.classList.add('is-cur'));
           }
@@ -305,7 +356,7 @@ export function createBattleUI(init) {
     const tick = () => {
       if (!marksEl.children.length) return;
       const curId = [...tags.entries()].find(([, t]) => t.classList.contains('is-cur') && t.classList.contains('is-target'))?.[0];
-      [...marksEl.children].forEach((mk) => mk.classList.toggle('is-cur', mk.textContent === (curId && tags.get(curId).querySelector('.ui-bm__no').textContent)));
+      [...marksEl.children].forEach((mk) => mk.classList.toggle('is-cur', mk.textContent === (curId && noOf(curId))));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -321,7 +372,28 @@ export function createBattleUI(init) {
     /** いまの値(テスト用) */
     get: (id) => ({ ...mons.get(id) }),
     /** 札を取りかえる(仲間が入れかわったとき) */
-    replace(id, m) { const old = mons.get(id); mons.set(id, { ...old, ...m }); renderTag(id); snapIn(tags.get(id), { from: old.side === 'foe' ? 'up' : 'down' }); },
+    replace(id, m) {
+      const old = mons.get(id);
+      if (!old) { // 札がまだない場所(あとから入った仲間・援軍): 新しく札を作る
+        const side = /^f/.test(id) ? 'foe' : 'ally';
+        mons.set(id, { ...m, id, side, row: m.row || (/2$/.test(id) ? 'back' : 'front') });
+        const host = side === 'foe' ? foesEl : alliesEl;
+        const t = tag(mons.get(id), side);
+        const after = [...host.children].find((c) => slotNo(c.dataset.id) > slotNo(id));
+        host.insertBefore(t, after || null);
+        snapIn(t, { from: side === 'foe' ? 'up' : 'down' });
+        return;
+      }
+      mons.set(id, { ...old, ...m, id, side: old.side });
+      renderTag(id); snapIn(tags.get(id), { from: old.side === 'foe' ? 'up' : 'down', sound: false, burst: false });
+    },
+    /**
+     * UI にかくれていない画面の範囲(px)。3D のカメラは、味方と敵の人形をこの中に収める
+     * @returns {{x0:number,y0:number,x1:number,y1:number}}
+     */
+    safeRect,
+    /** コマンドの欄をたたむ / ひらく */
+    fold: (on) => setFold(on),
     /** 勝ち・スカウト成功・負けの大きな札 */
     banner: (text, o) => banner(text, o),
     /** コマンドの窓をとじる(戦闘の途中で強制的に) */

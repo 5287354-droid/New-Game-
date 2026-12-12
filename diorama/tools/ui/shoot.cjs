@@ -7,9 +7,10 @@ const fs = require('fs');
 
 const BASE = process.env.BASE || 'http://localhost:8106/tools/ui/gallery.html';
 const OUT = path.join(__dirname, '../../docs/shots');
-const SIZES = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 } };
+const SIZES = { portrait: { width: 390, height: 844 }, landscape: { width: 844, height: 390 }, desktop: { width: 1280, height: 720 } };
+const DESKTOP = ['battle', 'battle_skill', 'battle_target', 'battle_lamp', 'battle_clock', 'battle_fold', 'battle_fold', 'menu', 'breed', 'dex', 'dialog', 'title'];
 const SCENES = ['title', 'name', 'field', 'dialog', 'dialog_choice', 'note', 'menu', 'party', 'detail', 'items', 'settings', 'save',
-  'battle', 'battle_skill', 'battle_target', 'battle_lamp', 'battle_clock', 'breed', 'breed_parts', 'breed_skills', 'breed_asm',
+  'battle', 'battle_skill', 'battle_target', 'battle_lamp', 'battle_clock', 'battle_fold', 'breed', 'breed_parts', 'breed_skills', 'breed_asm',
   'dex', 'bom', 'shop', 'inn', 'storage', 'got'];
 const WAIT = { battle_target: 260, breed_asm: 200 };
 
@@ -20,6 +21,7 @@ const WAIT = { battle_target: 260, breed_asm: 200 };
   for (const [orient, vp] of Object.entries(SIZES)) {
     for (const s of SCENES) {
       if (filter && !filter.split(',').some((f) => s.includes(f))) continue;
+      if (orient === 'desktop' && !DESKTOP.includes(s)) continue;
       const p = await b.newPage({ viewport: vp, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
       p.on('pageerror', (e) => problems.push(`[${s} ${orient}] pageerror ${e.message}`));
       p.on('console', (m) => m.type() === 'error' && problems.push(`[${s} ${orient}] console ${m.text()}`));
@@ -47,6 +49,15 @@ const WAIT = { battle_target: 260, breed_asm: 200 };
           const cs = getComputedStyle(el);
           if (cs.boxShadow !== 'none' || cs.textShadow !== 'none' || (cs.filter && cs.filter !== 'none')) { out.push('shadow/filter ' + el.className); break; }
         }
+        // 戦闘: 人形(3D のかわりの印)が UI にかくれていないか(H1)。印の中の 5 点を調べる
+        for (const d of document.querySelectorAll('.dummy-doll')) {
+          const r = d.getBoundingClientRect();
+          const pts = [[.5, .5], [.2, .3], [.8, .3], [.2, .85], [.8, .85]];
+          const hid = pts.filter(([fx, fy]) => { const e = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy); return e && e.closest('.ui-root') && !e.closest('.ui-fxlayer') && !e.closest('.ui-mark'); }).length;
+          if (hid >= 2 || r.bottom > H || r.top < 0) out.push('doll hidden ' + Math.round(r.left) + ',' + Math.round(r.top));
+        }
+        // 戦闘の札の名前が切れていないか(L1)
+        for (const n of document.querySelectorAll('.ui-bm__name')) if (n.scrollWidth > n.clientWidth + 1) out.push('name cut ' + n.textContent);
         return [...new Set(out)].slice(0, 8);
       });
       check.forEach((c) => problems.push(`[${s} ${orient}] ${c}`));

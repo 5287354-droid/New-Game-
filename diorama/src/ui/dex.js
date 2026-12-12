@@ -3,6 +3,7 @@ import { h, pn, num, sfx, put } from './dom.js';
 import { openLayer, part, runner, btn, closeBtn, matChip, stars, PART_SLOT, STAT, MAT } from './widgets.js';
 import { setCur } from './input.js';
 import { snapIn } from './fx.js';
+import { monIcon } from './icon.js';
 
 const PRIZES = [[5, 'つなぎネジ'], [10, 'きらりニス'], [20, '金のピン×3'], [30, '金のつなぎネジ'], [45, '部品の目利き']];
 
@@ -53,7 +54,7 @@ export function openDex(d) {
           class: `ui-dexcell ui-sel is-${stt}`, type: 'button',
           on: { click: () => { sfx('ok'); show(s.id); } },
         }, pn(String(s.no).padStart(2, '0')),
-        h('span', { class: `ui-dexcell__sil is-${s.body}`, style: { '--c': (MAT[s.mat] || MAT.none).color } }),
+        stt === 'unseen' ? h('span', { class: `ui-dexcell__sil is-${s.body}` }) : h('span', { class: 'ui-dexcell__ic' + (stt === 'seen' ? ' is-seen' : '') }, monIcon({ body: s.body, color: stt === 'seen' ? '#1B1915' : s.color, species: s.name }, 48)),
         h('b', null, stt === 'unseen' ? '? ? ?' : s.name),
         stt === 'caught' ? h('span', { class: 'ui-dexcell__mark ui-status' }, '済') : null);
         c.addEventListener('pointerenter', () => stt !== 'unseen' && show(s.id, true));
