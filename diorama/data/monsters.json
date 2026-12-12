@@ -146,10 +146,10 @@
    "accent": "#d64a3a",
    "shiny": "#a7d3e8",
    "base": {
-    "hp": 32,
+    "hp": 34,
     "mp": 18,
     "atk": 14,
-    "def": 11,
+    "def": 12,
     "spd": 15,
     "int": 12
    },
@@ -200,7 +200,7 @@
    "scout": 0.2,
    "xp": 18,
    "gold": 9,
-   "bst": 102
+   "bst": 105
   },
   {
    "id": "inky",
@@ -1272,10 +1272,10 @@
    "base": {
     "hp": 52,
     "mp": 24,
-    "atk": 13,
+    "atk": 12,
     "def": 16,
     "spd": 15,
-    "int": 12
+    "int": 11
    },
    "learn": [
     [
@@ -1321,10 +1321,10 @@
    "scout": 0,
    "xp": 60,
    "gold": 50,
-   "bst": 132,
+   "bst": 130,
    "boss": true,
    "breedOnly": true,
-   "hpMul": 2.2
+   "hpMul": 2.8
   },
   {
    "id": "tokeimori",

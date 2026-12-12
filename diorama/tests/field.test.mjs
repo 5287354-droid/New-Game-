@@ -243,7 +243,7 @@ test('群れの数: 出現の表の pack の割合で 1〜3 体(BALANCE.md §5)�
   assert.deepEqual(ts.spawns[0].pack, [1, 0, 0]);
   assert.deepEqual(ts.spawns[0].lv, [2, 3]);
   const tw = loadArea('tower');
-  assert.deepEqual(tw.spawns.find((s) => s.l === 4).lv, [16, 18]);
+  assert.deepEqual(tw.spawns.find((s) => s.l === 4).lv, [15, 17]); // BALANCE.md §5(2026-12 の見直し)
 });
 
 test('回転台: 回すと「つながった」「切れた」の出来事と、今の橋の一覧。ハンドルの前で予告', () => {

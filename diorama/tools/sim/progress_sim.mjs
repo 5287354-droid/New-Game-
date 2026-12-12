@@ -12,6 +12,7 @@
 //   - 配合あり: 村にもどったとき(森の前。Lv10 が2体いなければ森の途中)に1回、カゲボウシのあとにもう1回。
 //     Lv10 以上の2体(ネジコ×マッチボウがいればそれ。なければいちばん強い1体を残して弱い2体)を組む。親が減るぶん、つみき野と森で1体ずつ多くスカウトする
 import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadDBNode } from '../../src/core/db.js';
 import { createMonster, calcStats, gainXp, healFull, learnSkill, GROW } from '../../src/core/stats.js';
@@ -60,6 +61,26 @@ ROUTES.proposal = JSON.parse(JSON.stringify(ROUTES.design));
   for (const a of Object.keys(lv)) t[a].forEach((z, i) => { z.lv = lv[a][i]; });
 }
 
+// 実際の出現の表(data/areas/*.json の spawns)から、寄り道なしで通る道を組む。
+// [spawns の番号, 戦う回数, 'scout'(この場所でスカウト)/'scoutB'(配合ありのときだけスカウト)]
+// スカウトは遅め・少なめ(監査 H2: 入口ですぐ仲間を増やさない遊び手でも勝てること)。つみき野は西の野と北東で1体ずつ、森は中で1体
+export const PATH = {
+  tsumiki: [[0, 2], [1, 2, 'scout'], [2, 2, 'scoutB'], [6, 1], [4, 3, 'scout']],
+  forest: [[0, 3], [1, 3, 'scout'], [3, 2, 'scoutB'], [2, 2]],
+  tower: [[0, 2], [1, 2, 'scout'], [2, 3], [3, 2], [4, 3]],
+};
+export function routeFromAreas(areas) {
+  const out = {};
+  for (const [a, path] of Object.entries(PATH)) {
+    out[a] = path.map(([i, n, tag]) => { const sp = areas[a].spawns[i]; return { sp: sp.species, lv: sp.lv, n, pack: sp.pack || [1, 0, 0], scout: tag === 'scout', scoutB: tag === 'scoutB' }; });
+  }
+  return out;
+}
+export function loadAreas(dir = join(ROOT, 'data', 'areas')) {
+  return Object.fromEntries(Object.keys(PATH).map((a) => [a, JSON.parse(readFileSync(join(dir, a + '.json'), 'utf8'))]));
+}
+ROUTES.areas = routeFromAreas(loadAreas());
+
 const pickW = (rng, list) => { const s = list.reduce((a, [, w]) => a + w, 0); let r = rng.next() * s; for (const [k, w] of list) { if ((r -= w) < 0) return k; } return list[0][0]; };
 const pickG = (rng, p) => { const r = rng.next(); return r < p[0] ? 1 : r < p[0] + p[1] ? 2 : 3; };
 
@@ -102,12 +123,12 @@ function fight(db, party, enemies, rng, st, tag) {
   if (r.outcome === 'win') {
     for (const x of r.xp) { const mon = b.units[x.unit].mon; if (x.amount > 0) autoLearn(db, mon, gainXp(db, mon, x.amount)); }
     st.gold += r.gold; A.gold += r.gold;
-  } else { st.lose++; A.lose++; st.gold = Math.floor(st.gold / 2); }
+  } else { st.lose++; A.lose++; const lost = Math.floor(st.gold / 2); st.goldLost = (st.goldLost || 0) + lost; A.goldLost = (A.goldLost || 0) + lost; st.gold -= lost; }
   return r;
 }
 
 function wildGroup(db, zone, rng) {
-  const n = pickG(rng, GROUP[zone.g]);
+  const n = pickG(rng, zone.pack || GROUP[zone.g]);
   return Array.from({ length: n }, () => createMonster(db, { sp: pickW(rng, zone.sp), lv: rng.int(zone.lv[0], zone.lv[1]), rng, shiny: false }));
 }
 
@@ -141,9 +162,9 @@ export function bossTrials(db, partySnap, which, n, seed) {
 }
 
 /** 1回の通しプレイ。breedMode: false=配合なし / true=配合あり */
-export function playthrough(db, { route = 'design', seed = 1, breedMode = false, starter = null, bossN = 10 } = {}) {
+export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, starter = null, bossN = 10 } = {}) {
   const rng = makeRng(seed);
-  const R = ROUTES[route];
+  const R = typeof route === 'string' ? ROUTES[route] : route;
   const st = { battles: 0, turns: [], lose: 0, gold: 0, cost: 0, byArea: {}, byZone: {}, bred: [], lvTrace: [], lvTrace3: [], lvAt: {} };
   const sp0 = starter || ['nejiko', 'perari', 'inky'][rng.int(0, 2)];
   const party = [createMonster(db, { sp: sp0, lv: START_LV, rng, shiny: false, born: 'starter' })];
@@ -211,20 +232,22 @@ export function summarize(list) {
     trace: list[0].lvTrace.map((_, i) => avg((s) => s.lvTrace[i])), trace3: list[0].lvTrace3.map((_, i) => avg((s) => s.lvTrace3[i])),
     allTurns,
     breedLate: avg((s) => (s.breedLate ? 1 : 0)),
+    losses: avg((s) => s.lose), goldLost: avg((s) => s.goldLost || 0),
+    lossesBy: Object.fromEntries(areas.map((a) => [a, avg((s) => s.byArea[a].lose)])), goldLostBy: Object.fromEntries(areas.map((a) => [a, avg((s) => s.byArea[a].goldLost || 0)])),
     zone: Object.fromEntries(Object.keys(list[0].byZone).map((k) => [k, { lose: avg((s) => s.byZone[k].lose / s.byZone[k].n), size: avg((s) => s.byZone[k].size / s.byZone[k].n), lv: avg((s) => s.byZone[k].lv / s.byZone[k].n) }])),
   };
 }
 
-export function runMany(db, { runs = 200, seed = 1, route = 'design', breedMode = false, bossN = 10 } = {}) {
+export function runMany(db, { runs = 200, seed = 1, route = 'areas', breedMode = false, bossN = 10, starter = null } = {}) {
   const list = [];
-  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN }));
+  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN, starter }));
   return { list, sum: summarize(list) };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const args = Object.fromEntries(process.argv.slice(2).reduce((acc, x, i, arr) => { if (x.startsWith('--')) acc.push([x.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]); return acc; }, []));
-  const runs = +args.runs || 200, bossN = +args.boss || 10, seed = +args.seed || 1, route = args.route || 'proposal';
+  const runs = +args.runs || 200, bossN = +args.boss || 10, seed = +args.seed || 1, route = args.route || 'areas';
   const out = {};
   for (const bm of [false, true]) out[bm ? 'breed' : 'nobreed'] = runMany(dbNow, { runs, seed, route, breedMode: bm, bossN }).sum;
   if (args.json) console.log(JSON.stringify(out, null, 1));
