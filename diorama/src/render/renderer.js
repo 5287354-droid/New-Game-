@@ -138,8 +138,9 @@ export function createRenderer(canvas) {
       fill.position.set(_f.x + _f.z * 0.5, _f.y * 0.7, _f.z - _f.x * 0.5);
     }
     const Q = QUALITY[q];
-    if (Q.post) post.render(scene, camera, { focusY: o.focusY, ao: Q.ao, tilt: o.tilt });
-    else renderer.render(scene, camera);
+    const sc2 = o.scene || scene;   // 作業台の画面など、別のシーンを描くとき
+    if (Q.post) post.render(sc2, camera, { focusY: o.focusY, ao: Q.ao, tilt: o.tilt });
+    else renderer.render(sc2, camera);
     last = {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,

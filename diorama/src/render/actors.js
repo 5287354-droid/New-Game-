@@ -75,7 +75,7 @@ export function makePlayerGeometry() {
   return g;
 }
 
-export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
+export function createActors(scene, forge, { scale = 0.7, max = 48 } = {}) {
   const material = forge ? forge.material('A+') : paint({ vertexColors: true, roughness: 0.4, paintAmt: 0.05 });
   const player = new THREE.Mesh(makePlayerGeometry(), material);
   player.castShadow = true; player.receiveShadow = true;
@@ -102,6 +102,8 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
   blobs.name = 'monsterBlobs'; blobs.count = 0; blobs.renderOrder = 2; blobs.frustumCulled = false;
   if (batch) batch.mesh.add(blobs);
   const list = new Map(); // id → { geo, pos, yaw, s, hop, phase, h }
+  const free = new Map(); // 形の鍵 → [{id, geo}](しまってある枠)
+  let used = 0;
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 
   function write(id) {
@@ -119,10 +121,21 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
 
   function spawn(species, { pos = new THREE.Vector3(), yaw = 0, shiny = false, osagari, boss = false, s } = {}) {
     if (!batch) return -1;
-    const geo = forge.build({ species, shiny, osagari });
+    // r160 の BatchedMesh は消した形の枠を使いまわさない → 同じ形の空き枠をこちらで使いまわす(監査 M7)
+    const key = species + '|' + (shiny ? 1 : 0) + '|' + JSON.stringify(osagari || {});
+    const pool = free.get(key);
+    let id, geo;
+    if (pool && pool.length) { ({ id, geo } = pool.pop()); batch.show(id, true); }
+    else {
+      if (used >= max) { // 枠が尽きた: いちばん古い空き枠の形を捨てずに、表示しないまま(警告だけ)
+        console.warn('actors: 人形の枠が尽きた(' + max + ')'); return -1;
+      }
+      geo = forge.build({ species, shiny, osagari });
+      id = batch.add(geo, new THREE.Matrix4());
+      used++;
+    }
     const sc = (s ?? scale) * (boss ? geo.userData.scale : 1);
-    const id = batch.add(geo, new THREE.Matrix4());
-    list.set(id, { geo, pos: pos.clone(), yaw, s: sc, hop: 0, phase: Math.random() * 6.28, h: geo.userData.height, blob: blobs.count++ });
+    list.set(id, { geo, key, pos: pos.clone(), yaw, s: sc, hop: 0, phase: Math.random() * 6.28, h: geo.userData.height, blob: blobs.count++ });
     write(id);
     return id;
   }
@@ -145,7 +158,9 @@ export function createActors(scene, forge, { scale = 0.7, max = 32 } = {}) {
     remove(id) {
       if (!list.has(id)) return;
       const a = list.get(id);
-      batch.remove(id); a.geo.dispose(); list.delete(id);
+      batch.show(id, false); list.delete(id);
+      if (!free.has(a.key)) free.set(a.key, []);
+      free.get(a.key).push({ id, geo: a.geo });
       // 影の札は最後の1枚と入れかえて詰める
       const lastI = blobs.count - 1;
       for (const b of list.values()) if (b.blob === lastI) { b.blob = a.blob; write([...list].find(([, v]) => v === b)[0]); }

@@ -94,7 +94,10 @@ export function createDioramaCamera({ fov = 25, pitch = 52 } = {}) {
 
   return {
     camera, state: s, rotate, setZoom, follow, setAspect, update, gridDirs, forward, attach,
-    setBounds(b) { s.bounds = b; },   // { x0, x1, z0, z1 } か null
+    setBounds(b) { s.bounds = b; },
+    setPitch(deg) { s.pitch = deg; },                 // 基本の見下ろし角(戦闘は浅く)
+    baseDistance: () => baseDistance(),
+    get fov() { return fov; },   // { x0, x1, z0, z1 } か null
     setTilt(yaw, p) { s.dragYaw = THREE.MathUtils.clamp(yaw, -15, 15); s.dragPitch = THREE.MathUtils.clamp(p, -15, 15); },
     snap() { s.yaw = s.k * 90; s.zoom = s.zoomTarget; s.target.copy(s.targetGoal); update(0.0001); s.target.copy(s.targetGoal); const b = s.bounds; if (b) { for (let i = 0; i < 60; i++) update(0.2); } },
   };

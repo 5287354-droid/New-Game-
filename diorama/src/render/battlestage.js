@@ -110,6 +110,7 @@ export function createBattleStage(D, R, forge, opts = {}) {
     const u = units.get(key);
     if (!u) return;
     stage.remove(u.mesh);
+    u.mesh.geometry.dispose();   // 置くたびに forge.build した形なので、ここで捨てる(監査 M7)
     if (u.part) stage.remove(u.part.mesh);
     units.delete(key);
   }
@@ -221,6 +222,21 @@ export function createBattleStage(D, R, forge, opts = {}) {
   return {
     group, stage, units, rise, sink, place, remove, hop, lunge, fall, wobble, hitStop, swap, setSlot, update, anchors,
     get active() { return group.visible; },
-    cameraGoal() { return { target: center.clone().setY(center.y + LIFT + 0.5), zoom: 0.42, shadowRadius: 7 }; },
+    // 戦闘のカメラ(監査 H1): 浅い見下ろし(40°)で、台と6体が画面のまん中の帯に収まる距離にし、
+    // 台が画面の少し上に来るよう注視点を手前へずらす(下は UI の札とコマンドの欄)
+    cameraGoal(cam) {
+      const t = center.clone().setY(center.y + LIFT + 0.45);
+      if (!cam) return { target: t, zoom: 0.42, shadowRadius: 7, pitch: 40 };
+      const vf = (cam.fov * Math.PI) / 180, asp = cam.camera.aspect, p = (40 * Math.PI) / 180;
+      const hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
+      const portrait = asp < 0.8;
+      const needH = portrait ? 8.6 : 7.6 / 0.48;        // 台の大きさ(人形の高さこみ)が画面の高さの 48%
+      const needW = portrait ? 8.6 : 9.5;
+      const d = Math.max((needH * Math.sin(p)) / (2 * Math.tan(vf / 2)), needW / (2 * Math.tan(hf / 2)));
+      const visH = (d * 2 * Math.tan(vf / 2)) / Math.sin(p);
+      const shift = visH * (portrait ? 0.06 : 0.11);   // 画面の上へ
+      t.x += toCam.x * shift; t.z += toCam.y * shift;
+      return { target: t, zoom: d / cam.baseDistance(), shadowRadius: 7, pitch: 40 };
+    },
   };
 }
