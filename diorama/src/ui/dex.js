@@ -23,7 +23,7 @@ export function openDex(d) {
   let tab = d.tab || 'dex';
   let curId = null;
   const leftBody = h('div', { class: 'ui-page__scroll' });
-  const rightBody = h('div', { class: 'ui-page__scroll' });
+  const rightBody = h('div', { class: 'ui-page__scroll ui-dex__r' });
   const viewer = h('div', { class: 'ui-slot3d ui-dex__view', 'data-label': 'VIEWER 3D — 指で回す', data: { slot: 'dex-viewer' } });
   const tabs = h('div', { class: 'ui-dex__tabs' });
   const rate = h('div', { class: 'ui-dex__rate' });
@@ -32,7 +32,7 @@ export function openDex(d) {
     rate, leftBody, h('span', { class: 'ui-page__folio' }, 'P.02'));
   const right = h('section', { class: 'ui-page' }, rightBody, h('span', { class: 'ui-page__folio' }, 'P.03'));
   const spread = h('div', { class: 'ui-spread ui-dex', style: { '--fold': '50%' } }, left, right);
-  const ui = openLayer(spread, { scrim: true, from: 'up', onBack: () => close(), scope: () => left });
+  const ui = openLayer(spread, { scrim: true, from: 'up', onBack: () => close(), menuCloses: true, scope: () => left });
   function close() { ui.close(); d.onClose && d.onClose(); }
 
   const total = d.species.length;
@@ -98,7 +98,7 @@ export function openDex(d) {
     put(rightBody, 
       h('div', { class: 'ui-head' }, pn('No.' + String(s.no).padStart(2, '0')), h('h2', null, s.name), matChip(s.mat), h('span', { class: 'ui-small' }, (d.bodies || {})[s.body] || s.body), stt === 'caught' ? h('span', { class: 'ui-status' }, 'なかま') : h('span', { class: 'ui-small ui-mute' }, '見ただけ')),
       viewer,
-      h('div', { class: 'ui-dex__info', style: { marginTop: '8px' } },
+      h('div', { class: 'ui-dex__info' },
         s.desc ? h('div', { class: 'ui-dex__desc' }, s.desc) : null,
         s.where ? h('div', { class: 'ui-small ui-mute' }, 'すみか: ' + s.where) : null,
         h('div', { class: 'ui-small' }, '部品(A-1 胴は型。頭・背中・しっぽは おさがりにできる)'), partRows));
