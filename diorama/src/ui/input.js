@@ -47,7 +47,7 @@ export function press(key) {
   const scope = (L.scope && L.scope()) || L.el;
   if (key === 'a') { const c = cur(scope); if (c) c.click(); return true; }
   if (['up', 'down', 'left', 'right'].includes(key)) { move(scope, key); return true; }
-  if (key === 'menu' && L.onBack && L.menuCloses) { L.onBack(); }
+  if (key === 'menu' && L.onBack && L.menuCloses) { (L.onMenu || L.onBack)(); }
   return true;
 }
 

@@ -228,7 +228,7 @@ async function portrait(browser) {
   await D(p2, () => window.__debug.auto(false));
   await p2.tap('.ui-pad__menu').catch(() => {});
   const menuOpen = await p2.waitForSelector('.ui-menu', { timeout: 3000 }).then(() => true).catch(() => false);
-  say(menuOpen ? 'OK 縦: ≡ をタップしてメニューが開く' : '注意 縦: ≡ のタップでメニューが開かない(監査 C2・ui-fx の持ち場)');
+  expect(menuOpen, '縦: ≡ をタップしてメニューが開く(監査 C2)');
   if (menuOpen) { await shot(p2, 'menu_port'); await p2.tap('.ui-menu .ui-close, .ui-scrim').catch(() => {}); await p2.keyboard.press('Escape'); }
   await D(p2, () => window.__debug.auto(true, { speed: 8 }));
   await D(p2, () => window.__debug.waitIdle(60000).catch(() => 0));

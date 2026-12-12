@@ -40,7 +40,7 @@ const slim = (s) => ({ lv: s.lv, turns: s.turns.avg, area: s.area, boss: s.boss,
 // ---------- グラフ ----------
 const C = { before: '#257de0', after: '#f47230', band: '#ebebeb', text: '#191919', sub: '#666666', grid: '#e2e2e2' };
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-function bars({ title, sub, groups, band, w = 900, h = 380 }) {
+export function bars({ title, sub, groups, band, w = 900, h = 380 }) {
   const L = 56, T = 70, W = w - L - 24, H = h - T - 74, Y = (v) => T + H - Math.min(1, v) * H;
   let b = '';
   for (let v = 0; v <= 1.0001; v += 0.25) b += `<line x1='${L}' x2='${L + W}' y1='${Y(v)}' y2='${Y(v)}' stroke='${C.grid}'/><text x='${L - 6}' y='${Y(v) + 4}' font-size='11' fill='${C.sub}' text-anchor='end'>${Math.round(v * 100)}%</text>`;

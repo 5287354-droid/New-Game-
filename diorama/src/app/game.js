@@ -198,12 +198,12 @@ export function createGame({ db, R, base = './' }) {
     autosave();
     const opts = BOX_AREAS.filter((a) => areaOpen(g.save, a));
     const cleared = { village: has(g.save, 'gotStarter'), tsumiki: has(g.save, 'clearTsumiki'), forest: has(g.save, 'beatKageboushi'), tower: has(g.save, 'beatTokeimori') };
-    const boxes = [...BOX_AREAS, 'tower'].map((a) => ({ id: a, label: AREA_NAMES[a], locked: a === 'tower' ? true : !areaOpen(g.save, a), cleared: cleared[a], current: a === g.lastArea }));
+    const boxes = [...BOX_AREAS, 'tower'].map((a) => ({ id: a, label: AREA_NAMES[a], locked: a === 'tower' ? !has(g.save, 'openTower') : !areaOpen(g.save, a), via: a === 'tower' ? 'village' : undefined, cleared: cleared[a], current: a === g.lastArea }));
     let id;
     // 作業台を見下ろす画面で、箱をタップして選ぶ(描画)。塔は村の時計塔の入口から。自動(デバッグ)は choices の順
     const picked = new Promise((res) => {
       if (g.debug.auto) { const n = g.debug.choices.length ? g.debug.choices.shift() : 0; return res(opts[n] || opts[0]); }
-      if (!R.showWorkbench({ boxes, onPick: (a) => { if (opts.includes(a)) res(a); } })) res(null);
+      if (!R.showWorkbench({ boxes, onPick: (a) => { if (opts.includes(a)) res(a); else if (a === 'tower' && has(g.save, 'openTower')) res('village'); } })) res(null);
     });
     // 案内の札(説明書の見出しの形)
     const hint = UI.h('div', { class: 'ui-wbhint' }, UI.h('b', null, '作業台'), UI.h('span', null, isTouch() ? '入る箱を タップ' : '入る箱を クリック'), UI.h('small', null, '布の箱は まだ開かない'));
@@ -351,6 +351,8 @@ export function createGame({ db, R, base = './' }) {
 
   // ---------------------------------------------------------------- お店・宿屋・預かり
   function waitClose(open) { return new Promise((res) => open(res)); }
+  // 紙が画面の全部をおおう画面(あずかり・配合・図鑑)のあいだは、裏の本編をほとんど描かない(監査 R-M6。電池と発熱)
+  function covered(open) { g.cover = (g.cover || 0) + 1; return waitClose(open).finally(() => { g.cover--; }); }
   function openShopUI() {
     const stock = () => shopList(db, g.save).map((it) => ({ id: it.id, name: it.name, price: it.price, desc: it.desc }));
     return waitClose((done) => UI.openShop({
@@ -369,7 +371,7 @@ export function createGame({ db, R, base = './' }) {
   }
   function openStorageUI() {
     const views = () => ({ party: g.save.party.map((u) => monView(g.save.monsters[u])), box: g.save.box.map((u) => monView(g.save.monsters[u])) });
-    return waitClose((done) => UI.openStorage({
+    return covered((done) => UI.openStorage({
       ...views(), maxParty: 6,
       onMove: (from, i) => {
         const r = from === 'party' ? toBox(g.save, g.save.party[i]) : toParty(g.save, g.save.box[i]);
@@ -384,7 +386,7 @@ export function createGame({ db, R, base = './' }) {
     const cands = all.map((u) => ({ ...monView(g.save.monsters[u]), id: u }));
     const items = ['goldscrew', 'screw'].filter((id) => count(g.save, id) > 0);
     const useItems = items.length ? [items[0]] : [];
-    return waitClose((done) => UI.openBreed({
+    return covered((done) => UI.openBreed({
       candidates: cands, minLv: BREED_MIN_LV, maxParts: useItems.length ? 1 + db.it(useItems[0]).breed.extraPart : 1, maxSkills: 2,
       predict: (a, b) => {
         const A1 = g.save.monsters[a], B1 = g.save.monsters[b];
@@ -716,7 +718,7 @@ export function createGame({ db, R, base = './' }) {
   function openDexUI() {
     const state = {};
     for (const s of Object.values(db.species)) state[s.id] = g.save.dex.caught[s.id] ? 'caught' : g.save.dex.seen[s.id] ? 'seen' : 'unseen';
-    return waitClose((done) => UI.openDex({
+    return covered((done) => UI.openDex({
       species: Object.values(db.species).sort((a, b) => a.no - b.no), state, bom: g.save.dex.parts, bodies: db.bodies,
       // 見た・仲間にした種だけ、右のページで3Dを回して見られる
       onSelect: (id, el) => { if (state[id] !== 'unseen') R.mountViewer(el, createMonster(db, { sp: id, lv: 1, shiny: false })); },
@@ -820,6 +822,7 @@ export function createGame({ db, R, base = './' }) {
     const padMode = g.scene === 'field' ? 'field' : 'hidden';
     if (padMode !== g.padMode) { g.padMode = padMode; pad.setMode(padMode); }
     g.frames = (g.frames || 0) + 1;
+    if (g.cover > 0 && g.frames % 20) return;   // おおわれている間は 20 フレームに1回だけ
     R.frame(dtR);
   }
 

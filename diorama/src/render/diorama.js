@@ -26,7 +26,7 @@ const TILE = {
   m: ['#5e4636', 2], r: ['#a9533d', 0], B: ['#946640', 2], L: ['#946640', 2], c: ['#2c3956', 0]   /* 光を受けて藍 #1f2a40 前後に見える(最も暗い所でも明るさ 12% 以上) */, e: ['#78964f', 0],
   w: ['#2f5e6c', 0], X: ['#9a958b', 0],
 };
-const AREA_GRASS = { forest: '#5b7444', tsumiki: '#7f9c50' };
+const AREA_GRASS = { forest: '#678449', tsumiki: '#7f9c50' };
 // 積み木: 塗装した木の6色(ART_BIBLE §2-7)。緑は使わない(草に溶ける)。白木(無塗装)を 1/6
 const BLOCK_COLORS = ['#c4513a', '#d9a53a', '#3e5f8f', '#3f8a7a', '#ece2cc', '#c9a06a'];
 const WALL = '#efdcbc', TIMBER = '#5a3f2c', GLASS = '#2c4258', FRAME = '#f6f1e4';
