@@ -162,7 +162,7 @@ export function bossTrials(db, partySnap, which, n, seed) {
 }
 
 /** 1回の通しプレイ。breedMode: false=配合なし / true=配合あり */
-export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, starter = null, bossN = 10 } = {}) {
+export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, starter = null, bossN = 10, towerScout = true } = {}) {
   const rng = makeRng(seed);
   const R = typeof route === 'string' ? ROUTES[route] : route;
   const st = { battles: 0, turns: [], lose: 0, gold: 0, cost: 0, byArea: {}, byZone: {}, bred: [], lvTrace: [], lvTrace3: [], lvAt: {} };
@@ -177,7 +177,7 @@ export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, 
         const Z = (st.byZone[area + zi] ||= { n: 0, lose: 0, size: 0, lv: 0 });
         Z.n++; Z.lose += r.outcome === 'win' ? 0 : 1; Z.size += party.length; Z.lv += avgLv();
         st.lvTrace.push(Math.max(...party.map((m) => m.lv))); st.lvTrace3.push(avgLv());
-        if ((z.scout || (breedMode && z.scoutB)) && i === 0) { // この場所で1体スカウト(そこの魔物の Lv)
+        if ((z.scout || (breedMode && z.scoutB)) && i === 0 && (towerScout || area !== 'tower')) { // この場所で1体スカウト(そこの魔物の Lv)
           const sp = pickW(rng, z.sp.filter(([k]) => !party.some((m) => m.sp === k)).length ? z.sp.filter(([k]) => !party.some((m) => m.sp === k)) : z.sp);
           party.push(createMonster(db, { sp, lv: rng.int(z.lv[0], z.lv[1]), rng, shiny: false }));
         }
@@ -238,9 +238,9 @@ export function summarize(list) {
   };
 }
 
-export function runMany(db, { runs = 200, seed = 1, route = 'areas', breedMode = false, bossN = 10, starter = null } = {}) {
+export function runMany(db, { runs = 200, seed = 1, route = 'areas', breedMode = false, bossN = 10, starter = null, towerScout = true } = {}) {
   const list = [];
-  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN, starter }));
+  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN, starter, towerScout }));
   return { list, sum: summarize(list) };
 }
 
