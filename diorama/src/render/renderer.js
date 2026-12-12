@@ -107,7 +107,7 @@ export function createRenderer(canvas) {
   const mood = { sun: 1 };
   const MOODS = {
     default: { sun: 1, sky: '#d6e6ff', ground: '#8a6648', hemi: 1.15 },
-    forest: { sun: 0.75, sky: '#8e9cd0', ground: '#3e3a58', hemi: 1.0 },
+    forest: { sun: 0.88, sky: '#a3b0dc', ground: '#5a5470', hemi: 1.15 },   // 監査 L3: 藍寄りは残して、暗さでつぶれないよう少し明るく
   };
   function setMood(name) {
     const m = MOODS[name] || MOODS.default;

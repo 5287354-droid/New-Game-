@@ -108,7 +108,7 @@ export function mountViewer(el, mon, { spin = true, drag = true } = {}) {
     if (!dragging) { if (spin) yaw += dt * 0.6; yaw += vel; vel *= 0.92; }
     st.pivot.rotation.y = yaw;
     extra?.(dt);
-    const d = 3.1 / Math.min(1, st.camera.aspect + 0.15);
+    const d = 3.7 / Math.min(1, st.camera.aspect + 0.15);
     st.camera.position.set(0, 0.55 + Math.sin(pitch) * d, Math.cos(pitch) * d);
     st.camera.lookAt(0, 0.42, 0);
     renderer.render(st.scene, st.camera);

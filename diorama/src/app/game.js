@@ -179,7 +179,7 @@ export function createGame({ db, R, base = './' }) {
     g.field = f; g.area = area; g.areaId = id; g.scene = 'field'; g.lastArea = id; g.inside = null;
     g.save.player = { ...g.save.player, area: id };
     if (!g.save.areas[id]) g.save.areas[id] = f.leaveState();
-    R.setArea(f);
+    R.setArea(f, g.save.flags);
     R.setTimeOfDay(timeOfDay(g.save.clock));
     UI.setArea(id);
     A.bgm(area.bgm || id);
@@ -447,6 +447,7 @@ export function createGame({ db, R, base = './' }) {
     const res = await runBattle({ enemies: bossEnemies(db, e.species, g.rng), boss: e.species });
     if (res === 'win') {
       storyEvent(g.save, e.flag);
+      R.bossBeaten(e.flag);
       await talk(S.BOSS[e.species]?.after || [], db.sp(e.species).name);
       autosave();
     }

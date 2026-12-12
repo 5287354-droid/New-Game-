@@ -23,7 +23,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
     return makeNull();
   }
   const placed = new Map(); // key → 個体の id(同じ個体なら置きなおさない)
-  let activeViewer = null;
+  let activeViewer = null, lastFlags = {};
 
   function geoOf(mon) {
     const osagari = {};
@@ -52,8 +52,9 @@ export async function createRenderAdapter(canvas, opts = {}) {
     get quality() { return view.quality; },
     setQuality: (q) => view.setQuality(q),
     autoQuality: () => view.autoQuality(),
-    setArea(field) {
-      view.setArea(field.view, { gs: field.gs, player: field.pos(), dir: field.player.dir, puppets: field.puppets, objects: field.view.objects });
+    setArea(field, flags = lastFlags) {
+      lastFlags = flags || {};
+      view.setArea(field.view, { gs: field.gs, player: field.pos(), dir: field.player.dir, puppets: field.puppets, objects: field.view.objects, flags: lastFlags });
     },
     events(ev, field) {
       if (!ev || !ev.length) return;
@@ -102,6 +103,7 @@ export async function createRenderAdapter(canvas, opts = {}) {
         return h;
       } catch (e) { console.warn('ビューア:', e.message); return null; }
     },
+    bossBeaten: (flag) => safe(() => view.bossBeaten?.(flag)),
     disposeViewer() { if (activeViewer) { safe(() => activeViewer.h.dispose()); activeViewer = null; } },
     has: (name) => typeof view[name] === 'function',
     showStarters: (mons) => (view.showStarters ? Promise.resolve(safe(() => view.showStarters(mons))) : Promise.resolve()),
@@ -121,6 +123,6 @@ function makeNull() {
     ok: false, quality: 'low', setQuality: noop, autoQuality: res, setArea: noop, events: noop, frame: noop, resize: noop, rotateCam: noop,
     dirFor: (k) => ({ right: 0, down: 1, left: 2, up: 3 })[k], pick: () => null, setTimeOfDay: noop,
     battleBegin: res, battlePlace: noop, battleFx: noop, lunge: noop, hitStop: noop, anchors: () => ({}), battleEnd: res, stats: () => ({ calls: 0, triangles: 0, quality: 'none' }),
-    mountViewer: () => Promise.resolve(null), disposeViewer: noop, has: () => false, showStarters: res, hideStarters: noop, showWorkbench: () => false, hideWorkbench: noop, playEnding: res, playBreedAssembly: res,
+    bossBeaten: noop, mountViewer: () => Promise.resolve(null), disposeViewer: noop, has: () => false, showStarters: res, hideStarters: noop, showWorkbench: () => false, hideWorkbench: noop, playEnding: res, playBreedAssembly: res,
   };
 }

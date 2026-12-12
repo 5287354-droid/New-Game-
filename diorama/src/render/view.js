@@ -81,7 +81,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
       if (o.type !== 'boss' || !o.species || flags[o.flag]) continue;
       const pos = cellPos([o.l, o.x, o.z]); pos.y += 0.2;
       const bid = S.A.spawn(o.species, { pos, yaw: 0, boss: true, s: 0.95 });
-      S.bosses.set(o.id, { bid, pos, yaw: 0, l: o.l, x: o.x, z: o.z, tw: null });
+      S.bosses.set(o.id, { bid, pos, yaw: 0, l: o.l, x: o.x, z: o.z, tw: null, flag: o.flag });
     }
     const L0 = area.levels[0];
     cam.setBounds({ x0: 0, x1: L0.w - 1, z0: 0, z1: L0.d - 1 });
@@ -359,6 +359,8 @@ export function createView({ canvas, forge = null, quality } = {}) {
     // ---- 監査第1回の直しのつなぎ目(INTERFACES の末尾) ----
     mountViewer: (el, mon, o) => mountViewer(el, mon, o),
     showStarters, hideStarters,
+    // ぬしを倒した(旗が立った)→ フィールドの姿を消す。台座は残る
+    bossBeaten(flag) { if (!S?.bosses) return; for (const [id, q] of S.bosses) if (q.flag === flag) { S.A.remove(q.bid); S.bosses.delete(id); } },
     showWorkbench(o) { if (!WB) WB = createWorkbenchScene({ canvas, R }); WB.show(o); },
     hideWorkbench() { WB?.hide(); },
     async playEnding(step) {
@@ -371,14 +373,15 @@ export function createView({ canvas, forge = null, quality } = {}) {
     playBreedAssembly: (child, parents, el) => playBreedAssembly(child, parents, el),
     // 戦闘の場(createBattleStage の関数をそのまま)。begin で対戦台が主人公の足もとからせり上がる
     battle: {
-      async begin() { if (S.A.batch) S.A.batch.mesh.visible = false; await S.stage.rise(S.p.pos.clone(), cam.camera); },
+      // 台がせり上がりきったら、まわりのギミック(宝箱・くぼみ・積み木…)は描かない(描画の回数を上限から離す。監査 L2)
+      async begin() { if (S.A.batch) S.A.batch.mesh.visible = false; await S.stage.rise(S.p.pos.clone(), cam.camera); const gm = S.D.root.getObjectByName('gimmicks'); if (gm) gm.visible = false; },
       place: (key, geo, o) => S.stage.place(key, geo, o),
       remove: (key) => S.stage.remove(key),
       hop: (k, h) => S.stage.hop(k, h), lunge: (k, t) => S.stage.lunge(k, t), fall: (k) => S.stage.fall(k),
       wobble: (k, part) => S.stage.wobble(k, part), hitStop: (ms) => S.stage.hitStop(ms),
       swap: (a, b) => S.stage.swap(a, b), setSlot: (k, s) => S.stage.setSlot(k, s),
       anchors: () => S.stage.anchors(cam.camera, W, H),
-      async end() { await S.stage.sink(); for (const k of [...S.stage.units.keys()]) S.stage.remove(k); if (S.A.batch) S.A.batch.mesh.visible = true; },
+      async end() { const gm = S.D.root.getObjectByName('gimmicks'); if (gm) gm.visible = true; await S.stage.sink(); for (const k of [...S.stage.units.keys()]) S.stage.remove(k); if (S.A.batch) S.A.batch.mesh.visible = true; },
       get active() { return S.stage.active; },
     },
   };
