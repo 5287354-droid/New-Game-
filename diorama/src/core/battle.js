@@ -744,7 +744,8 @@ export function autoAction(b, key) {
   }
   // 後列で何もできない → 前列の弱った仲間と入れかわる
   if (row === 'back') {
-    const f = b.field[u.side].slice(0, 2).map((k) => k && b.units[k]).find((x) => x && x.alive);
+    // (balancer 2026-12) 「弱った」を入れた。元は元気な前列とも入れかわり、前後で入れかわり続けて両方が何もしないことがあった
+    const f = b.field[u.side].slice(0, 2).map((k) => k && b.units[k]).filter((x) => x && x.alive && x.hp / x.maxHp < 0.5).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
     if (f && u.side === 'ally' && u.hp / u.maxHp > 0.5) return { cmd: 'swap', with: f.key };
   }
   return { cmd: 'wait' };
