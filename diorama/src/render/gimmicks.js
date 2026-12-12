@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paint, colored, m4 } from './materials.js';
 import { HU } from './diorama.js';
-import { indexObjects, socketContent, shadowSet, casterCells, fits, pendulumBlocks } from '../core/grid.js';
+import { indexObjects, socketContent, shadowSet, casterCells, fits, pendulumBlocks, allDiscLinks } from '../core/grid.js';
 
 const nonIdx = (g) => (g.index ? g.toNonIndexed() : g);
 const merge = (parts) => mergeGeometries(parts.map(([g, c, m]) => colored(nonIdx(g), c, m)));
@@ -49,8 +49,11 @@ function geoChestLid() { // ちょうつがい(奥のふち)が原点
     [new THREE.BoxGeometry(0.74, 0.05, 0.12), '#b8873a', m4(0, 0.13, 0.26)],
   ]);
 }
-function geoHandle() {
+function geoHandle(accent = '#e0a526') {
   return merge([
+    [new THREE.CylinderGeometry(0.32, 0.36, 0.08, 16), '#2d2a26', m4(0, 0.04, 0)],
+    [new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), '#2d2a26', m4(-0.18, 0.75, 0)],
+    [new THREE.BoxGeometry(0.02, 0.32, 0.46), accent, m4(-0.18, 1.32, 0.23)],   // ハンドルのしるしの旗(監査 M5)
     [new THREE.CylinderGeometry(0.09, 0.12, 0.7, 8), '#3a2c22', m4(0, 0.35, 0)],
     [new THREE.BoxGeometry(0.46, 0.07, 0.09), '#b8873a', m4(0.2, 0.72, 0)],
     [new THREE.CylinderGeometry(0.06, 0.06, 0.26, 8), '#a9533d', m4(0.42, 0.85, 0)],
@@ -188,7 +191,19 @@ export function createGimmicks(D, R, opts = {}) {
   const items = objs('item'), sockets = objs('socket'), pends = objs('pendulum');
   const chestOpen = new Map();
   const mChest = inst('chest', geoChestBody(), chests.length), mLid = inst('chestLid', geoChestLid(), chests.length);
-  const mHandle = inst('handle', geoHandle(), handles.length);
+  const mHandle = inst('handle', geoHandle('#' + accent.getHexString()), handles.length);
+  // ---- 回転台の手がかり(監査 M5): つながった橋は光る帯と矢印、ハンドルの前では回したあとの腕の向きを点線の矢印で予告 ----
+  const discs = area.discs || [];
+  const DIRV = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+  const glowMat = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+  const chev = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.3, 0.15); sh.lineTo(0, -0.15); sh.lineTo(0.3, 0.15); sh.lineTo(0.3, 0.32); sh.lineTo(0, 0.02); sh.lineTo(-0.3, 0.32); sh.closePath(); return new THREE.ShapeGeometry(sh).rotateX(Math.PI / 2); })();
+  const nBr = discs.length * 4;
+  const mLinkBar = inst('linkBar', new THREE.BoxGeometry(1, 0.02, 1), nBr, { shadow: false, material: glowMat });
+  const mLinkArrow = inst('linkArrow', chev, nBr, { shadow: false, material: glowMat });
+  const prevMat = new THREE.MeshBasicMaterial({ color: '#f4f1ea', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  const mPrev = inst('turnPreview', chev, 4, { shadow: false, material: prevMat });
+  if (mLinkBar) mLinkBar.renderOrder = 3; if (mLinkArrow) mLinkArrow.renderOrder = 3; if (mPrev) mPrev.renderOrder = 4;
+  let links = [], preview = null;
   const mStation = inst('station', geoStation(), stations.length), mShade = inst('stationShade', geoStationShade(), stations.length, { shadow: false });
   // ランプ台のかさの内側は明るい(発光はかさの内側だけ。ブルームなし)
   const mShadeIn = inst('stationShadeIn', new THREE.CylinderGeometry(0.045, 0.16, 0.19, 12, 1, true).translate(0, -0.1, 0), stations.length, { shadow: false, material: new THREE.MeshBasicMaterial({ color: '#ffe3a8', side: THREE.BackSide }) });
@@ -341,6 +356,7 @@ export function createGimmicks(D, R, opts = {}) {
       R.setLightDir(dir, snap || first);
       D.bench.setLamp(dir);
     }
+    if (discs.length) links = allDiscLinks(area, gs);
     if (shade) {
       const set = shadowSet(area, gs);
       const key = [...set].sort().join(',');
@@ -486,6 +502,39 @@ export function createGimmicks(D, R, opts = {}) {
       setM(mPend, i, tmp, pi.alongX ? 0 : Math.PI / 2, pi.theta);
     });
     // 影
+    if (mLinkBar) {
+      glowMat.opacity = 0.6 + 0.25 * Math.sin(clock * 3);
+      const ready = !busy();
+      let n = 0;
+      if (ready) for (const lk of links) {
+        const [dx, dz] = DIRV[lk.dir];
+        const y = D.floorY(0, lk.x, lk.z) + 0.03;
+        tmp.set(lk.x, y, lk.z);
+        _s.set(dx ? 1 : 0.22, 1, dz ? 1 : 0.22);
+        _m.compose(tmp, _q.identity(), _s); mLinkBar.setMatrixAt(n, _m);
+        // 矢印は橋の上を台へ向かって流れる
+        const f = (clock * 0.8) % 1;
+        tmp.set(lk.x + dx * (0.4 - f * 0.8), y + 0.01, lk.z + dz * (0.4 - f * 0.8));
+        setM(mLinkArrow, n, tmp, Math.atan2(dx, dz));
+        n++;
+      }
+      for (; n < mLinkBar.count; n++) { hide(mLinkBar, n); hide(mLinkArrow, n); }
+    }
+    if (mPrev) {
+      let n = 0;
+      const pv = ctx.preview ?? preview;
+      const d = pv && discs.find((q) => q.id === pv.disc);
+      if (d && !busy()) {
+        prevMat.opacity = 0.55 + 0.4 * Math.sin(clock * 6);
+        const y = D.floorY(d.l, d.cx, d.cz) + 0.35;
+        for (const dir of pv.next) {
+          const [dx, dz] = DIRV[dir];
+          tmp.set(d.cx + dx * (d.r + 0.3), y, d.cz + dz * (d.r + 0.3));
+          setM(mPrev, n++, tmp, Math.atan2(-dx, -dz), 0, 0, 1.6);
+        }
+      }
+      for (; n < 4; n++) hide(mPrev, n);
+    }
     if (shade) {
       const k = 1 - Math.exp(-dt * 6);
       for (const e of shade.all.values()) {
@@ -540,6 +589,7 @@ export function createGimmicks(D, R, opts = {}) {
     root, sync, update, busy, worldPos,
     discAngle: (id) => D.chunkOf(id)?.pivot.rotation.y ?? 0,
     ringAngle: (id) => D.chunkOf(id)?.pivot.rotation.y ?? 0,
+    setPreview(p) { preview = p; },   // field.handlePreview() の結果(null で消す)
     setChest(id, open) { const st = chestOpen.get(id) || { a: 0, t: 0 }; st.t = open ? 1 : 0; chestOpen.set(id, st); },
     meshes: insts,
   };

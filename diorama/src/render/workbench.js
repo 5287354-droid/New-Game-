@@ -200,5 +200,11 @@ export function buildWorkbench(root, W, D, { round = false, lightDir } = {}) {
   }
   setLamp(lightDir || new THREE.Vector3(-0.62, 1, -0.42).normalize());
 
-  return { group: g, base, setLamp, lampHead: head };
+  // カメラの前をふさぎうる物(監査 H3)。view が毎フレーム、カメラと主人公のあいだに入ったら隠す
+  const occluders = [
+    { obj: giants, center: new THREE.Vector3(px, y0 + 10, pz), r: 9 },
+    { obj: giants, center: new THREE.Vector3(jx + 0.5, y0 + 2.5, jz + 3), r: 6 },
+    { obj: head, r: 7.5 }, { obj: arm1, r: 2 }, { obj: arm2, r: 2 }, { obj: joint, r: 2 },
+  ];
+  return { group: g, base, setLamp, lampHead: head, occluders };
 }

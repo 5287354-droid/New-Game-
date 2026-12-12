@@ -19,6 +19,8 @@ import { createGimmicks } from './gimmicks.js';
 import { createActors } from './actors.js';
 import { createBattleStage } from './battlestage.js';
 import * as grid from '../core/grid.js';
+import { mountViewer, setViewerForge, playBreedAssembly } from './viewer.js';
+import { createWorkbenchScene } from './workbenchscene.js';
 
 const DIR_V = [[1, 0], [0, 1], [-1, 0], [0, -1]];            // field の dir(0 東 / 1 南 / 2 西 / 3 北)
 const yawOfDir = (d) => Math.atan2(DIR_V[d][0], DIR_V[d][1]);
@@ -41,13 +43,15 @@ export function createView({ canvas, forge = null, quality } = {}) {
   function resize(w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight) { W = w; H = h; R.resize(w, h); cam.setAspect(w / h); }
   resize();
   if (quality) R.setQuality(quality);
+  setViewerForge(forge);
+  let WB = null;   // 作業台の画面(はじめて使うときに作る)
 
   let S = null;           // 今のエリアの一式
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e0a526', transparent: true, opacity: 0.85, depthWrite: false }));
   R.scene.add(ring);
 
   // ---- エリア ----
-  function setArea(area, { gs, player = [0, 0, 0], dir = 1, puppets = [], objects } = {}) {
+  function setArea(area, { gs, player = [0, 0, 0], dir = 1, puppets = [], objects, flags = {} } = {}) {
     if (S) {
       for (const o of [S.D.root, S.stage.group, S.A.player, S.A.batch?.mesh, ...S.B.list.map((r) => r.mesh)]) if (o) disposeTree(o);
     }
@@ -71,6 +75,16 @@ export function createView({ canvas, forge = null, quality } = {}) {
     R.setMood(area.id);
     for (const pu of puppets) addPuppet(pu);
     for (const o of objects || area.objects) if (o.type === 'npc' && o.model) addNpc(o);
+    // ぬしの姿: 台座の上に forge の魔物を大きめに立たせる(監査 H6)。倒したあと(flags[o.flag])は台座だけ
+    S.bosses = new Map();
+    for (const o of area.objects) {
+      if (o.type !== 'boss' || !o.species || flags[o.flag]) continue;
+      const pos = cellPos([o.l, o.x, o.z]); pos.y += 0.2;
+      const bid = S.A.spawn(o.species, { pos, yaw: 0, boss: true, s: 0.95 });
+      S.bosses.set(o.id, { bid, pos, yaw: 0, l: o.l, x: o.x, z: o.z, tw: null });
+    }
+    const L0 = area.levels[0];
+    cam.setBounds({ x0: 0, x1: L0.w - 1, z0: 0, z1: L0.d - 1 });
     cam.follow(S.p.pos); cam.snap();
     return S;
   }
@@ -93,7 +107,9 @@ export function createView({ canvas, forge = null, quality } = {}) {
   function tween(obj, from, to, ms, hop = 0.09) { obj.tw = { a: cellPos(from), b: cellPos(to), t: 0, dur: Math.max(1, ms) / 1000, hop }; }
 
   // ---- field の出来事 ----
+  let lastField = null;
   function events(evs = [], field) {
+    if (field) lastField = field;
     if (!S || !evs.length) return;
     let gsChanged = false;
     for (const e of evs) {
@@ -149,8 +165,13 @@ export function createView({ canvas, forge = null, quality } = {}) {
     return { hop, da: q.rideDa || 0 };
   }
   function frame(dtMs = 16, { beat } = {}) {
-    if (!S) return;
     const dt = Math.min(0.05, dtMs / 1000);
+    if (WB && WB.active) {   // 作業台の画面
+      const o = WB.frame(dt, W / H);
+      R.render(o.camera, { scene: o.scene, focusY: THREE.MathUtils.clamp(o.focusY, 0.25, 0.75), shadowRadius: 22 });
+      return;
+    }
+    if (!S) return;
     const p = S.p;
     S.G.update(dt, { player: p, beat });
     // 主人公
@@ -179,16 +200,121 @@ export function createView({ canvas, forge = null, quality } = {}) {
     }
     S.A.update(dt);
     S.stage.update(dt);
+    S.G.setPreview(!S.stage.active && lastField?.handlePreview ? lastField.handlePreview() : null);
+    stepStarters(dt);
+    stepEffects(dt);
     // カメラ
     const ps = { l: p.l, x: p.x, z: p.z, pos: p.pos };
-    let shadowRadius = 22;
-    if (S.stage.active) { const g = S.stage.cameraGoal(); cam.follow(g.target); cam.setZoom(g.zoom); shadowRadius = g.shadowRadius; }
-    else { cam.follow(p.pos); cam.setZoom(S.B.update(dt, ps, cam.camera)); }
+    let shadowRadius = 22, focus = p.pos;
+    const L0 = S.area.levels[0];
+    if (S.stage.active) {
+      const g = S.stage.cameraGoal(cam); cam.follow(g.target); cam.setZoom(g.zoom); cam.setPitch(g.pitch); cam.setBounds(null);
+      shadowRadius = g.shadowRadius; focus = g.target;
+      S.B.update(dt, ps, cam.camera);
+    } else if (starters) {
+      cam.follow(starters.center); cam.setZoom(0.5); cam.setPitch(44); cam.setBounds(null); focus = starters.center;
+      S.B.update(dt, ps, cam.camera);
+    } else {
+      cam.setPitch(52); cam.setBounds({ x0: 0, x1: L0.w - 1, z0: 0, z1: L0.d - 1 });
+      cam.follow(p.pos); cam.setZoom(S.B.update(dt, ps, cam.camera));
+    }
+    if (shake > 0) { shake = Math.max(0, shake - dt); }
     cam.update(dt);
+    if (shake > 0) { cam.camera.position.x += (Math.random() - 0.5) * shake * 0.6; cam.camera.position.y += (Math.random() - 0.5) * shake * 0.6; }
+    hideOccluders(focus);
     S.cutaway.update(dt, p.pos, cam.camera, S.B.forced);
-    const focus = S.stage.active ? S.stage.cameraGoal().target : p.pos;
     ndc.copy(focus); ndc.y += 0.35; ndc.project(cam.camera);
     R.render(cam.camera, { focusY: THREE.MathUtils.clamp((ndc.y + 1) / 2, 0.2, 0.8), target: focus, shadowRadius });
+  }
+
+  // ---- カメラの前をふさぐ巨大な道具を隠す(監査 H3) ----
+  const _c = new THREE.Vector3(), _seg = new THREE.Vector3(), _q = new THREE.Vector3();
+  function hideOccluders(focus) {
+    const occ = S.D.bench.occluders || [];
+    const hidden = new Set();
+    const C = cam.camera.position;
+    _seg.subVectors(focus, C);
+    const L2 = _seg.lengthSq();
+    for (const o of occ) {
+      if (o.center) _c.copy(o.center); else o.obj.getWorldPosition(_c);
+      // 視線(カメラ → 主人公)にいちばん近い点との距離
+      const t = THREE.MathUtils.clamp(_q.subVectors(_c, C).dot(_seg) / L2, 0, 1);
+      const dist = _q.copy(C).addScaledVector(_seg, t).distanceTo(_c);
+      const near = _c.distanceTo(C) < o.r + 4;
+      // 画面に入っていて、カメラに主人公より近く、視線に近い
+      const inFront = t > 0.02 && t < 0.98 && dist < o.r + 3.5;
+      if (near || inFront) hidden.add(o.obj);
+      else if (!hidden.has(o.obj)) { _q.copy(_c).project(cam.camera); if (Math.abs(_q.x) < 1.3 && Math.abs(_q.y) < 1.3 && _q.z < 1 && _c.distanceTo(C) < C.distanceTo(focus) * 0.75) hidden.add(o.obj); }
+    }
+    for (const o of occ) o.obj.visible = !hidden.has(o.obj);
+  }
+
+  // ---- 最初の3体(監査 H5): 主人公の前に小さな丸台を3つ並べ、魔物がくるりと回る ----
+  let starters = null, shake = 0;
+  function geoOfMon(mon) {
+    const osagari = {};
+    for (const sl of ['head', 'back', 'tail']) { const q = mon.parts?.[sl]; if (q && q.from) osagari[sl] = { from: q.from, star: q.star, ...(q.shiny ? { shinyFrom: q.from } : {}) }; }
+    return forge.build({ species: mon.sp || mon.species, shiny: !!mon.shiny, osagari });
+  }
+  function showStarters(mons = []) {
+    hideStarters();
+    if (!S || !forge) return Promise.resolve();
+    const g = new THREE.Group(); g.name = 'starters';
+    const toCam = new THREE.Vector2(cam.camera.position.x - S.p.pos.x, cam.camera.position.z - S.p.pos.z).normalize();
+    const right = new THREE.Vector2(toCam.y, -toCam.x);
+    const base = S.p.pos.clone().add(new THREE.Vector3(toCam.x * 1.6, 0, toCam.y * 1.6));
+    const plateGeo = new THREE.CylinderGeometry(0.55, 0.6, 0.3, 32).translate(0, 0.15, 0);
+    const plateMat = new THREE.MeshStandardMaterial({ color: '#6e655a', roughness: 0.9 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#b8873a', roughness: 0.35, metalness: 0.6 });
+    const items = mons.slice(0, 3).map((mon, i) => {
+      const k = i - (Math.min(3, mons.length) - 1) / 2;
+      const pos = base.clone().add(new THREE.Vector3(right.x * k * 1.5, 0, right.y * k * 1.5));
+      const holder = new THREE.Group(); holder.position.copy(pos); g.add(holder);
+      const plate = new THREE.Mesh(plateGeo, plateMat); plate.castShadow = plate.receiveShadow = true;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 6, 32).rotateX(Math.PI / 2).translate(0, 0.3, 0), rimMat);
+      const m = new THREE.Mesh(geoOfMon(mon), forge.material()); m.castShadow = true; m.position.y = 0.3; m.scale.setScalar(0.85);
+      holder.add(plate, rim, m);
+      return { holder, m, t: -i * 0.15 };
+    });
+    R.scene.add(g);
+    starters = { g, items, center: base.clone().setY(base.y + 0.6), t: 0 };
+    return new Promise((res) => (starters.done = res));
+  }
+  function hideStarters() {
+    if (!starters) return;
+    starters.g.traverse((o) => { if (o.isMesh && o.geometry.attributes.aMat) o.geometry.dispose(); });
+    R.scene.remove(starters.g); starters = null;
+  }
+  function stepStarters(dt) {
+    if (!starters) return;
+    starters.t += dt;
+    for (const it of starters.items) {
+      it.t += dt;
+      const k = THREE.MathUtils.clamp(it.t / 0.6, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      it.holder.position.y = starters.center.y - 0.6 - (1 - e) * 0.8;
+      it.holder.scale.setScalar(Math.max(0.001, e));
+      it.m.rotation.y += dt * 1.6;
+    }
+    if (starters.done && starters.t > 1.1) { starters.done(); starters.done = null; }
+  }
+
+  // ---- 鐘の波(エンディングの bell) ----
+  const effects = [];
+  function stepEffects(dt) {
+    for (const e of effects) { e.t += dt; e.fn(e.t); }
+    for (let i = effects.length - 1; i >= 0; i--) if (effects[i].t >= effects[i].dur) { effects[i].end?.(); effects.splice(i, 1); }
+  }
+  function bell() {
+    if (!S) return Promise.resolve();
+    shake = 0.5;
+    const tower = S.area.objects.find((o) => o.type === 'clockface') || null;
+    const at = tower ? cellPos([tower.l, tower.x, tower.z]) : S.p.pos.clone();
+    const mat = new THREE.MeshBasicMaterial({ color: S.area.accent || '#e0a526', transparent: true, depthWrite: false });
+    const rings = [0, 0.45, 0.9].map(() => { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 64).rotateX(Math.PI / 2), mat.clone()); r.position.copy(at).setY(at.y + 0.3); R.scene.add(r); return r; });
+    return new Promise((res) => effects.push({ t: 0, dur: 3.0, fn: (t) => {
+      rings.forEach((r, i) => { const k = THREE.MathUtils.clamp((t - i * 0.45) / 1.6, 0, 1); r.scale.setScalar(0.5 + k * 9); r.material.opacity = (1 - k) * 0.9; r.visible = k > 0 && k < 1; });
+      if (S.G) S.G.spinClock?.(t);
+    }, end: () => { rings.forEach((r) => { R.scene.remove(r); r.geometry.dispose(); r.material.dispose(); }); res(); } }));
   }
 
   // ---- 画面とマス ----
@@ -230,6 +356,19 @@ export function createView({ canvas, forge = null, quality } = {}) {
     playerScreen: () => screenOf(_v.copy(S.p.pos).setY(S.p.pos.y + 0.8)),
     puppetScreen: (id) => { const q = S.puppets.get(id); return q ? screenOf(S.A.headOf(q.bid)) : null; },
     npcScreen: (id) => { const q = S.npcs.get(id); return q ? screenOf(S.A.headOf(q.bid)) : null; },
+    // ---- 監査第1回の直しのつなぎ目(INTERFACES の末尾) ----
+    mountViewer: (el, mon, o) => mountViewer(el, mon, o),
+    showStarters, hideStarters,
+    showWorkbench(o) { if (!WB) WB = createWorkbenchScene({ canvas, R }); WB.show(o); },
+    hideWorkbench() { WB?.hide(); },
+    async playEnding(step) {
+      if (step === 'bell') { if (WB?.active) WB.hide(); return bell(); }
+      if (!WB) WB = createWorkbenchScene({ canvas, R });
+      if (step === 'lines') return WB.lines();
+      if (step === 'bridge') return WB.bridge();
+      if (step === 'preview') return WB.preview();
+    },
+    playBreedAssembly: (child, parents, el) => playBreedAssembly(child, parents, el),
     // 戦闘の場(createBattleStage の関数をそのまま)。begin で対戦台が主人公の足もとからせり上がる
     battle: {
       async begin() { if (S.A.batch) S.A.batch.mesh.visible = false; await S.stage.rise(S.p.pos.clone(), cam.camera); },
