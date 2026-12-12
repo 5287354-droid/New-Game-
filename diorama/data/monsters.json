@@ -1324,7 +1324,7 @@
    "bst": 130,
    "boss": true,
    "breedOnly": true,
-   "hpMul": 2.8
+   "hpMul": 2.7
   },
   {
    "id": "tokeimori",
@@ -1340,7 +1340,7 @@
    "base": {
     "hp": 64,
     "mp": 40,
-    "atk": 14,
+    "atk": 13,
     "def": 17,
     "spd": 13,
     "int": 10
@@ -1384,10 +1384,10 @@
    "scout": 0,
    "xp": 400,
    "gold": 300,
-   "bst": 158,
+   "bst": 157,
    "boss": true,
    "noScout": true,
-   "hpMul": 3,
+   "hpMul": 2.6,
    "noBreed": true
   }
  ]
