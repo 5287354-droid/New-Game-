@@ -26,9 +26,12 @@
 - [x] engineer: index.html・main.js・PWA・window.__debug・通しプレイの自動テスト
 - [x] 総司令官の確認: 統合ブランチで通しプレイ合格(1157秒、コンソールのエラー0)、node テスト106件合格
 ## Phase 4 検証
-- [ ] auditor: docs/AUDIT.md(仕様 1-2 の完成の条件・観点別の採点)
+- [x] auditor 第1回: 総合 4.0、致命2・重い8(docs/AUDIT.md)
+- [ ] 第1回の直し: 5班に出した途中で中断(wt/*-p4 に途中のコミット)→ docs/HANDOFF.md
+- [ ] auditor 第2回(8.5 以上が納品の条件)
 ## Phase 5 納品
-- [ ] README・REPORT
+- [x] README(diorama/README.md)
+- [ ] REPORT
 
 ## たたき台(総司令官が軍隊方式に切りかえる前に作ったもの。Phase 1 で各班が見直す)
 - tools/blender/build_parts.py → assets/models/parts.glb(胴6 + 20種×3パーツ)
