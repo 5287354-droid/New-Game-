@@ -78,7 +78,7 @@
    "accent": "#c9a227",
    "shiny": "#e8c46a",
    "base": {
-    "hp": 34,
+    "hp": 40,
     "mp": 14,
     "atk": 15,
     "def": 13,
@@ -132,7 +132,7 @@
    "scout": 0.2,
    "xp": 18,
    "gold": 10,
-   "bst": 102
+   "bst": 108
   },
   {
    "id": "perari",
@@ -146,7 +146,7 @@
    "accent": "#d64a3a",
    "shiny": "#a7d3e8",
    "base": {
-    "hp": 34,
+    "hp": 36,
     "mp": 18,
     "atk": 14,
     "def": 12,
@@ -163,16 +163,16 @@
      "papercut"
     ],
     [
+     5,
+     "fold"
+    ],
+    [
      6,
      "papershield"
     ],
     [
      10,
      "heal"
-    ],
-    [
-     12,
-     "fold"
     ],
     [
      23,
@@ -200,7 +200,7 @@
    "scout": 0.2,
    "xp": 18,
    "gold": 9,
-   "bst": 105
+   "bst": 107
   },
   {
    "id": "inky",
@@ -214,12 +214,12 @@
    "accent": "#e8d9b0",
    "shiny": "#5bbf9a",
    "base": {
-    "hp": 32,
+    "hp": 41,
     "mp": 18,
     "atk": 12,
     "def": 12,
     "spd": 13,
-    "int": 15
+    "int": 14
    },
    "learn": [
     [
@@ -231,7 +231,7 @@
      "splash"
     ],
     [
-     6,
+     5,
      "inkshot"
     ],
     [
@@ -269,7 +269,7 @@
    "scout": 0.19,
    "xp": 13,
    "gold": 9,
-   "bst": 102
+   "bst": 110
   },
   {
    "id": "koroishi",
@@ -364,7 +364,7 @@
      "tackle"
     ],
     [
-     1,
+     4,
      "stitch"
     ],
     [
@@ -1324,7 +1324,7 @@
    "bst": 130,
    "boss": true,
    "breedOnly": true,
-   "hpMul": 2.7
+   "hpMul": 2.45
   },
   {
    "id": "tokeimori",
@@ -1387,7 +1387,7 @@
    "bst": 157,
    "boss": true,
    "noScout": true,
-   "hpMul": 2.6,
+   "hpMul": 2.9,
    "noBreed": true
   }
  ]
