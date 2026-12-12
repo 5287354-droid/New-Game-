@@ -212,7 +212,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
       shadowRadius = g.shadowRadius; focus = g.target;
       S.B.update(dt, ps, cam.camera);
     } else if (starters) {
-      cam.follow(starters.center); cam.setZoom(0.5); cam.setPitch(44); cam.setBounds(null); focus = starters.center;
+      cam.follow(starters.focus); cam.setZoom(0.5); cam.setPitch(44); cam.setBounds(null); focus = starters.center;
       S.B.update(dt, ps, cam.camera);
     } else {
       cam.setPitch(52); cam.setBounds({ x0: 0, x1: L0.w - 1, z0: 0, z1: L0.d - 1 });
@@ -277,7 +277,12 @@ export function createView({ canvas, forge = null, quality } = {}) {
       return { holder, m, t: -i * 0.15 };
     });
     R.scene.add(g);
-    starters = { g, items, center: base.clone().setY(base.y + 0.6), t: 0 };
+    // カメラの注視点: 3体が、右の選択肢の窓と下の会話の窓にかぶらないよう、画面の左上寄りに来る所
+    const land = cam.camera.aspect > 1;
+    const focus = base.clone().setY(base.y + 0.6)
+      .add(new THREE.Vector3(right.x, 0, right.y).multiplyScalar(land ? 1.9 : 0))
+      .add(new THREE.Vector3(toCam.x, 0, toCam.y).multiplyScalar(land ? 1.0 : 1.6));
+    starters = { g, items, center: base.clone().setY(base.y + 0.6), focus, t: 0 };
     return new Promise((res) => (starters.done = res));
   }
   function hideStarters() {
