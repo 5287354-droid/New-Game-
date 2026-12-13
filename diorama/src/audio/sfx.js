@@ -269,7 +269,8 @@ export const SFX_TRIM = {
   chest: 0.388, hit: 1.14, hitWeak: 1.23, miss: 3.04, faint: 0.69, heal: 0.52,
   fall: 1.4, door: 1, buy: 0.66, alarm: 1.29,
 };
-const STEP_TRIM = {grass: 1.08, path: 1.5, dirt: 0.97, sand: 1.13, wood: 0.77, board: 0.42, ladder: 1.28, shadow: 2.0, stone: 1.68, rug: 4.96};
+// 足音は BGM(-18 LUFS)より 9dB ほど下の -27 LUFS 前後(R4-L7。以前の -34 は段階3で BGM に埋もれた)
+const STEP_TRIM = {grass: 2.42, path: 4.74, dirt: 3.06, sand: 2.53, wood: 1.72, board: 0.94, ladder: 2.87, shadow: 4.48, stone: 3.76, rug: 15.67};
 
 export const SFX = Object.fromEntries(Object.entries(RAW).map(([name, f]) => [name, (ctx, out, t, opt, env) => {
   const g = ctx.createGain();
