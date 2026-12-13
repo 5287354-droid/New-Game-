@@ -450,6 +450,10 @@ export function createGame({ db, R, base = './' }) {
   async function onBoss(e) {
     A.sfx('alarm');
     await talk(S.BOSS[e.species]?.before || ['……!'], db.sp(e.species).name);
+    // ぬし・ボスの前では仲間が全回復する(道中の野生戦の傷で負けて、お金が半分になるのを防ぐ)
+    for (const uid of g.save.party) healFull(db, g.save.monsters[uid]);
+    A.sfx('heal');
+    await talk([{ note: true, text: S.BOSS_HEAL }]);
     const res = await runBattle({ enemies: bossEnemies(db, e.species, g.rng), boss: e.species });
     if (res === 'win') {
       storyEvent(g.save, e.flag);
