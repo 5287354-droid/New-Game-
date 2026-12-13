@@ -76,6 +76,9 @@ export const BOSS = {
   },
 };
 
+// ぬし・ボスの前の全回復
+export const BOSS_HEAL = '背中のねじが きりりと巻かれて、仲間の キズが ふさがった!(ぬしの前では 全回復)';
+
 export const GOAL = {
   ts_goal: ['つなぎ目が、ほどけかけている……', { note: true, text: 'ピンで留め直した! つみき野のつなぎ目を直した!' }],
 };
