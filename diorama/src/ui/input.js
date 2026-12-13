@@ -43,11 +43,16 @@ export function press(key) {
   if (!L) { fallback && fallback(key); return false; }
   if (L.onKey && L.onKey(key) === true) return true;
   if (key === 'b') { if (L.onBack) { sfx('cancel'); L.onBack(); } return true; }
+  // Esc(menu): メニュー・図鑑・配合は閉じる。ほかの札(セーブの確認・なかま・どうぐ・設定など)は「もどる」と同じ(監査 R4-L8)
+  if (key === 'menu') {
+    if (L.menuCloses && L.onBack) (L.onMenu || L.onBack)();
+    else if (L.onBack && L.menuBack !== false) { sfx('cancel'); L.onBack(); }
+    return true;
+  }
   if (L.noNav) return true;
   const scope = (L.scope && L.scope()) || L.el;
   if (key === 'a') { const c = cur(scope); if (c) c.click(); return true; }
   if (['up', 'down', 'left', 'right'].includes(key)) { move(scope, key); return true; }
-  if (key === 'menu' && L.onBack && L.menuCloses) { (L.onMenu || L.onBack)(); }
   return true;
 }
 

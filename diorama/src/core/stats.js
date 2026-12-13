@@ -170,6 +170,24 @@ export function catchUpSkills(db, mon) {
   return added;
 }
 
+// 今の Lv までに覚えるはずなのに、枠が4つ埋まっていて覚えそこねたわざ(監査 R4-L1)。
+// mon.passed に入っている(「おぼえない」を選んだ)わざは出さない
+export function missedSkills(db, mon) {
+  const out = [];
+  for (const [l, k] of db.sp(mon.sp).learn) {
+    if (l > mon.lv || mon.skills.includes(k) || (mon.passed || []).includes(k) || out.includes(k)) continue;
+    out.push(k);
+  }
+  return out;
+}
+
+// HP・MP を今の最大でおさえる(種族の数値を下げたあと、前の版のセーブで「94/83」と出ないように。監査 R4-L4)
+export function clampVitals(db, mon) {
+  const st = calcStats(db, mon);
+  if (mon.hp > st.hp) mon.hp = st.hp;
+  if (mon.mp > st.mp) mon.mp = st.mp;
+}
+
 // 経験値の倍率(生まれたての子)
 export function xpMulOf(mon) { return mon.born === 'breed' && mon.lv < 10 ? FRESH_XP_MUL : 1; }
 

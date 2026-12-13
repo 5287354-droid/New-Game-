@@ -65,7 +65,7 @@ export function openNameEntry(d) {
       btn('キーボード', () => { input.value = name.join(''); input.focus(); }, '', { sound: 'cursor' })),
     input, tabs, grid,
     h('div', { class: 'ui-btnrow', style: { marginTop: '8px' } }, btn('けす', () => del(), '', { sound: 'cancel' }), okBtn));
-  const ui = openLayer(panel, { scrim: true, onBack: () => del(), scope: () => panel });
+  const ui = openLayer(panel, { scrim: true, onBack: () => del(), menuBack: false, scope: () => panel });
   input.addEventListener('input', () => { name = [...input.value].slice(0, max); renderBoxes(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { input.blur(); done(); } });
 

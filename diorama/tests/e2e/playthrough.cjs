@@ -45,6 +45,31 @@ const SAVE_FILE = path.join(require('os').tmpdir(), 'diorama_clear_save.json');
 })().catch((e) => { console.error('失敗:', e.message); for (const x of errors) console.log('  ' + x); process.exit(1); });
 
 // 負けたら育ててもう一度(ふつうの遊び手と同じ)。fn は playPlan など。育てる Lv を1ずつ上げる
+// 本物のメニューの5項目を、ひとつずつ開いて Esc で閉じる(監査 R4-L2)。tap=true は縦のタッチ(≡ と項目をタップ)
+async function menuItems(page, tag, tap) {
+  const layers = () => page.evaluate(() => document.querySelectorAll('.ui-layer').length);
+  for (const [name, sel] of [['なかま', '.ui-sheet'], ['どうぐ', '.ui-sheet'], ['図鑑', '.ui-dex'], ['設定', '.ui-sheet'], ['セーブ', '.ui-inn']]) {
+    if (tap) await page.tap('.ui-pad__menu').catch(() => {}); else await page.keyboard.press('Escape');
+    const open = await page.waitForSelector('.ui-menu', { timeout: 10000 }).then(() => true).catch(() => false);
+    expect(open, `${tag}: メニューが開く(${name} の前)`);
+    if (!open) continue;
+    await page.waitForTimeout(400);
+    const n0 = await layers();
+    const item = page.locator('.ui-menu .ui-part', { hasText: name }).first();
+    if (tap) await item.tap(); else await item.click();
+    const shown = await page.waitForSelector(sel, { timeout: 10000 }).then(() => true).catch(() => false);
+    expect(shown, `${tag}: メニューの「${name}」が開く`);
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(sel, { state: 'detached', timeout: 10000 }).catch(() => {});
+    await page.waitForFunction((n) => document.querySelectorAll('.ui-layer').length <= n, n0, { timeout: 10000 }).catch(() => {});
+    expect((await layers()) <= n0 && !(await page.$(sel)), `${tag}: 「${name}」が Esc で閉じる`);
+    if (await page.$('.ui-menu')) await page.keyboard.press('Escape');   // 図鑑はメニューを閉じてから開くので、もどる先がない
+    const closed = await page.waitForSelector('.ui-menu', { state: 'detached', timeout: 10000 }).then(() => true).catch(() => false);
+    expect(closed, `${tag}: メニューが Esc で閉じる(${name} のあと)`);
+  }
+}
+
 async function tryUntil(page, label, area, minLv, fn, tries = 5) {
   for (let k = 0; k < tries; k++) {
     const r = await fn().then((x) => ({ ok: true, x })).catch((e) => ({ ok: false, e: e.message }));
@@ -187,6 +212,7 @@ async function landscape(browser) {
   await page.keyboard.press('Escape');
   const dexClosed = await page.waitForSelector('.ui-dex', { state: 'detached', timeout: 10000 }).then(() => true).catch(() => false);
   expect(dexClosed, 'Esc で図鑑が閉じる');
+  await menuItems(page, '横', false);
   say('記録', JSON.stringify(await D(page, () => { const st = window.__debug.state(); return { stats: st.stats, gold: st.gold, party: window.__debug.status().party }; })));
   fs.writeFileSync(SAVE_FILE, await D(page, () => localStorage.getItem('diorama.save.v1')));
   await page.close();
@@ -231,9 +257,10 @@ async function portrait(browser) {
   // ≡ をタップしてメニュー(監査 C2 の場面。開かなければ報告)
   await D(p2, () => window.__debug.auto(false));
   await p2.tap('.ui-pad__menu').catch(() => {});
-  const menuOpen = await p2.waitForSelector('.ui-menu', { timeout: 3000 }).then(() => true).catch(() => false);
+  const menuOpen = await p2.waitForSelector('.ui-menu', { timeout: 10000 }).then(() => true).catch(() => false);
   expect(menuOpen, '縦: ≡ をタップしてメニューが開く(監査 C2)');
-  if (menuOpen) { await shot(p2, 'menu_port'); await p2.tap('.ui-menu .ui-close, .ui-scrim').catch(() => {}); await p2.keyboard.press('Escape'); }
+  if (menuOpen) { await shot(p2, 'menu_port'); await p2.keyboard.press('Escape'); await p2.waitForSelector('.ui-menu', { state: 'detached', timeout: 10000 }).catch(() => {}); }
+  await menuItems(p2, '縦', true);
   await D(p2, () => window.__debug.auto(true, { speed: 8 }));
   await D(p2, () => window.__debug.waitIdle(60000).catch(() => 0));
   await D(p2, () => { window.__debug.choices([1]); return window.__debug.talkTo('master'); });
