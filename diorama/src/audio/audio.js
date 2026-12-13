@@ -16,7 +16,7 @@ import { beatInfo, cycle, rng } from './theory.js';
 export { SONG_NAMES, JINGLE_NAMES, SFX_NAMES, GROUND, STEP_GROUNDS, songInfo, cycle };
 
 // 5段階(0=消音 … 4=最大)。耳の感じ方に合わせた曲線
-export const LEVEL_GAINS = [0, 0.16, 0.36, 0.64, 1];
+export const LEVEL_GAINS = [0, 0.22, 0.42, 0.68, 1];
 export const DEFAULT_LEVELS = { bgm: 3, se: 3 };
 const STORE = 'diorama.audio.v1';
 
@@ -43,6 +43,16 @@ function impulse(ctx, secs, decay, seed) {
   return buf;
 }
 
+export const CLIP_KNEE = 0.6, CLIP_CEIL = 0.88; // 0.88 = -1.11dBFS
+export function softClipCurve(n = 2049) {
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+    c[i] = Math.sign(x) * (a <= CLIP_KNEE ? a : CLIP_KNEE + (CLIP_CEIL - CLIP_KNEE) * Math.tanh((a - CLIP_KNEE) / (CLIP_CEIL - CLIP_KNEE)));
+  }
+  return c;
+}
+
 export function buildGraph(ctx, levels = DEFAULT_LEVELS) {
   const g = {};
   g.comp = ctx.createDynamicsCompressor();
@@ -57,8 +67,12 @@ export function buildGraph(ctx, levels = DEFAULT_LEVELS) {
   g.limit.ratio.value = 20;
   g.limit.attack.value = 0.002;
   g.limit.release.value = 0.1;
+  // 最後の安全弁: リミッターは瞬間のピークを通すので、-1.1dBFS を超えないやわらかいクリップを通す(0.6 までは素通し)
+  g.clip = ctx.createWaveShaper();
+  g.clip.curve = softClipCurve();
+  g.clip.oversample = '2x';
   g.master = ctx.createGain();
-  g.master.connect(g.comp).connect(g.limit).connect(ctx.destination);
+  g.master.connect(g.comp).connect(g.limit).connect(g.clip).connect(ctx.destination);
 
   g.duck = ctx.createGain();
   g.duck.connect(g.master);
@@ -446,6 +460,19 @@ export async function renderSfx(name, opt = {}, { secs = 2.5, sampleRate = 44100
   const ctx = new OAC(2, Math.ceil(secs * sampleRate), sampleRate);
   const g = buildGraph(ctx, levels);
   SFX[name](ctx, g.se, 0.02, { seed: 0.5, ...opt }, { rev: g.seRevIn });
+  return ctx.startRendering();
+}
+
+// 曲に効果音・ジングルを重ねて書き出す(いちばん大きくなる重なりで割れないかを測る)。
+// over: [{ name, at(秒), opt }]。ジングルは BGM を下げずにそのまま重ねる(最悪の場合)
+export async function renderMix(song, over = [], { secs = 10, sampleRate = 44100, levels = { bgm: 4, se: 4 }, OAC = globalThis.OfflineAudioContext } = {}) {
+  const ctx = new OAC(2, Math.ceil(secs * sampleRate), sampleRate);
+  const g = buildGraph(ctx, levels);
+  new Player(ctx, song, 0.02, { out: g.bgm, revIn: g.bgmRevIn }).schedule(secs + 1);
+  for (const o of over) {
+    if (JINGLE_NAMES.includes(o.name)) new Player(ctx, o.name, 0.02 + o.at, { out: g.jin, revIn: g.jinRevIn }).schedule(secs + 1);
+    else SFX[o.name](ctx, g.se, 0.02 + o.at, { seed: 0.5, ...(o.opt || {}) }, { rev: g.seRevIn });
+  }
   return ctx.startRendering();
 }
 

@@ -191,3 +191,58 @@ test('測った音量(tools/audio/levels.json): 曲の RMS の幅 1.5dB 以内�
   for (const s of [...songs, ...Object.values(j.jingles), ...Object.values(j.sfx)]) assert.ok(s.peak < -1, 'ピーク ' + s.peak);
   for (const s of songs) assert.ok(s.seamOk, s.label + ' の継ぎ目');
 });
+
+// ---- 数値の検査(tools/audio/inspect.mjs が書いた docs/sound/report.json を基準にする。音を変えたら inspect.mjs を回して更新) ----
+const REP = JSON.parse(fs.readFileSync(new URL('../docs/sound/report.json', import.meta.url), 'utf8'));
+
+test('数値: 書き出しの表が全曲・全ジングル・全効果音をふくむ', () => {
+  assert.deepEqual(Object.keys(REP.songs).sort(), [...SONG_NAMES].sort());
+  assert.deepEqual(Object.keys(REP.jingles).sort(), [...JINGLE_NAMES].sort());
+  for (const n of SFX_NAMES) assert.ok(n === 'step' ? STEP_GROUNDS.every((g) => REP.sfx['step:' + g]) : REP.sfx[n], '効果音の測定がない: ' + n);
+});
+
+test('数値: 音割れなし(単独も、最悪の重なりも -1dBFS 以下)', () => {
+  for (const g of ['songs', 'jingles', 'sfx']) for (const [n, r] of Object.entries(REP[g])) assert.ok(r.peak <= -1, `${n} のピーク ${r.peak}`);
+  for (const [n, r] of Object.entries(REP.mix)) assert.ok(r.peak <= -1, `${n} の重なりのピーク ${r.peak}`);
+  for (const r of Object.values(REP.levels)) for (const k of ['songPeak', 'sfxPeak']) for (const v of Object.values(r[k])) assert.ok(v <= -1);
+});
+
+test('数値: 曲どうしの音量差 ±3dB 以内(LUFS)・ジングルは BGM より少し大きいだけ', () => {
+  const lu = Object.values(REP.songs).map((r) => r.lufs), mid = (Math.max(...lu) + Math.min(...lu)) / 2;
+  for (const v of lu) assert.ok(Math.abs(v - mid) <= 3, `LUFS ${v}`);
+  for (const [n, r] of Object.entries(REP.jingles)) assert.ok(r.lufs - mid >= 0 && r.lufs - mid <= 4, `${n} LUFS ${r.lufs}`);
+});
+
+test('数値: 効果音は BGM に埋もれず、BGM より大きすぎない', () => {
+  for (const [n, r] of Object.entries(REP.sfx)) {
+    assert.ok(r.lufs <= -19, `${n} がうるさい ${r.lufs}`);
+    assert.ok(r.lufs >= (n.startsWith('step') ? -36 : -34), `${n} が小さい ${r.lufs}`);
+  }
+});
+
+test('数値: 継ぎ目にクリックも無音もなく、段差は 18dB 未満', () => {
+  for (const [n, r] of Object.entries(REP.songs)) {
+    assert.ok(r.click < 0, `${n} の継ぎ目のクリック ${r.click}`);
+    assert.ok(r.seamDrop < 18 && r.seamStep < 18, `${n} の継ぎ目の段差`);
+    assert.equal(r.silence.longest, 0, `${n} に無音`);
+  }
+  for (const [n, r] of Object.entries(REP.sfx)) assert.ok(!r.silence.all, `${n} が無音`);
+  for (const [n, r] of Object.entries(REP.jingles)) assert.ok(r.silence.lead <= 0.3, `${n} の出だしが遅い`);
+});
+
+test('数値: 音量5段階 — 段階1でも聞こえ、段階4で割れず、0 は消音', () => {
+  const L = REP.levels;
+  for (const v of Object.values(L[0].songRms)) assert.ok(v < -100);
+  for (const v of Object.values(L[1].songRms)) assert.ok(v >= -40, `BGM 段階1 ${v}`);
+  for (const k of ['cursor', 'ok', 'hit']) assert.ok(L[1].sfxRms[k] >= -50, `SE 段階1 ${k}`);
+  for (let i = 2; i <= 4; i++) for (const n of Object.keys(L[i].songRms)) assert.ok(L[i].songRms[n] > L[i - 1].songRms[n] + 2, '段階が単調でない');
+});
+
+test('ソフトクリップ: 0.6 までは素通し、どこまで大きくても -1dBFS 以下', () => {
+  const c = audio.softClipCurve(), n = c.length;
+  assert.equal(c[(n - 1) / 2], 0);
+  const at = (x) => c[Math.round(((x + 1) / 2) * (n - 1))];
+  assert.ok(Math.abs(at(0.5) - 0.5) < 1e-3);
+  assert.ok(Math.max(...c) <= 10 ** (-1 / 20));
+  for (let i = 1; i < n; i++) assert.ok(c[i] >= c[i - 1], '単調');
+});

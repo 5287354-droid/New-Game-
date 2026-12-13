@@ -12,10 +12,11 @@
 | `src/audio/songs.js` | 主題・曲10・ジングル4・音量の補正 `SONG_TRIM` |
 | `src/audio/sfx.js` | 効果音23(足音は地面10種)・音量の補正 `SFX_TRIM` |
 | `tools/audio/listen.html` | 試聴ページ(全曲・全ジングル・全効果音・足音・音量・拍と振り子の表示・その場で測る) |
+| `tools/audio/inspect.mjs` | 全曲・全ジングル・全効果音の数値検査(ピーク・RMS・LUFS・継ぎ目のクリック・無音・重なり・音量5段階)。`docs/sound/` に表(report.md)・SVG・WAV を書く |
 | `tools/audio/levels.mjs` | 書き出して測る(Playwright、ポート 8105)。`--apply` で `SONG_TRIM` を書きかえる |
 | `tools/audio/live_check.mjs` | 本物の AudioContext でエンジンを一通り動かす |
 | `tools/audio/fake_context.mjs` | テスト用のにせ AudioContext(WebAudio の約束を破ると例外) |
-| `tests/audio.test.mjs` | node のテスト13本 |
+| `tests/audio.test.mjs` | node のテスト20本(数値の検査は docs/sound/report.json を基準にする) |
 
 ## 主題「ネジマキのうた」
 
@@ -120,3 +121,23 @@ node tools/audio/levels.mjs               # 書き出して測る(約3分)→ to
 node tools/audio/live_check.mjs           # 本物の AudioContext で一通り
 python3 -m http.server 8105 --directory diorama   # → http://localhost:8105/tools/audio/listen.html
 ```
+
+## 2026-12 数値の検査
+
+耳で確かめられないので、`node tools/audio/inspect.mjs`(Playwright、15分前後)で全部を OfflineAudioContext に書き出して測った。結果は `docs/sound/report.md`(表)・`report.json`・`waveforms.svg`(曲とジングルの波形と音量)・`levels.svg`(全音の RMS とピーク)・`wav/`(モノ 22.05kHz、計3.2MB。曲は継ぎ目の前後4拍ずつ)。直す前の表は `docs/sound/before/report.md`。
+
+測るもの: 標本ピーク・RMS・LUFS 近似(K 特性 + ゲート)・継ぎ目のクリック(継ぎ目の ±5ms の最大の隣り合う差が、前後1拍のほかの最大の差より小さいか)・継ぎ目前後100msの段差・50ms 窓で -60dB 未満の無音・「曲 + 打撃・宝箱・ぬしの合図・倒れる・ギア・勝利ジングルを 0.2 秒に同時」の最悪の重なり・音量 0〜4 の各段階。
+
+見つかったことと直したこと(前 → 後)
+
+| 問題 | 前 | 後 |
+|---|---|---|
+| 最悪の重なりのピーク(リミッターは瞬間を通す) | -0.1 〜 -0.3 dBFS(割れる) | -1.3 〜 -1.4 dBFS。出力の手前にやわらかいクリップ(WaveShaper、0.6 までは素通し、天井 0.88 = -1.1dBFS、2倍オーバーサンプル)を足した |
+| ジングルが BGM より大きい(LUFS) | -11.6 〜 -14.7(BGM は -17.7 〜 -18.8。+4〜7dB) | -15.5 〜 -15.9(+3dB。ジングル中は BGM が下がる) |
+| 宝箱・屋根・金継ぎが BGM より大きい(LUFS) | -16.2 / -17.9 / -18.0 | -19.7 / -19.9 / -20.0 |
+| 足音が BGM に埋もれる(LUFS の差) | -32.7 〜 -40.3(rug が最も小さい) | 全10種 -34 前後にそろえた |
+| 音量段階1が小さすぎる | BGM -37 / UI の cursor -48 / rug -52 dBFS(RMS) | 0.16 → 0.22(段階 0 / 0.22 / 0.42 / 0.68 / 1)。BGM -34 / cursor -45 / rug -45 |
+
+問題なしと確かめたもの: 曲どうしの音量差(LUFS の幅 1.1dB、RMS の幅 0.0dB。±3dB 以内)・継ぎ目のクリック(全曲、周りの最大の差より 10dB 以上小さい)・無音(曲に 50ms 以上の無音はない)・段階 4 で割れない(曲・効果音ともピーク -6.5 dBFS 以下、重なっても -1.3 以下)・段階 0 は完全な消音。継ぎ目前後100msの段差が最大の tower(15.5dB)は、フレーズの終わりの休みから次の頭が入る、音楽としての間。
+
+テスト: `tests/audio.test.mjs` に数値のテスト7本(`docs/sound/report.json` を読む)。音を変えたら inspect.mjs を回して表を更新する。

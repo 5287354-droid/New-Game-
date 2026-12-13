@@ -251,7 +251,7 @@ const JINGLE_DEFS = {
 // 曲ごとの音量の補正(tools/audio/levels.mjs で測って、RMS がそろうように決めた値)
 export const SONG_TRIM = {
   village: 0.779, tsumiki: 0.996, forest: 0.735, tower: 1.203, battle: 0.739, nushi: 0.479, boss: 0.816, title: 0.927, workbench: 1.058, ending: 0.924,
-  victory: 1.13, scout: 1.258, breed: 1.6, levelup: 1.845,
+  victory: 0.973, scout: 0.954, breed: 0.964, levelup: 1.416,
 };
 
 export const SONG_NAMES = Object.keys(SONG_DEFS);

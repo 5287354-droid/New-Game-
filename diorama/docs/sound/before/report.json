@@ -1,0 +1,778 @@
+{
+ "date": "2026-12-13",
+ "songs": {
+  "village": {
+   "label": "ネジマキ村",
+   "bpm": 92,
+   "loopSecs": 41.74,
+   "peak": -7.32,
+   "rms": -21,
+   "lufs": -18.4,
+   "hi": -31.1,
+   "seamDrop": 5.6,
+   "click": -10,
+   "clickAbs": -41,
+   "seamStep": 6.3,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "tsumiki": {
+   "label": "つみき野",
+   "bpm": 116,
+   "loopSecs": 33.1,
+   "peak": -6.52,
+   "rms": -21,
+   "lufs": -18.3,
+   "hi": -30.2,
+   "seamDrop": 7.7,
+   "click": -21.9,
+   "clickAbs": -47.4,
+   "seamStep": 7.8,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "forest": {
+   "label": "ランプの森",
+   "bpm": 70,
+   "loopSecs": 54.86,
+   "peak": -7.82,
+   "rms": -21,
+   "lufs": -18.8,
+   "hi": -38.8,
+   "seamDrop": 8,
+   "click": -21.6,
+   "clickAbs": -54.2,
+   "seamStep": 8.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "tower": {
+   "label": "ゼンマイ時計塔",
+   "bpm": 108,
+   "loopSecs": 35.56,
+   "peak": -4.93,
+   "rms": -21,
+   "lufs": -17.7,
+   "hi": -26.5,
+   "seamDrop": 11.8,
+   "click": -18.4,
+   "clickAbs": -46.2,
+   "seamStep": 15.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "battle": {
+   "label": "戦闘",
+   "bpm": 152,
+   "loopSecs": 25.26,
+   "peak": -6.23,
+   "rms": -21,
+   "lufs": -18.5,
+   "hi": -22.9,
+   "seamDrop": 4.7,
+   "click": -20.1,
+   "clickAbs": -39.8,
+   "seamStep": 8.3,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "nushi": {
+   "label": "ぬし戦",
+   "bpm": 138,
+   "loopSecs": 27.83,
+   "peak": -7.68,
+   "rms": -21.01,
+   "lufs": -18.6,
+   "hi": -29.2,
+   "seamDrop": 5.2,
+   "click": -16.6,
+   "clickAbs": -39.6,
+   "seamStep": 3.1,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "boss": {
+   "label": "ボス戦",
+   "bpm": 164,
+   "loopSecs": 23.41,
+   "peak": -5.69,
+   "rms": -21,
+   "lufs": -18.6,
+   "hi": -23.1,
+   "seamDrop": 8.4,
+   "click": -18.1,
+   "clickAbs": -37.1,
+   "seamStep": 12.8,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "title": {
+   "label": "タイトル",
+   "bpm": 80,
+   "loopSecs": 48,
+   "peak": -7.6,
+   "rms": -21,
+   "lufs": -18.4,
+   "hi": -31.8,
+   "seamDrop": 9,
+   "click": -17.7,
+   "clickAbs": -47.2,
+   "seamStep": 11.6,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "workbench": {
+   "label": "作業台",
+   "bpm": 88,
+   "loopSecs": 43.64,
+   "peak": -5.51,
+   "rms": -21,
+   "lufs": -18.8,
+   "hi": -36.5,
+   "seamDrop": 7.8,
+   "click": -19.8,
+   "clickAbs": -51.6,
+   "seamStep": 9.4,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "ending": {
+   "label": "エンディング",
+   "bpm": 72,
+   "loopSecs": 53.33,
+   "peak": -5.86,
+   "rms": -21,
+   "lufs": -18.5,
+   "hi": -29.8,
+   "seamDrop": 6,
+   "click": -16.7,
+   "clickAbs": -46.8,
+   "seamStep": 8.8,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  }
+ },
+ "jingles": {
+  "victory": {
+   "label": "勝利",
+   "secs": 2.4,
+   "peak": -3.37,
+   "rms": -19.02,
+   "lufs": -14.7,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "scout": {
+   "label": "スカウト成功",
+   "secs": 1.5,
+   "peak": -3.21,
+   "rms": -19.01,
+   "lufs": -13.6,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "breed": {
+   "label": "配合完成",
+   "secs": 2.75,
+   "peak": -2.49,
+   "rms": -19.11,
+   "lufs": -11.6,
+   "silence": {
+    "longest": 0.1,
+    "lead": 0.1,
+    "all": false
+   }
+  },
+  "levelup": {
+   "label": "レベルアップ",
+   "secs": 1.17,
+   "peak": -2.04,
+   "rms": -19.08,
+   "lufs": -13.7,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  }
+ },
+ "sfx": {
+  "cursor": {
+   "peak": -20.35,
+   "rms": -31.98,
+   "lufs": -31.2,
+   "secs": 0.15,
+   "silence": {
+    "longest": 2.35,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "ok": {
+   "peak": -12.97,
+   "rms": -27.89,
+   "lufs": -21.9,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "cancel": {
+   "peak": -15.23,
+   "rms": -30.5,
+   "lufs": -29.7,
+   "secs": 0.45,
+   "silence": {
+    "longest": 2.05,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "pickup": {
+   "peak": -21.35,
+   "rms": -30.06,
+   "lufs": -33.4,
+   "secs": 0.15,
+   "silence": {
+    "longest": 2.35,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "place": {
+   "peak": -10.74,
+   "rms": -25.05,
+   "lufs": -19.4,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "roof": {
+   "peak": -7.62,
+   "rms": -23.91,
+   "lufs": -17.9,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "roofClose": {
+   "peak": -7.98,
+   "rms": -25.96,
+   "lufs": -20.1,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0.05,
+    "lead": 0.05,
+    "all": false
+   }
+  },
+  "step:grass": {
+   "peak": -18.27,
+   "rms": -33.99,
+   "lufs": -33.5,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:path": {
+   "peak": -18.04,
+   "rms": -35.23,
+   "lufs": -32.7,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:dirt": {
+   "peak": -21.22,
+   "rms": -34.01,
+   "lufs": -35.7,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:sand": {
+   "peak": -17.21,
+   "rms": -34.64,
+   "lufs": -32.8,
+   "secs": 0.35,
+   "silence": {
+    "longest": 2.15,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:wood": {
+   "peak": -23.45,
+   "rms": -33,
+   "lufs": -36.6,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:board": {
+   "peak": -22.79,
+   "rms": -33.47,
+   "lufs": -34.1,
+   "secs": 0.35,
+   "silence": {
+    "longest": 2.15,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:ladder": {
+   "peak": -23.22,
+   "rms": -33.96,
+   "lufs": -34.6,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:shadow": {
+   "peak": -19.5,
+   "rms": -37.79,
+   "lufs": -36.2,
+   "secs": 0.3,
+   "silence": {
+    "longest": 2.2,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:stone": {
+   "peak": -18.66,
+   "rms": -34,
+   "lufs": -35.5,
+   "secs": 0.15,
+   "silence": {
+    "longest": 2.35,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "step:rug": {
+   "peak": -23.14,
+   "rms": -39.18,
+   "lufs": -40.3,
+   "secs": 0.2,
+   "silence": {
+    "longest": 2.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "turntable": {
+   "peak": -7.95,
+   "rms": -23.96,
+   "lufs": -22,
+   "secs": 1.15,
+   "silence": {
+    "longest": 1.35,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "lamp": {
+   "peak": -12.79,
+   "rms": -27.26,
+   "lufs": -20.2,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "tick": {
+   "peak": -9.44,
+   "rms": -31.39,
+   "lufs": -28.6,
+   "secs": 0.55,
+   "silence": {
+    "longest": 1.95,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "gear": {
+   "peak": -6.5,
+   "rms": -25.03,
+   "lufs": -20.4,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0.05,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "kintsugi": {
+   "peak": -7.32,
+   "rms": -23.99,
+   "lufs": -18,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "chest": {
+   "peak": -6.77,
+   "rms": -21.51,
+   "lufs": -16.2,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0.05,
+    "lead": 0.05,
+    "all": false
+   }
+  },
+  "hit": {
+   "peak": -8.88,
+   "rms": -21.21,
+   "lufs": -21.6,
+   "secs": 0.5,
+   "silence": {
+    "longest": 2,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "hitWeak": {
+   "peak": -5.19,
+   "rms": -19.87,
+   "lufs": -19.4,
+   "secs": 0.7,
+   "silence": {
+    "longest": 1.8,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "miss": {
+   "peak": -15.45,
+   "rms": -29.99,
+   "lufs": -28,
+   "secs": 0.3,
+   "silence": {
+    "longest": 2.2,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "faint": {
+   "peak": -6.63,
+   "rms": -21.37,
+   "lufs": -20.1,
+   "secs": 0.75,
+   "silence": {
+    "longest": 1.75,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "heal": {
+   "peak": -8.86,
+   "rms": -23.89,
+   "lufs": -18.6,
+   "secs": 2.5,
+   "silence": {
+    "longest": 0,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "fall": {
+   "peak": -15.45,
+   "rms": -25.54,
+   "lufs": -23,
+   "secs": 1.2,
+   "silence": {
+    "longest": 1.3,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "door": {
+   "peak": -17.52,
+   "rms": -27.24,
+   "lufs": -28.7,
+   "secs": 0.3,
+   "silence": {
+    "longest": 2.2,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "buy": {
+   "peak": -10.14,
+   "rms": -25.67,
+   "lufs": -21.5,
+   "secs": 0.7,
+   "silence": {
+    "longest": 1.8,
+    "lead": 0,
+    "all": false
+   }
+  },
+  "alarm": {
+   "peak": -9.43,
+   "rms": -23.28,
+   "lufs": -21.7,
+   "secs": 0.85,
+   "silence": {
+    "longest": 1.65,
+    "lead": 0,
+    "all": false
+   }
+  }
+ },
+ "mix": {
+  "village": {
+   "peak": -0.28
+  },
+  "tsumiki": {
+   "peak": -0.28
+  },
+  "forest": {
+   "peak": -0.2
+  },
+  "tower": {
+   "peak": -0.21
+  },
+  "battle": {
+   "peak": -0.08
+  },
+  "nushi": {
+   "peak": -0.25
+  },
+  "boss": {
+   "peak": -0.27
+  },
+  "title": {
+   "peak": -0.06
+  },
+  "workbench": {
+   "peak": -0.16
+  },
+  "ending": {
+   "peak": -0.24
+  }
+ },
+ "levels": {
+  "0": {
+   "songRms": {
+    "title": -200,
+    "battle": -200,
+    "tower": -200,
+    "forest": -200,
+    "ending": -200
+   },
+   "songPeak": {
+    "title": -200,
+    "battle": -200,
+    "tower": -200,
+    "forest": -200,
+    "ending": -200
+   },
+   "sfxRms": {
+    "cursor": -200,
+    "ok": -200,
+    "hit": -200,
+    "chest": -200,
+    "gear": -200,
+    "step:rug": -200
+   },
+   "sfxPeak": {
+    "cursor": -200,
+    "ok": -200,
+    "hit": -200,
+    "chest": -200,
+    "gear": -200
+   }
+  },
+  "1": {
+   "songRms": {
+    "title": -36.7,
+    "battle": -38.3,
+    "tower": -38.9,
+    "forest": -37.2,
+    "ending": -36.6
+   },
+   "songPeak": {
+    "title": -24.5,
+    "battle": -23.4,
+    "tower": -24.7,
+    "forest": -24.8,
+    "ending": -23.8
+   },
+   "sfxRms": {
+    "cursor": -47.9,
+    "ok": -42.9,
+    "hit": -34.8,
+    "chest": -36,
+    "gear": -39.9,
+    "step:rug": -52.3
+   },
+   "sfxPeak": {
+    "cursor": -36.3,
+    "ok": -28.9,
+    "hit": -24.1,
+    "chest": -22.6,
+    "gear": -22.3
+   }
+  },
+  "2": {
+   "songRms": {
+    "title": -29.6,
+    "battle": -31.3,
+    "tower": -31.8,
+    "forest": -30.2,
+    "ending": -29.5
+   },
+   "songPeak": {
+    "title": -17.4,
+    "battle": -16.3,
+    "tower": -17.7,
+    "forest": -17.7,
+    "ending": -16.7
+   },
+   "sfxRms": {
+    "cursor": -40.8,
+    "ok": -35.8,
+    "hit": -28.3,
+    "chest": -29.3,
+    "gear": -32.9,
+    "step:rug": -46.8
+   },
+   "sfxPeak": {
+    "cursor": -29.2,
+    "ok": -21.8,
+    "hit": -17,
+    "chest": -15.5,
+    "gear": -15.3
+   }
+  },
+  "3": {
+   "songRms": {
+    "title": -24.6,
+    "battle": -26.3,
+    "tower": -26.8,
+    "forest": -25.2,
+    "ending": -24.5
+   },
+   "songPeak": {
+    "title": -12.4,
+    "battle": -11.3,
+    "tower": -12.7,
+    "forest": -12.7,
+    "ending": -11.7
+   },
+   "sfxRms": {
+    "cursor": -35.9,
+    "ok": -30.8,
+    "hit": -24,
+    "chest": -24.3,
+    "gear": -27.9,
+    "step:rug": -41.8
+   },
+   "sfxPeak": {
+    "cursor": -24.2,
+    "ok": -16.8,
+    "hit": -12.3,
+    "chest": -10.5,
+    "gear": -10.3
+   }
+  },
+  "4": {
+   "songRms": {
+    "title": -20.7,
+    "battle": -22.4,
+    "tower": -22.9,
+    "forest": -21.3,
+    "ending": -20.6
+   },
+   "songPeak": {
+    "title": -8.6,
+    "battle": -7.5,
+    "tower": -8.8,
+    "forest": -8.9,
+    "ending": -7.9
+   },
+   "sfxRms": {
+    "cursor": -32,
+    "ok": -26.9,
+    "hit": -21.2,
+    "chest": -20.6,
+    "gear": -24,
+    "step:rug": -39.2
+   },
+   "sfxPeak": {
+    "cursor": -20.4,
+    "ok": -13,
+    "hit": -8.9,
+    "chest": -6.8,
+    "gear": -6.5
+   }
+  }
+ }
+}
