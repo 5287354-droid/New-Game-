@@ -104,6 +104,47 @@ function normOsagari(v) {
   return { from: v.from || v.species || v.id, star: Math.max(1, Math.min(3, v.star || 1)), shinyFrom: v.shinyFrom || null };
 }
 
+// ------------------------------------------------------------------ ソフビの手ざわりの下ごしらえ(焼くときに1回だけ)
+// 頂点ごとに、(x) ほかのパーツの面までの近さ と (y) 同じパーツの「ちがう塗り(地の色 ↔ 差し色)」の頂点までの近さ を測る。
+// シェーダーは x でパーツのつなぎ目の溝(型抜きの人形の首・背中のはめ込み)を、y で塗り分けのわずかなはみ出しを描く。
+// 近さ = 1 − 距離 / 半径(半径の外は 0)。目と光る部品は数えない。空間をマス目に分けて近くだけ探す(1体 2〜3千頂点で数 ms)
+export const SEAM_R = 0.045, EDGE_R = 0.05, SEAM_REACH = 0.09;
+function seamAttributes(pos, nor, amat, apart, col, nv) {
+  const seam = new Float32Array(nv * 2), edge = new Float32Array(nv * 3);
+  const cs = SEAM_REACH, grid = new Map();
+  const itemOf = new Int32Array(nv);
+  // 頂点がどのパーツ(list の何番目)かは、aPart.w(場所)で分かる。胴 0 / 頭 1 / 背中 2 / しっぽ 3
+  for (let i = 0; i < nv; i++) itemOf[i] = Math.round(apart[i * 4 + 3]);
+  const key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  for (let i = 0; i < nv; i++) {
+    if (amat[i * 4] >= 2) continue;
+    const k = key(Math.floor(pos[i * 3] / cs), Math.floor(pos[i * 3 + 1] / cs), Math.floor(pos[i * 3 + 2] / cs));
+    let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(i);
+  }
+  for (let i = 0; i < nv; i++) {
+    const slot = amat[i * 4];
+    if (slot >= 2) continue;
+    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+    const gx = Math.floor(x / cs), gy = Math.floor(y / cs), gz = Math.floor(z / cs);
+    let dPart = SEAM_R * SEAM_R, dSlot = EDGE_R * EDGE_R, jSlot = -1;
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) for (let oz = -1; oz <= 1; oz++) {
+      const a = grid.get(key(gx + ox, gy + oy, gz + oz)); if (!a) continue;
+      for (const j of a) {
+        const dx = pos[j * 3] - x, dy = pos[j * 3 + 1] - y, dz = pos[j * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz;
+        if (itemOf[j] !== itemOf[i]) {
+          // ほかのパーツの面までの距離: 近くの頂点の接平面までの距離で近似する(頂点どうしの距離だと、目の粗い面で溝が太る)
+          if (d < SEAM_REACH * SEAM_REACH) { const pd = dx * nor[j * 3] + dy * nor[j * 3 + 1] + dz * nor[j * 3 + 2]; if (pd * pd < dPart) dPart = pd * pd; }
+        }
+        else if (amat[j * 4] !== slot && d < dSlot) { dSlot = d; jSlot = j; }
+      }
+    }
+    seam[i * 2] = 1 - Math.sqrt(dPart) / SEAM_R;
+    seam[i * 2 + 1] = 1 - Math.sqrt(dSlot) / EDGE_R;
+    if (jSlot >= 0) { edge[i * 3] = col[jSlot * 3]; edge[i * 3 + 1] = col[jSlot * 3 + 1]; edge[i * 3 + 2] = col[jSlot * 3 + 2]; }
+  }
+  return { seam, edge };
+}
+
 // ------------------------------------------------------------------ 焼く
 // spec = { species, shiny?, osagari?: {head|back|tail: 種id | {from, star, shinyFrom}} }
 // 返り値: 1つの BufferGeometry(index つき)。属性:
@@ -170,6 +211,7 @@ export function buildMonster(lib, speciesById, spec) {
       v0 += n;
     }
   }
+  const { seam, edge } = seamAttributes(pos, nor, amat, apart, col, nv);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -177,6 +219,8 @@ export function buildMonster(lib, speciesById, spec) {
   g.setAttribute('aMat', new THREE.BufferAttribute(amat, 4));
   g.setAttribute('aPart', new THREE.BufferAttribute(apart, 4));
   g.setAttribute('aCol2', new THREE.BufferAttribute(col2, 3));   // そのパーツの差し色(模様に使う)
+  g.setAttribute('aSeam', new THREE.BufferAttribute(seam, 2));    // ソフビの手ざわり: x = ほかのパーツとの近さ(つなぎ目の溝) / y = 塗り分けの境の近さ(はみ出し)
+  g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 3));    // 塗り分けの境の向こうの色(はみ出す色)
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -313,6 +357,33 @@ const FRAG_SURFACE = /* glsl */`
       dH = s * 0.0008 * ring;
       dSSS = 0.6;
     }
+    // ---- ソフビの手ざわり(全20種・全素材で共通。ART_BIBLE §1-1-2)
+    {
+      // 1) ごく細かい表面のむら(型のシボ)と、塗りのごく弱い濃淡
+      float peel = dioNoise(dP * 380.0);
+      float mott = dioNoise(dP * 22.0 + 5.1);
+      dH += 0.0002 * (peel - 0.5);
+      diffuseColor.rgb *= 1.0 + 0.04 * (mott - 0.5);
+      // 2) 塗り分けのはみ出し: 地の色の側へ、差し色がほんの少しにじみ出る(境は筆のゆらぎ)
+      //    頂点の間がひらいた所では近さの補間がのびるので、近さの傾き(1 / EDGE_R が本当の値)が足りない所は描かない
+      if (dSlot == 0 && vSeam.y > 0.7) {
+        float wob = dioNoise(dP * 70.0) * 0.6 + dioNoise(dP * 190.0) * 0.4;
+        float slope = fwidth(vSeam.y) / max(length(fwidth(vObj)), 1e-6) * ${EDGE_R.toFixed(3)};
+        float spill = smoothstep(0.88, 0.91, vSeam.y + 0.1 * (wob - 0.5)) * smoothstep(0.35, 0.7, slope);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vEdge, 0.75 * spill);
+      }
+      // 3) パーツのつなぎ目の溝: ほかのパーツに近い所が細く暗く凹む(はめ込みの段差)。溝の中はつやも落ちる
+      float groove = smoothstep(0.66, 0.93, vSeam.x);
+      diffuseColor.rgb *= 1.0 - 0.5 * groove;
+      dH -= 0.0012 * groove;
+      dCoat *= 1.0 - 0.6 * groove;
+      // 4) 型の合わせ目: 前と後ろの型の境(パーツの z = 0 の面)を、横を向いた面にだけ、細い盛り上がりの線で。遠くでは消す
+      float fw = fwidth(vPart.z);
+      float lw = max(0.005, fw * 1.2);
+      float pl = (1.0 - smoothstep(lw * 0.45, lw, abs(vPart.z))) * smoothstep(0.55, 0.85, abs(dN.x)) * (1.0 - smoothstep(0.006, 0.016, fw));
+      dH += 0.0005 * pl;
+      dParting = pl;
+    }
     // くぼみの暗がり(縫い目・打ち出し・石の穴)
     diffuseColor.rgb *= 1.0 - uCavity * clamp(-dH * 180.0, 0.0, 0.6);
     // なじみ★2: 銀の線(ふちとつぎ目) / ★3: 金つぎ(ひびに金がしみて光る)
@@ -375,20 +446,20 @@ export function createMonsterMaterial(over = {}) {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 aMat; attribute vec4 aPart; attribute vec3 aCol2;
-varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2;`)
+attribute vec4 aMat; attribute vec4 aPart; attribute vec3 aCol2; attribute vec2 aSeam; attribute vec3 aEdge;
+varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2; varying vec2 vSeam; varying vec3 vEdge;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vMat = aMat; vPart = aPart; vObj = position; vObjN = normal; vCol2 = aCol2;`);
+vMat = aMat; vPart = aPart; vObj = position; vObjN = normal; vCol2 = aCol2; vSeam = aSeam; vEdge = aEdge;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2;
+varying vec4 vMat; varying vec4 vPart; varying vec3 vObj; varying vec3 vObjN; varying vec3 vCol2; varying vec2 vSeam; varying vec3 vEdge;
 uniform float uSurf, uAccentSat, uTinMetal, uSSS, uCoat, uCoatRough, uRough, uEdge, uSheen, uCavity, uTime;
 uniform vec2 uFinish[6];
 uniform vec3 uIris, uPatInk;
 ${GLSL_NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float dH = 0.0, dRough = uRough, dMetal = 0.0, dSSS = uSSS, dCoat = uCoat, dCoatRough = uCoatRough, dSheen = 0.0;
-float dSilverRim = 0.0, dEye = 0.0, dShinyAmt = 0.0, dFacet = 0.0, dGlow = 0.0;
+float dSilverRim = 0.0, dEye = 0.0, dShinyAmt = 0.0, dFacet = 0.0, dGlow = 0.0, dParting = 0.0;
 vec3 dEmit = vec3(0.0);
 ${FRAG_SURFACE}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -419,6 +490,17 @@ if (dH != 0.0) normal = dioBump(-vViewPosition, normal, dH, faceDirection);`)
     totalEmissiveRadiance += diffuseColor.rgb * dSSS * (0.35 * rim + 0.12);
     // 塗装のドライブラシ(上を向いたふちを少し明るく)
     if (dEye < 0.5) totalEmissiveRadiance += diffuseColor.rgb * uEdge * 0.35 * smoothstep(0.55, 0.95, 1.0 - ndv) * smoothstep(-0.2, 0.6, normal.y);
+    if (dEye < 0.5) {
+      // ソフビのやわらかいつや: 左上の大きくぼけた照り(視点空間で全種同じ向き。クリアコートの点の光とは別の、面の「ぬめり」)
+      float soft = smoothstep(0.8, 0.985, dot(normal, normalize(vec3(-0.45, 0.62, 0.64))));
+      totalEmissiveRadiance += vec3(1.0, 0.97, 0.92) * 0.1 * soft * saturate(dCoat * 1.4);
+      // 右下の青い逆光のふち(補助光と同じ向き。ART_BIBLE §2-4)
+      vec2 nxy = normal.xy / max(length(normal.xy), 1e-4);
+      float back = pow(1.0 - ndv, 3.0) * saturate(dot(nxy, vec2(0.75, -0.66)));
+      totalEmissiveRadiance += vec3(0.42, 0.62, 1.0) * 0.2 * back;
+      // 型の合わせ目の線は、光を受けて細く明るく
+      totalEmissiveRadiance += diffuseColor.rgb * 0.2 * dParting;
+    }
   }
   if (dSilverRim > 0.5) totalEmissiveRadiance += vec3(0.75, 0.8, 0.9) * 0.6 * smoothstep(0.82, 0.92, 1.0 - ndv);
   if (dShinyAmt > 0.5) {
@@ -447,7 +529,7 @@ if (dH != 0.0) normal = dioBump(-vViewPosition, normal, dH, faceDirection);`)
   material.sheenColor = vec3(dSheen) * mix(vec3(1.0), diffuseColor.rgb, 0.5);
 #endif`);
   };
-  mat.customProgramCacheKey = () => 'dio-monster-aplus-v3';
+  mat.customProgramCacheKey = () => 'dio-monster-aplus-v4';
   return mat;
 }
 

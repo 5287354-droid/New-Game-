@@ -109,7 +109,9 @@ export function createRenderer(canvas) {
     default: { sun: 1, sky: '#d6e6ff', ground: '#8a6648', hemi: 1.15 },
     // 監査 R-M8: 光の当たる所と影・谷の差を大きく。主光(ランプ)は村なみに強く、空の光は藍〜すみれ寄りで弱く
     //   → 日なたの草は明るく、影(すみれ)と谷(藍)は沈む。森らしい暗さは「空の光」の側で出す
-    forest: { sun: 1.0, sky: '#8e95cc', ground: '#4a4462', hemi: 0.9 },
+    //   第3回(R3-M2): ランプの当たる草をもう一段明るく(主光 ×1.2、草の地の色も #749650 へ)、空の光はさらに弱く(0.74)。谷と影は暗い光の側で沈むが、
+    //   谷底は塗り(波紋)、影の橋は明るいふちで読ませる
+    forest: { sun: 1.2, sky: '#8e95cc', ground: '#4a4462', hemi: 0.74 },
   };
   function setMood(name) {
     const m = MOODS[name] || MOODS.default;

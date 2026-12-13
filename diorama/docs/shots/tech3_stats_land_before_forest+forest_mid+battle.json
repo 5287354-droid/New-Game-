@@ -1,0 +1,66 @@
+{
+ "mode": "land",
+ "tag": "before",
+ "q": "high",
+ "rows": [
+  {
+   "label": "forest",
+   "quality": "high",
+   "calls": 47,
+   "triangles": 59635,
+   "geometries": 37,
+   "textures": 11,
+   "programs": 36,
+   "lum": {
+    "lit": 89.8,
+    "shade": 72.5,
+    "valley": 36.7,
+    "bridge": 29.6,
+    "n": {
+     "lit": 423,
+     "shade": 1,
+     "valley": 139,
+     "bridge": 4
+    },
+    "mean": 76,
+    "valleyShare": 0.25,
+    "ring": 66.5,
+    "ringBg": 88.3
+   }
+  },
+  {
+   "label": "forest_mid",
+   "quality": "high",
+   "calls": 49,
+   "triangles": 59715,
+   "geometries": 38,
+   "textures": 11,
+   "programs": 36,
+   "lum": {
+    "lit": 91.8,
+    "shade": 101.7,
+    "valley": 32.7,
+    "bridge": 28,
+    "n": {
+     "lit": 320,
+     "shade": 6,
+     "valley": 236,
+     "bridge": 6
+    },
+    "mean": 67.3,
+    "valleyShare": 0.42,
+    "ring": 56.1,
+    "ringBg": 94.1
+   }
+  },
+  {
+   "label": "戦闘 カゲボウシ",
+   "quality": "high",
+   "calls": 61,
+   "triangles": 78603,
+   "geometries": 59,
+   "textures": 11,
+   "programs": 37
+  }
+ ]
+}

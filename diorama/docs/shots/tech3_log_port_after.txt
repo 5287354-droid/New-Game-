@@ -1,0 +1,17 @@
+shot all20
+{"label":"最初の3体","quality":"high","calls":85,"triangles":101584,"geometries":67,"textures":11,"programs":36}
+shot starters
+{"label":"forest","quality":"high","calls":45,"triangles":59251,"geometries":37,"textures":10,"programs":35}
+shot forest
+lum {"lit":106.9,"shade":null,"valley":null,"bridge":null,"n":{"lit":137,"shade":0,"valley":0,"bridge":0},"mean":97.9,"valleyShare":0,"ring":165,"ringBg":111.3}
+{"label":"forest_mid","quality":"high","calls":49,"triangles":59859,"geometries":38,"textures":11,"programs":37}
+shot forest_mid
+lum {"lit":109.1,"shade":75.2,"valley":45.6,"bridge":73.6,"n":{"lit":37,"shade":2,"valley":122,"bridge":4},"mean":64.1,"valleyShare":0.74,"ring":54.6,"ringBg":109.1}
+{"label":"戦闘 カゲボウシ","quality":"high","calls":61,"triangles":78631,"geometries":60,"textures":10,"programs":37}
+shot battle
+{"label":"ぬし戦 トケイモリ","quality":"high","calls":61,"triangles":86007,"geometries":60,"textures":10,"programs":37}
+shot towerboss
+{"label":"図鑑(小さな3D)","quality":"high","calls":65,"triangles":89885,"geometries":60,"textures":10,"programs":37}
+shot dex
+エラー []
+done
