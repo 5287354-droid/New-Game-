@@ -36,11 +36,20 @@ test('forge: 20種 × おさがりの全組み合わせ', async () => {
   let n = 0, worst = 0;
   for (const s of mons.species) {
     const g = buildMonster(lib, byId, { species: s.id });
-    for (const a of ['position', 'normal', 'color', 'aMat', 'aPart', 'aCol2']) assert.ok(g.attributes[a], `${s.id} ${a}`);
+    for (const a of ['position', 'normal', 'color', 'aMat', 'aPart', 'aCol2', 'aSeam', 'aEdge']) assert.ok(g.attributes[a], `${s.id} ${a}`);
     // 目のスロット(2)がちょうど頭にある
     const am = g.attributes.aMat.array, ap = g.attributes.aPart.array;
     let eyes = 0; for (let i = 0; i < am.length; i += 4) if (am[i] === 2) { eyes++; assert.equal(ap[i + 3], 1); }
     assert.ok(eyes > 0, s.id + ' の目');
+    // ソフビの手ざわり(第3回): つなぎ目の近さは 0〜1、どの種にもパーツのつなぎ目(近さ 0.66 以上 = 溝)がある。目には溝もはみ出しもない
+    const sm = g.attributes.aSeam.array;
+    let groove = 0;
+    for (let i = 0, v = 0; i < sm.length; i += 2, v++) {
+      assert.ok(sm[i] >= 0 && sm[i] <= 1 && sm[i + 1] >= 0 && sm[i + 1] <= 1, s.id + ' aSeam の範囲');
+      if (am[v * 4] === 2) assert.equal(sm[i] + sm[i + 1], 0, s.id + ' 目に溝');
+      if (sm[i] > 0.66) groove++;
+    }
+    assert.ok(groove > 0, s.id + ' のつなぎ目の溝');
     // おさがり: 3か所すべて、ほかの19種のパーツ(★3・きらりの親も)
     for (const o of mons.species) {
       const g2 = buildMonster(lib, byId, { species: s.id, shiny: true, osagari: { head: { from: o.id, star: 3 }, back: { from: o.id, star: 2 }, tail: { from: o.id, shinyFrom: o.id } } });

@@ -48,8 +48,31 @@ export function createView({ canvas, forge = null, quality } = {}) {
   let WB = null;   // 作業台の画面(はじめて使うときに作る)
 
   let S = null;           // 今のエリアの一式
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e0a526', transparent: true, opacity: 0.85, depthWrite: false }));
+  // 足もとの輪: エリアのアクセント色を明るくした輪 + 外と内の黒インクのふち(暗い森の地面・藍の谷・明るい石畳のどれの上でも読める。監査 R3-M2)
+  //   頂点色で3本の輪を1つの形に焼く(1描画)
+  const ringGeo = (() => {
+    const parts = [[0.27, 0.3, 0], [0.3, 0.4, 1], [0.4, 0.44, 0]].map(([a, b, k]) => {
+      const g = new THREE.RingGeometry(a, b, 32).rotateX(-Math.PI / 2);
+      const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(k);
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      return g;
+    });
+    const pos = [], col = [], idx = [];
+    let o = 0;
+    for (const g of parts) {
+      pos.push(...g.attributes.position.array); col.push(...g.attributes.color.array);
+      idx.push(...Array.from(g.index.array, (i) => i + o)); o += g.attributes.position.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    return g;
+  })();
+  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#e0a526', vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false }));
   R.scene.add(ring);
+  // アクセント色を、明るさ 0.62 以上に持ち上げる(藍の森でも地面より明るい輪に)
+  const ringColor = (hex) => { const c = new THREE.Color(hex), h = {}; c.getHSL(h); return c.setHSL(h.h, Math.min(1, h.s * 1.05), Math.max(h.l, 0.62)); };
 
   // ---- エリア ----
   function setArea(area, { gs, player = [0, 0, 0], dir = 1, puppets = [], objects, flags = {} } = {}) {
@@ -62,7 +85,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
     const G = createGimmicks(D, R, { accent: area.accent });
     const A = createActors(R.scene, forge);
     const stage = createBattleStage(D, R, forge);
-    ring.material.color.set(area.accent || '#e0a526');
+    ring.material.color.copy(ringColor(area.accent || '#e0a526'));
     gs = gs || grid.newGimmickState(area);
     S = {
       area, D, B, G, A, stage, cutaway, gs,
@@ -213,7 +236,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
       shadowRadius = g.shadowRadius; focus = g.target;
       S.B.update(dt, ps, cam.camera);
     } else if (starters) {
-      cam.follow(starters.focus); cam.setZoom(0.5); cam.setPitch(44); cam.setBounds(null); focus = starters.center;
+      cam.follow(starters.focus); cam.setZoom(cam.camera.aspect > 1 ? 0.5 : 0.56); cam.setPitch(44); cam.setBounds(null); focus = starters.center;
       S.B.update(dt, ps, cam.camera);
     } else {
       cam.setPitch(52); cam.setBounds({ x0: 0, x1: L0.w - 1, z0: 0, z1: L0.d - 1 });
@@ -222,7 +245,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
     if (shake > 0) { shake = Math.max(0, shake - dt); }
     cam.update(dt);
     if (shake > 0) { cam.camera.position.x += (Math.random() - 0.5) * shake * 0.6; cam.camera.position.y += (Math.random() - 0.5) * shake * 0.6; }
-    hideOccluders(focus);
+    hideOccluders(focus, S.stage.active);
     S.cutaway.update(dt, p.pos, cam.camera, S.B.forced);
     ndc.copy(focus); ndc.y += 0.35; ndc.project(cam.camera);
     R.render(cam.camera, { focusY: THREE.MathUtils.clamp((ndc.y + 1) / 2, 0.2, 0.8), target: focus, shadowRadius });
@@ -230,7 +253,10 @@ export function createView({ canvas, forge = null, quality } = {}) {
 
   // ---- カメラの前をふさぐ巨大な道具を隠す(監査 H3) ----
   const _c = new THREE.Vector3(), _seg = new THREE.Vector3(), _q = new THREE.Vector3(), _a = new THREE.Vector3(), _up = new THREE.Vector3();
-  function blocks(_c, r, C, L2, focusDist) {
+  function onScreen(_c) { _q.copy(_c).project(cam.camera); return Math.abs(_q.x) < 1.15 && Math.abs(_q.y) < 1.15 && _q.z < 1; }
+  function blocks(_c, r, C, L2, focusDist, strict) {
+    // 戦闘の寄り(strict): 卓上ランプは画面に少しでも入ったら隠す(縦のぬし戦で赤い腕が左上を横切った。監査 R3-L1)
+    if (strict && onScreen(_c)) return true;
     // 視線(カメラ → 主人公)にいちばん近い点との距離
     const t = THREE.MathUtils.clamp(_q.subVectors(_c, C).dot(_seg) / L2, 0, 1);
     const dist = _q.copy(C).addScaledVector(_seg, t).distanceTo(_c);
@@ -240,7 +266,7 @@ export function createView({ canvas, forge = null, quality } = {}) {
     _q.copy(_c).project(cam.camera);
     return Math.abs(_q.x) < 1.3 && Math.abs(_q.y) < 1.3 && _q.z < 1 && _c.distanceTo(C) < focusDist * 0.75;
   }
-  function hideOccluders(focus) {
+  function hideOccluders(focus, battle = false) {
     const occ = S.D.bench.occluders || [];
     const hidden = new Set(), groups = new Set();
     const C = cam.camera.position;
@@ -256,11 +282,11 @@ export function createView({ canvas, forge = null, quality } = {}) {
         for (let i = 0; i <= 6 && !hit; i++) {
           _a.copy(o.obj.position).addScaledVector(_up, (i / 3) - 1);
           if (o.obj.parent) _a.applyMatrix4(o.obj.parent.matrixWorld);
-          hit = blocks(_a, o.r, C, L2, fd);
+          hit = blocks(_a, o.r, C, L2, fd, battle && o.group === 'lamp');
         }
       } else {
         if (o.center) _c.copy(o.center); else o.obj.getWorldPosition(_c);
-        hit = blocks(_c, o.r, C, L2, fd);
+        hit = blocks(_c, o.r, C, L2, fd, battle && o.group === 'lamp');
       }
       if (hit) { hidden.add(o.obj); if (o.group) groups.add(o.group); }
     }
@@ -284,9 +310,11 @@ export function createView({ canvas, forge = null, quality } = {}) {
     const plateGeo = new THREE.CylinderGeometry(0.55, 0.6, 0.3, 32).translate(0, 0.15, 0);
     const plateMat = new THREE.MeshStandardMaterial({ color: '#6e655a', roughness: 0.9 });
     const rimMat = new THREE.MeshStandardMaterial({ color: '#b8873a', roughness: 0.35, metalness: 0.6 });
+    // 縦長では台の間をつめる(左の台が画面の左端で切れた。監査 R3-L6)
+    const gap = cam.camera.aspect > 1 ? 1.5 : 1.3;
     const items = mons.slice(0, 3).map((mon, i) => {
       const k = i - (Math.min(3, mons.length) - 1) / 2;
-      const pos = base.clone().add(new THREE.Vector3(right.x * k * 1.5, 0, right.y * k * 1.5));
+      const pos = base.clone().add(new THREE.Vector3(right.x * k * gap, 0, right.y * k * gap));
       const holder = new THREE.Group(); holder.position.copy(pos); g.add(holder);
       const plate = new THREE.Mesh(plateGeo, plateMat); plate.castShadow = plate.receiveShadow = true;
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 6, 32).rotateX(Math.PI / 2).translate(0, 0.3, 0), rimMat);

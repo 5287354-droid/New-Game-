@@ -132,7 +132,16 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.43, 0.25) * 1.12, step(0.1
 if (vPat > 0.5) {
   vec2 q = vLPos.xz + 0.5;            // マスの角が整数
   float shade = 1.0;
-  if (vPat < 1.5) {
+  if (vPat > 2.5) {
+    // 深い谷の底(森): 藍の地に、淡いもや(明るい藍のぼかしたしみ)と、乾いた筆のかすれ。
+    //   模型の「深い谷」の塗り方。黒い一枚の面にも、水の波紋にも見せない(監査 R3-M2)
+    vec2 wp = vLPos.xz;
+    float nA = texture2D(tPaint, wp * 0.06 + 0.13).r, nB = texture2D(tPaint, wp * 0.17 + 0.51).r;
+    float mist = smoothstep(0.42, 0.78, nA * 0.75 + nB * 0.35);
+    float brush = texture2D(tPaint, vec2(wp.x * 1.7 + wp.y * 0.9, wp.y * 1.7 - wp.x * 0.9)).g;   // 斜めの刷毛のかすれ
+    float dry = smoothstep(0.55, 0.85, brush) * (0.4 + 0.6 * nB);
+    shade = 0.8 + 0.6 * mist + 0.22 * dry;
+  } else if (vPat < 1.5) {
     // 石畳: 1×1 と 2×1 の石、段ごとに半マスずらす。継ぎ目は −15% の線(点なし)
     float row = floor(q.y);
     float sx = q.x + mod(row, 2.0) * 0.5;

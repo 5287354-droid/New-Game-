@@ -1,0 +1,8 @@
+{"label":"forest","quality":"high","calls":47,"triangles":59779,"geometries":37,"textures":11,"programs":37}
+lum {"lit":111.2,"shade":90.7,"valley":48.9,"bridge":76.5,"n":{"lit":423,"shade":1,"valley":139,"bridge":4},"mean":94,"valleyShare":0.25,"ring":165.7,"ringBg":108.2}
+{"label":"forest_mid","quality":"high","calls":49,"triangles":59859,"geometries":38,"textures":11,"programs":37}
+lum {"lit":113.8,"shade":113.5,"valley":44.2,"bridge":73.9,"n":{"lit":320,"shade":6,"valley":236,"bridge":6},"mean":85.5,"valleyShare":0.42,"ring":60.3,"ringBg":113.8}
+{"label":"戦闘 カゲボウシ","quality":"high","calls":61,"triangles":78603,"geometries":59,"textures":11,"programs":38}
+エラー []
+
+[exited with code 0]

@@ -242,7 +242,9 @@ export function createGimmicks(D, R, opts = {}) {
   let shade = null;
   if ((area.casters && area.casters.length) || sockets.some((s) => s.kind === 'cutout')) {
     const W0 = area.levels[0].w;
-    const VIOLET = new THREE.Color('#3a3150'), SIDE = new THREE.Color('#2a2338'), RIM = new THREE.Color('#544872');
+    const VIOLET = new THREE.Color('#3a3150'), SIDE = new THREE.Color('#2a2338'), RIM = new THREE.Color('#a597d6');
+    // 橋の上面は、画面で #3a3150 より少し明るいすみれに見えるよう、地の色を明るめに置き、少し自分で光らせる(谷の藍より明るく、日なたの草より暗い。監査 R3-M2)
+    const TOP = new THREE.Color('#5a4c7e');
     const cache = new Map();
     const decode = (k) => { const l = Math.floor(k / 1e6), r = k - l * 1e6; return [l, r % W0, Math.floor(r / W0)]; };
     function cellShape(x, z, has) {
@@ -274,14 +276,14 @@ export function createGimmicks(D, R, opts = {}) {
           // 谷の上: 影の橋(厚み 0.08)。上面すみれ・側面は暗いすみれ
           const g = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false }).rotateX(Math.PI / 2).translate(x, y, z);
           const n = g.attributes.normal, cc = new Float32Array(n.count * 3);
-          for (let i = 0; i < n.count; i++) { const c = Math.abs(n.getY(i)) > 0.5 ? VIOLET : SIDE; cc.set([c.r, c.g, c.b], i * 3); }
+          for (let i = 0; i < n.count; i++) { const c = Math.abs(n.getY(i)) > 0.5 ? TOP : SIDE; cc.set([c.r, c.g, c.b], i * 3); }
           g.setAttribute('color', new THREE.BufferAttribute(cc, 3));
           g.deleteAttribute('uv');
           bridge.push(g.index ? g.toNonIndexed() : g);
           // 影の外に面した辺: 明るいすみれの細い縁
           for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             if (has(x + dx, z + dz)) continue;
-            const e = new THREE.BoxGeometry(dx ? 0.06 : 1.0, 0.02, dz ? 0.06 : 1.0).translate(x + dx * 0.47, y + 0.012, z + dz * 0.47);
+            const e = new THREE.BoxGeometry(dx ? 0.09 : 1.0, 0.035, dz ? 0.09 : 1.0).translate(x + dx * 0.455, y + 0.018, z + dz * 0.455);
             const ec = new Float32Array(e.attributes.position.count * 3);
             for (let i = 0; i < e.attributes.position.count; i++) ec.set([RIM.r, RIM.g, RIM.b], i * 3);
             e.setAttribute('color', new THREE.BufferAttribute(ec, 3)); e.deleteAttribute('uv');
@@ -294,7 +296,7 @@ export function createGimmicks(D, R, opts = {}) {
       const grp = new THREE.Group();
       let mb = null, md = null;
       if (bridge.length) {
-        mb = new THREE.Mesh(mergeGeometries(bridge), paint({ vertexColors: true, roughness: 0.95, paintAmt: 0.05, side: THREE.DoubleSide }));
+        mb = new THREE.Mesh(mergeGeometries(bridge), paint({ vertexColors: true, roughness: 0.95, paintAmt: 0.05, side: THREE.DoubleSide, emissive: new THREE.Color('#3a3150').multiplyScalar(0.55) }));
         mb.name = 'shadowBridge'; mb.renderOrder = 2; mb.castShadow = true; grp.add(mb);   // 谷の底に橋の影が落ちて、浮いた板だと分かる(監査 R-M8)
       }
       if (decal.length) {
