@@ -1324,7 +1324,7 @@
    "bst": 130,
    "boss": true,
    "breedOnly": true,
-   "hpMul": 2.3
+   "hpMul": 2
   },
   {
    "id": "tokeimori",
@@ -1387,7 +1387,7 @@
    "bst": 157,
    "boss": true,
    "noScout": true,
-   "hpMul": 2.6,
+   "hpMul": 2,
    "noBreed": true
   }
  ]

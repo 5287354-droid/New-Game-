@@ -67,8 +67,12 @@ ROUTES.proposal = JSON.parse(JSON.stringify(ROUTES.design));
 export const PATH = {
   tsumiki: [[0, 2], [1, 2, 'scout'], [2, 2, 'scoutB'], [6, 1], [4, 3, 'scout']],
   forest: [[0, 3], [1, 3, 'scout'], [3, 2, 'scoutB'], [2, 2]],
-  tower: [[0, 2], [1, 2, 'scout'], [2, 3], [3, 2], [4, 3]],
+  // 塔は「寄り道なしで6階まで登る」実測の戦い数(§11-1: 実機で登ると野生戦は3〜5回。人形は階ごとに2〜3体で、道の上にいるものだけ)。
+  // 以前は 12 戦と見ていたため、トケイモリ前の Lv が実機より 3〜4 高く出ていた
+  tower: [[0, 1], [1, 1, 'scout'], [2, 1], [4, 1]],
 };
+// 塔で余分に育てる戦い(階1〜3の人形を入り直して戦う。スカウトなし)。[spawns の番号, 回数]
+export const TOWER_EXTRA = [[0, 1], [1, 1], [2, 1]];
 export function routeFromAreas(areas) {
   const out = {};
   for (const [a, path] of Object.entries(PATH)) {
@@ -162,7 +166,7 @@ export function bossTrials(db, partySnap, which, n, seed) {
 }
 
 /** 1回の通しプレイ。breedMode: false=配合なし / true=配合あり */
-export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, starter = null, bossN = 10, towerScout = true } = {}) {
+export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, starter = null, bossN = 10, towerScout = true, extra = 0 } = {}) {
   const rng = makeRng(seed);
   const R = typeof route === 'string' ? ROUTES[route] : route;
   const st = { battles: 0, turns: [], lose: 0, gold: 0, cost: 0, byArea: {}, byZone: {}, bred: [], lvTrace: [], lvTrace3: [], lvAt: {} };
@@ -209,6 +213,17 @@ export function playthrough(db, { route = 'areas', seed = 1, breedMode = false, 
   st.goldAt.tokeimori = st.gold;
   st.partyAt.tokeimori = snap(db, party);
   st.boss.tokeimori = bossTrials(db, st.partyAt.tokeimori, 'tokeimori', bossN, seed + 1);
+  // 塔で余分に育てた場合(extra 戦。階1〜3を順に)。負けても HP は満タンから(宿屋)
+  if (extra > 0) {
+    const areas = loadAreas(); const zs = TOWER_EXTRA.map(([i]) => { const sp = areas.tower.spawns[i]; return { sp: sp.species, lv: sp.lv, pack: sp.pack || [1, 0, 0] }; });
+    for (let i = 0; i < extra; i++) {
+      const z = zs[i % zs.length];
+      fight(db, party, wildGroup(db, z, rng), rng, st, 'towerX');
+    }
+    st.lvAt.tokeimoriX = avgLv();
+    st.partyAt.tokeimoriX = snap(db, party);
+    st.boss.tokeimoriX = bossTrials(db, st.partyAt.tokeimoriX, 'tokeimori', bossN, seed + 2);
+  }
   return st;
 }
 
@@ -229,6 +244,7 @@ export function summarize(list) {
     boss: Object.fromEntries(['kageboushi', 'tokeimori'].map((k) => [k, { win: avg((s) => s.boss[k].win), turns: avg((s) => s.boss[k].turns), hpLeft: avg((s) => s.boss[k].hpLeft) }])),
     gold: avg((s) => s.gold), cost: avg((s) => s.cost), goldAtKage: avg((s) => s.goldAt.kageboushi), goldAtToke: avg((s) => s.goldAt.tokeimori),
     battles: list[0].battles,
+    extra: list[0].boss.tokeimoriX ? { lv: avg((s) => s.lvAt.tokeimoriX), win: avg((s) => s.boss.tokeimoriX.win), turns: avg((s) => s.boss.tokeimoriX.turns) } : null,
     trace: list[0].lvTrace.map((_, i) => avg((s) => s.lvTrace[i])), trace3: list[0].lvTrace3.map((_, i) => avg((s) => s.lvTrace3[i])),
     allTurns,
     breedLate: avg((s) => (s.breedLate ? 1 : 0)),
@@ -238,9 +254,9 @@ export function summarize(list) {
   };
 }
 
-export function runMany(db, { runs = 200, seed = 1, route = 'areas', breedMode = false, bossN = 10, starter = null, towerScout = true } = {}) {
+export function runMany(db, { runs = 200, seed = 1, route = 'areas', breedMode = false, bossN = 10, starter = null, towerScout = true, extra = 0 } = {}) {
   const list = [];
-  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN, starter, towerScout }));
+  for (let i = 0; i < runs; i++) list.push(playthrough(db, { route, seed: seed * 1000003 + i * 17, breedMode, bossN, starter, towerScout, extra }));
   return { list, sum: summarize(list) };
 }
 
@@ -249,13 +265,14 @@ if (isMain) {
   const args = Object.fromEntries(process.argv.slice(2).reduce((acc, x, i, arr) => { if (x.startsWith('--')) acc.push([x.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]); return acc; }, []));
   const runs = +args.runs || 200, bossN = +args.boss || 10, seed = +args.seed || 1, route = args.route || 'areas';
   const out = {};
-  for (const bm of [false, true]) out[bm ? 'breed' : 'nobreed'] = runMany(dbNow, { runs, seed, route, breedMode: bm, bossN }).sum;
+  for (const bm of [false, true]) out[bm ? 'breed' : 'nobreed'] = runMany(dbNow, { runs, seed, route, breedMode: bm, bossN, extra: +args.extra || 0 }).sum;
   if (args.json) console.log(JSON.stringify(out, null, 1));
   else for (const [k, s] of Object.entries(out)) {
     console.log(`== ${k === 'breed' ? '配合あり' : '配合なし'}(${s.runs} 回の通し・野生 ${s.battles} 戦)`);
     console.log(`  Lv: つみき野の後 ${s.lv.tsumiki.avg.toFixed(1)} / カゲボウシ前 ${s.lv.kageboushi.avg.toFixed(1)} (${s.lv.kageboushi.p10.toFixed(1)}〜${s.lv.kageboushi.p90.toFixed(1)}) / トケイモリ前 ${s.lv.tokeimori.avg.toFixed(1)} (${s.lv.tokeimori.p10.toFixed(1)}〜${s.lv.tokeimori.p90.toFixed(1)})`);
     console.log(`  野生戦: 平均 ${s.turns.avg.toFixed(1)} ターン (10%=${s.turns.p10} 90%=${s.turns.p90})  ` + ['tsumiki', 'forest', 'tower'].map((a) => `${a} ${s.area[a].turns.toFixed(1)}T 負け${(s.area[a].loseRate * 100).toFixed(1)}% 金${s.area[a].gold.toFixed(0)} 道具代${s.area[a].cost.toFixed(0)}`).join(' / '));
     console.log(`  カゲボウシ 勝率 ${(s.boss.kageboushi.win * 100).toFixed(0)}% ${s.boss.kageboushi.turns.toFixed(1)}T 残HP${(s.boss.kageboushi.hpLeft * 100).toFixed(0)}% / トケイモリ 勝率 ${(s.boss.tokeimori.win * 100).toFixed(0)}% ${s.boss.tokeimori.turns.toFixed(1)}T 残HP${(s.boss.tokeimori.hpLeft * 100).toFixed(0)}%`);
+    if (s.extra) console.log(`  塔で余分に育てたあと: Lv ${s.extra.lv.toFixed(1)} トケイモリ 勝率 ${(s.extra.win * 100).toFixed(0)}% ${s.extra.turns.toFixed(1)}T`);
     console.log(`  お金: カゲボウシ前 ${s.goldAtKage.toFixed(0)} / トケイモリ前 ${s.goldAtToke.toFixed(0)} / 最後 ${s.gold.toFixed(0)}  回復の道具代の合計 ${s.cost.toFixed(0)}`);
   }
 }

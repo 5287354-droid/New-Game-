@@ -142,7 +142,7 @@ export function makeAppDebug(game) {
    */
   async function grind(areaId, { minLv = 5, scoutTo = 3, heal = 0.45, maxBattles = 80 } = {}) {
     g.debug.autoScout = scoutTo;
-    let n = 0, lost = 0;
+    let n = 0, lost = 0, idle = 0;
     const d0 = g.save.stats.defeats || 0;
     try {
       while (n < maxBattles) {
@@ -151,7 +151,12 @@ export function makeAppDebug(game) {
         if (g.areaId !== areaId) await backTo(areaId);
         if (hpRatio() < heal || top3().some((m) => m.hp <= 0)) { await healTrip(areaId); continue; }
         const fought = await hunt();
-        if (!fought) { await sleep(300); g.handle(g.field?.update(2000) || []); n += 0.2; continue; }
+        if (!fought) {
+          // 近くに人形がいない: 90 秒ぶん待つかわりに、エリアに入りなおして人形を出しなおす(ふつうの遊び手も出入りする)。塔は階をまたぐ人形に届かないことが多い
+          if (++idle >= 2) { idle = 0; await run(() => g.enterArea(areaId, { entry: g.areas[areaId]?.entry || undefined, fresh: true })); await waitIdle(); n += 0.5; continue; }
+          await sleep(300); g.handle(g.field?.update(2000) || []); n += 0.2; continue;
+        }
+        idle = 0;
         n++;
         // 仲間の並び: 強い3体を前へ(メニューの「ならび」と同じ関数)
         const order = g.save.party.slice().sort((a, b) => g.save.monsters[b].lv - g.save.monsters[a].lv);
