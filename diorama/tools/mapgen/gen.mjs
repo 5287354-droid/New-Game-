@@ -301,7 +301,7 @@ function tsumiki() {
   }
   b.spawns.push(
     { l: 0, x0: 14, z0: 43, x1: 46, z1: 47, species: [['nejiko', 3], ['koroishi', 3], ['perari', 2]], lv: [2, 3], n: 3, pack: [1, 0, 0] },
-    { l: 0, x0: 2, z0: 30, x1: 24, z1: 41, species: [['koroishi', 3], ['watabou', 3], ['perari', 2]], lv: [2, 3], n: 4, pack: [0.9, 0.1, 0] },
+    { l: 0, x0: 2, z0: 30, x1: 24, z1: 41, species: [['koroishi', 3], ['watabou', 3], ['perari', 2]], lv: [1, 2], n: 4, pack: [0.9, 0.1, 0] },
     { l: 0, x0: 36, z0: 30, x1: 58, z1: 41, species: [['nejiko', 3], ['watabou', 2], ['matchbo', 1]], lv: [3, 5], n: 4, pack: [0.9, 0.1, 0] },
     { l: 0, x0: 2, z0: 2, x1: 24, z1: 18, species: [['watabou', 2], ['koroishi', 2], ['matchbo', 2]], lv: [5, 7], n: 4, pack: [0.6, 0.35, 0.05] },
     { l: 0, x0: 36, z0: 2, x1: 58, z1: 18, species: [['nejiko', 2], ['perari', 2], ['matchbo', 2]], lv: [5, 7], n: 4, pack: [0.6, 0.35, 0.05] },

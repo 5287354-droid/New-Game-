@@ -7,22 +7,27 @@
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runMany, dbNow } from './progress_sim.mjs';
+import { runMany, dbNow, loadAreas } from './progress_sim.mjs';
 import { simulate } from './battle_sim.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const STARTERS = ['nejiko', 'perari', 'inky'];
 const NAME = { nejiko: 'ネジコ', perari: 'ペラリ', inky: 'インキー' };
 
-// 監査 H2 の表と同じ戦い(battle_sim の自動戦闘)
-export const AUDIT_CASES = (st) => [
-  { key: 'solo6', label: `${NAME[st]} Lv6 ひとり vs コロイシ4+ワタボウシ4`, a: `${st}:6`, b: 'koroishi:4,watabou:4' },
-  { key: 'solo8', label: `${NAME[st]} Lv8 ひとり vs コロイシ4+ワタボウシ4`, a: `${st}:8`, b: 'koroishi:4,watabou:4' },
-  { key: 'forest', label: `${NAME[st]}13+コロイシ13+マッチボウ12 vs ジャリヘビ11+フェルトン11+インキー12`, a: `${st}:13,koroishi:13,matchbo:12`, b: 'jarihebi:11,felton:11,inky:12' },
-  { key: 'forest10', label: `同じ3体 vs 森の群れ Lv10`, a: `${st}:13,koroishi:13,matchbo:12`, b: 'jarihebi:10,felton:10,inky:10' },
-  { key: 'kage13', label: `同じ3体(控えなし)Lv13 vs カゲボウシ`, a: `${st}:13,koroishi:13,matchbo:12`, preset: 'kageboushi' },
-  { key: 'kage15', label: `同じ3体(控えなし)Lv15 vs カゲボウシ`, a: `${st}:15,koroishi:15,matchbo:14`, preset: 'kageboushi' },
-];
+// 監査 H2 の表と同じ「型」の戦い。出現 Lv は data/areas/*.json から読む(R3-L7: 手書きの古い Lv をやめた)
+const AREAS = loadAreas();
+const hiLv = (a, i) => AREAS[a].spawns[i].lv[1];
+export const AUDIT_CASES = (st) => {
+  const k2 = hiLv('tsumiki', 1), nw = AREAS.tsumiki.spawns[3].lv[0], fm = hiLv('forest', 1), fe = hiLv('forest', 2);
+  return [
+    { key: 'solo6', label: `${NAME[st]} Lv5 ひとり vs コロイシ Lv${k2} 2体(つみき野 区画2 の最大)`, a: `${st}:5`, b: `koroishi:${k2},koroishi:${k2}` },
+    { key: 'solo8', label: `${NAME[st]} Lv7 ひとり vs コロイシ+ワタボウシ Lv${nw}(つみき野 北西の最小 Lv)`, a: `${st}:7`, b: `koroishi:${nw},watabou:${nw}` },
+    { key: 'forest', label: `${NAME[st]}13+コロイシ13+マッチボウ12 vs 森の東の群れ 3体 Lv${fe}(ジャリヘビ・フェルトン・インキー)`, a: `${st}:13,koroishi:13,matchbo:12`, b: `jarihebi:${fe},felton:${fe},inky:${fe}` },
+    { key: 'forest10', label: `同じ3体 vs 森の中の群れ 3体 Lv${fm}`, a: `${st}:13,koroishi:13,matchbo:12`, b: `jarihebi:${fm},felton:${fm},inky:${fm}` },
+    { key: 'kage13', label: `同じ3体(控えなし)Lv13 vs カゲボウシ`, a: `${st}:13,koroishi:13,matchbo:12`, preset: 'kageboushi' },
+    { key: 'kage15', label: `同じ3体(控えなし)Lv15 vs カゲボウシ`, a: `${st}:15,koroishi:15,matchbo:14`, preset: 'kageboushi' },
+  ];
+};
 
 export function measure({ runs = 100 } = {}) {
   const out = {};
@@ -71,7 +76,7 @@ export function chart(before, after) {
   for (const st of STARTERS) for (const a of ['tsumiki', 'forest', 'tower']) g2.push({ label: NAME[st], sub: { tsumiki: 'つみき野', forest: '森', tower: '塔' }[a], values: [1 - before[st].nob.area[a].loseRate, 1 - after[st].nob.area[a].loseRate] });
   writeFileSync(join(OUT, 'starter_wild.svg'), bars({ title: '最初の1体ごとの 野生戦の勝率(配合なし・道具なしの自動戦闘)', sub: '帯 = 目標 90% 以上', groups: g2, band: [0.9, 1.0] }));
   const g3 = [];
-  for (const st of STARTERS) for (const k of ['solo6', 'solo8', 'forest', 'kage13', 'kage15']) g3.push({ label: NAME[st], sub: { solo6: 'Lv6 ひとり', solo8: 'Lv8 ひとり', forest: '森の3体', kage13: 'カゲ Lv13', kage15: 'カゲ Lv15' }[k], values: [before[st].audit[k].win, after[st].audit[k].win] });
+  for (const st of STARTERS) for (const k of ['solo6', 'solo8', 'forest', 'kage13', 'kage15']) g3.push({ label: NAME[st], sub: { solo6: 'Lv5 vs コロイシ2', solo8: 'Lv7 vs 北西', forest: '森の東3体', kage13: 'カゲ Lv13', kage15: 'カゲ Lv15' }[k], values: [before[st].audit[k].win, after[st].audit[k].win] });
   writeFileSync(join(OUT, 'starter_audit.svg'), bars({ title: '監査 H2 の組み合わせ(最初の1体ひとり / つみき野の魔物だけの3体・控えなし)', sub: 'battle_sim の自動戦闘 300 戦。H2 の表と同じ相手', groups: g3, w: 1200 }));
   // 表
   const p = (x) => `${Math.round(x * 100)}%`, f = (x) => x.toFixed(1);

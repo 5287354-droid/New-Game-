@@ -283,10 +283,10 @@
    "accent": "#d9893a",
    "shiny": "#7fb0c8",
    "base": {
-    "hp": 43,
+    "hp": 38,
     "mp": 8,
     "atk": 14,
-    "def": 16,
+    "def": 15,
     "spd": 8,
     "int": 7
    },
@@ -337,7 +337,7 @@
    "scout": 0.22,
    "xp": 17,
    "gold": 9,
-   "bst": 96
+   "bst": 90
   },
   {
    "id": "watabou",
@@ -1324,7 +1324,7 @@
    "bst": 130,
    "boss": true,
    "breedOnly": true,
-   "hpMul": 2.45
+   "hpMul": 2.3
   },
   {
    "id": "tokeimori",
@@ -1387,7 +1387,7 @@
    "bst": 157,
    "boss": true,
    "noScout": true,
-   "hpMul": 2.9,
+   "hpMul": 2.6,
    "noBreed": true
   }
  ]

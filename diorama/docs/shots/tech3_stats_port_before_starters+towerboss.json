@@ -1,0 +1,25 @@
+{
+ "mode": "port",
+ "tag": "before",
+ "q": "high",
+ "rows": [
+  {
+   "label": "最初の3体",
+   "quality": "high",
+   "calls": 85,
+   "triangles": 101440,
+   "geometries": 67,
+   "textures": 11,
+   "programs": 36
+  },
+  {
+   "label": "ぬし戦 トケイモリ",
+   "quality": "high",
+   "calls": 61,
+   "triangles": 59680,
+   "geometries": 67,
+   "textures": 11,
+   "programs": 29
+  }
+ ]
+}
