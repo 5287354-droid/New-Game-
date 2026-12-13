@@ -172,10 +172,10 @@ async function landscape(browser) {
   await shot(page, 'tower_land');
 
   // 時計塔: 育てる → トケイモリ。1回目は「先頭が倒れたまま」で挑む(監査 C1 の場面)
-  await grind(page, 'tower', 20, 4);
+  await grind(page, 'tower', 16, 4); // 塔に着いたときは Lv13〜16。登る途中の戦いで +1〜2(BALANCE §11)
   await D(page, () => window.__debug.healTrip('tower'));
   let first = true;
-  await tryUntil(page, 'トケイモリ', 'tower', 20, async () => {
+  await tryUntil(page, 'トケイモリ', 'tower', 16, async () => {
     if (!first) await D(page, () => window.__debug.healTrip('tower'));
     await D(page, (f) => { const d = window.__debug; if (f) { const st = d.state(); st.monsters[st.party[0]].hp = 0; } }, first);
     first = false;

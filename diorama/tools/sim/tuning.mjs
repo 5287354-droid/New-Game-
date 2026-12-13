@@ -10,7 +10,7 @@ import { GROW } from '../../src/core/stats.js';
 export const CONSTS = {
   TUNE: { powDiv: 28 },
   GROW: { xpA: 1, xpP: 3, xpDiv: 1, goldDiv: 2 },
-  BOSS: { kageboushi: { lv: 15, minionLv: 8 }, tokeimori: { lv: 22, minionLv: 10, reinforce: 1 } },
+  BOSS: { kageboushi: { lv: 14, minionLv: 8 }, tokeimori: { lv: 18, minionLv: 10, reinforce: 1 } },
 };
 // 種族: base は上書きする値だけ、learn は [Lv, わざ] の表をまるごと
 export const SPECIES = {
@@ -31,8 +31,8 @@ export const SPECIES = {
   rousokun: { xp: 15, gold: 7 },
   tsumiking: { xp: 16, gold: 8 },
   kamishibai: { xp: 16, gold: 8, learn: [[1, 'papercut'], [1, 'lullaby'], [14, 'heal'], [18, 'confetti'], [24, 'healall']] },
-  tokeimori: { hpMul: 2.6, base: { atk: 13, def: 17, spd: 13, int: 10 }, learn: [[1, 'gearsaw'], [1, 'windup'], [1, 'clang'], [1, 'rustrain']] },
-  kageboushi: { xp: 60, gold: 50, hpMul: 2.3, base: { atk: 12, spd: 15, int: 11 } },
+  tokeimori: { hpMul: 2.0, base: { atk: 13, def: 17, spd: 13, int: 10 }, learn: [[1, 'gearsaw'], [1, 'windup'], [1, 'clang'], [1, 'rustrain']] },
+  kageboushi: { xp: 60, gold: 50, hpMul: 2.0, base: { atk: 12, spd: 15, int: 11 } },
 };
 // スカウトの値(HP 1/4 で 3〜5 回に1回)
 export const SCOUT = { nejiko: 0.2, perari: 0.2, inky: 0.19, koroishi: 0.22, watabou: 0.2, matchbo: 0.17, origarasu: 0.17, jarihebi: 0.18, felton: 0.19, hotarubin: 0.17, zenmainu: 0.17, rousokun: 0.17, tsumiking: 0.16, kamishibai: 0.16, haribote: 0.1 };
