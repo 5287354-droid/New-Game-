@@ -264,11 +264,12 @@ const RAW = {
 
 // 音量の補正(tools/audio/levels.mjs で測った RMS から決めた。UI は小さく、足音はさらに小さく、戦闘の打撃は大きめ)
 export const SFX_TRIM = {
-  cursor: 2.99, ok: 0.385, cancel: 1.15, pickup: 1.2, place: 1.4, roof: 0.64, roofClose: 0.81,
-  turntable: 0.75, lamp: 0.88, tick: 1.5, gear: 1.75, kintsugi: 0.86, chest: 0.58,
-  hit: 1.14, hitWeak: 1.23, miss: 3.04, faint: 0.69, heal: 0.62, fall: 1.4, door: 1, buy: 0.66, alarm: 1.29,
+  cursor: 2.99, ok: 0.385, cancel: 1.15, pickup: 1.695, place: 1.4, roof: 0.508,
+  roofClose: 0.81, turntable: 0.75, lamp: 0.88, tick: 1.5, gear: 1.75, kintsugi: 0.683,
+  chest: 0.388, hit: 1.14, hitWeak: 1.23, miss: 3.04, faint: 0.69, heal: 0.52,
+  fall: 1.4, door: 1, buy: 0.66, alarm: 1.29,
 };
-const STEP_TRIM = { grass: 1.14, path: 1.74, dirt: 0.8, sand: 1.3, wood: 0.57, board: 0.42, ladder: 0.87, shadow: 1.55, stone: 1.41, rug: 2.4 };
+const STEP_TRIM = {grass: 1.08, path: 1.5, dirt: 0.97, sand: 1.13, wood: 0.77, board: 0.42, ladder: 1.28, shadow: 2.0, stone: 1.68, rug: 4.96};
 
 export const SFX = Object.fromEntries(Object.entries(RAW).map(([name, f]) => [name, (ctx, out, t, opt, env) => {
   const g = ctx.createGain();
