@@ -6,13 +6,13 @@
    "bpm": 92,
    "loopSecs": 41.74,
    "peak": -7.32,
-   "rms": -21,
+   "rms": -20.92,
    "lufs": -18.4,
-   "hi": -31.1,
-   "seamDrop": 5.6,
-   "click": -10,
-   "clickAbs": -41,
-   "seamStep": 6.3,
+   "hi": -31.2,
+   "seamDrop": 3.4,
+   "click": -6.8,
+   "clickAbs": -37.6,
+   "seamStep": 4,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -24,13 +24,13 @@
    "bpm": 116,
    "loopSecs": 33.1,
    "peak": -6.52,
-   "rms": -21,
+   "rms": -20.93,
    "lufs": -18.3,
    "hi": -30.2,
-   "seamDrop": 7.6,
-   "click": -21.9,
-   "clickAbs": -47.4,
-   "seamStep": 7.5,
+   "seamDrop": 2.8,
+   "click": -12.1,
+   "clickAbs": -37.1,
+   "seamStep": 4.6,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -42,13 +42,13 @@
    "bpm": 70,
    "loopSecs": 54.86,
    "peak": -7.82,
-   "rms": -21,
-   "lufs": -18.8,
-   "hi": -38.8,
-   "seamDrop": 8.1,
-   "click": -17.8,
-   "clickAbs": -50.4,
-   "seamStep": 8.4,
+   "rms": -20.96,
+   "lufs": -18.7,
+   "hi": -38.7,
+   "seamDrop": 4.7,
+   "click": -7.8,
+   "clickAbs": -39.1,
+   "seamStep": 4.7,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -60,13 +60,13 @@
    "bpm": 108,
    "loopSecs": 35.56,
    "peak": -4.93,
-   "rms": -21.01,
-   "lufs": -17.7,
-   "hi": -26.5,
-   "seamDrop": 11.9,
-   "click": -18.4,
-   "clickAbs": -46.2,
-   "seamStep": 15.4,
+   "rms": -20.88,
+   "lufs": -17.6,
+   "hi": -26.6,
+   "seamDrop": 2.1,
+   "click": -10.6,
+   "clickAbs": -38.2,
+   "seamStep": 5.1,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -78,13 +78,13 @@
    "bpm": 152,
    "loopSecs": 25.26,
    "peak": -6.23,
-   "rms": -21,
-   "lufs": -18.5,
-   "hi": -22.9,
-   "seamDrop": 4.3,
-   "click": -20,
-   "clickAbs": -39.8,
-   "seamStep": 8.1,
+   "rms": -20.89,
+   "lufs": -18.4,
+   "hi": -23,
+   "seamDrop": 1.2,
+   "click": -13.5,
+   "clickAbs": -32.9,
+   "seamStep": 5.5,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -95,14 +95,14 @@
    "label": "ぬし戦",
    "bpm": 138,
    "loopSecs": 27.83,
-   "peak": -7.68,
-   "rms": -21.01,
+   "peak": -7.71,
+   "rms": -21,
    "lufs": -18.6,
    "hi": -29.2,
-   "seamDrop": 4.9,
-   "click": -16.5,
-   "clickAbs": -39.6,
-   "seamStep": 3.1,
+   "seamDrop": 4.2,
+   "click": -15.2,
+   "clickAbs": -38.2,
+   "seamStep": 3.3,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -113,14 +113,14 @@
    "label": "ボス戦",
    "bpm": 164,
    "loopSecs": 23.41,
-   "peak": -5.69,
-   "rms": -21,
-   "lufs": -18.6,
-   "hi": -23.2,
-   "seamDrop": 8.1,
-   "click": -18.2,
-   "clickAbs": -37.1,
-   "seamStep": 12.7,
+   "peak": -5.62,
+   "rms": -20.61,
+   "lufs": -18.3,
+   "hi": -23.5,
+   "seamDrop": -0.4,
+   "click": -14.8,
+   "clickAbs": -33.6,
+   "seamStep": 4.6,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -131,14 +131,14 @@
    "label": "タイトル",
    "bpm": 80,
    "loopSecs": 48,
-   "peak": -7.6,
-   "rms": -21,
+   "peak": -7.38,
+   "rms": -20.96,
    "lufs": -18.4,
    "hi": -31.8,
-   "seamDrop": 9.5,
-   "click": -17.1,
-   "clickAbs": -46.6,
-   "seamStep": 11.5,
+   "seamDrop": 5.7,
+   "click": -9.5,
+   "clickAbs": -37.8,
+   "seamStep": 5.4,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -150,13 +150,13 @@
    "bpm": 88,
    "loopSecs": 43.64,
    "peak": -5.51,
-   "rms": -21,
-   "lufs": -18.8,
+   "rms": -20.93,
+   "lufs": -18.7,
    "hi": -36.5,
-   "seamDrop": 8.1,
-   "click": -19.2,
-   "clickAbs": -51,
-   "seamStep": 9.2,
+   "seamDrop": 3,
+   "click": -8.1,
+   "clickAbs": -38.4,
+   "seamStep": 5.5,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -168,13 +168,13 @@
    "bpm": 72,
    "loopSecs": 53.33,
    "peak": -5.86,
-   "rms": -21,
-   "lufs": -18.5,
-   "hi": -29.8,
-   "seamDrop": 6.4,
-   "click": -13.2,
-   "clickAbs": -43.2,
-   "seamStep": 8.7,
+   "rms": -20.91,
+   "lufs": -18.4,
+   "hi": -29.9,
+   "seamDrop": 2.3,
+   "click": -10.2,
+   "clickAbs": -40.2,
+   "seamStep": 5,
    "silence": {
     "longest": 0,
     "lead": 0,
@@ -311,20 +311,20 @@
    }
   },
   "step:grass": {
-   "peak": -18.74,
-   "rms": -34.46,
-   "lufs": -33.9,
-   "secs": 0.2,
+   "peak": -11.94,
+   "rms": -28.64,
+   "lufs": -27.1,
+   "secs": 0.25,
    "silence": {
-    "longest": 2.3,
+    "longest": 2.25,
     "lead": 0,
     "all": false
    }
   },
   "step:path": {
-   "peak": -19.32,
-   "rms": -36.51,
-   "lufs": -34,
+   "peak": -9.66,
+   "rms": -26.95,
+   "lufs": -27.3,
    "secs": 0.2,
    "silence": {
     "longest": 2.3,
@@ -333,20 +333,20 @@
    }
   },
   "step:dirt": {
-   "peak": -19.54,
-   "rms": -32.33,
-   "lufs": -34.1,
-   "secs": 0.2,
+   "peak": -9.91,
+   "rms": -23.88,
+   "lufs": -27.4,
+   "secs": 0.25,
    "silence": {
-    "longest": 2.3,
+    "longest": 2.25,
     "lead": 0,
     "all": false
    }
   },
   "step:sand": {
-   "peak": -18.43,
-   "rms": -35.86,
-   "lufs": -33.9,
+   "peak": -11.46,
+   "rms": -28.89,
+   "lufs": -27,
    "secs": 0.35,
    "silence": {
     "longest": 2.15,
@@ -355,9 +355,9 @@
    }
   },
   "step:wood": {
-   "peak": -20.84,
-   "rms": -31.36,
-   "lufs": -34,
+   "peak": -13.92,
+   "rms": -24.5,
+   "lufs": -27.1,
    "secs": 0.25,
    "silence": {
     "longest": 2.25,
@@ -366,42 +366,42 @@
    }
   },
   "step:board": {
-   "peak": -22.79,
-   "rms": -33.47,
-   "lufs": -34.1,
-   "secs": 0.35,
+   "peak": -15.8,
+   "rms": -27.06,
+   "lufs": -27.1,
+   "secs": 0.4,
    "silence": {
-    "longest": 2.15,
+    "longest": 2.1,
     "lead": 0,
     "all": false
    }
   },
   "step:ladder": {
-   "peak": -19.87,
-   "rms": -30.61,
-   "lufs": -34,
-   "secs": 0.2,
+   "peak": -12.97,
+   "rms": -24.79,
+   "lufs": -27.2,
+   "secs": 0.25,
    "silence": {
-    "longest": 2.3,
+    "longest": 2.25,
     "lead": 0,
     "all": false
    }
   },
   "step:shadow": {
-   "peak": -17.28,
-   "rms": -35.58,
-   "lufs": -33.9,
-   "secs": 0.3,
+   "peak": -10.4,
+   "rms": -29.93,
+   "lufs": -27,
+   "secs": 0.4,
    "silence": {
-    "longest": 2.2,
+    "longest": 2.1,
     "lead": 0,
     "all": false
    }
   },
   "step:stone": {
-   "peak": -17.14,
-   "rms": -32.48,
-   "lufs": -34,
+   "peak": -10.4,
+   "rms": -25.89,
+   "lufs": -27.4,
    "secs": 0.15,
    "silence": {
     "longest": 2.35,
@@ -410,12 +410,12 @@
    }
   },
   "step:rug": {
-   "peak": -16.84,
-   "rms": -32.88,
-   "lufs": -34,
-   "secs": 0.2,
+   "peak": -7.39,
+   "rms": -24.47,
+   "lufs": -27.5,
+   "secs": 0.25,
    "silence": {
-    "longest": 2.3,
+    "longest": 2.25,
     "lead": 0,
     "all": false
    }
@@ -671,7 +671,7 @@
     "hit": -32.6,
     "chest": -36.6,
     "gear": -37.1,
-    "step:rug": -44.8
+    "step:rug": -36
    },
    "sfxPeak": {
     "cursor": -33.5,
@@ -702,7 +702,7 @@
     "hit": -27.5,
     "chest": -31.4,
     "gear": -31.5,
-    "step:rug": -40.4
+    "step:rug": -30.4
    },
    "sfxPeak": {
     "cursor": -27.9,
@@ -733,7 +733,7 @@
     "hit": -23.6,
     "chest": -27.3,
     "gear": -27.4,
-    "step:rug": -36.2
+    "step:rug": -26.6
    },
    "sfxPeak": {
     "cursor": -23.7,
@@ -764,7 +764,7 @@
     "hit": -21.2,
     "chest": -23.9,
     "gear": -24,
-    "step:rug": -32.9
+    "step:rug": -24.5
    },
    "sfxPeak": {
     "cursor": -20.4,

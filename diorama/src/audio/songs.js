@@ -254,6 +254,14 @@ export const SONG_TRIM = {
   victory: 0.973, scout: 0.954, breed: 0.964, levelup: 1.416,
 };
 
+// 継ぎ目の橋: inst・notes(ハ長調のときの音。key で移る)・v(強さ)・pre(継ぎ目の何拍前から)・post(何拍あとまで)
+const BRIDGE_DEFAULT = { inst: 'pad', notes: [55, 59, 62], v: 1.2, pre: 2.5, post: 0.7 };
+const BRIDGE = {
+  workbench: { notes: [60, 64, 67] },
+  battle: { v: 1.8 },
+  boss: { v: 3, pre: 3.5 },
+};
+
 export const SONG_NAMES = Object.keys(SONG_DEFS);
 export const JINGLE_NAMES = Object.keys(JINGLE_DEFS);
 
@@ -265,6 +273,12 @@ export function compile(name) {
   if (!def) throw new Error('曲がない: ' + name);
   const s = def();
   const len = s.len ?? Math.max(...s.tracks.map((t) => t.seq.len));
+  // 継ぎ目の橋(R4-L7): 主題の最後の小節は休符で終わり、音が減っていって「息つぎ」に聞こえる。
+  // ループする曲には、最後の小節の和音(多くはソ)をパッドで継ぎ目をまたいで伸ばし、終わりと頭をつなぐ。
+  if (!s.once && s.bridge !== false) {
+    const br = { ...BRIDGE_DEFAULT, ...(BRIDGE[name] || {}) };
+    s.tracks = [...s.tracks, T(br.inst, one(len - br.pre, br.notes, br.pre + br.post, 1, len), { vol: br.v, pan: 0, rev: 0.3 })];
+  }
   const ev = [];
   s.tracks.forEach((t, ti) => {
     for (const e of t.seq.ev) {
