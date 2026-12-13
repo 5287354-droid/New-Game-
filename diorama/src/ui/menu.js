@@ -42,7 +42,7 @@ export function openMenu(d) {
   const ENTRIES = [
     ['なかま', 'ならびと くわしく', () => partySheet()],
     ['どうぐ', 'つかう', () => itemSheet()],
-    ['図鑑', 'パーツ一覧', () => { close(); d.onOpenDex && d.onOpenDex(); }],
+    ['図鑑', 'パーツ一覧', () => { d.onOpenDex && d.onOpenDex(); close(); }],   // 先に「図鑑へ」を知らせてから閉じる(閉じたときの onClose が図鑑を開く。監査 R3-H1)
     ['設定', '画質・音・書き出し', () => settingsSheet()],
     ['セーブ', '手動セーブ 1枠', () => saveSheet()],
   ];

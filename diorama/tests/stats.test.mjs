@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from './_db.mjs';
 import { makeRng, fixedRng } from '../src/core/rng.js';
-import { GROW, createMonster, calcStats, xpForLevel, levelForXp, gainXp, learnSkill, partsOf, partPct, traitsOf, partSkills, usableSkills, learnedAt, xpMulOf, battleXp, battleGold, healFull } from '../src/core/stats.js';
+import { GROW, createMonster, calcStats, xpForLevel, levelForXp, gainXp, learnSkill, partsOf, partPct, traitsOf, partSkills, usableSkills, learnedAt, xpMulOf, battleXp, battleGold, healFull, catchUpSkills } from '../src/core/stats.js';
 
 test('経験値の表は DESIGN §3-2 の式(定数は GROW。docs/BALANCE.md)', () => {
   assert.deepEqual([2, 5, 10, 15, 20, 30].map(xpForLevel), [2, 5, 10, 15, 20, 30].map((L) => Math.floor(GROW.xpA * Math.pow(L - 1, GROW.xpP))));
@@ -106,4 +106,17 @@ test('ごほうびの式と生まれたての子', () => {
   const m = createMonster(db, { sp: 'nejiko', lv: 5, shiny: false }); m.hp = 0; m.status = 'burn';
   healFull(db, m);
   assert.equal(m.hp, calcStats(db, m).hp); assert.equal(m.status, null);
+});
+
+test('わざの追いつき: 前の版のセーブで覚えそこねたわざを、空いた枠に足す(監査 R3-M1)', () => {
+  const m = createMonster(db, { sp: 'perari', lv: 8, shiny: false });
+  const due = learnedAt(db, 'perari', 8);
+  const lost = m.skills.pop();             // 前の版では、このわざを覚える Lv が後だった
+  assert.ok(!m.skills.includes(lost));
+  assert.deepEqual(catchUpSkills(db, m), [lost]);
+  assert.ok(m.skills.includes(lost));
+  assert.deepEqual(catchUpSkills(db, m), [], '2回目は何もしない');
+  assert.ok(m.skills.length <= 4 && due.every((k) => m.skills.includes(k) || m.skills.length === 4));
+  const full = createMonster(db, { sp: 'perari', lv: 8, shiny: false, skills: ['a', 'b', 'c', 'd'] });
+  assert.deepEqual(catchUpSkills(db, full), [], '4つ埋まっていれば足さない(自分で忘れたわざを勝手に戻さない)');
 });

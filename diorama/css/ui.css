@@ -837,3 +837,20 @@
 .ui-wbhint b { background: var(--ink); color: var(--paper); padding: 2px 6px; font-size: 13px; letter-spacing: .1em; }
 .ui-wbhint span { font-weight: 900; font-size: 15px; }
 .ui-wbhint small { font-size: 11px; opacity: .75; }
+
+/* 監査 R3-L2: 縦の配合で、選んだ親の欄の名前が1文字に切れる → 欄の中は顔・名前・Lv だけを縦に */
+@media (orientation: portrait), (max-width: 640px) {
+  .ui-br__slot .ui-mon { grid-template-columns: 1fr; justify-items: center; gap: 2px; }
+  .ui-br__slot .ui-mon__face { width: 32px; height: 32px; grid-row: auto; }
+  .ui-br__slot .ui-mon__face svg { width: 28px; height: 28px; }
+  .ui-br__slot .ui-mon__top { flex-wrap: wrap; justify-content: center; gap: 2px 6px; }
+  .ui-br__slot .ui-mon__name { white-space: normal; overflow: visible; font-size: 14px; line-height: 1.15; }
+  .ui-br__slot .ui-mon__lv { margin-left: 0; }
+  .ui-br__slot .ui-mon__bars { display: none; }
+}
+/* 1文字だけ次の行に落ちないように */
+.ui-br__warn { text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
+/* 監査 R3-L3: メニューの行き先と遊んだ時間がぶつからない */
+.ui-menu__info { gap: 10px; align-items: baseline; }
+.ui-menu__info > span:first-child { flex: 1; min-width: 0; }
+.ui-menu__info > .ui-num { white-space: nowrap; flex: none; }
