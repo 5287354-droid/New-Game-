@@ -375,7 +375,8 @@
   .ui-menu { top: calc(10px + var(--safe-t)); right: calc(70px + var(--safe-r)); width: 220px; }
   .ui-menu .ui-part { min-height: 42px; }
   .ui-menu .ui-runner__body { gap: 6px; }
-  .ui-menu__info { display: none; }
+  /* 横: 行き先の行は、メニューの左どなりの札にする(監査 R4-L3) */
+  .ui-menu__info { position: absolute; right: calc(100% + 10px); top: 0; width: min(300px, calc(100vw - 340px)); margin: 0; flex-direction: column; gap: 2px; }
 }
 
 /* 大きいシート(なかま・どうぐ・設定) */
@@ -852,5 +853,5 @@
 .ui-br__warn { text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
 /* 監査 R3-L3: メニューの行き先と遊んだ時間がぶつからない */
 .ui-menu__info { gap: 10px; align-items: baseline; }
-.ui-menu__info > span:first-child { flex: 1; min-width: 0; }
+.ui-menu__info > span:first-child { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .ui-menu__info > .ui-num { white-space: nowrap; flex: none; }

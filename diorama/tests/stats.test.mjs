@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from './_db.mjs';
 import { makeRng, fixedRng } from '../src/core/rng.js';
-import { GROW, createMonster, calcStats, xpForLevel, levelForXp, gainXp, learnSkill, partsOf, partPct, traitsOf, partSkills, usableSkills, learnedAt, xpMulOf, battleXp, battleGold, healFull, catchUpSkills } from '../src/core/stats.js';
+import { GROW, createMonster, calcStats, xpForLevel, levelForXp, gainXp, learnSkill, partsOf, partPct, traitsOf, partSkills, usableSkills, learnedAt, xpMulOf, battleXp, battleGold, healFull, catchUpSkills, missedSkills, clampVitals } from '../src/core/stats.js';
 
 test('経験値の表は DESIGN §3-2 の式(定数は GROW。docs/BALANCE.md)', () => {
   assert.deepEqual([2, 5, 10, 15, 20, 30].map(xpForLevel), [2, 5, 10, 15, 20, 30].map((L) => Math.floor(GROW.xpA * Math.pow(L - 1, GROW.xpP))));
@@ -119,4 +119,24 @@ test('わざの追いつき: 前の版のセーブで覚えそこねたわざを
   assert.ok(m.skills.length <= 4 && due.every((k) => m.skills.includes(k) || m.skills.length === 4));
   const full = createMonster(db, { sp: 'perari', lv: 8, shiny: false, skills: ['a', 'b', 'c', 'd'] });
   assert.deepEqual(catchUpSkills(db, full), [], '4つ埋まっていれば足さない(自分で忘れたわざを勝手に戻さない)');
+});
+
+test('覚えそこねたわざ: 4つ埋まっていて覚えなかったわざを出す。「おぼえない」を選んだものは出さない(監査 R4-L1)', () => {
+  const lv = 30;
+  const due = learnedAt(db, 'perari', lv);
+  const full = createMonster(db, { sp: 'perari', lv, shiny: false, skills: due.slice(0, 4) });
+  const miss = missedSkills(db, full);
+  assert.ok(due.length <= 4 || miss.length > 0, '覚えるはずのわざが4つより多ければ、出てくる');
+  assert.ok(miss.every((k) => !full.skills.includes(k)));
+  full.passed = [...miss];
+  assert.deepEqual(missedSkills(db, full), []);
+});
+
+test('HP・MP を今の最大でおさえる(監査 R4-L4)', () => {
+  const m = createMonster(db, { sp: 'koroishi', lv: 18, shiny: false });
+  const hp = m.hp, mp = m.mp;
+  m.hp = hp + 11; m.mp = mp + 5;
+  clampVitals(db, m);
+  assert.equal(m.hp, hp); assert.equal(m.mp, mp);
+  m.hp = 3; clampVitals(db, m); assert.equal(m.hp, 3, '減っている HP はそのまま');
 });

@@ -3,8 +3,8 @@
 import * as UI from '../ui/index.js';
 import * as G from '../core/grid.js';
 import { makeRng } from '../core/rng.js';
-import { createMonster, calcStats, displayName, xpForLevel, usableSkills, partsOf, learnSkill, healFull, catchUpSkills } from '../core/stats.js';
-import { createBattle, submit, autoAction, availableCommands, applyBattleResult, bossEnemies, wildEnemies, phaseFor, handFor, getView, forceFinish } from '../core/battle.js';
+import { createMonster, calcStats, displayName, xpForLevel, usableSkills, partsOf, learnSkill, healFull, catchUpSkills, missedSkills, clampVitals } from '../core/stats.js';
+import { createBattle, submit, autoAction, availableCommands, applyBattleResult, bossEnemies, BOSS, wildEnemies, phaseFor, handFor, getView, forceFinish } from '../core/battle.js';
 import { breedPreview, breedInSave, canBreed, BREED_MIN_LV } from '../core/breed.js';
 import { newSave, createStore, exportText, importText } from '../core/save.js';
 import { addItem, count, useFieldItem, shopList, buy, sell, sellPrice, addCaught, toBox, toParty, reorderParty, restAtInn, hasAbleMonster, isFieldItem, isBattleItem, partyMons } from '../core/inventory.js';
@@ -160,10 +160,21 @@ export function createGame({ db, R, base = './' }) {
     closeTitle();
     if (g.battle) return;
     g.save = s;
-    for (const m of Object.values(s.monsters || {})) catchUpSkills(db, m);   // わざの表が変わった前の版のセーブ(監査 R3-M1)
+    for (const m of Object.values(s.monsters || {})) { catchUpSkills(db, m); clampVitals(db, m); }   // 前の版のセーブ(監査 R3-M1・R4-L4)
     const p = s.player || {};
-    if (!p.area || p.area === 'workbench') return workbench();
-    await enterArea(p.area, { at: [p.l, p.x, p.z], dir: p.dir });
+    if (!p.area || p.area === 'workbench') await workbench();
+    else await enterArea(p.area, { at: [p.l, p.x, p.z], dir: p.dir });
+    await missedSkillsFlow();
+  }
+  // 枠が埋まっていて覚えそこねたわざを、読みこんだあとに1回だけたずねる(監査 R4-L1)。「おぼえない」は覚えておき、二度と聞かない
+  async function missedSkillsFlow() {
+    for (const id of g.save.party || []) {
+      const mon = g.save.monsters?.[id];
+      if (!mon) continue;
+      for (const k of missedSkills(db, mon)) {
+        if (!(await learnFullFlow(mon, k))) (mon.passed ||= []).push(k);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- エリア
@@ -454,7 +465,7 @@ export function createGame({ db, R, base = './' }) {
     // ぬし・ボスの前では仲間が全回復する(道中の野生戦の傷で負けて、お金が半分になるのを防ぐ)
     for (const uid of g.save.party) healFull(db, g.save.monsters[uid]);
     A.sfx('heal');
-    await talk([{ note: true, text: S.BOSS_HEAL }]);
+    await talk([{ note: true, text: S.BOSS_HEAL }, ...(g.save.party.length < 6 ? [{ note: true, text: S.BOSS_PARTY(g.save.party.length) }] : [])]);
     const res = await runBattle({ enemies: bossEnemies(db, e.species, g.rng), boss: e.species });
     if (res === 'win') {
       storyEvent(g.save, e.flag);
@@ -462,9 +473,9 @@ export function createGame({ db, R, base = './' }) {
       await talk(S.BOSS[e.species]?.after || [], db.sp(e.species).name);
       autosave();
     }
-    return afterBattle(res, null);
+    return afterBattle(res, null, e.species);
   }
-  async function afterBattle(res, puppet) {
+  async function afterBattle(res, puppet, boss = null) {
     const f = g.field;
     if (!f) return;
     const map = { win: 'win', scout: 'scout', escape: 'flee', lose: 'lose', timeout: 'flee' };
@@ -475,6 +486,7 @@ export function createGame({ db, R, base = './' }) {
       g.field = null;
       await talk(['……目の前が まっしろに なった。', 'ワタおかみの 宿屋で 目をさました。']);
       await enterArea(g.save.lastInn || 'village', { at: innSpot() });
+      if (boss && BOSS[boss]) await talk([{ note: true, text: S.BOSS_LOST(BOSS[boss].lv - 1) }]);   // 監査 R4-M1
       return;
     }
     A.bgm(g.area.bgm || g.areaId, { restart: true });
@@ -644,7 +656,8 @@ export function createGame({ db, R, base = './' }) {
   async function learnFullFlow(mon, skill) {
     const names = mon.skills.map((k) => db.sk(k).name);
     const i = await ask(`${displayName(db, mon)}は ${db.sk(skill).name}を おぼえたい。どれを わすれる?`, [...names, 'おぼえない'], null, names.length);
-    if (i != null && i < names.length) learnSkill(mon, skill, i);
+    if (i != null && i < names.length) return learnSkill(mon, skill, i);
+    return false;
   }
 
   async function askOne(b, ui, key, canBack) {
