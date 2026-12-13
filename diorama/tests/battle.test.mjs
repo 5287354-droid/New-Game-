@@ -198,7 +198,7 @@ test('トケイモリ戦: 針・3時と9時で前後が入れかわる・12時�
   const b = B(allies, bossEnemies(db, 'tokeimori', 1), { seed: 5 });
   assert.equal(b.rule, 'tokeimori');
   assert.deepEqual([1, 2, 3, 4].map(handFor), [1, 2, 3, 0]);
-  for (const k of b.roster.ally) { U(b, k).hp = U(b, k).maxHp = 99999; }
+  for (const k of b.roster.ally.concat(b.roster.enemy)) { U(b, k).hp = U(b, k).maxHp = 99999; } // ぬしの HP の倍率を変えても、鐘のターンまで生きているように
   const f0 = { ally: [...b.field.ally], enemy: [...b.field.enemy] };
   const ev1 = submit(b, { a0: { cmd: 'wait' }, a1: { cmd: 'wait' }, a2: { cmd: 'wait' } });
   const rot = ev1.find((e) => e.type === 'rotate');

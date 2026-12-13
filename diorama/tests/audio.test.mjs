@@ -216,14 +216,15 @@ test('数値: 曲どうしの音量差 ±3dB 以内(LUFS)・ジングルは BGM 
 test('数値: 効果音は BGM に埋もれず、BGM より大きすぎない', () => {
   for (const [n, r] of Object.entries(REP.sfx)) {
     assert.ok(r.lufs <= -19, `${n} がうるさい ${r.lufs}`);
-    assert.ok(r.lufs >= (n.startsWith('step') ? -36 : -34), `${n} が小さい ${r.lufs}`);
+    if (n.startsWith('step')) assert.ok(r.lufs >= -30 && r.lufs <= -24, `${n} は -27 LUFS 前後(聞こえるが邪魔にならない) ${r.lufs}`);
+    else assert.ok(r.lufs >= -34, `${n} が小さい ${r.lufs}`);
   }
 });
 
-test('数値: 継ぎ目にクリックも無音もなく、段差は 18dB 未満', () => {
+test('数値: 継ぎ目にクリックも無音もなく、段差は 6.5dB 未満(R4-L7)', () => {
   for (const [n, r] of Object.entries(REP.songs)) {
     assert.ok(r.click < 0, `${n} の継ぎ目のクリック ${r.click}`);
-    assert.ok(r.seamDrop < 18 && r.seamStep < 18, `${n} の継ぎ目の段差`);
+    assert.ok(r.seamDrop < 6.5 && r.seamStep < 6.5, `${n} の継ぎ目の段差`);
     assert.equal(r.silence.longest, 0, `${n} に無音`);
   }
   for (const [n, r] of Object.entries(REP.sfx)) assert.ok(!r.silence.all, `${n} が無音`);
