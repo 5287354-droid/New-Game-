@@ -1,6 +1,6 @@
 // 第3回: 「ひとりの戦い」(最初の1体 Lv5 vs つみき野の2体の群れ)と、ぬし戦の組(配合なし)を測る。
 //   node tools/sim/solo_report.mjs [--n 400] [--json out.json]
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDBNode } from '../../src/core/db.js';
@@ -9,16 +9,17 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const ST = ['nejiko', 'perari', 'inky'];
 // 出現の表(tools/mapgen/gen.mjs)の2番目の区画: koroishi/watabou/perari、Lv 2〜3、2体の群れ
 const SP2 = ['koroishi', 'watabou', 'perari'];
+const LV2 = (() => { const l = JSON.parse(readFileSync(join(ROOT, 'data', 'areas', 'tsumiki.json'), 'utf8')).spawns[1].lv; return [...new Set(l)]; })(); // data の区画2の Lv(R3-L8)
 export const PAIRS = [];
-for (let i = 0; i < SP2.length; i++) for (let j = i; j < SP2.length; j++) for (const lv of [2, 3]) PAIRS.push(`${SP2[i]}:${lv},${SP2[j]}:${lv}`);
+for (let i = 0; i < SP2.length; i++) for (let j = i; j < SP2.length; j++) for (const lv of LV2) PAIRS.push(`${SP2[i]}:${lv},${SP2[j]}:${lv}`);
 // 1区画目(ネジコ/コロイシ/ペラリ)の2体
 const SP1 = ['nejiko', 'koroishi', 'perari'];
 export const PAIRS1 = [];
 for (let i = 0; i < SP1.length; i++) for (let j = i; j < SP1.length; j++) for (const lv of [2, 3]) PAIRS1.push(`${SP1[i]}:${lv},${SP1[j]}:${lv}`);
 // ぬし前: つみき野・森だけで手に入る魔物の3体(配合なし)
 export const TEAMS = (st, d) => [
-  { key: 'k', name: `カゲ ${st}`, preset: 'kageboushi', lvs: [12, 13, 14, 15], team: (L) => `${st}:${L},koroishi:${L},matchbo:${L - 1}` },
-  { key: 't', name: `トケ ${st}`, preset: 'tokeimori', lvs: [18, 19, 20, 21], team: (L) => `${st}:${L},koroishi:${L},matchbo:${L - 1}` },
+  { key: 'k', name: `カゲ ${st}`, preset: 'kageboushi', lvs: [14, 15, 16, 17], team: (L) => `${st}:${L},koroishi:${L},matchbo:${L - 1}` },
+  { key: 't', name: `トケ ${st}`, preset: 'tokeimori', lvs: [20, 21, 22, 23], team: (L) => `${st}:${L},koroishi:${L},matchbo:${L - 1}` },
 ];
 export const AUDIT_T = [
   { name: 'inky19,koroishi20,matchbo18', a: 'inky:19,koroishi:20,matchbo:18' },
