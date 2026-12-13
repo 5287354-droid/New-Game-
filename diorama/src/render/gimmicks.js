@@ -165,7 +165,8 @@ export function createGimmicks(D, R, opts = {}) {
     m.name = 'g_' + name;
     m.castShadow = shadow; m.receiveShadow = true;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.frustumCulled = false;
+    // 画面(と影の範囲)の外なら描かない。包む球は毎フレーム、生きているインスタンスだけで測りなおす(fitBounds。監査 R4-L5)
+    m.frustumCulled = true;
     root.add(m);
     insts.push(m);
     return m;
@@ -544,7 +545,30 @@ export function createGimmicks(D, R, opts = {}) {
         if (Math.abs(e.f - want) > 0.002) shade.setF(e, e.f + (want - e.f) * k);
       }
     }
-    for (const m of insts) m.instanceMatrix.needsUpdate = true;
+    for (const m of insts) { m.instanceMatrix.needsUpdate = true; fitBounds(m); }
+  }
+
+  // インスタンスを包む球(大きさ 0 で隠したものは数えない。全部隠れていたら描かない)
+  //   three の computeBoundingSphere は、隠したインスタンス(原点)まで包んで大きな球になるので、自前で測る
+  const _bb = new THREE.Box3(), _bp = new THREE.Vector3(), _bm = new THREE.Matrix4();
+  function fitBounds(m) {
+    const g = m.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const c0 = g.boundingSphere.center, r0 = g.boundingSphere.radius, a = m.instanceMatrix.array;
+    _bb.makeEmpty();
+    let rMax = 0;
+    for (let i = 0; i < m.count; i++) {
+      _bm.fromArray(a, i * 16);
+      const sc = _bm.getMaxScaleOnAxis();
+      if (sc < 1e-5) continue;
+      _bb.expandByPoint(_bp.copy(c0).applyMatrix4(_bm));
+      rMax = Math.max(rMax, r0 * sc);
+    }
+    m.visible = !_bb.isEmpty();
+    if (!m.visible) return;
+    if (!m.boundingSphere) m.boundingSphere = new THREE.Sphere();
+    _bb.getBoundingSphere(m.boundingSphere);
+    m.boundingSphere.radius += rMax;
   }
 
   function near(player, o, r) {
