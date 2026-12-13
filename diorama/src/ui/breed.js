@@ -85,7 +85,7 @@ export function openBreed(d) {
     }));
     put(leftBody, 
       h('div', { class: 'ui-br__pair' }, slotBox(st.a, '親 1 を えらぶ'), h('span', { class: 'ui-br__plus' }, '+'), slotBox(st.b, '親 2 を えらぶ')),
-      h('div', { class: 'ui-small ui-mute ui-br__warn' }, h('b', null, '注意 '), `Lv${minLv} 以上の2体から1体の子。親の2体は いなくなります。`),
+      h('div', { class: 'ui-small ui-mute ui-br__warn' }, h('b', null, '注意 '), `Lv${minLv} 以上の2体から1体の子。親の2体は いなくなる。`),
       runner('B', 'なかま と あずかり', list));
     footL.append(h('span', { class: 'count' }, `${[st.a, st.b].filter(Boolean).length} / 2`),
       h('div', { class: 'ui-btnrow' }, btn('つぎへ ▶', () => { st.step = 1; render(); }, 'ui-btn--ink', { disabled: !(st.a && st.b && st.pred && st.pred.ok !== false) })));
@@ -194,6 +194,7 @@ export function openBreed(d) {
     st.busy = true; // 組み立て中は Esc で閉じない
     const result = await d.onConfirm(pick);
     await playAssembly(result, pick);
+    st.busy = false; // 組み立てが終わったら Esc で閉じられる(監査 R3-L4)
   }
 
   /**

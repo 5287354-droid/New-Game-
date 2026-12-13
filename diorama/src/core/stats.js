@@ -158,6 +158,18 @@ export function learnSkill(mon, skill, forget = null) {
   return true;
 }
 
+// わざの追いつき: 今の Lv までに覚えるはずのわざで、まだ持っていないものを、空いた枠(4つまで)に足す。
+// わざの表を変えたあと、前の版のセーブの魔物が覚えそこねないように(監査 R3-M1)。何度呼んでも同じ。足したわざの一覧を返す
+export function catchUpSkills(db, mon) {
+  const added = [];
+  for (const [l, k] of db.sp(mon.sp).learn) {
+    if (l > mon.lv || mon.skills.includes(k)) continue;
+    if (mon.skills.length >= MAX_SKILLS) break;
+    mon.skills.push(k); added.push(k);
+  }
+  return added;
+}
+
 // 経験値の倍率(生まれたての子)
 export function xpMulOf(mon) { return mon.born === 'breed' && mon.lv < 10 ? FRESH_XP_MUL : 1; }
 

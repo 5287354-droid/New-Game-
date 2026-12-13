@@ -29,7 +29,7 @@ python3 -m http.server 8000
 ### 遊びの流れ
 
 1. 自宅で目覚め、工房の親方から最初の1体(ネジコ・ペラリ・インキー)をもらう
-2. 村の南の出口から作業台へ。箱(エリア)を選んで入る
+2. 村の南の出口から作業台へ。机の上の箱(エリア)をタップして入る。まだ開いていない箱には布がかかっている
 3. **つみき野**: 回転台のハンドルを調べると台が90°回る。腕どうしの道をつないで奥へ
 4. 仲間が育ったら工房で**配合**。親2体から子を組み立て、親のパーツを1か所「おさがり」として受けつぐ
 5. **ランプの森**: ランプ台に乗って調べると光の向き(東・真上・西)が変わる。影の上だけ歩ける。奥にぬしのカゲボウシ
@@ -41,6 +41,8 @@ python3 -m http.server 8000
 - 3対3。前列2体・後列1体。後列は受けるダメージが減り、近接わざが届かない
 - 素材の輪: 水→火→紙→石→ブリキ→布→水(矢印の先に強い)
 - 相手の HP が少ないほどスカウトが成功しやすい。つやだしニスでさらに上がる
+- ぬし・ボスに話しかけると、戦う前に仲間が全回復する。負けると宿屋で目覚め、お金が半分になる
+- 戦闘中、人形が見えにくいときは「▼ たたむ」でコマンドの欄をたためる
 
 ## 開発者向け
 
@@ -50,8 +52,9 @@ python3 -m http.server 8000
 | ソルバー(全エリアで、全部届く・詰まない) | `node tools/solver/solver.mjs` |
 | 通しプレイの自動テスト(Playwright) | `python3 -m http.server 8104` を立ててから `node tests/e2e/playthrough.cjs --port 8104` |
 | マップを作り直す | `node tools/mapgen/gen.mjs` |
+| 強さのシミュレーター | `node tools/sim/starter_report.mjs`・`notower_report.mjs`・`solo_report.mjs`・`battle_sim.mjs` |
 | 魔物のパーツを作り直す(Blender の bpy) | `python3 tools/blender/build_parts.py assets/models/parts.glb` |
 
 - 構成と持ち場: `docs/ARCHITECTURE.md`、班どうしのつなぎ目: `docs/INTERFACES.md`
-- 仕様: `docs/SPEC_DEMO.md`、設計: `docs/DESIGN.md`、画風: `docs/ART_BIBLE.md`、バランス: `docs/BALANCE.md`、監査: `docs/AUDIT.md`
+- 仕様: `docs/SPEC_DEMO.md`、設計: `docs/DESIGN.md`、画風: `docs/ART_BIBLE.md`、バランス: `docs/BALANCE.md`、監査: `docs/AUDIT.md`(第1回)・`docs/AUDIT2.md`(第2回)
 - Three.js r160 を `vendor/three/` に同梱(MIT)。フォントのライセンスは `docs/LICENSES.md`

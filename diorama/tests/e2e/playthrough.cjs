@@ -174,15 +174,19 @@ async function landscape(browser) {
     return ok.length >= 2 ? d.breed(ok[ok.length - 1], ok[ok.length - 2], { parts: [{ from: 'a', slot: 'back' }] }) : { ok: false, why: 'Lv10 が2体いない' };
   });
   expect(bred.ok, '配合で子が生まれる: ' + (bred.child?.sp || bred.why));
-  await D(page, () => { window.__debug.auto(false); window.__debug.dex(); });
-  await page.waitForSelector('.ui-dex', { timeout: 10000 });
-  await shot(page, 'dex_land');
-  await page.keyboard.press('x');
+  // 本物のメニューから図鑑へ(Esc → 「図鑑」をクリック)。__debug.dex() は使わない(監査 R3-H1・R3-M3)
+  await D(page, () => { window.__debug.auto(false); });
   await idle(page);
-  await D(page, () => window.__debug.menu());
+  await page.keyboard.press('Escape');
   await page.waitForSelector('.ui-menu', { timeout: 10000 });
   await shot(page, 'menu_land');
-  await page.keyboard.press('x');
+  await page.locator('.ui-menu .ui-part', { hasText: '図鑑' }).first().click();
+  const dexOpen = await page.waitForSelector('.ui-dex', { timeout: 10000 }).then(() => true).catch(() => false);
+  expect(dexOpen, 'メニューの「図鑑」で図鑑が開く');
+  await shot(page, 'dex_land');
+  await page.keyboard.press('Escape');
+  const dexClosed = await page.waitForSelector('.ui-dex', { state: 'detached', timeout: 10000 }).then(() => true).catch(() => false);
+  expect(dexClosed, 'Esc で図鑑が閉じる');
   say('記録', JSON.stringify(await D(page, () => { const st = window.__debug.state(); return { stats: st.stats, gold: st.gold, party: window.__debug.status().party }; })));
   fs.writeFileSync(SAVE_FILE, await D(page, () => localStorage.getItem('diorama.save.v1')));
   await page.close();

@@ -3,7 +3,7 @@
 import * as UI from '../ui/index.js';
 import * as G from '../core/grid.js';
 import { makeRng } from '../core/rng.js';
-import { createMonster, calcStats, displayName, xpForLevel, usableSkills, partsOf, learnSkill, healFull } from '../core/stats.js';
+import { createMonster, calcStats, displayName, xpForLevel, usableSkills, partsOf, learnSkill, healFull, catchUpSkills } from '../core/stats.js';
 import { createBattle, submit, autoAction, availableCommands, applyBattleResult, bossEnemies, wildEnemies, phaseFor, handFor, getView, forceFinish } from '../core/battle.js';
 import { breedPreview, breedInSave, canBreed, BREED_MIN_LV } from '../core/breed.js';
 import { newSave, createStore, exportText, importText } from '../core/save.js';
@@ -160,6 +160,7 @@ export function createGame({ db, R, base = './' }) {
     closeTitle();
     if (g.battle) return;
     g.save = s;
+    for (const m of Object.values(s.monsters || {})) catchUpSkills(db, m);   // わざの表が変わった前の版のセーブ(監査 R3-M1)
     const p = s.player || {};
     if (!p.area || p.area === 'workbench') return workbench();
     await enterArea(p.area, { at: [p.l, p.x, p.z], dir: p.dir });
@@ -206,7 +207,7 @@ export function createGame({ db, R, base = './' }) {
       if (!R.showWorkbench({ boxes, onPick: (a) => { if (opts.includes(a)) res(a); else if (a === 'tower' && has(g.save, 'openTower')) res('village'); } })) res(null);
     });
     // 案内の札(説明書の見出しの形)
-    const hint = UI.h('div', { class: 'ui-wbhint' }, UI.h('b', null, '作業台'), UI.h('span', null, isTouch() ? '入る箱を タップ' : '入る箱を クリック'), UI.h('small', null, '布の箱は まだ開かない'));
+    const hint = UI.h('div', { class: 'ui-wbhint' }, UI.h('b', null, '作業台'), UI.h('span', null, isTouch() ? '入る箱を タップ' : '入る箱を クリック'), (boxes.some((q) => q.locked) ? UI.h('small', null, '布の箱は まだ開かない') : null));
     if (!g.debug.auto) UI.uiRoot().append(hint);
     id = await picked;
     hint.remove();
