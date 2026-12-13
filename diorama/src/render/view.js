@@ -426,15 +426,27 @@ export function createView({ canvas, forge = null, quality } = {}) {
     playBreedAssembly: (child, parents, el) => playBreedAssembly(child, parents, el),
     // 戦闘の場(createBattleStage の関数をそのまま)。begin で対戦台が主人公の足もとからせり上がる
     battle: {
-      // 台がせり上がりきったら、まわりのギミック(宝箱・くぼみ・積み木…)は描かない(描画の回数を上限から離す。監査 L2)
-      async begin() { if (S.A.batch) S.A.batch.mesh.visible = false; await S.stage.rise(S.p.pos.clone(), cam.camera); const gm = S.D.root.getObjectByName('gimmicks'); if (gm) gm.visible = false; },
+      // 台がせり上がりきったら、まわりのギミック(宝箱・くぼみ・積み木…)と主人公(台の中に埋まる)は描かない(描画の回数を上限から離す。監査 L2・R4-L5)
+      async begin() {
+        if (S.A.batch) S.A.batch.mesh.visible = false;
+        await S.stage.rise(S.p.pos.clone(), cam.camera);
+        S.G.root.visible = false; S.A.player.visible = false;
+      },
       place: (key, geo, o) => S.stage.place(key, geo, o),
       remove: (key) => S.stage.remove(key),
       hop: (k, h) => S.stage.hop(k, h), lunge: (k, t) => S.stage.lunge(k, t), fall: (k) => S.stage.fall(k),
       wobble: (k, part) => S.stage.wobble(k, part), hitStop: (ms) => S.stage.hitStop(ms),
       swap: (a, b) => S.stage.swap(a, b), setSlot: (k, s) => S.stage.setSlot(k, s),
       anchors: () => S.stage.anchors(cam.camera, W, H),
-      async end() { const gm = S.D.root.getObjectByName('gimmicks'); if (gm) gm.visible = true; await S.stage.sink(); for (const k of [...S.stage.units.keys()]) S.stage.remove(k); if (S.A.batch) S.A.batch.mesh.visible = true; },
+      // 台が沈みきってから、ギミックと人形をもどす(沈むあいだは台が手前をふさいでいて、見えない物を描かない。監査 R4-L5:
+      // 前は沈む前にもどしていて、台 + 6体 + ギミックが重なる 0.9 秒がボス戦の描画の最大 149 回だった)
+      async end() {
+        S.A.player.visible = true;   // 主人公は沈む台の中から見えてくる
+        await S.stage.sink();
+        for (const k of [...S.stage.units.keys()]) S.stage.remove(k);
+        S.G.root.visible = true;
+        if (S.A.batch) S.A.batch.mesh.visible = true;
+      },
       get active() { return S.stage.active; },
     },
   };

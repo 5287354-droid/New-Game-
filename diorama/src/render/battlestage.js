@@ -15,8 +15,16 @@
 //   S.update(dt)                         毎フレーム
 import * as THREE from 'three';
 import { BASE_H } from './workbench.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SLOT_POS = [[-0.95, 0.9], [0.95, 0.9], [0, 2.05]]; // [横, 中心からの奥行き](味方は手前、相手は奥へ反転)
+// 並びの型(監査 R4-L6)。横は今までどおり。縦(画面の幅が狭い)は、向き合う軸をカメラの奥行きに近づけ(55° → 15°)、
+// 前列を左右に広げ、後列を台のふち寄りに下げる。カメラも少し上から(40° → 50°)見て、奥行きがつぶれないようにする。
+//   → 味方は画面の下半分、相手は上半分に分かれ、ぬし(1.35〜1.6 倍)でも隣と重ならない
+const LAYOUT = {
+  land: { slots: SLOT_POS, turn: 55, face: 30, pitch: 40 },
+  port: { slots: [[-1.4, 1.2], [1.4, 1.2], [0, 2.5]], turn: 15, face: 50, pitch: 50 },
+};
 
 export function createBattleStage(D, R, forge, opts = {}) {
   const scene = R.scene;
@@ -35,19 +43,42 @@ export function createBattleStage(D, R, forge, opts = {}) {
   const top = new THREE.Mesh(new THREE.CircleGeometry(RADIUS, 48).rotateX(-Math.PI / 2), topMat);
   // 縁の真鍮の輪と、陣を分ける線(説明書の破線ふう)
   const rim = new THREE.Mesh(new THREE.TorusGeometry(RADIUS, 0.06, 6, 64).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#b8873a', roughness: 0.35, metalness: 0.6 }));
-  const lineMat = new THREE.MeshBasicMaterial({ color: '#efe6d2' });   // 生成りの破線(説明書の切り取り線)
-  const dashes = new THREE.Group();
-  for (let k = -5; k <= 5; k++) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.01, 0.05), lineMat); d.position.set(k * 0.6, 0.006, 0); dashes.add(d); }
-  // ふちの内側に、エリアのアクセント色の帯
-  const band = new THREE.Mesh(new THREE.RingGeometry(RADIUS - 0.2, RADIUS - 0.15, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: D.area.accent || '#e0a526' }));
-  band.position.y = 0.004;
-  // 立ち位置の円(生成りの細い円、直径 0.9)。rise のときに向きに合わせて置く
-  const spots = new THREE.Group();
-  const spotGeo = new THREE.RingGeometry(0.44, 0.46, 40).rotateX(-Math.PI / 2);
-  for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(spotGeo, lineMat); r.position.y = 0.005; spots.add(r); }
+  // 上面の印(陣を分ける生成りの破線・立ち位置の円・アクセント色の帯)は、頂点色で1つの形に焼く(1描画。監査 R4-L5: 前は 18 描画)
+  //   破線の向きと立ち位置は rise のたびに変わるので、そのときに焼きなおす
+  const LINE = new THREE.Color('#efe6d2'), BAND = new THREE.Color(D.area.accent || '#e0a526');
+  const decals = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+  decals.name = 'stageDecals';
+  function paintGeo(g, color, m) {
+    g = g.index ? g.toNonIndexed() : g;
+    if (m) g.applyMatrix4(m);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k);
+    const n = g.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.set([color.r, color.g, color.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  }
+  const _m4 = new THREE.Matrix4();
+  function bakeDecals() {
+    const parts = [];
+    // 陣を分ける破線は、向き合う向きと直角(破線は x 軸に並べてあり、回転 θ で (cos θ, −sin θ) を向く。
+    //   前は θ に +90° を足していて、破線が向き合う軸と平行 = 陣の間ではなく両陣のまん中を縦に通っていた)
+    const rot = new THREE.Matrix4().makeRotationY(Math.atan2(fwd.x, fwd.y));
+    for (let k = -5; k <= 5; k++) parts.push(paintGeo(new THREE.BoxGeometry(0.32, 0.01, 0.05), LINE, _m4.makeTranslation(k * 0.6, 0.006, 0).premultiply(rot)));
+    parts.push(paintGeo(new THREE.RingGeometry(RADIUS - 0.2, RADIUS - 0.15, 64).rotateX(-Math.PI / 2), BAND, _m4.makeTranslation(0, 0.004, 0)));
+    // 立ち位置の円(生成りの細い円、直径 0.9)
+    for (const side of ['ally', 'foe']) for (let k = 0; k < 3; k++) {
+      const p = slotWorld(side, k);
+      parts.push(paintGeo(new THREE.RingGeometry(0.44, 0.46, 40).rotateX(-Math.PI / 2), LINE, _m4.makeTranslation(p.x, 0.005, p.z)));
+    }
+    const g = mergeGeometries(parts);
+    for (const q of parts) q.dispose();
+    decals.geometry.dispose();
+    decals.geometry = g;
+  }
   for (const m of [body, top, rim]) { m.castShadow = m !== top; m.receiveShadow = true; }
+  decals.receiveShadow = false;   // 印は MeshBasic(影を受けない。前と同じ)
   const stage = new THREE.Group();
-  stage.add(body, top, rim, dashes, band, spots);
+  stage.add(body, top, rim, decals);
   group.add(stage);
 
   const units = new Map(); // key → { mesh, side, slot, base, anim, h }
@@ -57,31 +88,33 @@ export function createBattleStage(D, R, forge, opts = {}) {
   const fwd = new THREE.Vector2(0, -1); // 味方 → 相手の向き(水平)
   const LIFT = 1.6;                      // 地面からの高さ
 
+  let L = LAYOUT.land;
   function slotWorld(side, slot, out = new THREE.Vector3()) {
-    const [sx, sz] = SLOT_POS[slot] || SLOT_POS[0];
+    const [sx, sz] = L.slots[slot] || L.slots[0];
     const d = side === 'ally' ? -sz : sz;     // 味方は手前(-fwd)、相手は奥(+fwd)
     const rx = -fwd.y, rz = fwd.x;            // 横
     return out.set(sx * rx + d * fwd.x, 0, sx * rz + d * fwd.y);
   }
   const toCam = new THREE.Vector2(0, 1);   // 台の中心からカメラへの水平の向き
   function yawFor(side) { // 人形の正面(+Z)を相手へ向け、カメラ側へ 30° 回す(目と決め手が見える。§2-9)
+    // 縦は向き合う軸がカメラの奥行きに近いので、味方は背中が見えやすい。50° まで回して横顔と目を見せる
     const f = side === 'ally' ? fwd : fwd.clone().negate();
     const a = Math.atan2(f.x, f.y), c = Math.atan2(toCam.x, toCam.y);
     let d = Math.atan2(Math.sin(c - a), Math.cos(c - a));
-    return a + Math.sign(d) * Math.min(Math.abs(d), Math.PI / 6);
+    return a + Math.sign(d) * Math.min(Math.abs(d), (L.face * Math.PI) / 180);
   }
 
   function rise(pos, camera) {
     center.copy(pos);
-    // 味方 → 相手の向き = カメラの前から 55° 右へ振る(両方の陣が斜めから見える)
+    // 画面の向きで並びの型を決める(縦 = 幅が高さの 0.8 未満)
+    L = camera.aspect < 0.8 ? LAYOUT.port : LAYOUT.land;
+    // 味方 → 相手の向き = カメラの前から 55°(縦は 15°)右へ振る(両方の陣が斜めから見える)
     fwd.set(pos.x - camera.position.x, pos.z - camera.position.z).normalize();
-    const a = -55 * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const a = -L.turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
     fwd.set(fwd.x * c - fwd.y * s, fwd.x * s + fwd.y * c);
     group.position.copy(center);
-    dashes.rotation.y = Math.atan2(fwd.x, fwd.y) + Math.PI / 2;   // 陣を分ける破線は、向き合う向きと直角
     toCam.set(camera.position.x - pos.x, camera.position.z - pos.z).normalize();
-    let si = 0;
-    for (const side of ['ally', 'foe']) for (let k = 0; k < 3; k++) spots.children[si++].position.copy(slotWorld(side, k)).setY(0.005);
+    bakeDecals();
     group.visible = true;
     riseT = 0; riseGoal = 1;
     return new Promise((res) => (riseRes = res));
@@ -226,17 +259,18 @@ export function createBattleStage(D, R, forge, opts = {}) {
     // 台が画面の少し上に来るよう注視点を手前へずらす(下は UI の札とコマンドの欄)
     cameraGoal(cam) {
       const t = center.clone().setY(center.y + LIFT + 0.45);
-      if (!cam) return { target: t, zoom: 0.42, shadowRadius: 7, pitch: 40 };
-      const vf = (cam.fov * Math.PI) / 180, asp = cam.camera.aspect, p = (40 * Math.PI) / 180;
+      const pitch = L.pitch;
+      if (!cam) return { target: t, zoom: 0.42, shadowRadius: 7, pitch };
+      const vf = (cam.fov * Math.PI) / 180, asp = cam.camera.aspect, p = (pitch * Math.PI) / 180;
       const hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
       const portrait = asp < 0.8;
       const needH = portrait ? 8.6 : 7.6 / 0.48;        // 台の大きさ(人形の高さこみ)が画面の高さの 48%
-      const needW = portrait ? 8.6 : 9.5;
+      const needW = portrait ? 8.2 : 9.5;               // 縦: 台の幅(6.8)+ 両はしの人形の半分
       const d = Math.max((needH * Math.sin(p)) / (2 * Math.tan(vf / 2)), needW / (2 * Math.tan(hf / 2)));
       const visH = (d * 2 * Math.tan(vf / 2)) / Math.sin(p);
       const shift = visH * (portrait ? 0.06 : 0.11);   // 画面の上へ
       t.x += toCam.x * shift; t.z += toCam.y * shift;
-      return { target: t, zoom: d / cam.baseDistance(), shadowRadius: 7, pitch: 40 };
+      return { target: t, zoom: d / cam.baseDistance(), shadowRadius: 7, pitch };
     },
   };
 }
