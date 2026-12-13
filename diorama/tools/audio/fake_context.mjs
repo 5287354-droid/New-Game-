@@ -39,6 +39,7 @@ export class FakeAudioContext {
   createGain() { const n = new Node(this); n.gain = new FakeParam(1); return n; }
   createStereoPanner() { const n = new Node(this); n.pan = new FakeParam(0); return n; }
   createBiquadFilter() { const n = new Node(this); n.type = 'lowpass'; n.frequency = new FakeParam(350); n.Q = new FakeParam(1); n.gain = new FakeParam(0); return n; }
+  createWaveShaper() { const n = new Node(this); n.curve = null; n.oversample = 'none'; return n; }
   createConvolver() { const n = new Node(this); n.buffer = null; return n; }
   createDynamicsCompressor() {
     const n = new Node(this);
