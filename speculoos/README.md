@@ -1,6 +1,6 @@
 # Ihatov × リンドウ スペキュロス型
 
-仕様は `SPEC.md`、デザイン案は `reference.png`。すべて `make_mold.py` から作る。
+仕様は `SPEC.md`、デザイン案は `reference.png`。すべて `make_mold.py` から作る。文字は Arvo Bold (SIL OFL, `fonts/` に同梱、ライセンスは `fonts/OFL.txt`)。
 
 ## ファイル (`out/`)
 

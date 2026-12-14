@@ -38,8 +38,8 @@ PARAMS = dict(
     h_frame=1.0,            # 文字枠
     h_petal=1.25, h_stamen=1.5, h_bud=1.3, h_leaf=1.0, h_vine=0.7, h_star=0.8,
     groove=0.3,             # 花びら・葉の筋の深さ
-    text='Ihatov', text_w=34.0, text_min_w=1.1, text_tracks=(1.9, 0.9, 0.9, 0.9, 0.9),   # 字間 (mm)
-    font='/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf',
+    text='Ihatov', text_w=34.5, text_min_w=1.0, text_tracks=(0.9, 0.9, 0.9, 0.9, 0.9),   # 字間 (mm)
+    font=os.path.join(HERE, 'fonts', 'Arvo-Bold.ttf'),   # Arvo Bold (SIL OFL), fonts/OFL.txt
     draft_deg=15.0,         # 抜き勾配 (垂直から)  -- 規則 (検査のしきい値)
     draft_design=15.0,      # 設計に使う勾配 (SPEC: h = min(H, d/tan15°))
     blur_mm=0.15,           # 角を丸めるぼかし
@@ -306,21 +306,6 @@ def star_shape(cx, cy, Ro, Ri, rot=0.0):
 # ----------------------------------------------------------------------------
 # 図案
 # ----------------------------------------------------------------------------
-def _text_raw(size):
-    """1文字ずつ字間 text_track mm をあけて描く (太らせたあとも 0.8mm 以上あくように)"""
-    f = ImageFont.truetype(P['font'], size)
-    im = Image.new('L', (N, N), 0)
-    dr = ImageDraw.Draw(im)
-    tr = np.r_[0.0, np.cumsum(P['text_tracks'])] * S
-    for i, ch in enumerate(P['text']):
-        x = N * 0.2 + f.getlength(P['text'][:i]) + tr[i]
-        dr.text((x, (HW - TEXT_BASE_Y) * S), ch, font=f, fill=255, anchor='ls')
-    m = np.asarray(im) >= 128
-    cols = np.nonzero(m.any(0))[0]
-    shift = int(round(N / 2 - (cols[0] + cols[-1]) / 2))
-    return np.roll(m, shift, axis=1)
-
-
 def dilate_mm(m, r):
     return ndi.distance_transform_edt(~m) / S <= r
 
@@ -337,36 +322,68 @@ def close_mm(m, r, tol=1.5 / S):
     return erode_mm(dilate_mm(m, r), r + tol)
 
 
+def _text_hi(size4):
+    """文字を 4 倍の解像度 (160 px/mm) で1文字ずつ描いて、字間をあける。戻り値: (画像, 左端の x (4倍 px), 基線の y)"""
+    f = ImageFont.truetype(P['font'], size4)
+    tr = np.r_[0.0, np.cumsum(P['text_tracks'])] * S * 4
+    xs = [f.getlength(P['text'][:i]) + tr[i] for i in range(len(P['text']))]
+    wtot = int(xs[-1] + f.getbbox(P['text'][-1], anchor='ls')[2]) + 80
+    h = int(size4 * 1.2)
+    im = Image.new('L', (wtot, h), 0)
+    dr = ImageDraw.Draw(im)
+    base = int(size4 * 0.9)
+    for ch, x in zip(P['text'], xs):
+        dr.text((40 + x, base), ch, font=f, fill=255, anchor='ls')
+    return im, base
+
+
 def text_mask():
-    """文字 'Ihatov' のマスク。DejaVu Serif Bold の細い線 (0.55mm) を 最小線幅 text_min_w まで太らせる"""
-    size = 300
-    for _ in range(3):      # 幅 text_w になるよう大きさを合わせる
-        m = _text_raw(size)
-        cols = np.nonzero(m.any(0))[0]
-        wmm = (cols[-1] - cols[0] + 1) / S
-        size = int(round(size * (P['text_w'] - 0.35) / wmm))
-    wmin = P['text_min_w']
-    for _ in range(3):
-        m = _text_raw(size)
-        for _ in range(2):
-            thin = m & ~open_mm(m, wmin / 2 - 0.03)
-            thin = ndi.binary_opening(thin, structure=np.ones((3, 3), bool), iterations=3)   # 縁の1画素の残りを除く
-            r = (wmin - 0.55) / 2 + 0.02
-            m = m | (dilate_mm(thin, r) & dilate_mm(m, r))
-        cols = np.nonzero(m.any(0))[0]
-        wmm = (cols[-1] - cols[0] + 1) / S
-        if abs(wmm - P['text_w']) < 0.05:
-            break
-        size = int(round(size * P['text_w'] / wmm))
-    m = m | erode_mm(dilate_mm(m, 0.42), 0.42 - 0.5 / S)   # 0.8mm より狭いすき間 (小さなカウンタ) は埋める
+    """文字のマスク。ベクタの輪郭を 4 倍の解像度でラスタ化して縮小 (太らせない)。
+    1.0mm より細い線があれば、そこだけ 一様に少し太らせる。"""
+    lo, hi = 100, 3000
+    for _ in range(14):                 # 幅 text_w になる大きさを二分探索
+        mid = (lo + hi) // 2
+        im, base = _text_hi(mid)
+        cols = np.nonzero(np.asarray(im).any(0))[0]
+        wmm = (cols[-1] - cols[0] + 1) / (4 * S)
+        if wmm > P['text_w']:
+            hi = mid
+        else:
+            lo = mid
+    im, base = _text_hi(lo)
+    a = np.asarray(im)
+    cols = np.nonzero(a.any(0))[0]
+    c0, c1 = cols[0], cols[-1] + 1
+    a = a[:, c0:c1]
+    # 4 倍 -> 1 倍 (面積平均)
+    hh = (a.shape[0] // 4) * 4; ww = (a.shape[1] // 4) * 4
+    small = Image.fromarray(a[:hh, :ww]).resize((ww // 4, hh // 4), Image.BOX)
+    sm = np.asarray(small) >= 128
+    # キャンバスに置く (中心 x=0, 基線 y=TEXT_BASE_Y)
+    m = np.zeros((N, N), bool)
+    x0 = int(round(N / 2 - sm.shape[1] / 2))
+    y0 = int(round((HW - TEXT_BASE_Y) * S - base / 4))
+    m[y0:y0 + sm.shape[0], x0:x0 + sm.shape[1]] = sm
+    # 0.8mm より細いとがり (t の先など) は 開口 r=0.42 でまるめる (まっすぐな縁はそのまま)
+    ys_, xs_ = np.nonzero(m)
+    sl = (slice(ys_.min() - 30, ys_.max() + 30), slice(xs_.min() - 30, xs_.max() + 30))
+    mc = m[sl]
+    mc = erode_mm(mc, 0.2 - 0.5 / S)
+    mc = dilate_mm(mc, 0.2)
+    # 1.0mm より細い線が残っていれば、そこだけ 一様に少し太らせる
+    thin = mc & ~open_mm(mc, P['text_min_w'] / 2 - 0.05)
+    thin = ndi.binary_opening(thin, structure=np.ones((3, 3), bool), iterations=3)
+    if thin.sum() > 20:
+        mc = mc | (dilate_mm(thin, 0.09) & dilate_mm(mc, 0.09))
+    m[sl] = mc
     return m
 
 
-TEXT_BASE_Y = -3.4
+TEXT_BASE_Y = -3.5
 FRAME_TOP = 5.9
 FRAME_BOT = -5.8
 C1 = (0.0, 13.9)          # 上のリンドウ
-B2 = (0.0, -16.4)         # 下のリンドウの根もと
+BC = (0.0, -14.3)         # 下のリンドウの根もと
 
 
 def vine_leaf(c, t, side, off, L, W, bend=0.1, layer=1, **kw):
@@ -433,16 +450,26 @@ def design():
         E.append(leaf_elem(M((-10.3, 11.2), s), ang(62, s), 4.2, 2.0, 0.0, 'leaf', H=1.1, w=0.7, layer=2,
                            depth=0.2, name='sepal'))
         # 大きい葉
-        E.append(leaf_elem(M((-3.6, 11.0), s), ang(190, s), 9.4, 3.8, bnd(0.10, s), 'leaf', layer=1, name='leaf_top'))
+        E.append(leaf_elem(M((-3.6, 11.0), s), ang(190, s), 8.6, 3.7, bnd(0.10, s), 'leaf', layer=1, name='leaf_top'))
     both(top_side)
 
-    # ---- 文字枠 ----
+    # ---- 文字枠 (上の線と下の線を、左右の C 形の巻きでつなぐ) ----
     fw = 1.2
-    for y in (FRAME_TOP, FRAME_BOT):
-        E.append(Elem(Shape().stroke(spline([(-16.6, y), (16.6, y)]), fw), 'round', P['h_frame'], 0.6, 5, None, 'frame'))
+    ax_, bx_ = 4.0, (FRAME_TOP - FRAME_BOT) / 2
+    cy_ = (FRAME_TOP + FRAME_BOT) / 2
+    xb = 15.6
+    ph = np.linspace(np.pi / 2, 3 * np.pi / 2, 260)
+    arcL = np.c_[-xb + ax_ * np.cos(ph), cy_ + bx_ * np.sin(ph)]          # 左の弧 (上から下)
+    top_bar = np.c_[np.linspace(xb, -xb, 700), np.full(700, FRAME_TOP)]
+    bot_bar = np.c_[np.linspace(-xb, xb, 700), np.full(700, FRAME_BOT)]
+    loop = np.vstack([top_bar, arcL[1:], bot_bar[1:], mirror_pts(arcL)[::-1][1:]])
+    seg = np.hypot(*np.diff(loop, axis=0).T)
+    sl_ = np.r_[0, np.cumsum(seg)]
+    loop = np.c_[np.interp(np.arange(0, sl_[-1], 0.04), sl_, loop[:, 0]), np.interp(np.arange(0, sl_[-1], 0.04), sl_, loop[:, 1])]
+    E.append(Elem(Shape().stroke(loop, fw), 'round', P['h_frame'], 0.6, 5, None, 'frame'))
 
     def hook(s, y, up):
-        c = curl_points((-16.6, y), 180, 2.0, 1.3, 0.70, cw=up)
+        c = curl_points((-xb, y), 180, 1.9, 1.15, 0.72, cw=up)
         wd = np.linspace(fw, 1.0, len(c))
         cc = M(c, s)
         sh = Shape().stroke(cc, wd).circle(cc[-1][0], cc[-1][1], 0.85)
@@ -450,36 +477,37 @@ def design():
     both(lambda s: hook(s, FRAME_TOP, True))
     both(lambda s: hook(s, FRAME_BOT, False))
 
-    # ---- 下のリンドウ ----
-    bx, by = B2
-    fan = [(10, 5.6, 3.8), (48, 7.0, 4.2), (90, 7.8, 4.3), (132, 7.0, 4.2), (170, 5.6, 3.8)]
-    for a, L, W in fan:
-        base = (bx + 0.4 * math.cos(math.radians(a)), by + 0.4 * math.sin(math.radians(a)))
-        E.append(leaf_elem(base, a, L, W, 0.0, 'petal', H=P['h_petal'], w=1.4, layer=3,
-                           depth=0.32, name='petal_bot', v0=0.25, v1=0.88))
-    for a, r in ((64, 4.8), (116, 4.8), (90, 5.6)):
-        ar = math.radians(a)
-        p0 = (bx, by + 0.6)
-        p1 = (bx + 2.4 * math.cos(ar) * 0.5, by + 2.4)
-        p2 = (bx + r * math.cos(ar), by + r * math.sin(ar))
-        c = spline([p0, p1, p2])
-        sh = Shape().stroke(c, 0.85).circle(c[-1][0], c[-1][1], 0.8)
-        E.append(Elem(sh, 'round', P['h_stamen'], 0.5, 4, None, 'stamen_bot'))
-    E.append(Elem(Shape().circle(bx, by + 0.6, 1.5), 'round', P['h_stamen'], 0.8, 4, None, 'center_bot'))
-    E.append(vine_elem([(0, by + 0.5), (0, by - 1.8), (0, by - 4.0)], 1.7, 1.3, H=1.0, layer=2))
+    # ---- 下のリンドウ: 少し横から見た 5 枚の花びら (上と同じ作り) ----
+    bx, by = BC
+    fl = 0.82                                           # たて方向のちぢめ (横から見た感じ)
+    for k in range(5):
+        a = math.radians(90 + 72 * k)
+        L = 6.5
+        vec = np.array([L * math.cos(a), fl * L * math.sin(a)])
+        base = (bx + 0.5 * math.cos(a), by + 0.5 * fl * math.sin(a))
+        E.append(leaf_elem(base, math.degrees(math.atan2(vec[1], vec[0])), float(np.hypot(*vec)), 4.3, 0.0, 'petal',
+                           H=P['h_petal'], w=1.4, layer=3, depth=0.32, name='petal_bot', v0=0.30, v1=0.88))
+    for k in range(5):
+        a = math.radians(90 + 36 + 72 * k)
+        pts = []
+        for r in (0.8, 2.0, 3.3):
+            aa = a + (0.0 if r < 1 else 0.2 if r < 3 else 0.1)
+            pts.append((bx + r * math.cos(aa), by + fl * r * math.sin(aa)))
+        c = spline(pts)
+        E.append(Elem(Shape().stroke(c, 0.85).circle(c[-1][0], c[-1][1], 0.8), 'round', P['h_stamen'], 0.5, 4, None, 'stamen_bot'))
+    E.append(Elem(Shape().circle(bx, by, 1.45), 'round', P['h_stamen'], 0.8, 4, None, 'center_bot'))
 
     def lower(s):
-        E.append(leaf_elem(M((-0.7, -19.4), s), ang(150, s), 9.6, 3.5, bnd(0.10, s), 'leaf', layer=1, name='leaf_bot'))
-        E.append(leaf_elem(M((-0.9, -19.0), s), ang(124, s), 7.4, 3.0, bnd(-0.08, s), 'leaf', layer=1, name='leaf_bot'))
-        vp = [(-4.5, -17.8), (-8.8, -18.6), (-12.6, -16.8), (-15.0, -13.6), (-15.7, -11.9)]
+        # 左右対称に広がる葉 (花びらの下から出る)
+        E.append(leaf_elem(M((-1.0, by - 3.4), s), ang(178, s), 11.0, 3.3, bnd(-0.12, s), 'leaf', layer=1, name='leaf_bot'))
+        E.append(leaf_elem(M((-1.0, by - 3.8), s), ang(201, s), 6.8, 2.8, bnd(0.0, s), 'leaf', layer=1, name='leaf_bot'))
+        E.append(leaf_elem(M((-1.0, by - 3.2), s), ang(156, s), 8.2, 2.9, bnd(-0.10, s), 'leaf', layer=1, name='leaf_bot'))
+        # つる (幅 1.5、高さ 0.7)
+        vp = [(-6.4, -20.1), (-10.4, -19.0), (-13.8, -16.4), (-15.7, -13.0), (-16.0, -10.8)]
         c = spline(M(vp, s))
-        sd = -1 if s == -1 else +1
-        E.append(Elem(Shape().stroke(c, np.linspace(1.4, 1.05, len(c))), 'round', P['h_vine'], 0.6, 0, None, 'vine'))
-        E.append(vine_leaf(c, 0.42, sd, 52, 5.4, 2.5, name='leaf_v'))
-        E.append(vine_leaf(c, 0.74, sd, 55, 4.6, 2.2, name='leaf_v'))
+        E.append(Elem(Shape().stroke(c, np.linspace(1.6, 1.3, len(c))).circle(c[-1][0], c[-1][1], 0.8),
+                      'round', P['h_vine'], 0.7, 0, None, 'vine'))
     both(lower)
-    for sx in (-1, 1):
-        E.append(Elem(star_shape(sx * 8.9, -10.4, 2.0, 0.95), 'round', P['h_star'], 0.7, 0, None, 'star'))
     return E
 
 
@@ -566,7 +594,7 @@ def fix_gaps(H, inside, skip=None, rmm=0.5, min_area=0.02):
     for k, sl in enumerate(ndi.find_objects(lab)):
         if areas[k] < min_area:
             continue
-        if skip is not None and areas[k] >= 0.9 and (skip[sl] & (lab[sl] == (k + 1))).any():
+        if skip is not None and areas[k] >= 0.0 and (skip[sl] & (lab[sl] == (k + 1))).any():
             continue
         y0 = max(sl[0].start - pad, 0); y1 = min(sl[0].stop + pad, N)
         x0 = max(sl[1].start - pad, 0); x1 = min(sl[1].stop + pad, N)
@@ -591,7 +619,7 @@ def build_cookie_height(outline):
     H = np.maximum(np.maximum(acc, th), rim_h)
     nfix = 0
     for _ in range(3):
-        H, k = fix_gaps(H, o_mask, skip=dilate_mm(tm, 0.3))
+        H, k = fix_gaps(H, o_mask, skip=None)
         nfix += k
         if k == 0:
             break
@@ -603,18 +631,19 @@ def build_cookie_height(outline):
     n = int(ring.length / 2.7)
     dsh = Shape()
     kept = 0
+    dot_pts = []
     for i in range(n):
         p = ring.interpolate(i * ring.length / n)
         ix = int((p.x + HW) * S); iy = int((HW - p.y) * S)
         if dist[iy, ix] >= P['dot_d'] / 2 + 0.85:
-            dsh.circle(p.x, p.y, P['dot_d'] / 2); kept += 1
+            dsh.circle(p.x, p.y, P['dot_d'] / 2); kept += 1; dot_pts.append((p.x, p.y))
     log('  dots', kept, '/', n)
     h, m, ox, oy = elem_height(Elem(dsh, 'round', P['h_dot'], P['dot_d'] / 2, 0))
     sl = (slice(oy, oy + h.shape[0]), slice(ox, ox + h.shape[1]))
     H[sl] = np.maximum(H[sl], h)
     Hb = ndi.gaussian_filter(H, P['blur_mm'] * S, mode='nearest')
     Hb = np.clip(Hb, 0, P['D']).astype(np.float32)
-    return Hb, dict(text=tm, o_mask=o_mask, in_mask=in_mask, dots=kept)
+    return Hb, dict(text=tm, o_mask=o_mask, in_mask=in_mask, dots=kept, dot_pts=dot_pts)
 
 
 # ----------------------------------------------------------------------------
@@ -736,31 +765,29 @@ def make_knob():
     return cap + body + tipm
 
 
-def pick_vents(Hb, outline, nmin, nmax):
-    """空気抜き穴の位置 (クッキー座標)。凸の高いところの中でも、ひろい平らなところ"""
-    hi = Hb >= 1.0
-    dd = ndi.distance_transform_edt(hi) / S
-    inside = rasterize_geom(outline.buffer(-(P['rim_w'] + 1.0), 64))
-    yy, xx = np.mgrid[0:N, 0:N]
-    X = (xx + 0.5) / S - HW; Y = HW - (yy + 0.5) / S
-    peg = P['peg'] + 2 * P['peg_gap'] + 2 * 1.2
-    ok = inside & (dd >= P['vent_d'] / 2 + 0.1) & ~((np.abs(X) < peg / 2 + 0.6) & (np.abs(Y) < peg / 2 + 0.6))
-    chosen = []
-    target = (nmin + nmax) // 2
-    for spacing in (7.0, 5.0, 3.5, 2.5):
-        sc = np.where(ok, dd, 0).copy()
-        for cx, cy, _ in chosen:                  # 前の段階で選んだ点のまわりは除く
-            sc[(X - cx) ** 2 + (Y - cy) ** 2 < spacing ** 2] = 0
-        while len(chosen) < nmax:
-            k = np.argmax(sc)
-            if sc.flat[k] <= 0:
-                break
-            cx, cy = float(X.flat[k]), float(Y.flat[k])
-            chosen.append((cx, cy, float(sc.flat[k])))
-            sc[(X - cx) ** 2 + (Y - cy) ** 2 < spacing ** 2] = 0
-        if len(chosen) >= target:
-            break
-    return chosen
+def pick_vents(Hb, aux, nmin, nmax):
+    """空気抜き穴の位置 (クッキー座標)。文字・枠線には置かない。
+    花の中心 (上・下)、つぼみのふくらみ、外周の点 の上だけ (生地のでっぱりが 意図した飾りに見えるところ)"""
+    sites = [('flower_top', C1[0], C1[1]), ('flower_bottom', BC[0], BC[1])]
+    for s_ in (-1, 1):
+        base = (-10.6 * (-s_), 11.4)
+        t, c = leaf_curve(base, 106 if s_ == -1 else 74, 6.4, -0.05 if s_ == -1 else 0.05)
+        i = int(0.42 * len(t))
+        sites.append(('bud', float(c[i][0]), float(c[i][1])))
+    dots = list(aux['dot_pts'])
+    chosen = list(sites)
+    target = min(nmax, max(nmin, 8))
+    while len(chosen) < target and dots:
+        nbot = sum(1 for q in chosen if q[0] == 'dot' and q[2] < -12)
+        pool = [p for p in dots if p[1] < -12] if nbot < 2 and any(p[1] < -12 for p in dots) else dots
+        best = max(pool, key=lambda p: min(math.hypot(p[0] - q[1], p[1] - q[2]) for q in chosen))
+        chosen.append(('dot', float(best[0]), float(best[1])))
+        dots.remove(best)
+    out = []
+    for nm, x, y in chosen:
+        iy = int((HW - y) * S); ix = int((x + HW) * S)
+        out.append((x, y, float(Hb[iy, ix]), nm))
+    return out
 
 
 def make_stamp(Hb, outline, vents):
@@ -783,7 +810,7 @@ def make_stamp(Hb, outline, vents):
     sk = P['peg'] + 2 * P['peg_gap']
     st = st - mf.Manifold.cube((sk, sk, P['peg_depth'] + 0.3 + 1), True).translate([0, 0, (P['peg_depth'] + 0.3 - 1) / 2])
     # 空気抜き (スタンプ座標)
-    cyl = [mf.Manifold.cylinder(zg + 3, P['vent_d'] / 2, P['vent_d'] / 2, 40).translate([-vx, vy, -1]) for vx, vy, _ in vents]
+    cyl = [mf.Manifold.cylinder(zg + 3, P['vent_d'] / 2, P['vent_d'] / 2, 40).translate([-vx, vy, -1]) for vx, vy, *_ in vents]
     if cyl:
         st = st - mf.Manifold.batch_boolean(cyl, mf.OpType.Add)
     return st, F, xs, ys, zg, tf
@@ -1072,10 +1099,11 @@ def main(art_only=False):
     if art_only:
         return
     log('空気抜きの位置...')
-    vents = pick_vents(Hb, outline, *P['vent_n'])
-    log('  vents', [(round(float(a), 1), round(float(b), 1)) for a, b, _ in vents])
-    report['vents_cookie_xy'] = [(round(float(a), 2), round(float(b), 2)) for a, b, _ in vents]
+    vents = pick_vents(Hb, aux, *P['vent_n'])
+    log('  vents', [(round(float(a), 1), round(float(b), 1)) for a, b, *_ in vents])
+    report['vents_cookie_xy'] = [(round(float(a), 2), round(float(b), 2)) for a, b, *_ in vents]
     report['vents_count'] = len(vents)
+    report['vents_sites'] = [v[3] for v in vents]
     log('スタンプ...')
     st, F, xs, ys, zg, tf = make_stamp(Hb, outline, vents)
     log('  boolean done %.1fs tris %d' % (time.time() - t0, st.num_tri()))
