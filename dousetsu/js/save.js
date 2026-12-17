@@ -62,8 +62,8 @@ export class Store {
     if (ok) this.setMeta({ lastSlot: n });
     return ok;
   }
-  meta() { try { const o = JSON.parse(this.get(KEY_PREFIX + 'meta')); if (o && o.v === 1) return o; } catch (e) { /* */ } return { v: 1, lastSlot: 1, settings: { speed: 'normal', textSize: 'm', mute: false, oneHand: false } }; }
-  setMeta(patch) { const m = this.meta(); Object.assign(m, patch); if (patch.settings) m.settings = { ...m.settings, ...patch.settings }; this.set(KEY_PREFIX + 'meta', JSON.stringify(m)); return m; }
+  meta() { try { const o = JSON.parse(this.get(KEY_PREFIX + 'meta')); if (o && o.v === 1) return o; } catch (e) { /* */ } return { v: 1, lastSlot: 1, settings: { speed: 'normal', textSize: 'm', mute: false, oneHand: false, flow: 'normal' } }; }
+  setMeta(patch) { const m = this.meta(); const prev = m.settings; Object.assign(m, patch); if (patch.settings) m.settings = { ...prev, ...patch.settings }; this.set(KEY_PREFIX + 'meta', JSON.stringify(m)); return m; }
   telemetry() { try { const a = JSON.parse(this.get(KEY_PREFIX + 'telemetry')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   addTelemetry(e) { const a = this.telemetry(); a.push({ t: Date.now(), ...e }); while (a.length > 200) a.shift(); this.set(KEY_PREFIX + 'telemetry', JSON.stringify(a)); }
   clearTelemetry() { this.set(KEY_PREFIX + 'telemetry', '[]'); }

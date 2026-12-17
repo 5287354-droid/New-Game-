@@ -1,5 +1,5 @@
 [hidden] { display: none !important; }
-:root { --tl: #2fb36d; --red: #ff2d2d; --yel: #ffd23f; --dim: #8a8a8a; --line: #2e2e2e; --panel: #101010;
+:root { --tl: #adbc3a; --red: #e0394c; --yel: #f1c471; --dim: #8a8a8a; --line: #2e2e2e; --panel: #101010;
   --jp: "Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic","Meiryo",sans-serif;
   --num: "Barlow Condensed","Arial Narrow","Roboto Condensed","Helvetica Neue",Arial,sans-serif; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -46,10 +46,10 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 #cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 #spotc { position: absolute; right: 6px; top: 6px; background: #000; border: 1px solid #444; padding: 1px 6px; font-size: 14px; }
 #app[data-v="off"] #spotc { display: none; }
-#cards { position: absolute; left: 6px; top: 6px; right: 70px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+#cards { position: absolute; z-index: 2; left: 6px; top: 6px; right: 70px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
 .card { background: #000; border: 1px solid #555; border-left: 4px solid var(--tl); padding: 2px 6px; font-size: 12px; display: flex; gap: 6px; align-items: center; }
 .card .st { margin-left: auto; font-family: var(--num); font-size: 15px; } .card.ok { border-left-color: #55e08a; } .card.ng { border-left-color: var(--red); color: #ff8a8a; }
-#toasts { position: absolute; left: 6px; right: 6px; top: 34px; display: flex; flex-direction: column; gap: 3px; align-items: center; pointer-events: none; }
+#toasts { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; flex-direction: column; gap: 3px; align-items: center; pointer-events: none; z-index: 4; }
 .toast { background: #000; border: 1px solid #666; border-left: 4px solid #888; padding: 3px 8px 3px 0; font-size: 12px; max-width: 94%; display: flex; align-items: center; gap: 7px; animation: tin .14s steps(3) both, tfade 3.2s forwards; }
 .toast .tg { background: #888; color: #000; font-size: 10px; padding: 1px 5px; margin-left: -1px; flex: none; letter-spacing: .04em; }
 .t-good { border-color: #55e08a; } .t-good .tg { background: #55e08a; } .t-good { font-size: 13px; }
@@ -58,12 +58,12 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 .t-sub { border-color: #fff; } .t-sub .tg { background: #fff; }
 .t-bad { border-color: var(--red); } .t-bad .tg { background: var(--red); color: #fff; } .t-bad span { color: #ff9a9a; }
 .t-bond { border-color: #f0a6c8; } .t-bond .tg { background: #f0a6c8; } .t-pico { border-color: #8fd0ff; } .t-pico .tg { background: #8fd0ff; } .t-heat { border-color: var(--yel); } .t-heat .tg { background: var(--yel); }
-@keyframes tin { from { transform: translateY(-8px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes tin { from { transform: translateY(8px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes tfade { 0%, 80% { opacity: 1 } 100% { opacity: 0 } }
-#bmsg { position: absolute; left: 6px; right: 6px; bottom: 6px; min-height: 22px; background: #000; border: 1px solid #555; padding: 3px 8px; font-size: 13px; display: none; }
-#banner { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 28px; font-family: var(--num); letter-spacing: .1em; display: none; background: #000; border-top: 3px solid var(--yel); border-bottom: 3px solid var(--yel); padding: 4px 0; color: var(--yel); }
+#bmsg { position: absolute; left: 6px; right: 6px; bottom: 4px; z-index: 3; min-height: 22px; background: #000; border: 1px solid #555; padding: 3px 8px; font-size: 13px; display: none; }
+#banner { position: absolute; left: 0; right: 0; top: 6px; z-index: 6; text-align: center; font-size: 22px; font-family: var(--num); letter-spacing: .1em; display: none; background: #000; border-top: 3px solid var(--yel); border-bottom: 3px solid var(--yel); padding: 4px 0; color: var(--yel); }
 #banner small { display: block; font-family: var(--jp); font-size: 12px; color: #fff; letter-spacing: 0; }
-#dlg { position: absolute; left: 6px; right: 6px; bottom: 6px; background: #000; border: 2px solid #fff; padding: 6px 10px 10px; z-index: 5; min-height: 70px; }
+#dlg { position: absolute; left: 6px; right: 6px; bottom: 6px; background: #000; border: 2px solid #f2eaf1; padding: 6px 10px 10px; z-index: 5; min-height: 70px; }
 #dwho { font-size: 12px; color: var(--tl); margin-bottom: 2px; letter-spacing: .06em; } #dtext { font-size: 14px; line-height: 1.5; }
 #dnext { position: absolute; right: 8px; bottom: 3px; font-style: normal; font-size: 10px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0 } }
@@ -154,3 +154,28 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 @keyframes cutOff { 0% { opacity: 1 } 70% { opacity: 1 } 100% { opacity: 0 } }
 #app.hush::after { content: ""; position: absolute; inset: 0; background: #000; z-index: 30; pointer-events: none; animation: hush 1.1s steps(11) forwards; }
 @keyframes hush { 0% { opacity: 1 } 45% { opacity: 1 } 100% { opacity: 0 } }
+
+/* 戦闘: 撮れ高の札は隠す(お題の帯と重なるため)。敵の名前とHPの棒は絵の下 */
+#app[data-b="1"] #spotc { display: none; } #app[data-b="1"] #cards { right: 6px; }
+#ebars { position: absolute; pointer-events: none; z-index: 1; }
+.eb { position: absolute; transform: translateX(-50%); width: 96px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+.eb .en { font: 900 11px/1.1 var(--jp); color: #fff; text-align: center; white-space: nowrap; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; }
+.eb .eh { height: 6px; background: #141b1b; border: 1px solid #141b1b; display: block; } .eb .eh i { display: block; height: 100%; background: #adbc3a; }
+.eb.zz .en::after { content: " zzz"; color: #8feff1; }
+/* 流れるコメント: 上側の帯、半透明、細いふち取り。操作は拾わない */
+#flow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; pointer-events: none; z-index: 1; } #flow.hide { display: none; }
+.fl { position: absolute; left: 100%; white-space: nowrap; font: 900 12px/14px var(--jp); opacity: .7; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; animation: flowmove 6s linear forwards; will-change: transform; }
+@keyframes flowmove { to { transform: translateX(var(--dx, -120vw)); } }
+.fl.fly { animation: flowfly .7s ease-in forwards; opacity: .85; } @keyframes flowfly { 0% { transform: translate(0, 0); opacity: .85; } 100% { transform: translate(var(--tx), var(--ty)); opacity: 0; } }
+/* HP の欄: 顔(Faceset ×1)で、だれの番かを示す(戦闘中だけ) */
+.hp { flex-direction: row !important; align-items: center; gap: 5px !important; width: auto !important; min-width: 94px; } .hp .hv { display: flex; flex-direction: column; gap: 1px; width: 94px; } .hp .fc { display: none; width: 38px; height: 38px; image-rendering: pixelated; border: 2px solid #141b1b; background: #141b1b; flex: none; }
+.hp .b i { background: #adbc3a; } .hp .b { background: #141b1b; }
+#app[data-b="1"] .hp .fc { display: block; } #app[data-b="1"] #belt { height: auto; min-height: 46px; } #app[data-b="1"] .hp.cur .fc { border-color: var(--tl); } #app[data-b="1"] .hp.cur .l span { color: var(--tl); }
+#app[data-b="1"] .hp .hv { width: 74px; } #app[data-b="1"] #hpBox { gap: 6px; }
+/* オフの会話: パックの木の枠(9分割・整数倍)+ 顔(Faceset ×2) */
+#dface { display: none; position: absolute; left: 6px; top: 6px; width: 84px; height: 84px; padding: 4px; background: #141b1b; border: 4px solid #548789; } #dface img { width: 76px; height: 76px; image-rendering: pixelated; display: block; }
+#dlg.wood { background: none; border: 20px solid transparent; border-image: var(--wood) 10 fill / 20px stretch; image-rendering: pixelated; padding: 0 2px 2px; color: #141b1b; min-height: 78px; } #dlg.wood #dwho { color: #965340; font-weight: 900; } #dlg.wood #dtext { color: #141b1b; font-weight: 700; } #dlg.wood #dnext { color: #d14b34; }
+#dlg.wood button { background: #f2eaf1; color: #141b1b; border: 2px solid #965340; }
+#feed li.wait { color: #8a8a8a; font-size: 12px; justify-content: center; border-left-color: #222; }
+.clips canvas { width: 300px !important; height: 200px !important; }
+#dlg.wood.hasface { padding-left: 90px; min-height: 124px; } #dlg.wood #dtext { font-size: 15px; }

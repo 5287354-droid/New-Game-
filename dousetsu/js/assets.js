@@ -1,21 +1,27 @@
 // 画像の読みこみ(ブラウザ専用)。補間なし。
 import { BASE, SHEETS } from './data/atlas.js';
+import { ENEMY_ART, enemyArt, setSwapIndex, isSwapPath } from './data/enemyart.js';
+import { ENEMIES } from './params.js';
 const cache = new Map();
+export const urlOf = path => isSwapPath(path) ? path : BASE + path;
 export function img(path) {
   if (cache.has(path)) return cache.get(path).im;
   const im = new Image(); const rec = { im, ok: false }; cache.set(path, rec);
   rec.p = new Promise(r => { im.onload = () => { rec.ok = true; r(true); }; im.onerror = () => r(false); });
-  im.src = BASE + path; return im;
+  im.src = urlOf(path); return im;
 }
 export const ready = path => { const r = cache.get(path); return r && r.ok; };
 export function preload(paths) { return Promise.all(paths.map(p => { img(p); return cache.get(p).p; })); }
 export const sheet = n => img(SHEETS[n]);
+// 色ちがいの表を読む(なければ元素材のまま)
+export async function loadSwap() { try { const r = await fetch('assets/swap/index.json'); if (r.ok) setSwapIndex(await r.json()); } catch (e) { /* なし */ } }
+export const eart = id => enemyArt(id, ENEMIES[id] && ENEMIES[id].sprite);
 export function allPaths() {
-  const chars = ['Boy', 'Spirit', 'OldWoman', 'OldMan2', 'Villager', 'Villager2', 'Villager3', 'Monk', 'Noble', 'Pig', 'Child', 'Woman', 'Inspector'].map(c => `Actor/Character/${c}/SpriteSheet.png`);
-  const faces = ['Boy', 'Spirit', 'OldMan2', 'Monk', 'Inspector'].map(c => `Actor/Character/${c}/Faceset.png`);
-  const mons = [['Slime3', 'Slime3.png'], ['BlueBat', 'SpriteSheet.png'], ['Larva', 'Larva.png'], ['Mushroom', 'mushroom.png'], ['Owl2', 'Owl2.png'], ['Reptile2', 'Reptile2.png'], ['Racoon', 'SpriteSheet.png'], ['Skull', 'SpriteSheet.png']].map(([d, f]) => `Actor/Monster/${d}/${f}`);
-  const boss = ['Idle.png', 'Hit.png'].map(f => `Actor/Boss/GiantSlime/${f}`);
+  const chars = ['Boy', 'Spirit', 'OldWoman', 'OldMan2', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'Monk', 'Noble', 'Pig', 'Child', 'Woman', 'Inspector'].map(c => `Actor/Character/${c}/SpriteSheet.png`);
+  const faces = ['Boy', 'Spirit', 'OldMan2', 'Monk', 'Inspector', 'Woman', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'OldWoman', 'Child', 'Noble'].map(c => `Actor/Character/${c}/Faceset.png`);
+  const ea = Object.keys(ENEMY_ART).flatMap(id => { const a = eart(id); return [a.path, a.facePath].filter(Boolean); });
   const fx = ['FX/Attack/Cut/SpriteSheet.png', 'FX/Elemental/Flam/SpriteSheet.png', 'FX/Magic/Spark/SpriteSheet.png'];
   const emotes = [21, 22, 23].map(n => `Ui/Emote/emote${n}.png`);
-  return [...Object.values(SHEETS), ...chars, ...faces, ...mons, ...boss, ...fx, ...emotes];
+  const ui = ['Ui/Arrow.png', 'Ui/Font/font24x30.png', 'Ui/Dialog/DialogBox.png', 'Ui/Dialog/FacesetBox.png'];
+  return [...Object.values(SHEETS), ...chars, ...faces, ...ea, ...fx, ...emotes, ...ui];
 }

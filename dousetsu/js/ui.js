@@ -6,7 +6,7 @@ import { Renderer } from './render.js';
 import { apologyDelta } from './flame.js';
 import { elemName } from './battle.js';
 import { T as TEMPLATES, REG_LINES } from './data/templates.js';
-import { img, ready } from './assets.js';
+import { img, ready, eart, urlOf } from './assets.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -24,12 +24,17 @@ function toastKind(t) {
   return { c: 'info', l: 'お知らせ' };
 }
 const TITLE_CHAT = [['名無しの村人', '待機'], ['まよい人', '初見です'], ['はは', 'ユウくん ケガしないでね', 'reg'], ['名無しの村人', 'ピコちゃん待ち'], ['まよい人', 'wktk'], ['名無しの村人', '今日は3人から始まるのか'], ['はは', 'お弁当たべた?', 'reg'], ['名無しの村人', '魔王てほんとに倒すんか']];
-const TLC = { hajimari: '#2fb36d', uramori: '#e8a216', boss: '#e5473b', interior: '#4aa3e0' };
+const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee' };
+// 顔(Faceset)の引き方:話し手の名前 → キャラ素材
+const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager' };
+const FLOWLV = { off: 0, few: 0.5, normal: 1, many: 1.7 }, FLOWCAP = { few: 3, normal: 6, many: 10 };
+const FLOWCOL = { ouen: '#adbc3a', shiji: '#ef914f', arashi: '#e0394c', neta: '#a5608b', zatsu: '#f2eaf1', regular: '#71ddee' };
+const FLOWNAME = { off: 'オフ', few: '少なめ', normal: 'ふつう', many: '多め' };
 
 export class UI {
   constructor(game, sound) {
     this.g = game; this.snd = sound; this.rd = new Renderer($('cv')); this.animating = false; this.bs = null; this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: null, showing: false };
-    this.hold = null; this.lastHud = 0; this.lastT = performance.now(); this.menu = 'main'; this.cur = 0; this.pend = null; this.settings = game.store.meta().settings; this.keys = new Set();
+    this.hold = null; this.lastHud = 0; this.lastT = performance.now(); this.menu = 'main'; this.cur = 0; this.pend = null; this.settings = game.store.meta().settings; if (!FLOWNAME[this.settings.flow]) this.settings.flow = 'normal'; this.flowAcc = 0; this.flowN = 0; this.keys = new Set();
     this.apoTimer = null; this.started = false; this.lastLiveV = 0; this.pv = null; this.pheat = 0; this.ghosts = []; this.seen = new Map(); this.ghostFor = null; this.pendingEnd = null; this.moveAt = 0; this.shots = { n: 0 };
   }
   init() {
@@ -43,7 +48,11 @@ export class UI {
     document.addEventListener('pointerdown', () => this.snd.unlock(), { once: true });
     requestAnimationFrame(t => this.loop(t));
     setInterval(() => { if (!document.hidden) this.g.save && (this.g.save.play.ms += 1000); }, 1000);
-    this.showTitle(); this.renderCtl();
+    this.initWood(); this.showTitle(); this.renderCtl();
+  }
+  // オフの会話枠: パックの DialogBox.png(木の枠)の本体だけを切り出して、9分割(border-image)の整数倍で使う
+  initWood() {
+    const im = img('Ui/Dialog/DialogBox.png'); const go = () => { try { const c = document.createElement('canvas'); c.width = 300; c.height = 50; c.getContext('2d').drawImage(im, 0, 8, 300, 50, 0, 0, 300, 50); document.documentElement.style.setProperty('--wood', `url(${c.toDataURL()})`); } catch (e) { /* なし */ } }; if (ready('Ui/Dialog/DialogBox.png')) go(); else im.addEventListener('load', go);
   }
   resize() { const st = $('stage'); this.rd.resize(st.clientWidth, st.clientHeight); }
   // ----- イベント -----
@@ -68,7 +77,9 @@ export class UI {
   syncMode() {
     const g = this.g, m = g.mode; const live = m === 'LIVE_FIELD' || m === 'LIVE_BATTLE' || m === 'LIVE_SCENE' || m === 'ACCIDENT';
     const pv = $('app').dataset.v, nv = live ? 'live' : 'off'; $('app').dataset.v = nv;
+    $('app').dataset.b = (g.battle || this.vs.showing) ? '1' : '0';
     if (this._lm !== m) { if (this._lm === 'LIVE_BATTLE' || m === 'LIVE_BATTLE') this.clearToasts(); this._lm = m; }
+    if (pv !== nv) { this.clearToasts(); }
     if (pv !== nv && this.started) this.liveCut(live);
     const map = g.save ? g.save.pos.map : 'hajimari';
     const col = g.live && g.live.key === 'uramori:boss' ? TLC.boss : (map === 'uramori' ? TLC.uramori : MAPS[map] && MAPS[map].theme === 'interior' ? TLC.interior : TLC.hajimari);
@@ -77,10 +88,12 @@ export class UI {
     this.renderCtl();
   }
   toast(t) {
+    const k0 = toastKind(t); if (k0.c === 'coin') this.sideLog(t);
+    if (this.g.battle || this.vs.showing || this.g.mode === 'TITLE') return;   // 戦闘中は通知を出さない(絵にかぶるため)
     const box = $('toasts'); if ([...box.children].some(c => c.dataset.t === t)) return;
     const k = toastKind(t); const d = document.createElement('div'); d.className = 'toast t-' + k.c; d.dataset.t = t;
-    d.innerHTML = `<b class="tg">${k.l}</b><span>${esc(k.c === 'pico' ? t.replace(/^ピコ「|」$/g, '') : t)}</span>`; if (k.c === 'coin') this.sideLog(t); box.appendChild(d); setTimeout(() => d.remove(), 3300);
-    while (box.children.length > 3) box.firstChild.remove();
+    d.innerHTML = `<b class="tg">${k.l}</b><span>${esc(k.c === 'pico' ? t.replace(/^ピコ「|」$/g, '') : t)}</span>`; box.appendChild(d); setTimeout(() => d.remove(), 2600);
+    while (box.children.length > 1) box.firstChild.remove();   // 同時に 1 枚(古いものから消す)
   }
   clearToasts() { $('toasts').innerHTML = ''; }
   // 配信のオン/オフの切りかわり:黒い帯を一瞬出す(オフは帯のあと急に静かになる)
@@ -91,14 +104,16 @@ export class UI {
     e.className = on ? 'on' : 'off';
     const a = $('app'); a.classList.remove('hush'); void a.offsetWidth; if (!on) a.classList.add('hush');
   }
-  banner(a, b = '') { const e = $('banner'); e.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); e.style.display = 'block'; clearTimeout(this.bt); this.bt = setTimeout(() => { e.style.display = 'none'; }, 1600); }
+  banner(a, b = '') { const e = $('banner'); e.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); e.style.display = 'block'; clearTimeout(this.bt); this.bt = setTimeout(() => { e.style.display = 'none'; }, 1500); }
   // ----- ダイアログ -----
   renderDlg() {
     const d = this.g.dlg, el = $('dlg');
     if (!d || this.animating) { el.hidden = !d || this.animating; if (!d) return; }
     el.hidden = false;
     const l = d.lines[Math.min(d.i, d.lines.length - 1)];
-    $('dwho').textContent = l.who || ''; $('dtext').textContent = l.t;
+    const nm = l.who === (this.g.save && this.g.save.name) ? 'ユウ' : l.who; const fc = FACE_OF[nm]; const wood = $('app').dataset.v === 'off';
+    el.className = wood ? 'wood' : ''; $('dwho').textContent = l.who || ''; $('dtext').textContent = l.t;
+    const fe = $('dface'); if (wood && fc) { fe.style.display = 'block'; fe.firstElementChild.src = urlOf(`Actor/Character/${fc}/Faceset.png`); el.classList.add('hasface'); } else fe.style.display = 'none';
     const ch = $('dchoices'); ch.innerHTML = '';
     const last = d.i >= d.lines.length - 1;
     if (d.choices && last) { $('dnext').style.display = 'none'; d.choices.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.t; b.onpointerdown = ev => { ev.preventDefault(); this.snd.sfx('accept'); this.g.advance(i); this.renderDlg(); this.renderAll(); }; ch.appendChild(b); }); }
@@ -133,18 +148,19 @@ export class UI {
       if (g.live && !this.animating) g.tickFeed(dt);
       if (g.mode === 'BREAK') g.tickBreak(dt);
       this.draw(ts);
-      if (ts - this.lastHud > 100) { this.lastHud = ts; this.renderHud(); }
+      if (ts - this.lastHud > 100) { this.tickFlow((ts - this.lastHud) / 1000); this.lastHud = ts; this.renderHud(); }
     }
     requestAnimationFrame(t => this.loop(t));
   }
   draw(ts) {
     const g = this.g;
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
-    if (g.battle || this.vs.showing) this.rd.drawBattle(g, this.vs, ts); else this.rd.drawWorld(g, ts);
+    if (g.battle || this.vs.showing) { this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); }
   }
   // タイトル:配信の待機画面(まもなく配信開始)
   titleTick(ts) {
     const c = $('tcv'); if (!c) return; const w = this.tw;
+    if (!w.sized || ts - w.sized > 600) { const r = c.parentElement.getBoundingClientRect(); const cw0 = Math.floor(r.width / 2); if (r.width > 10 && cw0 !== c.width) { w.sized = ts; const cw = Math.floor(r.width / 2), ch = Math.floor(r.height / 2); c.width = cw; c.height = ch; c.style.width = cw * 2 + 'px'; c.style.height = ch * 2 + 'px'; c.style.objectFit = 'none'; } else w.sized = ts; }
     this.rd.drawTitle(c, ts);
     const sec = (ts - w.t0) / 1000;
     const cd = 9 - Math.floor(sec % 10); if (cd !== w.cd) { w.cd = cd; $('tcd').textContent = '00:0' + cd; }
@@ -160,7 +176,7 @@ export class UI {
     if (L) {
       $('clock').textContent = L.clockText(); const v = Math.floor(L.V); this.lastLiveV = v;
       if (this.pv !== null && v !== this.pv) { this.popV(v - this.pv); } $('vnum').textContent = v; this.pv = v;
-      const tr = g.vHist.length > 3 ? (L.V - g.vHist[0]) : 0; $('varrow').textContent = tr > 0.5 ? '▲' : tr < -0.5 ? '▼' : ''; $('varrow').style.color = tr > 0 ? '#55e08a' : '#ff6a6a';
+      const tr = g.vHist.length > 3 ? (L.V - g.vHist[0]) : 0; $('varrow').textContent = tr > 0.5 ? '▲' : tr < -0.5 ? '▼' : ''; $('varrow').style.color = tr > 0 ? '#adbc3a' : '#ef9597';
       const ht = L.heat; $('heatbar').style.width = ht + '%'; $('heatnum').textContent = Math.floor(ht);
       const tier = ht >= 90 ? 3 : ht >= 60 ? 2 : ht >= 30 ? 1 : 0; if (this.tier !== undefined && tier > this.tier) this.popEl($('heatnum')); this.tier = tier; $('heatBox').dataset.tier = tier;
       $('coin').textContent = Math.max(0, Math.floor(L.coinsIn - L.coinsSpent)).toLocaleString();
@@ -180,7 +196,7 @@ export class UI {
     const hs = this.vSeries = this.vSeries || []; if (live) { hs.push(Math.floor(L.V)); if (hs.length > 90) hs.shift(); } else if (hs.length) hs.length = 0;
     const cv = $('sgraph'), x = cv.getContext('2d'), W = cv.width, H = cv.height; x.fillStyle = '#050505'; x.fillRect(0, 0, W, H);
     const mx = Math.max(10, ...hs); x.strokeStyle = '#2a2a2a'; x.lineWidth = 1; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, H * i / 4); x.lineTo(W, H * i / 4); x.stroke(); }
-    if (hs.length > 1) { x.strokeStyle = '#ff2d2d'; x.lineWidth = 2; x.beginPath(); hs.forEach((v, i) => { const px = W * i / 89, py = H - 4 - (H - 10) * v / mx; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
+    if (hs.length > 1) { x.strokeStyle = '#e0394c'; x.lineWidth = 2; x.beginPath(); hs.forEach((v, i) => { const px = W * i / 89, py = H - 4 - (H - 10) * v / mx; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
     $('sInfo').innerHTML = live ? `<div class="row"><span>同接</span><b>${Math.floor(L.V)}</b></div><div class="row"><span>最高</span><b>${Math.max(0, ...hs)}</b></div><div class="row"><span>熱量</span><b>${Math.floor(L.heat)}</b></div><div class="row"><span>経過</span><b>${L.clockText()}</b></div>` : '<div class="dim">配信オフ</div>';
     const regs = g.save ? Object.keys(g.save.regulars || {}).filter(r => g.save.regulars[r].on) : [];
     $('sRegs').innerHTML = !live ? '<div class="dim">配信オフ</div>' : regs.length ? regs.map(r => `<div class="rg"><i style="background:${REGULARS[r].color}"></i>${esc(REGULARS[r].name)}</div>`).join('') : '<div class="dim">まだ常連はいない</div>';
@@ -192,15 +208,33 @@ export class UI {
     const e = $('vdelta'); e.textContent = (d > 0 ? '+' : '') + d; e.className = d > 0 ? 'up' : 'dn'; void e.offsetWidth; e.classList.add('go');
   }
   renderHp() {
-    const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox');
-    const list = b && (g.battle || this.vs.showing) ? b.allies.map(a => ({ name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsAt(p.id, g.lv); return { name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
-    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'}"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%"></i></div></div>`).join('');
+    const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
+    const cur = inB && g.battle ? this.curAlly() : null;
+    const list = inB ? b.allies.map(a => ({ id: a.id, name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsAt(p.id, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const hpCol = r => r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
+    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${a.id === 'yu' ? 'Boy' : 'Spirit'}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+  }
+  // 敵の名前と HP の棒(DOM。ドットの絵の下に置く)
+  clearEnemyBars() { const e = $('ebars'); if (e) { e.innerHTML = ''; this.ebm = null; } }
+  renderEnemyBars() {
+    const g = this.g, b = g.battle || this.vs.last, box = $('ebars'); if (!box) return;
+    if (!b || !(g.battle || this.vs.showing)) { if (box.firstChild) this.clearEnemyBars(); return; }
+    const cv = $('cv'), s = this.rd.s; box.style.left = cv.offsetLeft + 'px'; box.style.top = cv.offsetTop + 'px'; box.style.width = cv.width * s + 'px'; box.style.height = cv.height * s + 'px';
+    this.ebm = this.ebm || new Map();
+    for (const e of b.enemies) {
+      if (e.__cx == null) continue; let el = this.ebm.get(e.key);
+      if (!el) { el = document.createElement('div'); el.className = 'eb'; el.innerHTML = '<span class="en"></span><span class="eh"><i></i></span>'; el.firstChild.textContent = e.name; box.appendChild(el); this.ebm.set(e.key, el); }
+      el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; el.style.display = e.alive ? '' : 'none';
+      const r = Math.max(0, e.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
+      el.classList.toggle('zz', !!e.asleep);
+    }
   }
   renderFeed() {
     const g = this.g, f = g.feed, t = f.t; const rows = this.g.rows || P.rowsPhone;
     if (this.ghostFor !== g.live) { this.ghostFor = g.live; this.ghosts = []; this.seen = new Map(); }
-    const items = f.items.slice(-rows);
+    const items = f.items.slice(-rows); this.flowSeen = this.flowSeen || new Set(); this.flowQ = this.flowQ || [];
+    for (const it of items) if (!this.flowSeen.has(it.id)) { this.flowSeen.add(it.id); if (['zatsu', 'ouen', 'shiji', 'arashi'].includes(it.kind) && Math.random() < 0.5 && this.flowQ.length < 4) this.flowQ.push({ k: it.kind, text: String(it.text).replace(/^[▲→×]\s*/, '') }); }
     const mk = it => {
       const age = t - it.born, life = it.life * (g.slow ? 1.5 : 1), p = Math.max(0, Math.min(1, 1 - age / life));
       const nm = it.name ? `<span class="nm">${esc(it.name)}</span>` : '';
@@ -225,7 +259,8 @@ export class UI {
       return h;
     });
     const gh = this.ghosts.slice(Math.max(0, this.ghosts.length - Math.max(0, rows - items.length)));
-    const html = gh.join('') + htmls.join('');
+    const wait = (gh.length + htmls.length) < rows ? '<li class="gh wait">コメントを待っています</li>' : '';
+    const html = wait + gh.join('') + htmls.join('');
     const el = $('feed'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
   renderCards() {
@@ -242,6 +277,45 @@ export class UI {
     if (r && r.k === 'odai') this.toast('お題を受けた!');
     if (r && r.k === 'block.cost') this.toast('器が小さい… 評判 -2');
     void e; this.renderCtl();
+  }
+  // ----- 流れるコメント(盛り上がりの見える化。下のコメント欄とは別。見るためだけで、タップは拾わない) -----
+  flowBand() {
+    const g = this.g, st = $('stage'), sh = st.clientHeight, inB = !!(g.battle || this.vs.showing);
+    if (!inB) { const n = Math.max(0, Math.min(3, Math.floor((sh / 2 - 22 - 32) / 15))); return { y0: 32, n }; }
+    const cb = $('cards').getBoundingClientRect(), sr = st.getBoundingClientRect(); const y0 = Math.max(6, cb.height ? cb.bottom - sr.top + 3 : 6);
+    const y1 = (this.rd.topFree || 0) * this.rd.s - 4; return { y0, n: Math.max(0, Math.min(3, Math.floor((y1 - y0) / 15))) };
+  }
+  flowPick() {
+    const kinds = ['zatsu', 'zatsu', 'ouen', 'ouen', 'shiji', 'arashi', 'neta']; const k = kinds[Math.floor(Math.random() * kinds.length)];
+    const a = TEMPLATES.filter(t => t.k === k); const t = a.length ? a[Math.floor(Math.random() * a.length)] : { t: 'みてる' };
+    const txt = t.t.replace(/\{.*?\}/g, '敵');
+    return { k, text: k === 'neta' ? '■'.repeat(Math.min(txt.length, 8)) : txt };
+  }
+  tickFlow(dt) {
+    const g = this.g, L = g.live, el = $('flow'); if (!el) return;
+    const lv = this.settings.flow || 'normal', mul = FLOWLV[lv] || 0;
+    const blocked = !L || g.dlg || g.screen || !(g.mode === 'LIVE_FIELD' || g.mode === 'LIVE_BATTLE') || $('app').dataset.v !== 'live' || !mul;
+    el.classList.toggle('hide', !!blocked); if (blocked) { if (!mul && el.firstChild) el.innerHTML = ''; this.flowN = el.childElementCount; return; }
+    const heat = L.heat; const rate = (heat < 30 ? 0.04 : heat < 60 ? 0.04 + (heat - 30) / 30 * 0.5 : heat < 90 ? 0.55 + (heat - 60) / 30 * 1.2 : 2.4 + Math.min(1.6, (heat - 90) * 0.16)) * mul;
+    const cap = Math.round((FLOWCAP[lv] || 6) * (heat >= 90 ? 1.5 : 1)); this.flowN = el.childElementCount;
+    this.flowAcc += rate * dt; if (this.flowAcc < 1) return; this.flowAcc = 0;
+    if (this.flowN >= cap) return; const band = this.flowBand(); if (band.n < 1) return;
+    const it = this.flowQ && this.flowQ.length ? this.flowQ.shift() : this.flowPick();
+    this.flowAdd(it, band, heat);
+  }
+  flowAdd(it, band, heat) {
+    const el = $('flow'), sp = document.createElement('span'); sp.className = 'fl'; sp.textContent = it.text; sp.style.color = it.color || FLOWCOL[it.k] || '#f2eaf1';
+    const lane = Math.floor(Math.random() * band.n); sp.style.top = (band.y0 + lane * 15) + 'px';
+    const W = $('stage').clientWidth, dx = W + 14 * it.text.length + 20, sec = dx / (heat >= 90 ? 110 : 70);
+    sp.style.setProperty('--dx', '-' + dx + 'px'); sp.style.animationDuration = sec.toFixed(2) + 's'; sp.addEventListener('animationend', () => sp.remove()); el.appendChild(sp);
+  }
+  // 弾幕(熱量80の攻撃): コメントが一斉に敵へ飛ぶ
+  flowBurst() {
+    const el = $('flow'), b = this.g.battle || this.vs.last; if (!el || (this.settings.flow || 'normal') === 'off' || !b) return;
+    const e = b.enemies.find(q => q.alive && q.__cx != null) || b.enemies[0]; if (!e) return; const s = this.rd.s, cv = $('cv'), W = $('stage').clientWidth;
+    const tx = cv.offsetLeft + (e.__cx || 0) * s, ty = cv.offsetTop + ((e.__top != null ? e.__top : 60) + 20) * s; el.classList.remove('hide');
+    const n = (FLOWCAP[this.settings.flow || 'normal'] || 6) + 4;
+    for (let i = 0; i < n; i++) { const it = this.flowPick(); const sp = document.createElement('span'); sp.className = 'fl fly'; sp.textContent = it.text; sp.style.color = FLOWCOL[it.k]; const y = 30 + Math.random() * 60; sp.style.top = y + 'px'; sp.style.left = (W - 20 - Math.random() * 40) + 'px'; sp.style.setProperty('--tx', (tx - W + 40) + 'px'); sp.style.setProperty('--ty', (ty - y - 8) + 'px'); sp.style.animationDelay = (i * 45) + 'ms'; sp.addEventListener('animationend', () => sp.remove()); el.appendChild(sp); }
   }
   // ----- 操作パネル -----
   renderCtl() {
@@ -263,7 +337,7 @@ export class UI {
   // ----- 戦闘 -----
   onBattleStart(b) {
     this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: b, showing: true }; this.cur = 0; this.menu = 'main'; this.pend = null;
-    this.clearToasts(); this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+    this.clearToasts(); $('app').dataset.b = '1'; this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
   }
   curAlly() { const b = this.g.battle; return b ? b.alive('ally').find(a => !b.inputs[a.id]) : null; }
   renderBattleCtl() {
@@ -289,7 +363,7 @@ export class UI {
       const list = this.pend.side === 'ally' ? b.allies.filter(x => x.alive || this.pend.rev).map(x => ({ id: x.id, t: `${x.name}  ${x.hp}/${x.maxHp}` })) : b.alive('enemy').map(e => ({ id: e.idx, t: `${e.name}  HP ${e.data.fake && e.id === 'samune' ? e.data.fake : e.hp}` }));
       body = `<div class="dim">対象をえらぶ</div><div class="list">${list.map(x => `<button data-c="tg:${x.id}">${esc(x.t)}</button>`).join('')}</div>${back}`;
     }
-    c.innerHTML = head + body;
+    c.innerHTML = head + body; this.renderHp();
     c.querySelectorAll('[data-c]').forEach(el => { el.onpointerdown = ev => { ev.preventDefault(); if (el.classList.contains('dis')) { this.snd.sfx('cancel'); return; } this.onCmd(el.dataset.c, a); }; });
   }
   onCmd(id, a) {
@@ -321,28 +395,28 @@ export class UI {
       const r = end.res; this.clearToasts();
       if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', `同接 ${Math.floor(g.live.V)}  熱量 ${Math.floor(g.live.heat)}`); }
       else if (r === 'flee') this.banner('にげた', ''); else this.banner('全滅', '');
-      await sleep(900); this.vs.showing = false; this.vs.last = null; $('banner').style.display = 'none';
+      await sleep(900); this.vs.showing = false; this.vs.last = null; $('app').dataset.b = '0'; this.clearEnemyBars();
     }
     this.menu = 'main'; this.renderDlg(); this.renderAll();
   }
   async playLog(log, b) {
     const vs = this.vs, now = () => performance.now();
-    const pos = key => { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__base || 80) - 40 } : { x: e.__x || 60, y: (e.__y || 120) - 30 }; };
+    const pos = key => { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; };
     const show = s => { const m = $('bmsg'); m.textContent = s; m.style.display = 'block'; };
     for (const l of log) {
       switch (l.k) {
         case 'act': show(l.s); if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: l.to || (b.enemies.find(e => e.alive) || {}).key, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await sleep(420); break;
         case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await sleep(260); break;
         case 'text': show(l.s); await sleep(520); break;
-        case 'miss': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#aaa', t0: now() }); await sleep(260); break; }
-        case 'dmg': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffd23f' : l.side === 'ally' ? '#ff6a6a' : '#fff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 260; this.snd.sfx(l.crit ? 'crit' : 'hit'); if (l.weak) show('弱点!'); await sleep(300); break; }
-        case 'heal': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#55e08a', t0: now() }); this.snd.sfx('heal'); await sleep(280); break; }
+        case 'miss': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); await sleep(260); break; }
+        case 'dmg': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 260; this.snd.sfx(l.crit ? 'crit' : 'hit'); if (l.weak) show('弱点!'); await sleep(300); break; }
+        case 'heal': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); await sleep(280); break; }
         case 'down': vs.dying.set(l.who, now()); await sleep(380); break;
         case 'gone': vs.dying.set(l.who, now()); await sleep(380); break;
         case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show(l.s); await sleep(1100); break;
         case 'donate': this.toast(`${l.name}さん ${l.amt.toLocaleString()}銭`); this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); await sleep(180); break;
         case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); await sleep(900); break;
-        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`); await sleep(400); break;
+        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`); this.flowBurst(); await sleep(400); break;
         default: break;
       }
     }
@@ -350,7 +424,8 @@ export class UI {
   }
   // ----- メニュー・画面 -----
   openMenu() {
-    const g = this.g; if (!g.canAct()) return;
+    const g = this.g; const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
+    if (!g.canAct() && !inMenu) return;
     const rows = [
       { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: '図鑑', cb: () => this.dexScreen() },
       { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
@@ -405,9 +480,10 @@ export class UI {
     const html = () => `<h2>設定</h2>
       <button class="sbtn" data-s="slow">コメントを ゆっくり<small>${st.speed === 'slow' ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" data-s="mute">音を ミュート<small>${st.mute ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" data-s="flow">流れるコメント<small>${FLOWNAME[st.flow || 'normal']}</small></button>
       <button class="sbtn" data-s="one">片手持ちの配置(十字キーを右へ)<small>${st.oneHand ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`;
-    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
+    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
     this.setCustom(html(), bind);
   }
   exportScreen() {
@@ -476,7 +552,7 @@ export class UI {
   // ----- 精算 -----
   renderSettle(r) {
     const g = this.g, el = $('screen'), sv = g.save;
-    const clips = r.clips.map((c, i) => `<canvas data-c="${i}" width="250" height="140"></canvas>`).join('');
+    const clips = r.clips.map((c, i) => `<canvas data-c="${i}" width="300" height="200"></canvas>`).join('');
     const star = (id) => `<div class="stars" data-q="${id}">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>`;
     el.innerHTML = `<h2>配信の結果 — ${esc(r.name || '')}</h2>
       ${r.accident ? '<div class="say">配信事故。同接が半分になった。お金と道具は無事。</div>' : ''}${r.legend ? '<div class="say">伝説の負け配信。登録者が増えた(ボス初回のみ)。</div>' : ''}
@@ -504,24 +580,31 @@ export class UI {
     const c = cv.getContext('2d'); c.fillStyle = '#050505'; c.fillRect(0, 0, cv.width, cv.height);
     const max = Math.max(10, ...g) * 1.1; const n = g.length; c.strokeStyle = '#2a2a2a'; for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(0, i * 30); c.lineTo(cv.width, i * 30); c.stroke(); }
     c.beginPath(); g.forEach((v, i) => { const x = n > 1 ? i * (cv.width - 8) / (n - 1) + 4 : 4, y = cv.height - 6 - v / max * (cv.height - 14); i ? c.lineTo(x, y) : c.moveTo(x, y); });
-    c.strokeStyle = '#2fb36d'; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = '#adbc3a'; c.lineWidth = 3; c.stroke();
     const pi = g.indexOf(Math.max(...g)); const px = n > 1 ? pi * (cv.width - 8) / (n - 1) + 4 : 4, py = cv.height - 6 - g[pi] / max * (cv.height - 14);
-    c.fillStyle = '#ff2d2d'; c.fillRect(px, py - 16, 2, 16); c.fillRect(px, py - 16, 12, 7); c.fillStyle = '#fff'; c.font = 'bold 14px sans-serif'; c.fillText(String(Math.floor(peak)), Math.min(px + 14, cv.width - 36), py - 8);
+    c.fillStyle = '#e0394c'; c.fillRect(px, py - 16, 2, 16); c.fillRect(px, py - 16, 12, 7); c.fillStyle = '#fff'; c.font = 'bold 14px sans-serif'; c.fillText(String(Math.floor(peak)), Math.min(px + 14, cv.width - 36), py - 8);
   }
+  // 切り抜きカード(SNSに出る看板): その戦闘の敵の顔(Faceset ×2)+ ユウの顔(×2)+ コメント 3 行 + 同接グラフ。補間なし・整数倍
   drawClip(cv, cl, graph) {
-    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.fillStyle = '#000'; c.fillRect(0, 0, 250, 140);
-    c.fillStyle = cl.bad ? '#8a1c1c' : '#2fb36d'; c.fillRect(0, 0, 250, 14); c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif';
+    const W = 300, H = 200; cv.width = W; cv.height = H; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+    const col = cl.bad ? '#e0394c' : '#adbc3a'; c.fillStyle = col; c.fillRect(0, 0, W, 22);
     const kindName = { crit: '会心でとどめ', closewin: 'ギリギリ勝利', toreko: '撮れ高行動', simul: '同時達成', gold: '金の祈り', gyakuten: '同接逆転', ransack: '民家に不法侵入', pot: '壺割り勇者' };
     const k = cl.kind; const nm = (cl.frame && cl.frame.name) || kindName[k] || (k.startsWith('spot') ? '撮れ高スポット' : k.startsWith('odai') ? 'お題達成' : k);
-    c.fillText(`切り抜き ${cl.bad ? '(悪い切り抜き)' : ''} ${nm}  ${Math.floor(cl.score)}点`, 5, 11);
-    const fr = cl.frame || {}; const en = (fr.enemies && fr.enemies[0]); const d = en && ENEMIES[en];
-    if (d && ready(`Actor/${d.sprite[0]}/${d.sprite[1]}`)) { const im = img(`Actor/${d.sprite[0]}/${d.sprite[1]}`); if (d.boss) c.drawImage(im, 0, 0, 62, 52, 6, 24, 124, 104); else c.drawImage(im, 0, 0, 16, 16, 20, 36, 80, 80); }
-    else if (ready('Actor/Character/Boy/SpriteSheet.png')) c.drawImage(img('Actor/Character/Boy/SpriteSheet.png'), 0, 0, 16, 16, 20, 36, 80, 80);
+    const F = '"BIZ UDPGothic","Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif';
+    c.fillStyle = '#141b1b'; c.font = `900 13px ${F}`; c.textBaseline = 'middle'; c.fillText(`切り抜き ${cl.bad ? '(悪い) ' : ''}${nm}`, 8, 12);
+    c.textAlign = 'right'; c.font = '700 17px "Barlow Condensed","Arial Narrow",sans-serif'; c.fillText(`${Math.floor(cl.score)}点`, W - 8, 12); c.textAlign = 'left';
+    const fr = cl.frame || {}; const en = fr.enemies && fr.enemies[0];
+    const face = (path, x, y) => { if (path && ready(path)) { c.fillStyle = '#141b1b'; c.fillRect(x - 2, y - 2, 80, 80); c.drawImage(img(path), x, y, 76, 76); } else { c.fillStyle = '#2a2a2a'; c.fillRect(x, y, 76, 76); } };
+    face('Actor/Character/Boy/Faceset.png', 8, 30);
     const lines = fr.lines && fr.lines.length ? fr.lines : ['みてる', 'ごはん冷めるよ', 'よき'];
-    c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; lines.slice(0, 3).forEach((l, i) => c.fillText(String(l).slice(0, 18), 130, 40 + i * 16));
-    // 同接グラフ
-    c.strokeStyle = '#2fb36d'; c.lineWidth = 2; c.beginPath(); const mx = Math.max(10, ...graph); graph.forEach((v, i) => { const x = 8 + i * (234 / Math.max(1, graph.length - 1)), y = 134 - v / mx * 30; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
-    c.fillStyle = '#888'; c.font = '9px sans-serif'; c.fillText('同接', 8, 102);
+    const A = en && ENEMIES[en] ? eart(en) : null; face(A ? A.facePath : 'Actor/Character/Spirit/Faceset.png', 96, 30);
+    c.fillStyle = '#f2eaf1'; c.font = `900 13px ${F}`; const nmE = A ? ENEMIES[en].name : 'ピコ'; for (let i = 0; i * 5 < nmE.length && i < 4; i++) c.fillText(nmE.slice(i * 5, i * 5 + 5), 182, 42 + i * 17);
+    c.font = `900 12px ${F}`; lines.slice(0, 3).forEach((l, i) => { c.fillStyle = ['#71ddee', '#adbc3a', '#f2eaf1'][i]; c.fillRect(8, 118 + i * 15 - 4, 6, 8); c.fillStyle = '#f2eaf1'; c.fillText(String(l).slice(0, 22), 20, 118 + i * 15); });
+    // 同接グラフ(「同接」の字はグラフの左下)
+    const gx = 8, gy = 158, gw = W - 16, gh = 38; c.fillStyle = '#111'; c.fillRect(gx, gy, gw, gh);
+    c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); const mx = Math.max(10, ...graph); graph.forEach((v, i) => { const x = gx + 34 + i * ((gw - 42) / Math.max(1, graph.length - 1)), y = gy + gh - 6 - v / mx * (gh - 14); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+    c.fillStyle = '#8d977f'; c.font = `700 11px ${F}`; c.fillText('同接', gx + 4, gy + gh - 8);
+    c.textBaseline = 'alphabetic';
     cv.onclick = () => { cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'kirinuki.png'; a.click(); }); };
   }
   // ----- 謝罪配信 -----

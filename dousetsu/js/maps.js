@@ -79,22 +79,22 @@ function scatter(M, rng, { trees = 0.1, decor = 0.08, edge = 2, treeNames = ['tr
 
 // ----- 室内 -----
 export const INTERIORS = {
-  yuhome: { name: 'ユウの家', things: [['desk', 4, 2, 'desk', { label: '配信の机' }], ['bed', 7, 5, null]], npcs: [] },
+  yuhome: { name: 'ユウの家', things: [['desk', 4, 2, 'desk', { label: '配信の机' }], ['bed', 7, 5, null], ['shelf', 1, 3, 'shelf', {}], ['shelf', 8, 3, 'shelf2', {}]], npcs: [['pico.home', 4, 6, 'Character/Spirit', 'right']], extra: [['orb', 4, 1]] },
   h4: { name: '民家(パン屋のとなり)', things: [['tansu', 2, 3, 'tansu', { id: 'h4.t1', loot: { item: 'yakusou' } }], ['tansu', 7, 3, 'tansu2', { id: 'h4.t2', loot: { coins: 40 } }], ['pot', 8, 6, 'pot', { id: 'h4.p1' }], ['pot', 1, 6, 'pot2', { id: 'h4.p2' }]], npcs: [['h4.obaa', 5, 4, 'Character/OldWoman', 'down']] },
   h5: { name: '民家(川ぞい)', things: [['tansu', 3, 3, 'tansu', { id: 'h5.t1', loot: { item: 'mizu' } }], ['tansu', 6, 3, 'tansu2', { id: 'h5.t2', loot: { item: 'dokukeshi' } }], ['pot', 8, 5, 'pot', { id: 'h5.p1' }]], npcs: [] },
   h6: { name: '民家(北の通り)', things: [['tansu', 2, 3, 'tansu', { id: 'h6.t1', loot: { item: 'kanpan' } }], ['tansu', 8, 3, 'tansu2', { id: 'h6.t2', loot: { coins: 60 } }], ['pot', 1, 6, 'pot2', { id: 'h6.p1' }]], npcs: [['h6.boy', 6, 5, 'Character/Child', 'left']] },
   h7: { name: '民家(風見鶏の家)', things: [['tansu', 5, 3, 'tansu', { id: 'h7.t1', loot: { item: 'kitsuke' } }], ['pot', 8, 6, 'pot', { id: 'h7.p1' }]], npcs: [] },
   h8: { name: '村長の家', things: [['tansu', 3, 3, 'tansu', { id: 'h8.t1', loot: { item: 'yakusou' } }], ['pot', 7, 6, 'pot2', { id: 'h8.p1' }], ['shelf', 6, 3, 'shelf', {}]], npcs: [] },
-  inn: { name: '宿屋「ひとやすみ」', things: [['inn', 4, 3, 'desk', { label: '受付' }], ['board', 8, 3, 'sign', {}], ['bed', 1, 6, null]], npcs: [['inn.keeper', 4, 2, 'Character/Woman', 'down']] },
+  inn: { name: '宿屋「ひとやすみ」', things: [['inn', 4, 3, 'desk', { label: '受付' }], ['board', 8, 3, 'sign', {}], ['bed', 1, 6, null]], npcs: [['inn.keeper', 4, 2, 'Character/Villager4', 'down']] },
   office: { name: '配信院の出張所', things: [['counter', 5, 3, 'desk', {}]], npcs: [['office.clerk', 5, 2, 'Character/Inspector', 'down']] },
 };
 
 function buildInterior(id, outside) {
   const def = INTERIORS[id], w = 10, h = 8;
   const M = new MapB(id, def.name, w, h, 'interior'); M.rect(0, 0, w, h, G.IFLOOR);
-  for (let x = 0; x < w; x++) { M.setG(x, 0, G.IWALL); M.setG(x, 1, G.IWALL); M.setG(x, h - 1, G.IWALL); M.block(x, 0); M.block(x, 1); M.block(x, h - 1); }
+  for (let x = 0; x < w; x++) { M.setG(x, 0, G.IWALL); M.setG(x, h - 1, G.IWALL); M.block(x, 0); M.block(x, h - 1); }
   for (let y = 0; y < h; y++) { M.setG(0, y, G.IWALL); M.setG(w - 1, y, G.IWALL); M.block(0, y); M.block(w - 1, y); }
-  M.setG(5, h - 1, G.MAT); M.block(5, h - 1, 0);
+  M.setG(5, h - 1, G.MAT); M.block(5, h - 1, 0);   // 出口: 床と同じ柄のマス(足もとに矢印は render が描く)
   M.warp(5, h - 1, outside.map, outside.x, outside.y, 'down', 'でぐち');
   M.spawn = { x: 5, y: h - 2 };
   for (const [type, x, y, spr, props] of def.things) {
@@ -102,6 +102,7 @@ function buildInterior(id, outside) {
     M.thing(x, y, { type, spr, ...props });
     if (spr === 'desk') { M.thing(x - 1, y, { type, spr: null, ...props, partOf: x + ',' + y }); M.thing(x + 1, y, { type, spr: null, ...props, partOf: x + ',' + y }); }
   }
+  for (const [on, ox, oy] of def.extra || []) M.obj(on, ox, oy);
   for (const [nid, x, y, sprite, dir] of def.npcs) M.npc({ id: nid, x, y, sprite, dir });
   return M;
 }

@@ -1,5 +1,5 @@
 // 描画(ブラウザ専用)。タイルは 16px、整数倍で拡大、補間なし。コードで描くのは HP 帯・数字など配信画面の UI だけ。
-import { img, ready } from './assets.js';
+import { img, ready, eart } from './assets.js';
 import { ATLAS, TILE, AUTO, SHEETS } from './data/atlas.js';
 import { G, DIRV } from './maps.js';
 import { ENEMIES } from './params.js';
@@ -9,6 +9,12 @@ const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const spritePath = s => `Actor/${s}/SpriteSheet.png`;
 
+// 屋内の壁: WallSimple の枠(クリーム色の 1 マス幅)。四隅・上下・左右
+function wallPick(M, x, y) {
+  const L = x === 0, R = x === M.w - 1, Tp = y === 0, B = y === M.h - 1;
+  const c = L ? 0 : R ? 4 : 3, r = Tp ? 0 : B ? 4 : 2;
+  return ['iwallS', L || R ? c : 3, Tp || B ? r : (L || R ? 2 : 2)];
+}
 function autoPick(M, x, y, cls, cfg) {
   const f = (dx, dy) => { const nx = x + dx, ny = y + dy; if (!M.inb(nx, ny)) return true; return cls(M.g[M.i(nx, ny)]); };
   const N = f(0, -1), S = f(0, 1), W = f(-1, 0), E = f(1, 0);
@@ -50,9 +56,8 @@ export class Renderer {
         case G.PATH: { const [a, b] = autoPick(M, x, y, isPath, AUTO.path); put('floor', a, b, x, y); break; }
         case G.WATER: case G.FALL: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); break; }
         case G.PLANK: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); const [s0, pa, pb] = TILE.plank; put(s0, pa, pb, x, y); break; }
-        case G.IFLOOR: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); break; }
-        case G.IWALL: { const [s0, a, b] = TILE.iwall; put(s0, a, b, x, y); break; }
-        case G.MAT: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); const [s1, c1, d1] = TILE.imat; put(s1, c1, d1, x, y); break; }
+        case G.IFLOOR: case G.MAT: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); break; }   // 出口(MAT)も床と同じ柄
+        case G.IWALL: { const [s0, a, b] = wallPick(M, x, y); put(s0, a, b, x, y); break; }
       }
     }
     for (const d of M.decals) { const [sn, sx, sy, w, h] = ATLAS[d.n]; put(sn, sx, sy, d.x, d.y - h + 1, w, h); }
@@ -102,8 +107,8 @@ export class Renderer {
       const got = g.spotsGot(); const em = img('Ui/Emote/emote21.png');
       for (const sp of M.spots) if (!got.includes(sp.id) && sp.mode !== 'symbol') { const bob = Math.round(Math.sin(t * 4 + sp.x) * 1.5); if (ready('Ui/Emote/emote21.png')) ctx.drawImage(em, sp.x * T + 1, sp.y * T - 14 + bob); }
     }
-    // 小屋・出入り口のしるし(出口)
-    for (const k of Object.keys(M.warps)) { const w = M.warps[k]; if (M.theme === 'interior' && ready('Ui/Emote/emote23.png')) { const [x, y] = k.split(',').map(Number); ctx.drawImage(img('Ui/Emote/emote23.png'), x * T + 1, y * T - 10 + Math.round(Math.sin(t * 3) * 1)); } void w; }
+    // 出口: 床と同じ柄のマスの足もとに、下向き矢印をゆっくり点滅(? は「調べられる物」だけ)
+    for (const k of Object.keys(M.warps)) { if (M.theme === 'interior' && ready('Ui/Arrow.png') && Math.floor(t * 2.5) % 2 === 0) { const [x, y] = k.split(',').map(Number); ctx.drawImage(img('Ui/Arrow.png'), x * T + 1, y * T + 2); } }
     ctx.restore();
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }
   }
@@ -123,103 +128,110 @@ export class Renderer {
   }
   drawSymbol(s, t) {
     const d = ENEMIES[s.enemies[0]]; if (!d) return;
-    const [dir, file, fw, fh, n] = d.sprite;
-    const p = `Actor/${dir}/${file}`; if (!ready(p)) return;
-    const im = img(p);
-    if (d.boss) { const k = Math.floor(t * 4) % n; this.ctx.drawImage(im, k * fw, 0, fw, fh, Math.round(s.x * T + 8 - fw / 2), Math.round(s.y * T + T - fh), fw, fh); return; }
+    const A = eart(s.enemies[0]); if (!ready(A.path)) return; const im = img(A.path);
+    if (A.boss) { const k = Math.floor(t * 4) % A.n; this.ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, Math.round(s.x * T + 8 - A.fw / 2), Math.round(s.y * T + T - A.fh), A.fw, A.fh); return; }
     const col = Math.floor(t * 3 + s.x) % 2; this.ctx.drawImage(im, col * T, 0, T, T, s.x * T, s.y * T, T, T);
     if (s.rare && ready('Ui/Emote/emote22.png')) this.ctx.drawImage(img('Ui/Emote/emote22.png'), s.x * T + 1, s.y * T - 11);
   }
 
-  // ---- タイトル(配信の待機画面) ----
+  // ---- ゲーム映像の中のドット数字(パックの font24x30.png。白に #141b1b のふち) ----
+  glyphs(color) {
+    this._gl = this._gl || {}; if (this._gl[color]) return this._gl[color];
+    const src = img('Ui/Font/font24x30.png'); if (!ready('Ui/Font/font24x30.png')) return null;
+    const probe = document.createElement('canvas'); probe.width = 360; probe.height = 240; const px = probe.getContext('2d'); px.drawImage(src, 0, 0);
+    const data = px.getImageData(0, 0, 360, 240).data; const set = {};
+    for (let code = 33; code < 127; code++) {
+      const idx = code - 32, cx = (idx % 15) * 24, cy = Math.floor(idx / 15) * 30; let x0 = 24, x1 = -1;
+      for (let y = 0; y < 30; y++) for (let x = 0; x < 24; x++) if (data[((cy + y) * 360 + cx + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      if (x1 < 0) continue; const w = x1 - x0 + 1;
+      const c = document.createElement('canvas'); c.width = w + 2; c.height = 32; const q = c.getContext('2d');
+      const dark = document.createElement('canvas'); dark.width = w; dark.height = 30; const dq = dark.getContext('2d'); dq.drawImage(src, cx + x0, cy, w, 30, 0, 0, w, 30);
+      dq.globalCompositeOperation = 'source-in'; dq.fillStyle = '#141b1b'; dq.fillRect(0, 0, w, 30);
+      const lite = document.createElement('canvas'); lite.width = w; lite.height = 30; const lq = lite.getContext('2d'); lq.drawImage(src, cx + x0, cy, w, 30, 0, 0, w, 30); lq.globalCompositeOperation = 'source-in'; lq.fillStyle = color; lq.fillRect(0, 0, w, 30);
+      for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2], [0, 0], [2, 2], [0, 2], [2, 0]]) q.drawImage(dark, dx, dy);
+      q.drawImage(lite, 1, 1); set[String.fromCharCode(code)] = c;
+    }
+    return (this._gl[color] = set);
+  }
+  // ドットの数字を整数倍(sc)で描く。x は中心。
+  digits(text, cx, y, color, sc = 1) {
+    const set = this.glyphs(color); if (!set) return; let w = 0; for (const ch of text) w += ((set[ch] ? set[ch].width : 8) - 1) * sc;
+    let x = Math.round(cx - w / 2); y = Math.round(y);
+    for (const ch of text) { const g = set[ch]; if (!g) { x += 8 * sc; continue; } this.ctx.drawImage(g, x, y, g.width * sc, g.height * sc); x += (g.width - 1) * sc; }
+  }
+  // ---- タイトル(配信の待機画面のサムネ風): 草地 + ユウの顔(整数倍) + GiantSlime(整数倍) ----
   drawTitle(cv, now) {
-    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t = now / 1000; const old = this.ctx; this.ctx = ctx; ctx.imageSmoothingEnabled = false;
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t = now / 1000; ctx.imageSmoothingEnabled = false;
     const gi = img(SHEETS.floor);
     if (ready(SHEETS.floor)) for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
-      const r = hash(x / T, y / T), n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12];
-      const path = y >= 64 && y < 80; const [tx, ty] = path ? [1, 8] : n; ctx.drawImage(gi, tx * T, ty * T, T, T, x, y, T, T);
+      const r = hash(x / T, y / T), n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T);
     }
-    const o = (n, x, y) => { const [sn, sx, sy, w, h] = ATLAS[n]; this.blit(sn, sx, sy, w, h, x, y - h * T + T); };
-    o('tower', 118, 56); o('houseA', 4, 44); o('tree', 70, 38); o('pine', 150, 30); o('bush1', 62, 62); o('flowerR', 100, 60); o('flowerY', 40, 90);
-    const ph = (t * 14) % (W + 60) - 30;
-    const ch = (sp, col, x, y, fr) => { const p = spritePath(sp); if (ready(p)) ctx.drawImage(img(p), col * T, fr * T, T, T, Math.round(x), Math.round(y), 32, 32); };
-    const fr = Math.floor(t * 5) % 4;
-    ch('Character/Spirit', 3, ph - 30, 56 + Math.round(Math.sin(t * 6) * 1), fr);
-    ch('Character/Boy', 3, ph, 54, fr);
-    const sl = 'Actor/Monster/Slime3/Slime3.png'; if (ready(sl)) { const bob = Math.round(Math.sin(t * 5) * 1.5); ctx.drawImage(img(sl), (Math.floor(t * 3) % 2) * T, 0, T, T, 128, 66 + bob, 32, 32); }
-    // 黒い帯(上下)と走査線のかわりの暗幕
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H);
-    this.ctx = old;
+    ctx.fillStyle = 'rgba(43,54,49,0.55)'; ctx.fillRect(0, 0, W, H);
+    const sc = W >= 150 ? 2 : 1, A = eart('doutou');
+    if (ready(A.path)) { const k = Math.floor(t * 4) % A.n, bob = Math.round(Math.sin(t * 3)) * sc; ctx.drawImage(img(A.path), k * A.fw, 0, A.fw, A.fh, W - A.fw * sc + 8 * sc, H - A.fh * sc - 2 * sc + bob, A.fw * sc, A.fh * sc); }
+    const fp = 'Actor/Character/Boy/Faceset.png';
+    if (ready(fp)) { ctx.drawImage(img(fp), 6 * sc, Math.round((H - 38 * sc) / 2), 38 * sc, 38 * sc); }
   }
   // ---- 戦闘 ----
+  // 出てくる者はぜんぶ同じ倍率(bs)。ふつう ×3、敵が 3 体なら ×2、入りきらないときも全員そろえて下げる。
+  battleScale(b) {
+    const W = this.W, H = this.H, n = b.enemies.length; let bs = n >= 3 ? 2 : 3;
+    const eh = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fh : T), T);
+    const ew = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fw : T), T);
+    const fit = k => eh * k + T * k + 46 <= H && ew * k * Math.max(1, n) <= W + 14 * k;
+    while (bs > 1 && !fit(bs)) bs--;
+    return bs;
+  }
   drawBattle(g, vs, now) {
     const ctx = this.ctx, b = g.battle || vs.last; if (!b) return;
     const W = this.W, H = this.H; ctx.imageSmoothingEnabled = false;
-    // 背景:草地 + 木の帯
+    // 背景: 草地 + 木の帯。×1 のまま「遠くの景色」として、1 色の暗幕で暗くして彩度を落とす
     const gi = img(SHEETS.floor);
     if (ready(SHEETS.floor)) { for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { const r = hash(x / T, y / T); const n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T); } }
     const map = g.save.pos.map; const trees = map === 'uramori' ? ['pine', 'pine', 'tree'] : ['tree', 'tree', 'pine'];
-    ctx.fillStyle = map === 'uramori' ? '#2c5a35' : '#3d7a3e'; ctx.fillRect(0, 0, W, Math.floor(H * 0.2));
+    ctx.fillStyle = map === 'uramori' ? '#345a52' : '#56864c'; ctx.fillRect(0, 0, W, Math.floor(H * 0.2));
     for (let x = -8, i = 0; x < W; x += 28, i++) { const [sn, sx, sy, w, h] = ATLAS[trees[i % 3]]; this.blit(sn, sx, sy, w, h, x, Math.floor(H * 0.2) - 28); }
-    const alive = b.enemies;
-    const n = alive.length;
-    const t = now / 1000;
+    ctx.fillStyle = 'rgba(43,54,49,0.5)'; ctx.fillRect(0, 0, W, H);
+    const alive = b.enemies, n = alive.length, t = now / 1000, bs = this.battleScale(b);
+    const ay = H - 22, ah = T * bs;                        // 味方の足もと
+    const base = ay - ah - 24;                            // 敵の足もと(下に名前と HP の棒)
+    this.bs = bs; let topMin = H;
     alive.forEach((e, i) => {
       if (!e.alive && !vs.dying.has(e.key)) return;
-      const d = e.data, [dir, file, fw, fh, fn] = d.sprite;
-      const p = `Actor/${dir}/${file}`; if (!ready(p)) return; const im = img(p);
-      let sc = d.boss ? 2 : n === 1 ? d.scale : n === 2 ? 4 : 3;
-      if (e.id === 'samune' && e.toreko) sc = 2;
-      sc = Math.max(1, Math.min(sc, (H * 0.4) / (d.boss ? fh : T)));
-      if (!d.boss) sc = Math.max(1, Math.floor(sc));
-      const cx = Math.round(W * (i + 1) / (n + 1)), base = Math.round(H * 0.52);
-      const shake = vs.shake[e.key] && now < vs.shake[e.key] ? Math.round(Math.sin(now / 30) * 3) : 0;
+      const A = eart(e.id); if (!ready(A.path)) return; const im = img(A.path);
+      let sc = bs; if (e.id === 'samune' && e.toreko) sc = Math.max(1, bs - 1);
+      const eh = (A.boss ? A.fh : T) * sc;
+      const cx = Math.round(W * (i + 1) / (n + 1)), shake = vs.shake[e.key] && now < vs.shake[e.key] ? Math.round(Math.sin(now / 30) * 3) : 0;
       const fade = !e.alive ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
-      ctx.globalAlpha = fade;
-      if (e.asleep) ctx.globalAlpha = fade * 0.8;
-      if (d.boss) { const k = Math.floor(t * 4) % fn; ctx.drawImage(im, k * fw, 0, fw, fh, cx - Math.round(fw * sc / 2) + shake, base - fh * sc + 10, fw * sc, fh * sc); }
+      ctx.globalAlpha = e.asleep ? fade * 0.8 : fade;
+      if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
       else if (e.id === 'mugon' && e.split) {
-        for (let j = 0; j < 99; j++) { const gx = (j % 11) * 14, gy = Math.floor(j / 11) * 9; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 77 + gx + shake, base - 78 + gy, 12, 12); }
-      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : Math.round(Math.sin(t * 5 + i) * 1.5); const sz = T * sc; ctx.drawImage(im, k * T, 0, T, T, cx - sz / 2 + shake, base - sz + bob, sz, sz); }
-      ctx.globalAlpha = 1;
-      if (e.alive) {
-        const bw = 44, bx = cx - bw / 2, by = base + 6;
-        ctx.fillStyle = '#000'; ctx.fillRect(bx - 1, by - 1, bw + 2, 6); ctx.fillStyle = '#444'; ctx.fillRect(bx, by, bw, 4);
-        ctx.fillStyle = e.hp / e.maxHp > 0.5 ? '#e8e8e8' : e.hp / e.maxHp > 0.25 ? '#ffd35c' : '#ff4a4a'; ctx.fillRect(bx, by, Math.max(1, Math.round(bw * e.hp / e.maxHp)), 4);
-        if (e.asleep) { ctx.fillStyle = '#9fd3ff'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('zzz', cx + 12, base - T * sc + 8); }
-      }
-      e.__cx = cx; e.__base = base;
+        for (let j = 0; j < 99; j++) { const gx = (j % 11) * 12, gy = Math.floor(j / 11) * 8; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 66 + gx + shake, base - 78 + gy, T, T); } topMin = Math.min(topMin, base - 78);
+      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : (Math.floor(t * 2.5 + i) % 2) * sc; ctx.drawImage(im, k * T, 0, T, T, cx - T * sc / 2 + shake, base - eh + bob, T * sc, T * sc); topMin = Math.min(topMin, base - eh); }
+      ctx.globalAlpha = 1; e.__cx = cx; e.__base = base; e.__top = base - eh;
     });
-    if (b.boss && b.absorbed > 0) { const e = alive[0]; ctx.fillStyle = '#ff4a4a'; ctx.font = 'bold 16px "Barlow Condensed", Arial Narrow, sans-serif'; ctx.fillText('取りこみ ' + Math.floor(b.absorbed), (e.__cx || W / 2) - 36, 24); }
-    // 味方
-    const allies = b.allies;
-    allies.forEach((a, i) => {
+    this.topFree = Math.max(0, topMin - 2);
+    if (b.boss && b.absorbed > 0) { const e = alive[0]; this.digits('-' + Math.floor(b.absorbed), (e.__cx || W / 2), Math.max(2, (e.__top || 30) - 34), '#e0394c', 1); }
+    // 味方(全員同じ倍率。だれの番かは HP の欄の顔で示す)
+    b.allies.forEach((a, i) => {
       const pth = a.id === 'yu' ? spritePath('Character/Boy') : spritePath('Character/Spirit'); if (!ready(pth)) return;
-      const ax = Math.round(W * (i === 0 ? 0.3 : 0.7)), ay = Math.round(H * 0.8);
-      const hit = vs.shake[a.id] && now < vs.shake[a.id];
+      const ax = Math.round(W * (i === 0 ? 0.3 : 0.7)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
       if (hit && Math.floor(now / 60) % 2) return;
       ctx.globalAlpha = a.alive ? 1 : 0.35;
-      const az = Math.max(24, Math.min(48, Math.floor(H * 0.3 / 8) * 8)); ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - az / 2, ay - az, az, az);
-      ctx.globalAlpha = 1;
-      a.__x = ax; a.__y = ay;
+      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah / 2, ay - ah, ah, ah);
+      ctx.globalAlpha = 1; a.__x = ax; a.__y = ay;
     });
     // 効果
     vs.fx = vs.fx.filter(f => now - f.t0 < f.dur);
     for (const f of vs.fx) {
       const k = (now - f.t0) / f.dur; const e = b.enemies.find(q => q.key === f.to) || b.allies.find(q => q.id === f.to);
-      const x = e ? (e.__cx || e.__x || W / 2) : W / 2, y = e ? ((e.__base ? e.__base - 36 : e.__y - 24) || H / 2) : H / 2;
-      const spec = f.kind === 'fire' ? ['FX/Elemental/Flam/SpriteSheet.png', 25, 30, 8, 3] : f.kind === 'light' ? ['FX/Magic/Spark/SpriteSheet.png', 30, 35, 9, 3] : ['FX/Attack/Cut/SpriteSheet.png', 32, 32, 4, 3];
+      const x = e ? (e.__cx || e.__x || W / 2) : W / 2, y = e ? ((e.__base ? e.__base - 8 * bs : e.__y - 8 * bs)) : H / 2;
+      const spec = f.kind === 'fire' ? ['FX/Elemental/Flam/SpriteSheet.png', 25, 30, 8] : f.kind === 'light' ? ['FX/Magic/Spark/SpriteSheet.png', 30, 35, 9] : ['FX/Attack/Cut/SpriteSheet.png', 32, 32, 4];
       if (!ready(spec[0])) continue; const fr = Math.min(spec[3] - 1, Math.floor(k * spec[3]));
-      ctx.drawImage(img(spec[0]), fr * spec[1], 0, spec[1], spec[2], x - spec[1] * spec[4] / 2, y - spec[2] * spec[4] / 2, spec[1] * spec[4], spec[2] * spec[4]);
+      ctx.drawImage(img(spec[0]), fr * spec[1], 0, spec[1], spec[2], Math.round(x - spec[1] * bs / 2), Math.round(y - spec[2] * bs / 2), spec[1] * bs, spec[2] * bs);
     }
-    // 弾幕
-    for (const d of g.feed.flying) { const k = (g.feed.t - d.born) / 2; ctx.font = 'bold 20px "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; const x = W - k * (W + 160); ctx.strokeText(d.text, x, 60 + (d.born * 13 % 5) * 14); ctx.fillText(d.text, x, 60 + (d.born * 13 % 5) * 14); }
-    // 数字
+    // 数字(ドットの数字)
     vs.floaters = vs.floaters.filter(f => now - f.t0 < 900);
-    for (const f of vs.floaters) {
-      const k = (now - f.t0) / 900; ctx.font = `bold ${f.crit ? 22 : 16}px "Barlow Condensed", "Arial Narrow", sans-serif`; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
-      ctx.fillStyle = f.color; const tx = f.x - 10, ty = f.y - k * 24; ctx.strokeText(f.text, tx, ty); ctx.fillText(f.text, tx, ty);
-    }
-    if (g.battle && g.battle.boss === false && false) void 0;
+    for (const f of vs.floaters) { const k = (now - f.t0) / 900; this.digits(f.text, f.x, Math.max(1, f.y - 16 - Math.round(k * 10)), f.color, 1); }
   }
 }

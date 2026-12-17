@@ -23,6 +23,7 @@ export const TALK = {
   'office.clerk': g => { if (!g.save.flags.E02) E02(g); else g.say([L('係員', '配信、がんばってください。炎上は、ほどほどに。')]); },
   'inn.keeper': g => g.say([L('宿の人', 'いらっしゃい。泊まるなら、そこの受付へどうぞ。')]),
   'h4.obaa': g => g.say([L('おばあさん', 'うちのタンスはね、ばあちゃんの宝物がはいってるんだよ。見るだけならいいけどねえ。')]),
+  'pico.home': g => g.say([L('ピコ', 'ここが配信部屋です。あの水晶玉が、みんなの画面につながっています。')]),
   'h6.boy': g => g.say([L('男の子', 'ユウ兄ちゃん、配信するの? 母ちゃんと見るね!')]),
   elder: g => {
     const sp = g.spotById('v.elder');
@@ -57,7 +58,7 @@ export const TALK = {
     if (q.goat === 'taken') g.say([L('ヤギ', 'ブヒ。'), L(PICO, 'ヤギ…ですね? 農夫さんに 知らせましょう。')], () => { q.goat = 'found'; g.toast('ヤギを 見つけた'); });
     else g.say([L('ヤギ', 'ブヒ。')]);
   },
-  villager1: g => g.say([L('村人', '勇者さまの配信、うちの村の水晶でも 見られるんですよ。')]),
+  villager1: g => g.say([L('名無しの村人', '勇者さまの配信、うちの村の水晶でも 見られるんですよ。')]),
   child1: g => g.say([L('子ども', 'ねえねえ、タンスのなか見ると おこられるんだよ!')]),
 };
 export const SIGN = {};

@@ -9,6 +9,8 @@ export const SHEETS = {
   ifloor: 'Backgrounds/Tilesets/Interior/TilesetInteriorFloor.png',
   camp: 'Backgrounds/Tilesets/tileset_camp.png',
   bed: 'Backgrounds/Tilesets/tileset_bed.png',
+  dungeon: 'Backgrounds/Tilesets/TilesetDungeon.png',
+  iwallS: 'Backgrounds/Tilesets/Interior/TilesetWallSimple.png',
   wtop: 'Backgrounds/Animated/Waterfall/TopSheet16x16.png',
   wmid: 'Backgrounds/Animated/Waterfall/MiddleSheet16x16.png',
   wbot: 'Backgrounds/Animated/Waterfall/BottomSheet16x16.png',
@@ -27,6 +29,7 @@ export const ATLAS = {
   sign: ['element', 8, 0, 1, 1], pot: ['element', 4, 0, 1, 1], pot2: ['element', 1, 0, 1, 1], tansu: ['element', 1, 7, 1, 2], tansu2: ['element', 2, 7, 1, 2],
   well: ['element', 6, 1, 1, 1], shelf: ['element', 3, 7, 1, 2], shelf2: ['element', 4, 7, 1, 2], desk: ['element', 2, 10, 3, 1], table: ['element', 5, 9, 1, 1], chairL: ['element', 0, 9, 1, 1],
   bell: ['element', 13, 0, 1, 1], barrel: ['element', 2, 1, 1, 1], sack: ['element', 3, 0, 1, 1],
+  orb: ['dungeon', 4, 2, 1, 1], bookshelf: ['element', 8, 7, 2, 2],
   bed: ['bed', 0, 3, 2, 3], bedB: ['bed', 7, 3, 2, 3],
   // キャンプ
   tent: ['camp', 4, 0, 3, 3], campfire: ['camp', 10, 3, 2, 2], chest: ['camp', 4, 8, 1, 1], chest2: ['camp', 5, 8, 1, 1], logs: ['camp', 0, 0, 3, 1],
@@ -35,7 +38,7 @@ export const DOORCOL = { innH: 2 };
 export const TILE = {
   grass: ['floor', 0, 12], grass2: ['floor', 1, 12], grass3: ['floor', 2, 12], grass4: ['floor', 3, 12], grass5: ['floor', 4, 12],
   dirt: ['floor', 1, 8], plank: ['water', 5, 13], plank2: ['water', 6, 13],
-  iwood: ['ifloor', 12, 1], iwall: ['ifloor', 12, 12], imat: ['floor', 1, 4],
+  iwood: ['ifloor', 14, 1], iwood2: ['ifloor', 16, 4], iwall: ['ifloor', 12, 12], imat: ['floor', 1, 4],
 };
 // 自動つなぎ(オートタイル)の配置:3x3 の外ぶち、細い道、点、内側の角
 export const AUTO = {
