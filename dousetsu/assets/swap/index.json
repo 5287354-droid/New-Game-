@@ -1,0 +1,56 @@
+{
+  "kosan_ghost": {
+    "name": "古参ヅラ亡霊",
+    "from": "assets/na/Actor/Monster/Spirit",
+    "files": {
+      "SpriteSheet.png": "assets/swap/kosan_ghost/SpriteSheet.png",
+      "Faceset.png": "assets/swap/kosan_ghost/Faceset.png"
+    }
+  },
+  "tensai_karasu": {
+    "name": "転載カラス",
+    "from": "assets/na/Actor/Monster/Owl2",
+    "files": {
+      "Owl2.png": "assets/swap/tensai_karasu/Owl2.png",
+      "Faceset.png": "assets/swap/tensai_karasu/Faceset.png"
+    }
+  },
+  "enjo_bat": {
+    "name": "炎上コウモリ",
+    "from": "assets/na/Actor/Monster/BlueBat",
+    "files": {
+      "SpriteSheet.png": "assets/swap/enjo_bat/SpriteSheet.png",
+      "Faceset.png": "assets/swap/enjo_bat/Faceset.png"
+    }
+  },
+  "romsen_king": {
+    "name": "ROM専キング",
+    "from": "assets/na/Actor/Monster/Slime3",
+    "files": {
+      "Slime3.png": "assets/swap/romsen_king/Slime3.png",
+      "Faceset.png": "assets/swap/romsen_king/Faceset.png"
+    }
+  },
+  "sand_serpent": {
+    "name": "砂の大蛇",
+    "from": "assets/na/Actor/Boss/DragonGreen",
+    "files": {
+      "Head.png": "assets/swap/sand_serpent/Head.png",
+      "Body1.png": "assets/swap/sand_serpent/Body1.png",
+      "Body2.png": "assets/swap/sand_serpent/Body2.png",
+      "BodyEnd.png": "assets/swap/sand_serpent/BodyEnd.png",
+      "Faceset.png": "assets/swap/sand_serpent/Faceset.png"
+    }
+  },
+  "osusume_god": {
+    "name": "オススメの神",
+    "from": "assets/na/Actor/Boss/DemonCyclop",
+    "files": {
+      "Sprite.png": "assets/swap/osusume_god/Sprite.png",
+      "Idle.png": "assets/swap/osusume_god/Idle.png",
+      "Walk.png": "assets/swap/osusume_god/Walk.png",
+      "Hit.png": "assets/swap/osusume_god/Hit.png",
+      "Faceset.png": "assets/swap/osusume_god/Faceset.png"
+    }
+  }
+}

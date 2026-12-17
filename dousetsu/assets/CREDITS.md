@@ -16,3 +16,17 @@
 | `assets/maou/maou_game_dangeon01.ogg` | ダンジョン01 | https://maou.audio/game_dangeon01/ | 配信中 裏の森 | 2026-12-17 |
 | `assets/maou/maou_game_battle01.ogg` | 戦闘曲01 | https://maou.audio/game_battle01/ | 戦闘 | 2026-12-17 |
 | `assets/maou/maou_game_boss01.ogg` | ボス01 | https://maou.audio/game_boss01/ | ボス戦 | 2026-12-17 |
+
+## 色ちがい(パレットスワップ)
+元素材はすべて `assets/na/Actor/**`(Ninja Adventure / Pixel-boy, AAA / CC0 1.0 / クレジット不要)。加工は「色の置きかえ」だけ(切り出し・描き足しなし。アルファそのまま)。対応表は `tools/swap/swaps.json` の 1 つ、変換は `tools/swap/swap.py`(再実行で同じ結果)。確認日 2026-12-17。
+
+| ファイル | 元ファイル | 加工 |
+|---|---|---|
+| `assets/swap/kosan_ghost/SpriteSheet.png` `Faceset.png`(古参ヅラ亡霊) | `na/Actor/Monster/Spirit/` 同名 | パレットスワップ(青→紫)。swaps.json の kosan_ghost |
+| `assets/swap/tensai_karasu/Owl2.png` `Faceset.png`(転載カラス) | `na/Actor/Monster/Owl2/` 同名 | パレットスワップ(赤→黒青)。tensai_karasu |
+| `assets/swap/enjo_bat/SpriteSheet.png` `Faceset.png`(炎上コウモリ) | `na/Actor/Monster/BlueBat/` 同名 | パレットスワップ(青→赤橙)。enjo_bat |
+| `assets/swap/romsen_king/Slime3.png` `Faceset.png`(ROM専キング) | `na/Actor/Monster/Slime3/` 同名 | パレットスワップ(青→金)。romsen_king |
+| `assets/swap/sand_serpent/Head.png` `Body1.png` `Body2.png` `BodyEnd.png` `Faceset.png`(砂の大蛇) | `na/Actor/Boss/DragonGreen/` 同名 | パレットスワップ(緑→砂色)。sand_serpent(Wing は使わないので作らない) |
+| `assets/swap/osusume_god/Sprite.png` `Idle.png` `Walk.png` `Hit.png` `Faceset.png`(オススメの神) | `na/Actor/Boss/DemonCyclop/` 同名 | パレットスワップ(赤→白金)。osusume_god(Hit.png のフラッシュ色 e3f1f5 は元のまま) |
+| `assets/swap/index.json` | 上のファイルから swap.py が生成 | 敵id→画像パスの一覧 |
+| `tools/swap/Palette.png` | Ninja Adventure 全パックの `Palette.png`(10×9) | なし(変換先がパレット内か検査するために使う) |

@@ -1,0 +1,18 @@
+{
+  "palette": "Palette.png",
+  "extraAllowed": ["141b1b", "ffffff"],
+  "enemies": [
+    {"id": "kosan_ghost", "name": "古参ヅラ亡霊", "from": "Monster/Spirit", "files": ["SpriteSheet.png", "Faceset.png"],
+     "map": {"79b8ce": "a5608b", "ffffff": "d3a2c0", "8f3e56": "e0394c", "9ba7aa": "a5608b"}},
+    {"id": "tensai_karasu", "name": "転載カラス", "from": "Monster/Owl2", "files": ["Owl2.png", "Faceset.png"],
+     "map": {"d14b34": "4a5270", "e0394c": "548789", "8f3e56": "3b3643", "5f7160": "2b3631", "4e484a": "141b1b"}},
+    {"id": "enjo_bat", "name": "炎上コウモリ", "from": "Monster/BlueBat", "files": ["SpriteSheet.png", "Faceset.png"],
+     "map": {"4a5270": "8f3e56", "548789": "d14b34", "79b8ce": "ef914f", "f2eaf1": "ffe18d"}},
+    {"id": "romsen_king", "name": "ROM専キング", "from": "Monster/Slime3", "files": ["Slime3.png", "Faceset.png"],
+     "map": {"4a5270": "965340", "548789": "d78b4a", "79b8ce": "f1c471", "f2eaf1": "ffffff"}},
+    {"id": "sand_serpent", "name": "砂の大蛇", "from": "Boss/DragonGreen", "files": ["Head.png", "Body1.png", "Body2.png", "BodyEnd.png", "Faceset.png"],
+     "map": {"56864c": "a3754e", "74a334": "d2b37d", "adbc3a": "eecf9b", "8d977f": "8e7c73", "5f7160": "695953"}},
+    {"id": "osusume_god", "name": "オススメの神", "from": "Boss/DemonCyclop", "files": ["Sprite.png", "Idle.png", "Walk.png", "Hit.png", "Faceset.png"],
+     "map": {"e0394c": "f2eaf1", "e46d3a": "f1c471", "8f3e56": "d2b37d"}}
+  ]
+}
