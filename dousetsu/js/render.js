@@ -108,6 +108,7 @@ export class Renderer {
       for (const sp of M.spots) if (!got.includes(sp.id) && sp.mode !== 'symbol') { const bob = Math.round(Math.sin(t * 4 + sp.x) * 1.5); if (ready('Ui/Emote/emote21.png')) ctx.drawImage(em, sp.x * T + 1, sp.y * T - 14 + bob); }
     }
     // 出口: 床と同じ柄のマスの足もとに、下向き矢印をゆっくり点滅(? は「調べられる物」だけ)
+    { const go = g.goal(); if (go && go.map === M.id && ready('Ui/Arrow.png') && Math.floor(t * 3) % 2 === 0) ctx.drawImage(img('Ui/Arrow.png'), go.x * T + 1, go.y * T - 2); }   // 行き先の目印
     for (const k of Object.keys(M.warps)) { if (M.theme === 'interior' && ready('Ui/Arrow.png') && Math.floor(t * 2.5) % 2 === 0) { const [x, y] = k.split(',').map(Number); ctx.drawImage(img('Ui/Arrow.png'), x * T + 1, y * T + 2); } }
     ctx.restore();
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }

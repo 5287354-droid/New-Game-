@@ -1,5 +1,6 @@
 // お題(§4.3):カタログ・選び方・判定・報酬
-import { P, ODAI, ODAI_BOSS } from './params.js';
+import { P, ODAI } from './params.js';
+import { ODAI_BOSSES } from './registry.js';
 
 export function needsOk(def, ctx) {
   for (const n of def.needs || []) {
@@ -11,7 +12,7 @@ export function needsOk(def, ctx) {
   }
   return true;
 }
-export function catalog() { return [...ODAI, ODAI_BOSS]; }
+export function catalog() { return [...ODAI, ...ODAI_BOSSES]; }
 export function odaiById(id) { return catalog().find(o => o.id === id); }
 
 // 候補を引く:minCh、needs、飽き値(0.8 以上は ×0.3)。★は章 + rng で寄せる(第1章は ★1〜3 が 85%)

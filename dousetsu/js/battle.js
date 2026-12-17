@@ -1,5 +1,5 @@
 // 戦闘(§3):DOM を知らないコマンドバトル。UI は submit() と resolveRound() を呼ぶだけ。
-import { P, ENEMIES, ITEMS, SKILLS, REGULARS, statsAt, levelFor, skillsOf } from './params.js';
+import { P, ENEMIES, ITEMS, SKILLS, REGULARS, statsAt, statsFor, levelFor, skillsOf } from './params.js';
 import { OdaiInst, judge, rewardOf, odaiById, pickOdai, starOf } from './odai.js';
 import { mvOf } from './live.js';
 
@@ -8,7 +8,7 @@ export const elemName = e => ELEM_NAME[e] || e;
 
 export function makeAlly(id, save) {
   const p = save.party.find(x => x.id === id);
-  const L = levelFor(save.sub), s = statsAt(id, L);
+  const L = levelFor(save.sub), s = statsFor(p || { id }, L);
   const names = { yu: save.name || 'ユウ', pico: 'ピコ' };
   const b = { id, name: names[id], side: 'ally', maxHp: s.hp, maxMp: s.mp, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: s.ei, lv: L };
   b.hp = p && p.hp != null ? Math.min(p.hp, s.hp) : s.hp; b.mp = p && p.mp != null ? Math.min(p.mp, s.mp) : s.mp;
@@ -90,8 +90,11 @@ export class Battle {
   makeOdai(ctxBase) {
     const bored = this.save.boredom;
     const used = [...this.odai.map(o => o.id), ...this.feed.items.filter(i => i.kind === 'odai').map(i => i.odai.def.id)];
-    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: 1, exclude: used };
-    const def = pickOdai(this.rng, ctx, bored, 'battle'); if (!def) return null;
+    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.save.ch || 1), exclude: used };
+    let def = null;
+    // 最初の戦闘の最初のお題は、仕様どおり ★1「1回ちゃんと防御して」に固定(E07)
+    if (this.save.flags && !this.save.flags.odaiFirst && !this.boss && !used.includes('odai.guard')) { this.save.flags.odaiFirst = true; def = odaiById('odai.guard'); }
+    if (!def) def = pickOdai(this.rng, ctx, bored, 'battle'); if (!def) return null;
     // 同じ cat は同時に出さない
     const star = starOf(def, this.boss);
     const text = this.rng.pick(def.text);
@@ -121,6 +124,7 @@ export class Battle {
   }
   // ---- コメントのタップ ----
   tap(id) {
+    if (this.phase === 'done' || this.ended) return null;   // 戦闘が終わったあと(勝利の演出中)のタップは何もしない
     const it = this.feed.get(id); if (!it) return null; this.stats.taps++;
     switch (it.kind) {
       case 'odai': { const inst = this.acceptOdai(it); return inst ? { k: 'odai', inst } : { k: 'odai.full' }; }

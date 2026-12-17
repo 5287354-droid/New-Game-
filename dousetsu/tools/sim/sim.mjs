@@ -6,6 +6,14 @@ import { MAPS } from '../../js/maps.js';
 import * as PR from '../../js/params.js';
 const [style, s0, s1, out] = [process.argv[2], +process.argv[3], +process.argv[4], process.argv[5]];
 for (const [k, v] of Object.entries(JSON.parse(process.env.SIM_OVR || '{}'))) { const p = k.split('.'); let o = PR; for (const q of p.slice(0, -1)) o = o[q]; o[p.at(-1)] = v; }
+const GEAR = process.env.SIM_GEAR || '';   // '' なし / 'buy' = 手持ちの銭で、行商人でなるべく高い装備を買ってつける(現実的) / 'all' = 森の装備まで全員フルでつける(上限)
+function gearUp(g) {
+  if (!GEAR) return; const sv = g.save; sv.flags.reachedForest = true;
+  const best = { yu: { w: ['tantou', 'kibou'], a: ['kawa', 'fuku'], x: ['medatsu', 'omamori'] }, pico: { w: ['hoshizue', 'kibou'], a: ['kusari', 'kawa', 'fuku'], x: ['omamori', 'medatsu'] } };
+  for (const pid of ['yu', 'pico']) for (const slot of ['a', 'w', 'x']) {
+    for (const id of best[pid][slot]) { if (GEAR === 'all' && !sv.gear[id]) sv.gear[id] = 1; if (g.gearFree(id) > 0 || (sv.party.find(p => p.id === pid).equip[slot] === id)) { g.equip(pid, slot, id); break; } if (GEAR === 'buy' && g.buyGear(id)) { g.equip(pid, slot, id); break; } }
+  }
+}
 const rows = [];
 for (let seed = s0; seed < s1; seed++) { try { rows.push(runOne(style, seed)); } catch (e) { rows.push({ style, seed, error: String(e.stack || e).slice(0, 300) }); } }
 fs.writeFileSync(out, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -57,6 +65,7 @@ function runOne(style, seed) {
   if (g.mode === 'BREAK') { g.screen.rows[0].cb(); g.screen.rows[1].cb(); g.screen.rows[3].cb(); g.autoDialog(i => 0); }
   T(g.mode === 'SETTLE' || g.mode === 'ACCIDENT', 'no settle1 ' + g.mode);
   g.finishSettle(); g.autoDialog();
+  R.coins1 = g.save.coins; gearUp(g);
   // ボス:負けたら出直す(最大 5 回)
   const boss = MAPS.uramori.symbols.find(s => s.id === 'f.boss');
   while (!g.save.bossDown && R.bossTries < 5) {

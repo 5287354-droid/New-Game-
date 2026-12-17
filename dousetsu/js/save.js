@@ -16,6 +16,7 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     items: { yakusou: 2 },
     bond: { ...P.start.bond }, memories: [],
     rep: 0, flame: 0, flaming: false, apologyCount: 0,
+    chapters: { unlocked: 1, cleared: [] }, gear: {},
     kikaku: {}, boredom: {},
     regulars: { nanashi: { on: true, lines: 0, promise: 1 }, haha: { on: true }, mayoi: { on: true } },
     vfloor: 3, clips: [], nextV0Mul: 1.0, nextV0Clip: 0, thanks: false, nextAccident: false,
@@ -34,6 +35,13 @@ export function migrate(o) {
     o.spots = o.spots || {}; o.ransacked = o.ransacked || {}; o.quests = o.quests || {}; o.flags = o.flags || {};
     o.boredom = o.boredom || {}; o.nextV0Clip = o.nextV0Clip || 0; o.bossDown = !!o.bossDown; o.live = o.live || null; o.stream = o.stream || null;
     o.v = 1;
+  }
+  if (o.v === 1) {   // v1: 章の進行と装備の持ち物が無かった。クリア済みの章は bossDown から復元する
+    o.gear = o.gear || {};
+    const cleared = o.bossDown || (o.flags && o.flags.E18) ? [1] : [];
+    o.chapters = o.chapters || { unlocked: 1, cleared };
+    for (const p of o.party || []) p.equip = p.equip || { w: null, a: null, x: null };
+    o.v = 2;
   }
   return o.v === SAVE_V ? o : null;     // 知らない新しい版は読まない(上書きもしない)
 }

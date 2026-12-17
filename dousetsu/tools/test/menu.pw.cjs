@@ -107,6 +107,49 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await wait(300); await page.locator('#sOk').scrollIntoViewIfNeeded(); await page.tap('#sOk'); await wait(400);
   st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen && window.__g.screen.type, dlg: !!window.__g.dlg, hid: document.getElementById('screen').hidden }));
   ok((st.mode === 'OFF' && st.hid) || st.mode === 'END', '精算の OK で町に戻り、精算画面の表示も消える ' + JSON.stringify(st));
+  // 8) エンディング:「記録を書き出す」→「もどる」でエンディングに戻れる。「村にもどる」で表示が消えて遊べる(実際にタップ)
+  await ev(() => { const g = window.__g; g.closeScreen(); g.autoDialog(); g.showEnding(); });
+  await wait(200); ok(await ev(() => !document.getElementById('screen').hidden && !!document.getElementById('eCont')), 'エンディングが出る');
+  await page.tap('#eExp'); await wait(150); ok(await ev(() => !!document.getElementById('sBack')), '記録の書き出し画面が出る');
+  await page.tap('#sBack'); await wait(150); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'ending' && !!document.getElementById('eCont')), '書き出しの「もどる」でエンディングに戻る');
+  await page.tap('#eCont'); await wait(200);
+  st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen, hid: document.getElementById('screen').hidden, ca: window.__g.canAct() }));
+  ok(st.mode === 'OFF' && !st.scr && st.hid && st.ca, 'エンディングの「村にもどる」で表示が消えて歩ける ' + JSON.stringify(st));
+  // 9) 配信事故:ボス戦に見立てた負け → 会話をタップで送る → 精算 → OK で町。BGM は戦闘曲のまま残らない
+  await ev(() => { const g = window.__g; g.dlg = null; g.save.flags.E02 = true; g.save.pos = { map: 'hajimari', x: 9, y: 44, dir: 'down' }; g.startStream('hajimari:none'); for (let j = 0; j < 20 && g.dlg; j++) g.autoDialog(); g.startBattle({ id: 'tt2', enemies: ['mugon'], x: 1, y: 1, name: 't' }); });
+  await wait(300);
+  const bgmLog = []; await ev(() => { window.__bgm = []; const g = window.__g; const old = g.onEvent; g.onEvent = (t, d) => { if (t === 'bgm') window.__bgm.push(d); old(t, d); }; });
+  await ev(() => { const g = window.__g; window.__ui.animating = false; g.battle.result = 'lose'; g.battle.phase = 'done'; g.endBattle([]); });
+  await wait(200); ok(await ev(() => window.__g.mode === 'ACCIDENT'), '配信事故になる');
+  const bg = await ev(() => window.__bgm.slice()); const mb = await ev(async () => (await import('/js/params.js')).MUSIC.battle); ok(bg.length > 0 && bg[bg.length - 1] !== mb, '配信事故で戦闘曲が残らない(bgm 通知が出る)'); void bgmLog;
+  for (let k = 0; k < 12 && (await ev(() => !!window.__g.dlg)); k++) { await page.locator('#dlg').tap({ force: true }); await wait(120); }
+  ok(await ev(() => window.__g.mode === 'SETTLE' && window.__g.screen && window.__g.screen.type === 'settle'), '事故のあと精算に進む');
+  await wait(300); await page.locator('#sOk').scrollIntoViewIfNeeded(); await page.tap('#sOk'); await wait(400);
+  for (let k = 0; k < 6 && (await ev(() => !!window.__g.dlg)); k++) { await page.locator('#dlg').tap({ force: true }); await wait(100); }
+  st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen && window.__g.screen.type, hid: document.getElementById('screen').hidden }));
+  ok(st.mode === 'OFF' && !st.scr && st.hid, '事故のあと町に戻れる ' + JSON.stringify(st));
+  // 10) 謝罪配信:5 枠をタップで選んで結果 → OK で町
+  await ev(() => { const g = window.__g; g.dlg = null; g.save.flame = 70; g.startApology(); });
+  await wait(200); ok(await ev(() => window.__g.mode === 'APOLOGY' && !!document.querySelector('#screen .apo button')), '謝罪配信の画面が出る');
+  for (let k = 0; k < 5; k++) { await page.tap('#screen .apo button >> nth=0'); await wait(120); }
+  ok(await ev(() => !!document.getElementById('aOk')), '謝罪の結果が出る'); await page.tap('#aOk'); await wait(250);
+  st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen && window.__g.screen.type, hid: document.getElementById('screen').hidden }));
+  ok(st.mode === 'OFF' && !st.scr && st.hid, '謝罪配信のあと町に戻れる ' + JSON.stringify(st));
+  // 12) 装備:行商人で買う → そうび画面でつける → ステータスに出る → もどるで町へ(実際にタップ)
+  await ev(() => { const g = window.__g; g.closeScreen(); g.dlg = null; g.save.coins = 900; g.save.flame = 0; g.save.flaming = false; g.save.gear = {}; g.save.party.forEach(p => { p.equip = { w: null, a: null, x: null }; }); g.openShop(); window.__ui.renderAll(); });
+  const rowIdx = async re => ev(r => window.__g.screen.rows.findIndex(x => new RegExp(r).test(x.t)), re.source);
+  let wi = await rowIdx(/武器:木の棒/); ok(wi >= 0, '行商人に武器が並ぶ'); await page.tap(`#screen [data-i="${wi}"]`); await wait(100);
+  ok(await ev(() => window.__g.save.gear.kibou === 1 && window.__g.save.coins === 820), '木の棒が買えて 80 銭引かれる ' + JSON.stringify(await ev(() => [window.__g.save.coins, window.__g.save.gear, window.__g.save.flaming, window.__g.save.rep])));
+  await ev(() => { window.__g.closeScreen(); window.__ui.openMenu(); }); await wait(100);
+  let ei = await rowIdx(/そうび/); await page.tap(`#screen [data-i="${ei}"]`); await wait(100); await page.tap('#screen [data-i="0"]'); await wait(100); await page.tap('#screen [data-i="0"]'); await wait(100);
+  ok(await ev(() => /武器を/.test(window.__g.screen.title)), '武器の選択画面');
+  await page.tap('#screen [data-i="0"]'); await wait(100); ok(await ev(() => window.__g.save.party[0].equip.w === 'kibou'), 'つけられる');
+  await ev(() => { window.__ui.statusScreen(); }); await wait(100); ok(await ev(() => /武器:木の棒/.test(document.getElementById('screen').textContent) && /攻14/.test(document.getElementById('screen').textContent)), 'ステータスに装備と数値が出る');
+  await page.tap('#sBack'); await wait(100); for (let k = 0; k < 4 && (await ev(() => !!window.__g.screen)); k++) { await ev(() => { const b = document.getElementById('sBack'); if (b) b.click(); else window.__ui.pressB(); }); await wait(60); }
+  ok(await ev(() => !window.__g.screen && window.__g.canAct()), 'もどるで町に戻れる');
+  // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
+  const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
+  for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }
   console.log(`OK menu.pw: ${n} 件確認 `);
   if (errs.length) { console.log('pageerror:', errs.join(' | ')); process.exit(1); }
   await browser.close(); server.close();

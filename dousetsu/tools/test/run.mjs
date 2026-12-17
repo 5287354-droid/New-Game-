@@ -4,12 +4,14 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const jobs = [
-  ['到達性ソルバー', 'solver.test.mjs'], ['ソルバー(負例)', 'solver.neg.test.mjs'], ['単体(お題・同接・精算)', 'unit.test.mjs'], ['セーブ', 'save.test.mjs'], ['敵の絵の表・設定', 'art.test.mjs'], ['メニュー全項目・道具(Playwright)', 'menu.pw.cjs'],
+  ['到達性ソルバー', 'solver.test.mjs'], ['ソルバー(負例)', 'solver.neg.test.mjs'], ['単体(お題・同接・精算)', 'unit.test.mjs'], ['セーブ', 'save.test.mjs'], ['章の土台・装備・塩対応・序盤', 'chapters.test.mjs'], ['Service Worker', 'sw.test.mjs'], ['敵の絵の表・設定', 'art.test.mjs'], ['メニュー全項目・道具(Playwright)', 'menu.pw.cjs'],
   ...['good', 'normal', 'turtle', 'lazy', 'noodai'].flatMap(s => [1, 2, 3].map(seed => [`自動プレイ ${s} seed${seed}`, 'autoplay.test.mjs', s, String(seed)])),
 ];
+const FULL = process.argv.includes('--full');   // 本物のタップで通す E2E(約 3 分)は --full のときだけ
+if (FULL) jobs.push(['UI E2E(本物のタップ・Playwright)', 'ui_e2e.pw.cjs']);
 let fail = 0; const out = {};
 for (const [name, file, ...args] of jobs) {
-  const r = spawnSync(process.execPath, [path.join(dir, file), ...args], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [path.join(dir, file), ...args], { encoding: 'utf8', timeout: 600000 });
   const ok = r.status === 0; if (!ok) fail++;
   out[name + args.join()] = r.stdout; const last = (r.stdout.trim().split('\n').pop() || '').slice(0, 110);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${ok ? last : (r.stderr || r.stdout).split('\n').slice(0, 6).join(' | ')}`);

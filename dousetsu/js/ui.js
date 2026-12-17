@@ -1,5 +1,6 @@
 // 画面(DOM)とキー・タップ入力。ゲームの状態は core.js が持つ。ここは見せるのと、入力を渡すだけ。
-import { P, ITEMS, SKILLS, ENEMIES, levelFor, subForLevel, statsAt, REGULARS, SFX } from './params.js';
+import { P, ITEMS, SKILLS, ENEMIES, levelFor, subForLevel, statsFor, REGULARS, SFX, EQUIP, gearText } from './params.js';
+import { SLOT_NAME } from './registry.js';
 import { MAPS, DIRV } from './maps.js';
 import { KIKAKU } from './core.js';
 import { Renderer } from './render.js';
@@ -43,7 +44,7 @@ export class UI {
     g.onEvent = (t, d) => this.onEvent(t, d);
     window.addEventListener('resize', () => this.resize()); this.resize();
     if (window.ResizeObserver) { let lw = 0, lh = 0; new ResizeObserver(() => { const st = $('stage'); if (st.clientWidth !== lw || st.clientHeight !== lh) { lw = st.clientWidth; lh = st.clientHeight; this.resize(); } }).observe($('stage')); }   // 舞台の大きさが変わったら(戦闘の欄、アドレスバー等)描画も合わせる
-    $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); this.tapFeed(li ? +li.dataset.id : null, e); });
+    $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); if (li && (li.classList.contains('gh') || li.dataset.id == null)) return; this.tapFeed(li ? +li.dataset.id : null, e); });   // うすい過去ログは触っても何も起きない(押し間違いにも数えない)
     $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
     const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) this.releaseInput(); } else this.releaseInput(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, rel, true);
@@ -129,7 +130,7 @@ export class UI {
     else $('dnext').style.display = '';
   }
   advance() { const d = this.g.dlg; if (!d) return; if (d.choices && d.i >= d.lines.length - 1) return; this.snd.sfx('move'); this.g.advance(0); this.renderDlg(); this.renderAll(); }
-  renderAll() { this.renderCtl(); if (this.g.screen) this.renderScreen(); }
+  renderAll() { this.renderCtl(); this.renderScreen(); }
   // ----- キー -----
   onKey(e, down) {
     const k = e.key; const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
@@ -220,7 +221,7 @@ export class UI {
   renderHp() {
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
     const cur = inB && g.battle ? this.curAlly() : null;
-    const list = inB ? b.allies.map(a => ({ id: a.id, name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsAt(p.id, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const list = inB ? b.allies.map(a => ({ id: a.id, name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
     const hpCol = r => r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
     const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${a.id === 'yu' ? 'Boy' : 'Spirit'}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
@@ -270,7 +271,11 @@ export class UI {
       if (['zatsu', 'ouen', 'regular'].includes(it.kind) || !['shiji', 'arashi', 'neta', 'odai'].includes(it.kind)) this.seen.set(it.id, { ghost: h.replace(/ data-id="\d+"/, '').replace(/<span class="ring"[^>]*><\/span>/, '').replace(/<span class="hint">ヒント<\/span>/, '').replace('<li class="', '<li class="gh ') });
       return h;
     });
-    const gh = this.ghosts.slice(Math.max(0, this.ghosts.length - Math.max(0, rows - items.length)));
+    // 過去ログは、いま出ている行と同じ文・同じ文どうしを重ねない
+    const txOf = h => ((h.match(/<span class="tx">(.*?)<\/span>/) || [])[1] || h);
+    const live = new Set(htmls.map(txOf)); const uniq = [];
+    for (let i = this.ghosts.length - 1; i >= 0; i--) { const k = txOf(this.ghosts[i]); if (live.has(k)) continue; live.add(k); uniq.unshift(this.ghosts[i]); }
+    const gh = uniq.slice(Math.max(0, uniq.length - Math.max(0, rows - items.length)));
     const wait = (gh.length + htmls.length) < rows ? '<li class="gh wait">コメントを待っています</li>' : '';
     const html = wait + gh.join('') + htmls.join('');
     const el = $('feed'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
@@ -296,7 +301,7 @@ export class UI {
     const h = out.join(''); if ($('cards').dataset.h !== h) { $('cards').innerHTML = h; $('cards').dataset.h = h; }
   }
   tapFeed(id, e) {
-    const g = this.g; if (!g.live || this.animating) return;
+    const g = this.g; if (!g.live) return;   // 戦闘の演出中でも拾える(売りの操作なので止めない。受けたお題は次のターンから効く)
     const r = id != null ? g.tapComment(id) : (g.tapLog.push({ t: g.now(), id: null, hit: false, mode: g.mode }), { k: 'miss' });
     if (r && r.k !== 'none' && r.k !== 'miss' && r.k !== 'gone') this.snd.sfx('accept');
     if (r && r.k === 'odai') this.toast('お題を受けた!');
@@ -367,7 +372,7 @@ export class UI {
   // はじめての戦闘で 1 度だけ、短い操作説明
   battleTutorial() {
     const sv = this.g.save; if (!sv || sv.flags.tutBattle) return; sv.flags.tutBattle = true; const el = $('btut'); if (!el) return;
-    el.innerHTML = '<b>戦闘のしかた</b><p>下のボタンで行動を選ぶ。全員ぶん選ぶと、1 行ずつ戦いが進む(画面タップで早送り)。</p><p>コメント欄の <em>★お題</em> をタップで受けると、達成で同接アップ。</p><p><em>アピール</em> は同接をかせぐ(連発はげんてん)。<em>祈り銭技</em> は銭をつかう大技。</p><span>タップで閉じる</span>'; el.hidden = false;
+    el.innerHTML = '<b>戦闘のしかた</b>下のボタンで行動を選ぶ。コメントの <em>★お題</em> をタップで受けると、達成で同接アップ。<span>タップで閉じる</span>'; el.hidden = false;
     el.onpointerdown = e => { e.stopPropagation(); el.hidden = true; }; clearTimeout(this.tutT); this.tutT = setTimeout(() => { el.hidden = true; }, 12000);
   }
   curAlly() { const b = this.g.battle; return b ? b.alive('ally').find(a => !b.inputs[a.id]) : null; }
@@ -417,6 +422,7 @@ export class UI {
   }
   async runRound() {
     const g = this.g, b = g.battle; if (this.animating || !b) return;
+    const L0 = g.live;   // 勝ったあと、会話や精算で g.live が null になっても、勝利表示は戦闘中の値で出す
     this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
     const log = g.battleRun() || [];
     await this.playLog(log, b);
@@ -424,7 +430,7 @@ export class UI {
     if (this.pendingEnd) {
       const end = this.pendingEnd; this.pendingEnd = null;
       const r = end.res; this.clearToasts();
-      if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', `同接 ${Math.floor(g.live.V)}  熱量 ${Math.floor(g.live.heat)}`); }
+      if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', L0 ? `同接 ${Math.floor(L0.V)}  熱量 ${Math.floor(L0.heat)}` : ''); }
       else if (r === 'flee') this.banner('にげた', ''); else this.banner('全滅', '');
       await sleep(900); this.vs.showing = false; this.vs.last = null; $('app').dataset.b = '0'; this.clearEnemyBars();
     }
@@ -473,10 +479,11 @@ export class UI {
   }
   // ----- メニュー・画面 -----
   openMenu() {
-    const g = this.g; const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
+    const g = this.g; if (g.mode === 'END') { g.setScreen({ type: 'ending' }); return; }   // エンディングの画面から開いた記録・設定は、開いた元(エンディング)へもどる
+    const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
     if (!g.canAct() && !inMenu) return;
     const rows = [
-      { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: '図鑑', cb: () => this.dexScreen() },
+      { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: 'そうび', cb: () => this.equipScreen() }, { t: '図鑑', cb: () => this.dexScreen() },
       { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
     ];
     if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.persist(1); this.toast('セーブした'); g.closeScreen(); } });
@@ -487,6 +494,7 @@ export class UI {
   screenEl() { return $('screen'); }
   renderScreen() {
     const g = this.g, s = g.screen, el = $('screen');
+    if (!s && this.titleOn) return;   // タイトルは同じ要素を使う
     if (!s) { el.hidden = true; el.innerHTML = ''; this.renderCtl(); return; }
     el.hidden = false;
     const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">${esc(s.backLabel || 'もどる')}</button>` : '';
@@ -501,7 +509,7 @@ export class UI {
     else if (s.type === 'ending') this.renderEnding();
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
   }
-  setCustom(html, bind, back) { const g = this.g; g.screen = { type: 'custom', html, bind, back: back === undefined ? (() => this.openMenu()) : back }; this.renderScreen(); }
+  setCustom(html, bind, back) { const g = this.g; g.setScreen({ type: 'custom', html, bind, back: back === undefined ? (() => g.mode === 'END' ? g.setScreen({ type: 'ending' }) : this.openMenu()) : back }); }
   itemScreen() {
     const g = this.g, sv = g.save; const its = Object.entries(sv.items).filter(([, n]) => n > 0);
     g.openList('持ち物', its.length ? its.map(([id, n]) => ({ t: ITEMS[id].name, s: `× ${n}`, cb: () => this.itemTarget(id) })) : [{ t: '(なにもない)', ok: false }], { back: () => this.openMenu() });
@@ -509,11 +517,33 @@ export class UI {
   itemTarget(id) {
     const g = this.g, sv = g.save, d = ITEMS[id];
     if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure)) { this.toast('いまは使えない'); return; }
-    g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsAt(p.id, g.lv); return { t: p.id === 'yu' ? sv.name : 'ピコ', s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
+    g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: p.id === 'yu' ? sv.name : 'ピコ', s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
+  }
+  // ----- 装備(武器・防具・飾りが 1 枠ずつ) -----
+  nameOf(p) { return p.id === 'yu' ? this.g.save.name : 'ピコ'; }
+  equipScreen() {
+    const g = this.g, sv = g.save;
+    g.openList('そうび(だれの?)', sv.party.map(p => { const e = p.equip || {}; return { t: this.nameOf(p), s: ['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : '-'}`).join(' / '), cb: () => this.equipMember(p.id) }; }), { back: () => this.openMenu() });
+  }
+  equipMember(pid) {
+    const g = this.g, p = g.save.party.find(x => x.id === pid), e = p.equip || {};
+    g.openList(`${this.nameOf(p)} のそうび`, ['w', 'a', 'x'].map(k => ({ t: `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : 'なし'}`, s: e[k] ? gearText(EQUIP[e[k]]) : 'タップで えらぶ', cb: () => this.equipPick(pid, k) })), { back: () => this.equipScreen() });
+  }
+  equipPick(pid, slot) {
+    const g = this.g, p = g.save.party.find(x => x.id === pid), cur = (p.equip || {})[slot];
+    const rows = [];
+    if (cur) rows.push({ t: 'はずす', cb: () => { g.equip(pid, slot, null); this.equipMember(pid); } });
+    for (const [id, e] of Object.entries(EQUIP)) {
+      if (e.slot !== slot || g.gearOwned(id) < 1) continue;
+      const mine = cur === id, free = g.gearFree(id) > 0;
+      rows.push({ t: `${e.name}${mine ? '(つけている)' : ''}`, s: `${gearText(e)}${!mine && !free ? '  ほかの人がつけている' : ''}`, ok: mine || free, cb: () => { if (!mine) g.equip(pid, slot, id); this.equipMember(pid); } });
+    }
+    if (!rows.length) rows.push({ t: '(もっていない。行商人で買える)', ok: false });
+    g.openList(`${SLOT_NAME[slot]}を えらぶ`, rows, { back: () => this.equipMember(pid) });
   }
   statusScreen() {
     const g = this.g, sv = g.save, L = g.lv; const next = subForLevel(L + 1);
-    const pc = sv.party.map(p => { const s = statsAt(p.id, L); return `<div class="row"><span>${p.id === 'yu' ? esc(sv.name) : 'ピコ'}</span><span>HP ${p.hp}/${s.hp} MP ${p.mp}/${s.mp} 攻${s.atk} 魔${s.mag} 守${s.def} 速${s.spd} 映え${s.ei}</span></div>`; }).join('');
+    const pc = sv.party.map(p => { const s = statsFor(p, L); return `<div class="row"><span>${p.id === 'yu' ? esc(sv.name) : 'ピコ'}</span><span>HP ${p.hp}/${s.hp} MP ${p.mp}/${s.mp} 攻${s.atk} 魔${s.mag} 守${s.def} 速${s.spd} 映え${s.ei}</span></div><div class="row"><span></span><span class="dim">${['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${p.equip && p.equip[k] ? esc(EQUIP[p.equip[k]].name) : '-'}`).join(' ')}</span></div>`; }).join('');
     const regs = Object.keys(sv.regulars).filter(k => sv.regulars[k].on).map(k => REGULARS[k].name).join('、');
     this.setCustom(`<h2>ステータス</h2><div class="row"><span>チャンネル Lv</span><b>${L}</b></div><div class="row"><span>登録者</span><b>${sv.sub} / 次 ${next}</b></div><div class="row"><span>所持金</span><b>${sv.coins} 銭</b></div>${pc}
       <div class="row"><span>評判</span><b>${sv.rep}</b></div><div class="row"><span>炎上度</span><b>${Math.floor(sv.flame)}${sv.flaming ? ' (炎上中)' : ''}</b></div>
@@ -547,11 +577,11 @@ export class UI {
     });
   }
   creditsScreen() {
-    this.setCustom(`<h2>クレジット(素材台帳より)</h2><div class="say">絵・音:Ninja Adventure Asset Pack / Pixel-boy, AAA (CC0)。BGM は仮で、魔王魂に差し替える予定です。</div><div class="dim">台帳:assets/CREDITS.md</div><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => { $('sBack').onclick = () => this.openMenu(); });
+    this.setCustom(`<h2>クレジット(素材台帳より)</h2><div class="say">絵・効果音:Ninja Adventure by Pixel-boy &amp; AAA (CC0)<br>音楽:魔王魂 (https://maou.audio/)</div><div class="dim">台帳:assets/CREDITS.md</div><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => { $('sBack').onclick = () => this.openMenu(); });
   }
   // ----- タイトル -----
   showTitle() {
-    const g = this.g; g.mode = 'TITLE'; $('app').dataset.v = 'off'; document.documentElement.style.setProperty('--tl', '#e5473b');
+    const g = this.g; g.setMode('TITLE'); $('app').dataset.v = 'off'; document.documentElement.style.setProperty('--tl', '#e5473b');
     const has = g.store.load(1);
     const el = $('screen'); el.hidden = false;
     el.innerHTML = `<div class="title2">
@@ -678,7 +708,7 @@ export class UI {
       <div class="row"><span>チャンネル Lv</span><b>${g.lv}</b></div><div class="row"><span>登録者</span><b>${sv.sub}</b></div><div class="row"><span>配信回数</span><b>${sv.streams.count}</b></div>
       <div class="say">宿屋の掲示板の「みてる」の主は、まだ分からない。(つづく)</div>
       <button class="sbtn" id="eExp">計測の記録を書き出す</button><button class="sbtn" id="eCont" style="justify-content:center">村にもどる(自由に遊ぶ)</button>`;
-    $('eExp').onclick = () => this.exportScreen(); $('eCont').onclick = () => { g.screen = null; g.setMode('OFF'); this.syncMode(); this.renderAll(); };
+    $('eExp').onclick = () => this.exportScreen(); $('eCont').onclick = () => { g.setMode('OFF'); g.setScreen(null); this.syncMode(); this.renderAll(); };
   }
 }
 void DIRV; void KIKAKU; void levelFor; void SFX; void apologyDelta; void elemName;

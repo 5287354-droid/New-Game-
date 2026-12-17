@@ -188,8 +188,8 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 .bl.v.good { border-left-color: #adbc3a; color: #adbc3a; } .bl.v.bad { border-left-color: #e0394c; color: #ef9597; } .bl.coin { border-left-color: var(--yel); color: var(--yel); }
 .card { font-size: 13px !important; } .card .ct { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .card .st { font-family: var(--jp) !important; font-size: 12px !important; font-weight: 900; color: var(--yel); white-space: nowrap; }
 .card.ok .st { color: #adbc3a; } .card.ng .st { color: #ef9597; } .card.hintc { border-left-color: #71ddee; }
-#btut { position: absolute; z-index: 7; left: 6px; right: 6px; top: 6px; background: #000; border: 2px solid var(--yel); padding: 6px 10px; font-size: 13px; line-height: 1.4; } #btut[hidden] { display: none; }
-#btut b { color: var(--yel); font-size: 15px; display: block; margin-bottom: 4px; } #btut p { margin: 2px 0; } #btut em { color: #adbc3a; font-style: normal; font-weight: 900; } #btut span { display: block; text-align: right; color: #8d977f; font-size: 12px; margin-top: 4px; }
+#btut { flex: 0 0 auto; position: relative; z-index: 7; background: #000; border-top: 2px solid var(--yel); padding: 4px 10px; font-size: 12px; line-height: 1.35; }   /* 操作欄の上に置く(敵の表示域に重ねない) */ #btut[hidden] { display: none; }
+#btut b { color: var(--yel); font-size: 13px; margin-right: 6px; } #btut p { margin: 2px 0; } #btut em { color: #adbc3a; font-style: normal; font-weight: 900; } #btut span { color: #8d977f; font-size: 11px; margin-left: 6px; }
 .eb .es { font: 700 10px/1.1 var(--jp); color: #f1c471; text-align: center; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; white-space: nowrap; }
 .eb.act .en { background: #f1c471; color: #141b1b; text-shadow: none; padding: 0 3px; }
 .say.note { border-left: 4px solid #adbc3a; color: #adbc3a; font-weight: 900; }

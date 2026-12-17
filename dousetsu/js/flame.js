@@ -2,8 +2,8 @@
 import { P, APOLOGY } from './params.js';
 
 // 切り抜かれる確率 p = base × カメラ × 見張り × 時間帯 × 結束 × 直後
-export function clipChance(base, { turned = false, mira = false, picoWatch = false, night = false, kessoku = false, afterSpot = false } = {}) {
-  let p = base;
+export function clipChance(base, { turned = false, mira = false, picoWatch = false, night = false, kessoku = false, afterSpot = false, gear = 1 } = {}) {
+  let p = base * gear;
   if (turned) p *= P.cam.back;
   if (mira) p *= P.cam.mira;
   if (picoWatch) p *= P.cam.pico;
