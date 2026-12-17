@@ -119,7 +119,7 @@ export class Game {
     this.feed = new Feed(new RNG(((sv.seed ^ (sv.streams.count * 7919)) >>> 0) || 1));
     sv.nextAccident = false; this.live.kikakuName = k.name; sv.stream = null;
     sv.pos = { map: k.start.map, x: k.start.x, y: k.start.y, dir: key === 'hajimari:none' ? 'down' : 'right' };
-    this.screen = null; this.setMode('LIVE_FIELD'); this.emit('map', sv.pos.map); this.sfx('live'); this.emit('live', true);
+    this.screen = null; this.emit('screen', null); this.setMode('LIVE_FIELD'); this.emit('map', sv.pos.map); this.sfx('live'); this.emit('live', true);
     this.tel('streamStart', { key, V0: est.V0, Vmax: est.Vmax });
     if (key === 'hajimari:none') S.eventE04(this); else S.eventE15(this);
   }
@@ -148,7 +148,7 @@ export class Game {
   }
   finishSettle() {
     const sv = this.save, res = this.settleRes; if (!res) return;
-    this.settleRes = null; this.screen = null; this.live = null; this.feed.reset(); this.cleared = new Set(); this.fieldOdai = null; this.battle = null;
+    this.settleRes = null; this.screen = null; this.emit('screen', null); this.live = null; this.feed.reset(); this.cleared = new Set(); this.fieldOdai = null; this.battle = null;
     sv.pos = { map: 'inn', x: 5, y: 6, dir: 'up' }; this.setMode('OFF'); this.emit('map', 'inn'); this.emit('live', false);
     const done = () => {
       if (res.key === 'uramori:boss' && sv.bossDown && !sv.flags.E18) { sv.flags.E18 = true; S.eventE18(this, () => this.showEnding()); }

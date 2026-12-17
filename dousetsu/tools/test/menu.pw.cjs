@@ -103,6 +103,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await brk(); await ev(() => window.__ui.pressB()); await wait(100); ok(await ev(() => window.__g.mode === 'LIVE_FIELD'), 'Xキーで配信に戻る'); await ev(() => { const g = window.__g; for (let j = 0; j < 9 && g.dlg; j++) g.autoDialog(); window.__ui.renderDlg(); });
   await brk(); await btn(3); await ev(() => document.querySelectorAll('#dchoices button')[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))); await wait(300);
   ok(await ev(() => window.__g.mode === 'SETTLE' && window.__g.screen && window.__g.screen.type === 'settle'), '今日はここまで→あいさつ→精算に進む');
+  // 7) 精算画面の「OK(町にもどる)」を本当にタップして、町(オフ)に戻る
+  await wait(300); await page.locator('#sOk').scrollIntoViewIfNeeded(); await page.tap('#sOk'); await wait(400);
+  st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen && window.__g.screen.type, dlg: !!window.__g.dlg, hid: document.getElementById('screen').hidden }));
+  ok((st.mode === 'OFF' && st.hid) || st.mode === 'END', '精算の OK で町に戻り、精算画面の表示も消える ' + JSON.stringify(st));
   console.log(`OK menu.pw: ${n} 件確認 `);
   if (errs.length) { console.log('pageerror:', errs.join(' | ')); process.exit(1); }
   await browser.close(); server.close();

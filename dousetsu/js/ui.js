@@ -623,7 +623,7 @@ export class UI {
     this.drawGraph($('graph'), r.graph, r.peak);
     el.querySelectorAll('canvas[data-c]').forEach(cv => this.drawClip(cv, r.clips[+cv.dataset.c], r.graph));
     const ans = {}; el.querySelectorAll('.stars').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => { s.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); ans[s.dataset.q] = +b.dataset.n; }));
-    $('sOk').onclick = () => { if (ans.odai || ans.growth) g.tel('survey', { odai: ans.odai || null, growth: ans.growth || null, key: r.key, oneHand: !!this.settings.oneHand }); this.reportTaps(); g.finishSettle(); this.syncMode(); this.renderAll(); this.renderDlg(); };
+    $('sOk').onclick = () => { if (ans.odai || ans.growth) g.tel('survey', { odai: ans.odai || null, growth: ans.growth || null, key: r.key, oneHand: !!this.settings.oneHand }); this.reportTaps(); g.finishSettle(); this.syncMode(); this.renderAll(); this.renderScreen(); this.renderDlg(); };
     this.snd.jingle(r.lv1 > r.lv0 ? 'levelup' : 'success');
   }
   reportTaps() { const t = this.g.tapLog; if (!t.length) return; const miss = t.filter(x => !x.hit).length; this.g.tel('taps', { n: t.length, miss, missRate: +(miss / t.length).toFixed(3), oneHand: !!this.settings.oneHand }); this.g.tapLog.length = 0; }
