@@ -53,7 +53,7 @@ t('熱量は 0..100', () => { const L = mk(); L.addHeat(500); assert.equal(L.hea
 
 // ---- 精算
 t('アーカイブ再生 A', () => {
-  const A = archiveViews({ Vavg: 10, Vpeak: 20, Tmin: 10, score: 4 }); assert.equal(A, Math.round(10 * 2 + 20 * 1.5 + 4 * 5));
+  const A = archiveViews({ Vavg: 10, Vpeak: 20, Tmin: 10, score: 4 }); assert.equal(A, Math.round(10 * P.settle.avgK + 20 * P.settle.peakK + 4 * P.settle.scoreK));
   assert.ok(archiveViews({ Vavg: 10, Vpeak: 20, Tmin: 20, score: 0 }) > archiveViews({ Vavg: 10, Vpeak: 20, Tmin: 10, score: 0 }));
 });
 t('登録率 c', () => { near(regRate({ R: 0 }), 0.06); near(regRate({ R: 100 }), 0.09); near(regRate({ flaming: true }), 0.03); near(regRate({ H: 0.5 }), 0.03); });
@@ -133,7 +133,7 @@ t('sequence(でかい順)', () => {
 });
 t('確定後は動かない', () => { const o = inst('odai.guard'); judge(o, win(), {}); const s = o.status; judge(o, { type: 'act', cmd: 'guard' }, {}); assert.equal(o.status, s); });
 t('負けたら全部失敗', () => { for (const d of catalog().filter(d => d.scope === 'battle')) { const o = new OdaiInst(d, d.star, 'x'); const r = judge(o, { type: 'end', result: 'lose', rounds: 2, hpRatio: {} }, {}); assert.ok(o.status === 'failed' || r === null && ['forbid'].includes(d.cond.kind) === false, d.id); } });
-t('ボスお題(6ターン)', () => { assert.equal(ODAI_BOSS.cond.rounds, 6); assert.equal(run('odai.boss6', [win({ rounds: 6 })]), 'cleared'); assert.equal(run('odai.boss6', [win({ rounds: 7 })]), 'failed'); });
+t('ボスお題(9ターン)', () => { const n = ODAI_BOSS.cond.rounds; assert.equal(n, 9); assert.equal(run('odai.boss6', [win({ rounds: n })]), 'cleared'); assert.equal(run('odai.boss6', [win({ rounds: n + 1 })]), 'failed'); });
 t('お題の選択: needs と決定性', () => {
   assert.ok(!needsOk(odaiById('odai.order'), { enemyCount: 1 })); assert.ok(needsOk(odaiById('odai.order'), { enemyCount: 2 }));
   assert.ok(!needsOk(odaiById('odai.fire'), { partyElems: [] })); assert.ok(needsOk(odaiById('odai.fire'), { partyElems: ['fire'] }));

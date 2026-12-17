@@ -55,13 +55,13 @@ export const P = {
   blockFree: 3, blockCostR: 2, blockCostB: 3,
   boredomAdd: 0.35, boredomDecay: 0.10,
   // §5 精算
-  settle: { avgK: 2, tPow: 0.7, peakK: 1.5, scoreK: 5, c0: 0.06, flameC: 0.5, dMilk: [0.05, 0.025], v0K: 0.2 },
+  settle: { avgK: 2, tPow: 0.7, peakK: 1.5, scoreK: 3, c0: 0.06, flameC: 0.5, dMilk: [0.05, 0.025], v0K: 0.2 },
   // §6 炎上
   flame: { on: 60, off: 30, shopMul: 1.3, antiCount: 3, kiraB: 3 },
   ransack: { base: 0.40, B: 15, R: -4 },
   pot: { base: 0.60, B: 8, R: -2, Rhid: -1 },
   ignore: { base: 0.30, B: 2, R: -1, v: 0.03 },
-  cam: { back: 0.25, mira: 0.5, pico: 0.7, night: 0.7, kessoku: 0.5, afterSpot: 1.5 },
+  cam: { back: 0.4, mira: 0.5, pico: 0.7, night: 0.7, kessoku: 0.5, afterSpot: 1.5 },
   turnAwayLoss: 0.01, turnAwaySteps: 5,
   goodQuest: { R: 5, B: -10 },
   restB: -5, settleB: -8,
@@ -130,23 +130,23 @@ export const REGULARS = {
 
 // §9.3 敵。sprite: [フォルダ, ファイル, 行, [列...]] / boss は [フォルダ, 'Idle.png', フレーム幅]
 export const ENEMIES = {
-  mugon: { name: '無言勢スライム', hp: 22, atk: 7, mag: 0, def: 4, spd: 5, weak: { fire: 1.5 }, coins: 6, sprite: ['Monster/Slime3', 'Slime3.png'], scale: 6,
+  mugon: { name: '無言勢スライム', hp: 66, atk: 10, mag: 0, def: 4, spd: 5, weak: { fire: 1.5 }, coins: 6, sprite: ['Monster/Slime3', 'Slime3.png'], scale: 6,
     hint: '放っておくと増えるらしい', toreko: '3ラウンド放置で99匹に分裂' },
-  arashi: { name: '荒らしコウモリ', hp: 18, atk: 9, mag: 0, def: 3, spd: 14, weak: { wind: 1.5 }, coins: 8, sprite: ['Monster/BlueBat', 'SpriteSheet.png'], scale: 6,
+  arashi: { name: '荒らしコウモリ', hp: 54, atk: 13, mag: 0, def: 3, spd: 14, weak: { wind: 1.5 }, coins: 8, sprite: ['Monster/BlueBat', 'SpriteSheet.png'], scale: 6,
     hint: '自分の荒らしを読み上げさせたい', toreko: '自分の荒らしコメントを2回見逃す→照れて逃げる' },
-  shiji: { name: '指示厨ゴブリン', hp: 30, atk: 10, mag: 0, def: 6, spd: 8, weak: { fire: 1.5 }, coins: 10, sprite: ['Monster/Larva', 'Larva.png'], scale: 6,
+  shiji: { name: '指示厨ゴブリン', hp: 90, atk: 14, mag: 0, def: 6, spd: 8, weak: { fire: 1.5 }, coins: 10, sprite: ['Monster/Larva', 'Larva.png'], scale: 6,
     hint: '指示に従ってみる?', toreko: '自分の指示に2回従われる→岩にぶつかる' },
-  sutema: { name: 'ステマ茸', hp: 26, atk: 6, mag: 10, def: 5, spd: 6, weak: { fire: 1.5 }, coins: 12, sprite: ['Monster/Mushroom', 'mushroom.png'], scale: 6,
+  sutema: { name: 'ステマ茸', hp: 78, atk: 8, mag: 10, def: 5, spd: 6, weak: { fire: 1.5 }, coins: 12, sprite: ['Monster/Mushroom', 'mushroom.png'], scale: 6,
     hint: '火に弱い。でも案件じゃないらしい', toreko: '火でとどめ→「案件じゃないです!」' },
-  tensai: { name: '転載カラス', hp: 24, atk: 11, mag: 0, def: 4, spd: 16, weak: { thunder: 1.5 }, coins: 14, sprite: ['Monster/Owl2', 'Owl2.png'], scale: 6,
+  tensai: { name: '転載カラス', hp: 72, atk: 15, mag: 0, def: 4, spd: 16, weak: { thunder: 1.5 }, coins: 14, sprite: ['Monster/Owl2', 'Owl2.png'], scale: 6,
     hint: '切り抜きをくわえて逃げる', toreko: '逃げる前に倒す→名場面を取り返す' },
-  samune: { name: 'サムネ詐欺ガエル', hp: 35, atk: 9, mag: 0, def: 5, spd: 9, weak: { ice: 1.5 }, coins: 20, sprite: ['Monster/Reptile2', 'Reptile2.png'], scale: 6, fake: 999,
+  samune: { name: 'サムネ詐欺ガエル', hp: 105, atk: 13, mag: 0, def: 5, spd: 9, weak: { ice: 1.5 }, coins: 20, sprite: ['Monster/Reptile2', 'Reptile2.png'], scale: 6, fake: 999,
     hint: '見た目ほど大きくない', toreko: '1ラウンドで倒す→本当の小ささが映る' },
-  tanuki: { name: '寝落ちタヌキ', hp: 40, atk: 8, mag: 0, def: 7, spd: 4, weak: { light: 1.5 }, coins: 15, sprite: ['Monster/Racoon', 'SpriteSheet.png'], scale: 6, asleep: true,
+  tanuki: { name: '寝落ちタヌキ', hp: 120, atk: 11, mag: 0, def: 7, spd: 4, weak: { light: 1.5 }, coins: 15, sprite: ['Monster/Racoon', 'SpriteSheet.png'], scale: 6, asleep: true,
     hint: '寝ている。起こしてあげて', toreko: '眠っているうちにアピール→踊り出す' },
-  anti: { name: 'アンチ', hp: 28, atk: 9, mag: 0, def: 5, spd: 8, weak: {}, coins: 10, sprite: ['Monster/Skull', 'SpriteSheet.png'], scale: 6,
+  anti: { name: 'アンチ', hp: 84, atk: 13, mag: 0, def: 5, spd: 8, weak: {}, coins: 10, sprite: ['Monster/Skull', 'SpriteSheet.png'], scale: 6,
     hint: '論破すると炎上が少し下がる', toreko: '論破' },
-  doutou: { name: '同接泥棒スライム', hp: 420, atk: 13, mag: 10, def: 8, spd: 7, weak: { fire: 1.5 }, physMul: 0.8, coins: 120, boss: true, sprite: ['Boss/GiantSlime', 'Idle.png', 62, 52, 5], scale: 3,
+  doutou: { name: '同接泥棒スライム', hp: 260, atk: 40, mag: 30, def: 8, spd: 7, weak: { fire: 1.5 }, physMul: 0.8, coins: 120, boss: true, sprite: ['Boss/GiantSlime', 'Idle.png', 62, 52, 5], scale: 3,
     hint: '火が効く。取りこまれる前に', toreko: 'スライムの配信中に同時達成→同接逆転' },
 };
 
@@ -172,7 +172,7 @@ export const ODAI = [
 ODAI.forEach(o => { o.scope = o.scope || 'battle'; o.minCh = 1; o.needs = o.needs || []; });
 
 export const BOSS_ODAI_BOOST = { 'odai.within6': true };
-export const ODAI_BOSS = { id: 'odai.boss6', cat: 'within', star: 3, text: ['取りこまれる前に倒して'], cond: { kind: 'within', rounds: 6 }, coins: 100, weight: 14, scope: 'battle', minCh: 1, needs: ['boss'] };
+export const ODAI_BOSS = { id: 'odai.boss6', cat: 'within', star: 3, text: ['9ターン以内に倒して', '取りこまれる前に倒して'], cond: { kind: 'within', rounds: 9 }, coins: 100, weight: 14, scope: 'battle', minCh: 1, needs: ['boss'] };
 
 // 謝罪配信(§6.5):5枠 × 部品(s=誠意, f=燃料)
 export const APOLOGY = [

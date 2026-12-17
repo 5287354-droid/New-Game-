@@ -37,7 +37,7 @@ export function settleStream(save, live, { closing = 'thanks', result = 'close',
   save.clips = save.clips.filter(c2 => c2.left > 0);
   dS += Math.round(fromClips);
   let legendGain = 0;
-  if (legend) { legendGain = Math.round(Math.min(dS * 1.5, legend.legendBase * 0.3)); dS = Math.max(dS, legendGain); }
+  if (legend) { legendGain = Math.round(Math.min(dS * 1.5, legend.legendBase * 0.3)); dS = Math.min(dS, legendGain); }   // 仕様:負けて入る登録者は、勝ったときの上限まで(max だとわざと負けたほうが得になっていた)
   const picked = pickClips(live.clips);
   const newClips = picked.map((cl, i) => {
     const D = clipSpread(cl.score, { mira, R: save.rep, comboMax: live.comboMax });

@@ -1,0 +1,3 @@
+C good s1dS 57 s1reach 0.95 s2dS 33 by2 0.98 S 94 Lv 5.87 trashR 2.24 [1, 2, 3] bossWin 0.99 first 0.99 bossR 8 allyHP 0.59 tries 1.01 clr 0.58 flat {'s1': 0, 's2': 0, 's1MaxMed': 70, 's2MaxMed': 40}
+C normal s1dS 53 s1reach 0.96 s2dS 32 by2 0.98 S 92 Lv 5.81 trashR 2.25 [1, 2, 3] bossWin 0.93 first 0.93 bossR 10 allyHP 0.56 tries 1.07 clr 0.57 flat {'s1': 0, 's2': 0, 's1MaxMed': 70, 's2MaxMed': 40}
+C turtle s1dS 64 s1reach 0.99 s2dS 27 by2 0.99 S 103 Lv 6.1 trashR 9.23 [4, 8, 18] bossWin 0.65 first 0.57 bossR 42 allyHP 0.62 tries 1.54 clr 0.39 flat {'s1': 0.01, 's2': 0.02, 's1MaxMed': 90, 's2MaxMed': 70}

@@ -27,6 +27,8 @@ export class Battle {
     this.save = save; this.live = live; this.feed = feed; this.rng = rng; this.boss = boss;
     this.allies = save.party.filter(p => p.on).map(p => makeAlly(p.id, save));
     this.enemies = enemies.map((e, i) => makeEnemy(e, i));
+    // ボスに負けるたびに、次からボスの攻撃・魔力を 10% ずつ下げる(最大 30%)。守りの遊び方でも、何度か挑めば必ず倒せる
+    { const lost = (save.bossLoss || {}); for (const e of this.enemies) if (e.boss) { const k = 1 - Math.min(0.3, 0.1 * (lost[e.id] || 0)); e.atk = Math.round(e.atk * k); e.mag = Math.round(e.mag * k); } }
     this.round = 0; this.phase = 'input'; this.result = null; this.inputs = {}; this.lastInputs = {};
     this.odai = []; this.odaiAccepted = 0; this.odaiAll = []; this.skipRun = 0; this.spoiled = false; this.spoilClip = false;
     this.evlog = []; this.log = []; this.tagT = new Map(); this.t0 = feed.t;
@@ -567,6 +569,7 @@ export class Battle {
     for (const k of Object.keys(this.save.boredom)) if (!used.has(k)) this.save.boredom[k] = Math.max(0, this.save.boredom[k] - P.boredomDecay);
     // 開いていたお題は戦闘が終わると消える
     this.feed.endBattle(); this.feed.bossStream = false;
+    if (result === 'lose') for (const e of this.enemies) if (e.boss) { const bl = this.save.bossLoss || (this.save.bossLoss = {}); bl[e.id] = (bl[e.id] || 0) + 1; }
     L.heat = result === 'lose' ? 0 : Math.floor(L.heat * P.heatCarry);
     L.boredom = 0;
     this.result = this.result === 'flee' ? 'flee' : result;

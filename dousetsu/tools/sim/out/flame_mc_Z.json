@@ -1,0 +1,32 @@
+{
+ "ふつうに全部": {
+  "flamedRate": 0.974,
+  "Bmedian": 108,
+  "Bp90": 139,
+  "Bmax": 208
+ },
+ "背を向ける": {
+  "flamedRate": 0.203,
+  "Bmedian": 39,
+  "Bp90": 69,
+  "Bmax": 138
+ },
+ "ピコ見張り": {
+  "flamedRate": 0.734,
+  "Bmedian": 71,
+  "Bp90": 103,
+  "Bmax": 170
+ },
+ "背とピコ": {
+  "flamedRate": 0.06,
+  "Bmedian": 30,
+  "Bp90": 54,
+  "Bmax": 124
+ },
+ "半分だけ漁る": {
+  "flamedRate": 0.377,
+  "Bmedian": 54,
+  "Bp90": 77,
+  "Bmax": 108
+ }
+}
