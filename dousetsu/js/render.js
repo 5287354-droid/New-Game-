@@ -131,6 +131,26 @@ export class Renderer {
     if (s.rare && ready('Ui/Emote/emote22.png')) this.ctx.drawImage(img('Ui/Emote/emote22.png'), s.x * T + 1, s.y * T - 11);
   }
 
+  // ---- タイトル(配信の待機画面) ----
+  drawTitle(cv, now) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, t = now / 1000; const old = this.ctx; this.ctx = ctx; ctx.imageSmoothingEnabled = false;
+    const gi = img(SHEETS.floor);
+    if (ready(SHEETS.floor)) for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
+      const r = hash(x / T, y / T), n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12];
+      const path = y >= 64 && y < 80; const [tx, ty] = path ? [1, 8] : n; ctx.drawImage(gi, tx * T, ty * T, T, T, x, y, T, T);
+    }
+    const o = (n, x, y) => { const [sn, sx, sy, w, h] = ATLAS[n]; this.blit(sn, sx, sy, w, h, x, y - h * T + T); };
+    o('tower', 118, 56); o('houseA', 4, 44); o('tree', 70, 38); o('pine', 150, 30); o('bush1', 62, 62); o('flowerR', 100, 60); o('flowerY', 40, 90);
+    const ph = (t * 14) % (W + 60) - 30;
+    const ch = (sp, col, x, y, fr) => { const p = spritePath(sp); if (ready(p)) ctx.drawImage(img(p), col * T, fr * T, T, T, Math.round(x), Math.round(y), 32, 32); };
+    const fr = Math.floor(t * 5) % 4;
+    ch('Character/Spirit', 3, ph - 30, 56 + Math.round(Math.sin(t * 6) * 1), fr);
+    ch('Character/Boy', 3, ph, 54, fr);
+    const sl = 'Actor/Monster/Slime3/Slime3.png'; if (ready(sl)) { const bob = Math.round(Math.sin(t * 5) * 1.5); ctx.drawImage(img(sl), (Math.floor(t * 3) % 2) * T, 0, T, T, 128, 66 + bob, 32, 32); }
+    // 黒い帯(上下)と走査線のかわりの暗幕
+    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, 0, W, H);
+    this.ctx = old;
+  }
   // ---- 戦闘 ----
   drawBattle(g, vs, now) {
     const ctx = this.ctx, b = g.battle || vs.last; if (!b) return;
@@ -150,6 +170,8 @@ export class Renderer {
       const p = `Actor/${dir}/${file}`; if (!ready(p)) return; const im = img(p);
       let sc = d.boss ? 2 : n === 1 ? d.scale : n === 2 ? 4 : 3;
       if (e.id === 'samune' && e.toreko) sc = 2;
+      sc = Math.max(1, Math.min(sc, (H * 0.4) / (d.boss ? fh : T)));
+      if (!d.boss) sc = Math.max(1, Math.floor(sc));
       const cx = Math.round(W * (i + 1) / (n + 1)), base = Math.round(H * 0.52);
       const shake = vs.shake[e.key] && now < vs.shake[e.key] ? Math.round(Math.sin(now / 30) * 3) : 0;
       const fade = !e.alive ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
@@ -177,7 +199,7 @@ export class Renderer {
       const hit = vs.shake[a.id] && now < vs.shake[a.id];
       if (hit && Math.floor(now / 60) % 2) return;
       ctx.globalAlpha = a.alive ? 1 : 0.35;
-      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - 24, ay - 48, 48, 48);
+      const az = Math.max(24, Math.min(48, Math.floor(H * 0.3 / 8) * 8)); ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - az / 2, ay - az, az, az);
       ctx.globalAlpha = 1;
       a.__x = ax; a.__y = ay;
     });

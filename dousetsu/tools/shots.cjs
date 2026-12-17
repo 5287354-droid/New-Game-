@@ -21,9 +21,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   page.on('requestfailed', r => errors.push('[requestfailed] ' + r.url().slice(-80)));
   const shot = async (n, ms = 300) => { await wait(ms); await page.screenshot({ path: path.join(OUT, n + '.png') }); console.log('shot', n); };
   const ev = (fn, a) => page.evaluate(fn, a);
+  const SIZES = [[375, 667], [430, 932], [1280, 800]];
+  const sizes = async label => { for (const [w, h] of SIZES) { await page.setViewportSize({ width: w, height: h }); await wait(350); await shot(`s${w}x${h}_${label}`, 100); } await page.setViewportSize({ width: 390, height: 844 }); await wait(350); };
   await page.goto(`http://localhost:${port}/index.html`); await page.waitForFunction(() => window.__ready); await wait(500);
   await ev(() => localStorage.clear());
-  await shot('01_title');
+  await wait(1800); await shot('01_title'); await sizes('title');
   await page.click('#tNew'); await wait(300);
   await shot('02_off_home_dialog');
   // 以降は内部の入口を呼ぶ(ボット)
@@ -45,7 +47,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     b.goTo(g, 'hajimari', 49, 9, onBusy, () => true); g.autoDialog();
     for (let i = 0; i < 6; i++) { g.tickFeed(1.1); }
     window.__ui.renderAll(); window.__ui.renderDlg(); });
-  await shot('07_live_field_tower');
+  await shot('07_live_field_tower'); await sizes('field');
   // 戦闘:ゲートのスライム
   await ev(async () => { const b = window.__bot, g = window.__g; const onBusy = () => { g.autoDialog(); return !g.busy(); };
     const sym = g.activeSymbols('hajimari').find(s => s.id === 'v.gate');
@@ -53,7 +55,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     window.__ui.renderAll(); });
   await wait(1600);
   await ev(() => { window.__g.tickFeed(1.2); window.__g.tickFeed(1.2); });
-  await wait(500); await shot('08_battle_command');
+  await wait(500); await shot('08_battle_command'); await sizes('battle');
   // お題を受ける(タップ)
   const hasOdai = await ev(() => { const g = window.__g; const it = g.feed.items.find(i => i.kind === 'odai'); return !!it; });
   console.log('odai candidate on screen:', hasOdai);

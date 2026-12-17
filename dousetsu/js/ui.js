@@ -11,13 +11,26 @@ import { img, ready } from './assets.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 通知の種類(文面から見分けて、ラベルと色の線をつける)
+function toastKind(t) {
+  if (/お題クリア|撮れ高「/.test(t)) return { c: 'good', l: /撮れ高/.test(t) ? '撮れ高' : 'お題達成' };
+  if (/お題失敗|器が小さい/.test(t)) return { c: 'bad', l: '失敗' };
+  if (/お題/.test(t)) return { c: 'odai', l: 'お題' };
+  if (/さん \d|壺から|銭 手に入れた/.test(t)) return { c: 'coin', l: '祈り銭' };
+  if (/登録/.test(t)) return { c: 'sub', l: '登録' };
+  if (/絆|思い出/.test(t)) return { c: 'bond', l: '絆' };
+  if (/^ピコ「/.test(t)) return { c: 'pico', l: 'ピコ' };
+  if (/熱量/.test(t)) return { c: 'heat', l: '熱量' };
+  return { c: 'info', l: 'お知らせ' };
+}
+const TITLE_CHAT = [['名無しの村人', '待機'], ['まよい人', '初見です'], ['はは', 'ユウくん ケガしないでね', 'reg'], ['名無しの村人', 'ピコちゃん待ち'], ['まよい人', 'wktk'], ['名無しの村人', '今日は3人から始まるのか'], ['はは', 'お弁当たべた?', 'reg'], ['名無しの村人', '魔王てほんとに倒すんか']];
 const TLC = { hajimari: '#2fb36d', uramori: '#e8a216', boss: '#e5473b', interior: '#4aa3e0' };
 
 export class UI {
   constructor(game, sound) {
     this.g = game; this.snd = sound; this.rd = new Renderer($('cv')); this.animating = false; this.bs = null; this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: null, showing: false };
     this.hold = null; this.lastHud = 0; this.lastT = performance.now(); this.menu = 'main'; this.cur = 0; this.pend = null; this.settings = game.store.meta().settings; this.keys = new Set();
-    this.apoTimer = null; this.pendingEnd = null; this.moveAt = 0; this.shots = { n: 0 };
+    this.apoTimer = null; this.started = false; this.lastLiveV = 0; this.pv = null; this.pheat = 0; this.ghosts = []; this.seen = new Map(); this.ghostFor = null; this.pendingEnd = null; this.moveAt = 0; this.shots = { n: 0 };
   }
   init() {
     const g = this.g;
@@ -54,14 +67,30 @@ export class UI {
   }
   syncMode() {
     const g = this.g, m = g.mode; const live = m === 'LIVE_FIELD' || m === 'LIVE_BATTLE' || m === 'LIVE_SCENE' || m === 'ACCIDENT';
-    $('app').dataset.v = live ? 'live' : 'off';
+    const pv = $('app').dataset.v, nv = live ? 'live' : 'off'; $('app').dataset.v = nv;
+    if (this._lm !== m) { if (this._lm === 'LIVE_BATTLE' || m === 'LIVE_BATTLE') this.clearToasts(); this._lm = m; }
+    if (pv !== nv && this.started) this.liveCut(live);
     const map = g.save ? g.save.pos.map : 'hajimari';
     const col = g.live && g.live.key === 'uramori:boss' ? TLC.boss : (map === 'uramori' ? TLC.uramori : MAPS[map] && MAPS[map].theme === 'interior' ? TLC.interior : TLC.hajimari);
     document.documentElement.style.setProperty('--tl', col);
     $('place').textContent = g.save ? (MAPS[map] ? MAPS[map].name : '') : '同接勇者';
     this.renderCtl();
   }
-  toast(t) { if ([...$('toasts').children].some(c => c.textContent === t)) return; const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').appendChild(d); setTimeout(() => d.remove(), 3300); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); }
+  toast(t) {
+    const box = $('toasts'); if ([...box.children].some(c => c.dataset.t === t)) return;
+    const k = toastKind(t); const d = document.createElement('div'); d.className = 'toast t-' + k.c; d.dataset.t = t;
+    d.innerHTML = `<b class="tg">${k.l}</b><span>${esc(t)}</span>`; box.appendChild(d); setTimeout(() => d.remove(), 3300);
+    while (box.children.length > 3) box.firstChild.remove();
+  }
+  clearToasts() { $('toasts').innerHTML = ''; }
+  // 配信のオン/オフの切りかわり:黒い帯を一瞬出す(オフは帯のあと急に静かになる)
+  liveCut(on) {
+    const e = $('cut'); if (!e) return;
+    e.className = ''; void e.offsetWidth;
+    e.innerHTML = on ? '<b>LIVE</b><small>配信開始</small>' : `<b>OFFLINE</b><small>配信終了${this.lastLiveV ? `  最後の同接 ${this.lastLiveV}` : ''}</small>`;
+    e.className = on ? 'on' : 'off';
+    const a = $('app'); a.classList.remove('hush'); void a.offsetWidth; if (!on) a.classList.add('hush');
+  }
   banner(a, b = '') { const e = $('banner'); e.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); e.style.display = 'block'; clearTimeout(this.bt); this.bt = setTimeout(() => { e.style.display = 'none'; }, 1600); }
   // ----- ダイアログ -----
   renderDlg() {
@@ -95,6 +124,7 @@ export class UI {
   // ----- ループ -----
   loop(ts) {
     const dt = Math.min(0.1, (ts - this.lastT) / 1000); this.lastT = ts; const g = this.g;
+    if (this.titleOn && g.mode === 'TITLE') this.titleTick(ts);
     if (g.save) {
       // 十字キーの長押し
       let dir = null; for (const d of this.keys) dir = d; if (this.hold) dir = this.hold;
@@ -111,20 +141,40 @@ export class UI {
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
     if (g.battle || this.vs.showing) this.rd.drawBattle(g, this.vs, ts); else this.rd.drawWorld(g, ts);
   }
+  // タイトル:配信の待機画面(まもなく配信開始)
+  titleTick(ts) {
+    const c = $('tcv'); if (!c) return; const w = this.tw;
+    this.rd.drawTitle(c, ts);
+    const sec = (ts - w.t0) / 1000;
+    const cd = 9 - Math.floor(sec % 10); if (cd !== w.cd) { w.cd = cd; $('tcd').textContent = '00:0' + cd; }
+    if (!w.nextJump || sec >= w.nextJump) { w.nextJump = sec + 1.2 + Math.random() * 1.6; w.n += Math.random() < 0.8 ? 1 : -1; w.n = Math.max(2, Math.min(40, w.n)); $('twait').textContent = w.n; this.popEl($('twait')); }
+    if (sec >= w.chatAt) {
+      w.chatAt = sec + 1.1 + Math.random() * 0.8; const L = TITLE_CHAT[w.chat++ % TITLE_CHAT.length];
+      const ol = $('tchat'); const li = document.createElement('li'); li.className = L[2] || ''; li.innerHTML = `<span class="nm">${esc(L[0])}</span><span class="tx">${esc(L[1])}</span>`; ol.appendChild(li); while (ol.children.length > 3) ol.firstChild.remove();
+    }
+  }
   renderHud() {
     const g = this.g, L = g.live, sv = g.save; if (!sv) return;
     const spotText = L ? `撮れ高 ${g.spotsGot().length}/${g.spotTotal()}` : ''; $('spotc').textContent = spotText;
     if (L) {
-      $('clock').textContent = L.clockText(); const v = Math.floor(L.V); $('vnum').textContent = v;
+      $('clock').textContent = L.clockText(); const v = Math.floor(L.V); this.lastLiveV = v;
+      if (this.pv !== null && v !== this.pv) { this.popV(v - this.pv); } $('vnum').textContent = v; this.pv = v;
       const tr = g.vHist.length > 3 ? (L.V - g.vHist[0]) : 0; $('varrow').textContent = tr > 0.5 ? '▲' : tr < -0.5 ? '▼' : ''; $('varrow').style.color = tr > 0 ? '#55e08a' : '#ff6a6a';
-      $('heatbar').style.width = L.heat + '%'; $('heatnum').textContent = Math.floor(L.heat);
+      const ht = L.heat; $('heatbar').style.width = ht + '%'; $('heatnum').textContent = Math.floor(ht);
+      const tier = ht >= 90 ? 3 : ht >= 60 ? 2 : ht >= 30 ? 1 : 0; if (this.tier !== undefined && tier > this.tier) this.popEl($('heatnum')); this.tier = tier; $('heatBox').dataset.tier = tier;
       $('coin').textContent = Math.max(0, Math.floor(L.coinsIn - L.coinsSpent)).toLocaleString();
       $('kessoku').hidden = !L.kessoku;
       $('feed').style.setProperty('--rows', this.g.rows || P.rowsPhone);
       this.renderFeed(); this.renderCards();
     }
     this.renderHp();
+    if (!L) this.pv = null;
     if (!L || $('app').dataset.v === 'off') { const b = sv.bond.pico || 0; const seg = Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(b / 10) ? 'on' : ''}"></i>`).join(''); $('bondBox').innerHTML = `絆 ピコ <span class="seg">${seg}</span><b class="num">${b}</b>`; }
+  }
+  popEl(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  popV(d) {
+    const n = $('vnum'); n.classList.remove('up', 'dn'); void n.offsetWidth; n.classList.add(d > 0 ? 'up' : 'dn');
+    const e = $('vdelta'); e.textContent = (d > 0 ? '+' : '') + d; e.className = d > 0 ? 'up' : 'dn'; void e.offsetWidth; e.classList.add('go');
   }
   renderHp() {
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox');
@@ -134,21 +184,33 @@ export class UI {
   }
   renderFeed() {
     const g = this.g, f = g.feed, t = f.t; const rows = this.g.rows || P.rowsPhone;
+    if (this.ghostFor !== g.live) { this.ghostFor = g.live; this.ghosts = []; this.seen = new Map(); }
     const items = f.items.slice(-rows);
-    const html = items.map(it => {
+    const mk = it => {
       const age = t - it.born, life = it.life * (g.slow ? 1.5 : 1), p = Math.max(0, Math.min(1, 1 - age / life));
       const nm = it.name ? `<span class="nm">${esc(it.name)}</span>` : '';
       const tut = it.tutorial ? ' tut' : '';
       switch (it.kind) {
         case 'ouen': return `<li class="k-ouen${tut}" data-id="${it.id}"><span class="mk">▲</span>${nm}<span class="tx">${esc(it.text.replace(/^▲\s*/, ''))}</span></li>`;
-        case 'shiji': return `<li class="k-shiji" data-id="${it.id}"><span class="mk">→</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
-        case 'arashi': return `<li class="k-arashi" data-id="${it.id}"><span class="mk">×</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+        case 'shiji': return `<li class="k-shiji" data-id="${it.id}"><span class="mk">→</span><span class="kt">指示</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+        case 'arashi': return `<li class="k-arashi" data-id="${it.id}"><span class="mk">×</span><span class="kt">荒らし</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
         case 'neta': return `<li class="k-neta" data-id="${it.id}"><span class="mk">!</span><span class="tag">ネタバレ</span><span class="tx">${esc(it.shown)}</span></li>`;
-        case 'regular': return `<li class="k-regular" data-id="${it.id}"><i class="chip" style="background:${it.color}"></i><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span>${it.hint ? '<span class="hint">ヒント</span>' : ''}<span class="ring" style="--p:${p}"></span></li>`;
+        case 'regular': return `<li class="k-regular" data-id="${it.id}" style="--rc:${it.color}"><i class="chip" style="background:${it.color}"></i><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span>${it.hint ? '<span class="hint">ヒント</span>' : ''}<span class="ring" style="--p:${p}"></span></li>`;
         case 'odai': { const od = it.odai, rw = od.reward; const mata = od.bored >= 0.5 ? '<span class="mata">またそれ</span>' : ''; return `<li class="k-odai" data-id="${it.id}"><span class="star">★${od.star}</span><span class="tx">${esc(od.text)}</span>${mata}<span class="rw">同接 +${Math.max(1, Math.round(rw.dV))}<br>${rw.coins}銭</span><span class="ring" style="--p:${p}"></span></li>`; }
         default: return `<li class="k-zatsu" data-id="${it.id}"><span class="mk"></span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
       }
-    }).join('');
+    };
+    // 消えたコメントは、うすい過去ログとして残す(空きを埋める。タップはできない)
+    const cur = new Set(items.map(i => i.id));
+    for (const [id, r] of this.seen) if (!cur.has(id)) { this.seen.delete(id); if (r.ghost) this.ghosts.push(r.ghost); }
+    if (this.ghosts.length > 12) this.ghosts.splice(0, this.ghosts.length - 12);
+    const htmls = items.map(it => {
+      const h = mk(it);
+      if (['zatsu', 'ouen', 'regular'].includes(it.kind) || !['shiji', 'arashi', 'neta', 'odai'].includes(it.kind)) this.seen.set(it.id, { ghost: h.replace(/ data-id="\d+"/, '').replace(/<span class="ring"[^>]*><\/span>/, '').replace(/<span class="hint">ヒント<\/span>/, '').replace('<li class="', '<li class="gh ') });
+      return h;
+    });
+    const gh = this.ghosts.slice(Math.max(0, this.ghosts.length - Math.max(0, rows - items.length)));
+    const html = gh.join('') + htmls.join('');
     const el = $('feed'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
   renderCards() {
@@ -186,7 +248,7 @@ export class UI {
   // ----- 戦闘 -----
   onBattleStart(b) {
     this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: b, showing: true }; this.cur = 0; this.menu = 'main'; this.pend = null;
-    this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+    this.clearToasts(); this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
   }
   curAlly() { const b = this.g.battle; return b ? b.alive('ally').find(a => !b.inputs[a.id]) : null; }
   renderBattleCtl() {
@@ -241,7 +303,7 @@ export class UI {
     this.animating = false; $('bmsg').style.display = 'none';
     if (this.pendingEnd) {
       const end = this.pendingEnd; this.pendingEnd = null;
-      const r = end.res;
+      const r = end.res; this.clearToasts();
       if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', `同接 ${Math.floor(g.live.V)}  熱量 ${Math.floor(g.live.heat)}`); }
       else if (r === 'flee') this.banner('にげた', ''); else this.banner('全滅', '');
       await sleep(900); this.vs.showing = false; this.vs.last = null; $('banner').style.display = 'none';
@@ -350,14 +412,19 @@ export class UI {
     const g = this.g; g.mode = 'TITLE'; $('app').dataset.v = 'off'; document.documentElement.style.setProperty('--tl', '#e5473b');
     const has = g.store.load(1);
     const el = $('screen'); el.hidden = false;
-    el.innerHTML = `<div class="title"><div class="dim"><span class="lamp2"></span>LIVE</div><h1>同接勇者</h1><p>魔王討伐、生配信中。</p><div class="dim" style="margin-bottom:22px">第1章 縦切り(遊べる試作)</div></div>
-      <button class="sbtn" id="tNew">はじめから</button>
-      <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont">つづきから <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
-      <button class="sbtn" id="tTest">コメントの見分けテスト(縦切りの確認 5)</button>
-      <button class="sbtn" id="tExp">計測の記録を書き出す</button>
-      <div class="dim" style="margin-top:auto">キー: 矢印=移動 / Z=決定・調べる / X=メニュー・戻る。画面のボタンだけでも遊べます。</div>`;
-    $('tNew').onclick = () => { this.snd.unlock(); el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.syncMode(); this.renderDlg(); };
-    $('tCont').onclick = () => { if (!has.ok) return; this.snd.unlock(); el.hidden = true; g.loadData(has.data); this.syncMode(); if (g.screen) this.renderScreen(); };
+    el.innerHTML = `<div class="title2">
+      <div class="stby"><canvas id="tcv" width="176" height="99"></canvas>
+        <div class="stop"><span class="chip"><i class="lamp2"></i>まもなく配信開始</span><span class="wait">待機 <b id="twait" class="num">3</b> 人</span></div>
+        <div class="sbot"><span>開始まで</span><b id="tcd" class="num">00:09</b></div></div>
+      <h1>同接勇者</h1><p>魔王討伐、生配信中。</p>
+      <ol class="tchat" id="tchat"></ol>
+      <button class="sbtn go" id="tNew"><span>はじめから</span><small>配信開始</small></button>
+      <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont"><span>つづきから</span> <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
+      <div class="two"><button class="sbtn sm" id="tTest">コメントの見分けテスト</button><button class="sbtn sm" id="tExp">計測の記録</button></div>
+      <div class="dim keys">第1章 縦切り(遊べる試作)　矢印=移動 / Z=決定 / X=メニュー・戻る。画面のボタンだけでも遊べます。</div></div>`;
+    this.titleOn = true; this.tw = { n: 3, shown: 3, cd: 9, t0: performance.now(), chatAt: 0, chat: 0 };
+    $('tNew').onclick = () => { this.snd.unlock(); el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.started = true; this.titleOn = false; this.syncMode(); this.renderDlg(); };
+    $('tCont').onclick = () => { if (!has.ok) return; this.snd.unlock(); el.hidden = true; g.loadData(has.data); this.started = true; this.titleOn = false; this.syncMode(); if (g.screen) this.renderScreen(); };
     $('tTest').onclick = () => this.test5(); $('tExp').onclick = () => { g.save = null; this.exportTitle(); };
   }
   exportTitle() { const data = JSON.stringify({ app: 'dousetsu', v: 1, telemetry: this.g.store.telemetry() }, null, 1); $('screen').innerHTML = `<h2>記録を書き出す</h2><textarea style="height:300px;background:#111;color:#ccc;font-size:10px" readonly>${esc(data)}</textarea><button class="sbtn" id="xb">もどる</button>`; $('xb').onclick = () => this.showTitle(); }
