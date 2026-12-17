@@ -1,17 +1,17 @@
 /* メニュー・リストの「もどる」で必ずフィールドに戻れるか(Playwright)。node tools/test/menu.pw.cjs
  * 持ち物(使える/使う必要がない/最後の1個/倒れた仲間)・ステータス・図鑑・設定・記録・クレジット・宿屋・行商人・机、と、戦闘の「道具」。 */
 const path = require('path'), fs = require('fs'), http = require('http'); const assert = require('assert');
-let chromium; try { ({ chromium } = require('playwright')); } catch (e) { console.log('SKIP menu.pw (playwright なし)'); process.exit(0); }
+let chromium, devices; try { ({ chromium, devices } = require('playwright')); } catch (e) { console.log('SKIP menu.pw (playwright なし)'); process.exit(0); }
 const ROOT = path.resolve(__dirname, '..', '..');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
 const server = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   await new Promise(r => server.listen(0, r)); const port = server.address().port;
-  const browser = await chromium.launch(); const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
+  const browser = await chromium.launch(); const ctx = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });   // Android Chrome(幅 412)のタッチ端末
   const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
   await page.goto(`http://localhost:${port}/index.html`); await page.waitForFunction(() => window.__ready); await page.evaluate(() => localStorage.clear());
-  await page.click('#tNew'); await wait(200);
+  await page.tap('#tNew'); await wait(200);
   const ev = (f, a) => page.evaluate(f, a); let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
   await ev(async () => { const bot = await import('/tools/test/bot.mjs'); window.__bot = bot; const g = window.__g; for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg(); });
   const state = () => ev(() => { const g = window.__g; return { screen: g.screen ? (g.screen.title || g.screen.type) : null, dlg: !!g.dlg, canAct: g.canAct(), hidden: document.getElementById('screen').hidden }; });
@@ -76,6 +76,33 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // 最後の1個を使って0個・倒れた仲間(きつけ)・空の道具欄
   if (after.b) { await ev(() => { const g = window.__g; g.save.items = { yakusou: 1 }; g.battle.allies[1].alive = false; g.battle.allies[1].hp = 0; window.__ui.renderCtl(); }); await tap('item'); await tap('it:yakusou'); await tap('tg:yu'); await wait(400);
     await ev(() => { const g = window.__g; g.save.items = {}; window.__ui.menu = 'main'; window.__ui.renderCtl(); }); await tap('item'); ok(await tap('back') || true, '空の道具欄でももどれる'); }
+  // 5) 押しっぱなしの解除: 十字キーを押したまま戦闘・会話・画面が始まっても、勝手に歩き続けない
+  await ev(() => { const g = window.__g; g.battle = null; window.__ui.vs.showing = false; window.__ui.animating = false; g.dlg = null; g.setMode('LIVE_FIELD'); window.__ui.syncMode(); window.__ui.renderAll(); });
+  await ev(() => { const u = window.__ui; u.hold = 'right'; u.holdPtr = 7; u.keys.add('left'); });
+  await ev(() => document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, bubbles: true })));
+  ok(await ev(() => window.__ui.hold === null && window.__ui.keys.size === 0), 'pointerup(document)で押しっぱなしが解除される');
+  await ev(() => { const u = window.__ui; u.hold = 'right'; window.__g.say([{ who: '', t: 'x' }]); });
+  await wait(400); ok(await ev(() => window.__ui.hold === null), '会話が始まったら押しっぱなしを持ち越さない'); await ev(() => { const g = window.__g; for (let j = 0; j < 9 && g.dlg; j++) g.autoDialog(); window.__ui.renderDlg(); });
+  await ev(() => { window.__ui.hold = 'right'; window.dispatchEvent(new Event('blur')); }); ok(await ev(() => window.__ui.hold === null), 'blur で解除される');
+  await ev(() => { const g = window.__g; const sym = { id: 'tt', enemies: ['mugon'], x: 1, y: 1, name: 't' }; window.__ui.hold = 'right'; g.startBattle(sym); }); await wait(300);
+  ok(await ev(() => window.__ui.hold === null), '戦闘の開始で解除される');
+  const pos0 = await ev(() => JSON.stringify(window.__g.save.pos)); await ev(() => { window.__ui.hold = 'right'; }); await wait(500); ok((await ev(() => JSON.stringify(window.__g.save.pos))) === pos0, '戦闘中に歩かない');
+  // 6) 休憩(BREAK)画面: 4 つのボタンすべてが先へ進む。Xキー/もどるでも抜けられる
+  const brk = async () => { await ev(() => { const g = window.__g; g.battle = null; window.__ui.vs.showing = false; window.__ui.animating = false; g.dlg = null; g.screen = null; g.setMode('LIVE_FIELD'); g._breakSeen = true; g.save.flags.E12 = true; g.enterBreak({ id: 'safe2', name: '遺跡の手前の小屋' }, true); window.__ui.syncMode(); window.__ui.renderAll(); }); await wait(150); };
+  await brk(); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'break'), '休憩画面が出る');
+  ok(await ev(() => !!document.getElementById('sBack')), '休憩画面に「もどる」ボタンが見える');
+  const btn = i => ev(i => document.querySelectorAll('#screen [data-i]')[i].click(), i);
+  await btn(0); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'break' && !!document.querySelector('#screen .note')), '休憩する: 画面に結果(絆+3)が出て、画面に残る');
+  await btn(1); ok(await ev(() => window.__g.screen && !!document.querySelector('#screen .note')), 'セーブする: 画面に「セーブした」が出る');
+  await btn(3); let st = await ev(() => ({ scr: !!window.__g.screen, dlg: !!window.__g.dlg, dv: !document.getElementById('dlg').hidden, sv: getComputedStyle(document.getElementById('screen')).visibility, ch: [...document.querySelectorAll('#dchoices button')].map(b => b.textContent) }));
+  ok(!st.scr && st.dlg && st.dv && st.ch.length === 4 && st.ch[3] === 'もう少し休む', '今日はここまで: 締めの選択が見える(画面に隠れない) ' + JSON.stringify(st));
+  await ev(() => document.querySelectorAll('#dchoices button')[3].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))); await wait(150);
+  ok(await ev(() => window.__g.screen && window.__g.screen.type === 'break' && !window.__g.dlg), 'もう少し休む: 休憩画面に戻る');
+  await btn(2); await wait(150); ok(await ev(() => window.__g.mode === 'LIVE_FIELD' && !window.__g.screen), '配信に戻る: フィールドへ'); await ev(() => { const g = window.__g; for (let j = 0; j < 9 && g.dlg; j++) g.autoDialog(); window.__ui.renderDlg(); });
+  await brk(); await ev(() => document.getElementById('sBack').click()); await wait(100); ok(await ev(() => window.__g.mode === 'LIVE_FIELD'), 'もどる(Xキー相当)で配信に戻る'); await ev(() => { const g = window.__g; for (let j = 0; j < 9 && g.dlg; j++) g.autoDialog(); window.__ui.renderDlg(); });
+  await brk(); await ev(() => window.__ui.pressB()); await wait(100); ok(await ev(() => window.__g.mode === 'LIVE_FIELD'), 'Xキーで配信に戻る'); await ev(() => { const g = window.__g; for (let j = 0; j < 9 && g.dlg; j++) g.autoDialog(); window.__ui.renderDlg(); });
+  await brk(); await btn(3); await ev(() => document.querySelectorAll('#dchoices button')[0].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))); await wait(300);
+  ok(await ev(() => window.__g.mode === 'SETTLE' && window.__g.screen && window.__g.screen.type === 'settle'), '今日はここまで→あいさつ→精算に進む');
   console.log(`OK menu.pw: ${n} 件確認 `);
   if (errs.length) { console.log('pageerror:', errs.join(' | ')); process.exit(1); }
   await browser.close(); server.close();

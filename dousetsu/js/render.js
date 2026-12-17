@@ -178,7 +178,7 @@ export class Renderer {
     const W = this.W, H = this.H, n = b.enemies.length; let bs = n >= 3 ? 2 : 3;
     const eh = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fh : T), T);
     const ew = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fw : T), T);
-    const fit = k => eh * k + T * k + 46 <= H && ew * k * Math.max(1, n) <= W + 14 * k;
+    const fit = k => eh * k + T * k + 34 + Math.max(0, (this.reserve || 0) - 8) <= H && ew * k * Math.max(1, n) <= W + 14 * k;
     while (bs > 1 && !fit(bs)) bs--;
     return bs;
   }
@@ -191,9 +191,11 @@ export class Renderer {
     const map = g.save.pos.map; const trees = map === 'uramori' ? ['pine', 'pine', 'tree'] : ['tree', 'tree', 'pine'];
     ctx.fillStyle = map === 'uramori' ? '#345a52' : '#56864c'; ctx.fillRect(0, 0, W, Math.floor(H * 0.2));
     for (let x = -8, i = 0; x < W; x += 28, i++) { const [sn, sx, sy, w, h] = ATLAS[trees[i % 3]]; this.blit(sn, sx, sy, w, h, x, Math.floor(H * 0.2) - 28); }
-    ctx.fillStyle = 'rgba(43,54,49,0.5)'; ctx.fillRect(0, 0, W, H);
-    const alive = b.enemies, n = alive.length, t = now / 1000, bs = this.battleScale(b);
-    const ay = H - 22, ah = T * bs;                        // 味方の足もと
+    ctx.fillStyle = 'rgba(43,54,49,0.35)'; ctx.fillRect(0, 0, W, H);
+    const alive = b.enemies, n = alive.length, t = now / 1000;
+    if (!b.__bs || b.__bsH !== H || b.__bsW !== W) { b.__bs = this.battleScale(b); b.__bsH = H; b.__bsW = W; }   // 倍率は戦闘中ずっと同じ(画面の大きさが変わったときだけ計算しなおす)
+    const bs = b.__bs;
+    const ay = H - 8, ah = T * bs;                        // 味方の足もと
     const base = ay - ah - 24;                            // 敵の足もと(下に名前と HP の棒)
     this.bs = bs; let topMin = H;
     alive.forEach((e, i) => {
@@ -201,14 +203,18 @@ export class Renderer {
       const A = eart(e.id); if (!ready(A.path)) return; const im = img(A.path);
       let sc = bs; if (e.id === 'samune' && e.toreko) sc = Math.max(1, bs - 1);
       const eh = (A.boss ? A.fh : T) * sc;
+      const acting = vs.acting && vs.acting.key === e.key, lunge = acting ? 4 : 0;
       const cx = Math.round(W * (i + 1) / (n + 1)), shake = vs.shake[e.key] && now < vs.shake[e.key] ? Math.round(Math.sin(now / 30) * 3) : 0;
       const fade = !e.alive ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
-      ctx.globalAlpha = e.asleep ? fade * 0.8 : fade;
-      if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
+      const blink = vs.shake[e.key] && now < vs.shake[e.key] && Math.floor(now / 60) % 2 ? 0.4 : 1;
+      ctx.globalAlpha = (e.asleep ? fade * 0.8 : fade) * blink;
+      if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc + lunge, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
       else if (e.id === 'mugon' && e.split) {
-        for (let j = 0; j < 99; j++) { const gx = (j % 11) * 12, gy = Math.floor(j / 11) * 8; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 66 + gx + shake, base - 78 + gy, T, T); } topMin = Math.min(topMin, base - 78);
-      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : (Math.floor(t * 2.5 + i) % 2) * sc; ctx.drawImage(im, k * T, 0, T, T, cx - T * sc / 2 + shake, base - eh + bob, T * sc, T * sc); topMin = Math.min(topMin, base - eh); }
+        const vstep = Math.max(2, Math.min(8, Math.floor((base - 6 - T - this.reserve) / 8))), top0 = base - T - vstep * 8;   // 小さい画面でも上にはみ出さない
+        for (let j = 0; j < 99; j++) { const gx = (j % 11) * 12, gy = Math.floor(j / 11) * vstep; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 66 + gx + shake, top0 + gy, T, T); } topMin = Math.min(topMin, top0);
+      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : (Math.floor(t * 2.5 + i) % 2) * sc; ctx.drawImage(im, k * T, 0, T, T, cx - T * sc / 2 + shake, base - eh + bob + lunge, T * sc, T * sc); topMin = Math.min(topMin, base - eh); }
       ctx.globalAlpha = 1; e.__cx = cx; e.__base = base; e.__top = base - eh;
+      if (acting && ready('Ui/Arrow.png')) ctx.drawImage(img('Ui/Arrow.png'), cx - 6, Math.max(0, base - eh - 16) + (Math.floor(now / 200) % 2) * 2);   // 行動する者のしるし
     });
     this.topFree = Math.max(0, topMin - 2);
     if (b.boss && b.absorbed > 0) { const e = alive[0]; this.digits('-' + Math.floor(b.absorbed), (e.__cx || W / 2), Math.max(2, (e.__top || 30) - 34), '#e0394c', 1); }
@@ -216,9 +222,10 @@ export class Renderer {
     b.allies.forEach((a, i) => {
       const pth = a.id === 'yu' ? spritePath('Character/Boy') : spritePath('Character/Spirit'); if (!ready(pth)) return;
       const ax = Math.round(W * (i === 0 ? 0.3 : 0.7)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
-      if (hit && Math.floor(now / 60) % 2) return;
-      ctx.globalAlpha = a.alive ? 1 : 0.35;
-      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah / 2, ay - ah, ah, ah);
+      const acting = vs.acting && vs.acting.key === a.id;
+      ctx.globalAlpha = (a.alive ? 1 : 0.35) * (hit && Math.floor(now / 60) % 2 ? 0.4 : 1);
+      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah / 2, ay - ah - (acting ? 4 : 0), ah, ah);
+      if (acting && ready('Ui/Arrow.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Arrow.png'), ax - 6, ay - ah - 18 + (Math.floor(now / 200) % 2) * 2); }
       ctx.globalAlpha = 1; a.__x = ax; a.__y = ay;
     });
     // 効果

@@ -21,7 +21,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   page.on('requestfailed', r => errors.push('[requestfailed] ' + r.url().slice(-80)));
   const shot = async (n, ms = 300) => { await wait(ms); await page.screenshot({ path: path.join(OUT, n + '.png') }); console.log('shot', n); };
   const ev = (fn, a) => page.evaluate(fn, a);
-  const SIZES = [[375, 667], [430, 932], [1280, 800]];
+  const SIZES = [[375, 667], [412, 915], [1280, 800]];
   const sizes = async label => { for (const [w, h] of SIZES) { await page.setViewportSize({ width: w, height: h }); await wait(350); await shot(`s${w}x${h}_${label}`, 100); } await page.setViewportSize({ width: 390, height: 844 }); await wait(350); };
   await page.goto(`http://localhost:${port}/index.html`); await page.waitForFunction(() => window.__ready); await wait(500);
   await ev(() => localStorage.clear());

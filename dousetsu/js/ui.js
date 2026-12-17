@@ -42,8 +42,13 @@ export class UI {
     g.slow = this.settings.speed === 'slow'; this.snd.setMute(!!this.settings.mute); $('app').classList.toggle('onehand', !!this.settings.oneHand);
     g.onEvent = (t, d) => this.onEvent(t, d);
     window.addEventListener('resize', () => this.resize()); this.resize();
+    if (window.ResizeObserver) { let lw = 0, lh = 0; new ResizeObserver(() => { const st = $('stage'); if (st.clientWidth !== lw || st.clientHeight !== lh) { lw = st.clientWidth; lh = st.clientHeight; this.resize(); } }).observe($('stage')); }   // 舞台の大きさが変わったら(戦闘の欄、アドレスバー等)描画も合わせる
     $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); this.tapFeed(li ? +li.dataset.id : null, e); });
     $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
+    const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) this.releaseInput(); } else this.releaseInput(); };
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, rel, true);
+    window.addEventListener('blur', rel); document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseInput(); }); window.addEventListener('pagehide', rel);
+    $('stage').addEventListener('pointerdown', () => { this._skip && this._skip(); });
     document.addEventListener('keydown', e => this.onKey(e, true)); document.addEventListener('keyup', e => this.onKey(e, false));
     document.addEventListener('pointerdown', () => this.snd.unlock(), { once: true });
     requestAnimationFrame(t => this.loop(t));
@@ -54,6 +59,8 @@ export class UI {
   initWood() {
     const im = img('Ui/Dialog/DialogBox.png'); const go = () => { try { const c = document.createElement('canvas'); c.width = 300; c.height = 50; c.getContext('2d').drawImage(im, 0, 8, 300, 50, 0, 0, 300, 50); document.documentElement.style.setProperty('--wood', `url(${c.toDataURL()})`); } catch (e) { /* なし */ } }; if (ready('Ui/Dialog/DialogBox.png')) go(); else im.addEventListener('load', go);
   }
+  // 押しっぱなしの状態をすべて解除(戦闘や画面が変わって pointerup が届かないときの暴走を防ぐ)
+  releaseInput() { this.hold = null; this.holdPtr = null; this.keys.clear(); }
   resize() { const st = $('stage'); this.rd.resize(st.clientWidth, st.clientHeight); }
   // ----- イベント -----
   onEvent(t, d) {
@@ -78,6 +85,7 @@ export class UI {
     const g = this.g, m = g.mode; const live = m === 'LIVE_FIELD' || m === 'LIVE_BATTLE' || m === 'LIVE_SCENE' || m === 'ACCIDENT';
     const pv = $('app').dataset.v, nv = live ? 'live' : 'off'; $('app').dataset.v = nv;
     $('app').dataset.b = (g.battle || this.vs.showing) ? '1' : '0';
+    if (this._lm !== m) this.releaseInput();
     if (this._lm !== m) { if (this._lm === 'LIVE_BATTLE' || m === 'LIVE_BATTLE') this.clearToasts(); this._lm = m; }
     if (pv !== nv) { this.clearToasts(); }
     if (pv !== nv && this.started) this.liveCut(live);
@@ -89,6 +97,7 @@ export class UI {
   }
   toast(t) {
     const k0 = toastKind(t); if (k0.c === 'coin') this.sideLog(t);
+    if (this.g.screen && ['list', 'break'].includes(this.g.screen.type)) { this.screenNote = { t, at: performance.now() }; this.renderScreen(); return; }   // 画面の下に隠れる通知は、画面の中に出す
     if (this.g.battle || this.vs.showing || this.g.mode === 'TITLE') return;   // 戦闘中は通知を出さない(絵にかぶるため)
     const box = $('toasts'); if ([...box.children].some(c => c.dataset.t === t)) return;
     const k = toastKind(t); const d = document.createElement('div'); d.className = 'toast t-' + k.c; d.dataset.t = t;
@@ -107,7 +116,7 @@ export class UI {
   banner(a, b = '') { const e = $('banner'); e.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); e.style.display = 'block'; clearTimeout(this.bt); this.bt = setTimeout(() => { e.style.display = 'none'; }, 1500); }
   // ----- ダイアログ -----
   renderDlg() {
-    const d = this.g.dlg, el = $('dlg');
+    const d = this.g.dlg, el = $('dlg'); $('screen').style.visibility = d && this.g.screen && this.g.screen.type !== 'settle' ? 'hidden' : '';   // 画面の上に会話が出るときは画面を隠す(会話が隠れて詰まないように)
     if (!d || this.animating) { el.hidden = !d || this.animating; if (!d) return; }
     el.hidden = false;
     const l = d.lines[Math.min(d.i, d.lines.length - 1)];
@@ -143,19 +152,20 @@ export class UI {
     this.renderSide(ts);
     if (g.save) {
       // 十字キーの長押し
+      if (g.busy() || this.animating) this.releaseInput();   // 戦闘・会話・画面のあいだは押しっぱなしを持ち越さない
       let dir = null; for (const d of this.keys) dir = d; if (this.hold) dir = this.hold;
       if (dir && ts - this.moveAt > 125) { this.moveAt = ts; this.tryMove(dir); }
       if (g.live && !this.animating) g.tickFeed(dt);
       if (g.mode === 'BREAK') g.tickBreak(dt);
       this.draw(ts);
-      if (ts - this.lastHud > 100) { this.tickFlow((ts - this.lastHud) / 1000); this.lastHud = ts; this.renderHud(); }
+      if (ts - this.lastHud > 100) { this.flushVWhy(); this.tickFlow((ts - this.lastHud) / 1000); this.lastHud = ts; this.renderHud(); }
     }
     requestAnimationFrame(t => this.loop(t));
   }
   draw(ts) {
     const g = this.g;
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
-    if (g.battle || this.vs.showing) { this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); }
+    if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
   }
   // タイトル:配信の待機画面(まもなく配信開始)
   titleTick(ts) {
@@ -205,7 +215,7 @@ export class UI {
   popEl(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   popV(d) {
     const n = $('vnum'); n.classList.remove('up', 'dn'); void n.offsetWidth; n.classList.add(d > 0 ? 'up' : 'dn');
-    const e = $('vdelta'); e.textContent = (d > 0 ? '+' : '') + d; e.className = d > 0 ? 'up' : 'dn'; void e.offsetWidth; e.classList.add('go');
+    const w = this.vwhy && performance.now() - this.vwhy.at < 1500 ? ' ' + this.vwhy.t.replace(/^同接 [+-]?\d+\s*/, '') : ''; const e = $('vdelta'); e.textContent = (d > 0 ? '+' : '') + d + w; e.className = d > 0 ? 'up' : 'dn'; void e.offsetWidth; e.classList.add('go');
   }
   renderHp() {
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
@@ -216,7 +226,7 @@ export class UI {
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
   }
   // 敵の名前と HP の棒(DOM。ドットの絵の下に置く)
-  clearEnemyBars() { const e = $('ebars'); if (e) { e.innerHTML = ''; this.ebm = null; } }
+  clearEnemyBars() { if ($('btut')) $('btut').hidden = true; const e = $('ebars'); if (e) { e.innerHTML = ''; this.ebm = null; } }
   renderEnemyBars() {
     const g = this.g, b = g.battle || this.vs.last, box = $('ebars'); if (!box) return;
     if (!b || !(g.battle || this.vs.showing)) { if (box.firstChild) this.clearEnemyBars(); return; }
@@ -227,7 +237,9 @@ export class UI {
       if (!el) { el = document.createElement('div'); el.className = 'eb'; el.innerHTML = '<span class="en"></span><span class="eh"><i></i></span>'; el.firstChild.textContent = e.name; box.appendChild(el); this.ebm.set(e.key, el); }
       el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; el.style.display = e.alive ? '' : 'none';
       const r = Math.max(0, e.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
-      el.classList.toggle('zz', !!e.asleep);
+      const st = e.asleep ? 'ねむり中' : (b.boss && b.absorbed > 0 && e === b.enemies[0]) ? `とりこみ中 ${Math.floor(b.absorbed)}` : e.split ? 'ぶんれつ中' : e.shy ? 'てれている' : e.stolen ? 'めいばめんを くわえている' : (e.id === 'samune' && !e.toreko) ? '見た目ほど大きくない?' : '';
+      let es = el.querySelector('.es'); if (!es) { es = document.createElement('span'); es.className = 'es'; el.appendChild(es); } es.textContent = st; es.style.display = st ? '' : 'none';
+      const ac = this.vs.acting && this.vs.acting.key === e.key; el.classList.toggle('act', !!ac); el.classList.toggle('zz', !!e.asleep);
     }
   }
   renderFeed() {
@@ -263,11 +275,24 @@ export class UI {
     const html = wait + gh.join('') + htmls.join('');
     const el = $('feed'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
+  odaiProgress(o, b) {
+    const c = o.def.cond, r = b.round || 0;
+    switch (c.kind) {
+      case 'within': return `あと ${Math.max(0, c.rounds - r)} ターン`;
+      case 'count': return `${o.n || 0} / ${c.min}`;
+      case 'forbid': return 'いまのところ OK';
+      case 'finish': return 'とどめを待つ';
+      case 'endState': return c.allAlive ? '全員生存で' : '終わるまで';
+      case 'only': return 'いまのところ OK';
+      case 'sequence': return '順番に';
+      default: return '…';
+    }
+  }
   renderCards() {
     const g = this.g, b = g.battle, out = [];
-    if (b) for (const o of b.odai) out.push(`<div class="card ${o.status === 'cleared' ? 'ok' : o.status === 'failed' ? 'ng' : ''}"><b class="num">★${o.star}</b><span>${esc(o.text)}</span><span class="st">${o.status === 'cleared' ? '◯' : o.status === 'failed' ? '×' : '…'}</span></div>`);
-    else if (g.fieldOdai) out.push(`<div class="card"><b class="num">★${g.fieldOdai.star}</b><span>${esc(g.fieldOdai.text)}</span><span class="st">${g.fieldOdai.left != null ? g.fieldOdai.left + '歩' : '…'}</span></div>`);
-    if (b && b.hintText) out.push(`<div class="card"><span>${esc(b.hintText)}</span></div>`);
+    if (b) for (const o of b.odai) out.push(`<div class="card ${o.status === 'cleared' ? 'ok' : o.status === 'failed' ? 'ng' : ''}"><b class="num">★${o.star}</b><span class="ct">${esc(o.text)}</span><span class="st">${o.status === 'cleared' ? '◯ 達成' : o.status === 'failed' ? '× 失敗' : esc(this.odaiProgress(o, b))}</span></div>`);
+    else if (g.fieldOdai) out.push(`<div class="card"><b class="num">★${g.fieldOdai.star}</b><span class="ct">${esc(g.fieldOdai.text)}</span><span class="st">${g.fieldOdai.left != null ? 'あと ' + g.fieldOdai.left + '歩' : '…'}</span></div>`);
+    if (b && b.hintText) out.push(`<div class="card hintc"><span class="ct">${esc(b.hintText)}</span></div>`);
     const h = out.join(''); if ($('cards').dataset.h !== h) { $('cards').innerHTML = h; $('cards').dataset.h = h; }
   }
   tapFeed(id, e) {
@@ -327,7 +352,7 @@ export class UI {
       <div class="acts"><button class="a" id="bA">調べる / 話す</button><button class="m" id="bM">メニュー</button></div>`;
       c.querySelectorAll('.pad button').forEach(b => {
         const d = b.dataset.d;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.hold = d; this.moveAt = 0; });
+        b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.hold = d; this.holdPtr = e.pointerId; this.moveAt = 0; });
         const up = () => { if (this.hold === d) this.hold = null; };
         b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
       });
@@ -337,7 +362,13 @@ export class UI {
   // ----- 戦闘 -----
   onBattleStart(b) {
     this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: b, showing: true }; this.cur = 0; this.menu = 'main'; this.pend = null;
-    this.clearToasts(); $('app').dataset.b = '1'; this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+    this.clearToasts(); this.releaseInput(); this.clearEnemyBars(); this.rd.reserve = 0; this.blogClear(); this.vlogN = null; $('app').dataset.b = '1'; this.battleTutorial(); this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+  }
+  // はじめての戦闘で 1 度だけ、短い操作説明
+  battleTutorial() {
+    const sv = this.g.save; if (!sv || sv.flags.tutBattle) return; sv.flags.tutBattle = true; const el = $('btut'); if (!el) return;
+    el.innerHTML = '<b>戦闘のしかた</b><p>下のボタンで行動を選ぶ。全員ぶん選ぶと、1 行ずつ戦いが進む(画面タップで早送り)。</p><p>コメント欄の <em>★お題</em> をタップで受けると、達成で同接アップ。</p><p><em>アピール</em> は同接をかせぐ(連発はげんてん)。<em>祈り銭技</em> は銭をつかう大技。</p><span>タップで閉じる</span>'; el.hidden = false;
+    el.onpointerdown = e => { e.stopPropagation(); el.hidden = true; }; clearTimeout(this.tutT); this.tutT = setTimeout(() => { el.hidden = true; }, 12000);
   }
   curAlly() { const b = this.g.battle; return b ? b.alive('ally').find(a => !b.inputs[a.id]) : null; }
   renderBattleCtl() {
@@ -367,7 +398,7 @@ export class UI {
     c.querySelectorAll('[data-c]').forEach(el => { el.onpointerdown = ev => { ev.preventDefault(); if (el.classList.contains('dis')) { this.snd.sfx('cancel'); return; } this.onCmd(el.dataset.c, a); }; });
   }
   onCmd(id, a) {
-    const g = this.g, b = g.battle; this.snd.sfx('accept');
+    const g = this.g, b = g.battle; this.snd.sfx('accept'); if ($('btut')) $('btut').hidden = true;
     const submit = act => { g.battleSubmit(a.id, act); this.menu = 'main'; this.pend = null; this.renderCtl(); };
     const needTarget = (act, side = 'enemy', rev = false) => { if (side === 'enemy' && b.alive('enemy').length === 1) return submit({ ...act, target: b.firstAlive() }); this.pend = { act, side, rev }; this.menu = 'target'; this.renderCtl(); };
     if (id === 'back') { this.menu = 'main'; this.pend = null; return this.renderCtl(); }
@@ -389,7 +420,7 @@ export class UI {
     this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
     const log = g.battleRun() || [];
     await this.playLog(log, b);
-    this.animating = false; $('bmsg').style.display = 'none';
+    this.animating = false;
     if (this.pendingEnd) {
       const end = this.pendingEnd; this.pendingEnd = null;
       const r = end.res; this.clearToasts();
@@ -399,28 +430,46 @@ export class UI {
     }
     this.menu = 'main'; this.renderDlg(); this.renderAll();
   }
+  // ----- 戦闘ログの帯(画面上部。1 行ずつ見せる。タップで早送り。直近 3 行は残す) -----
+  blogAdd(text, kind = '') {
+    const box = $('blog'); if (!box) return; const d = document.createElement('div'); d.className = 'bl ' + kind; d.textContent = text; box.appendChild(d);
+    while (box.children.length > 3) box.firstChild.remove();
+    [...box.children].forEach((c, i, a) => c.classList.toggle('old', i < a.length - 1));
+  }
+  blogClear() { const box = $('blog'); if (box) box.innerHTML = ''; }
+  // 1 行を見せる間。ふつう=そのまま、はやい=短く。ステージをタップすると今の待ちを飛ばす
+  beat(ms) { const k = this.settings.bspeed === 'fast' ? 0.4 : 1; return new Promise(res => { const t = setTimeout(done, ms * k); const self = this; function done() { clearTimeout(t); if (self._skip === done) self._skip = null; res(); } this._skip = done; }); }
+  nameOf(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); return e ? e.name : ''; }
   async playLog(log, b) {
-    const vs = this.vs, now = () => performance.now();
-    const pos = key => { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; };
-    const show = s => { const m = $('bmsg'); m.textContent = s; m.style.display = 'block'; };
+    const vs = this.vs, now = () => performance.now(), nm = k => this.nameOf(b, k);
+    const show = (s, kind) => this.blogAdd(s, kind);
+    vs.acting = null;
     for (const l of log) {
       switch (l.k) {
-        case 'act': show(l.s); if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: l.to || (b.enemies.find(e => e.alive) || {}).key, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await sleep(420); break;
-        case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await sleep(260); break;
-        case 'text': show(l.s); await sleep(520); break;
-        case 'miss': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); await sleep(260); break; }
-        case 'dmg': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 260; this.snd.sfx(l.crit ? 'crit' : 'hit'); if (l.weak) show('弱点!'); await sleep(300); break; }
-        case 'heal': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); await sleep(280); break; }
-        case 'down': vs.dying.set(l.who, now()); await sleep(380); break;
-        case 'gone': vs.dying.set(l.who, now()); await sleep(380); break;
-        case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show(l.s); await sleep(1100); break;
-        case 'donate': this.toast(`${l.name}さん ${l.amt.toLocaleString()}銭`); this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); await sleep(180); break;
-        case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); await sleep(900); break;
-        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`); this.flowBurst(); await sleep(400); break;
+        case 'act': { show(l.s, 'act'); vs.acting = { key: l.who, t0: now() }; const tgt = l.to || (b.enemies.find(e => e.alive) || {}).key; if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: tgt, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await this.beat(750); vs.acting = null; break; }
+        case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await this.beat(300); break;
+        case 'text': show(l.s, 'txt'); await this.beat(800); break;
+        case 'miss': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); show(`→ ${nm(l.to)}には 当たらなかった`, 'res'); await this.beat(550); break; }
+        case 'dmg': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 360; this.snd.sfx(l.crit ? 'crit' : 'hit'); show(`→ ${nm(l.to)}に ${l.amount} ダメージ${l.crit ? '(会心!)' : ''}${l.weak ? '(弱点!)' : ''}`, l.side === 'ally' ? 'res bad' : 'res'); await this.beat(650); break; }
+        case 'heal': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); show(`→ ${nm(l.to)}の HP が ${l.amount} 回復`, 'res good'); await this.beat(550); break; }
+        case 'down': case 'gone': vs.dying.set(l.who, now()); show(`→ ${nm(l.who) || '相手'}は 倒れた`, 'res'); await this.beat(550); break;
+        case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show('撮れ高! ' + l.s, 'good'); await this.beat(1100); break;
+        case 'donate': this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); show(`祈り銭 ${l.name}さん ${l.amt.toLocaleString()}銭`, 'coin'); this.sideLog(`${l.name}さん ${l.amt.toLocaleString()}銭`); await this.beat(350); break;
+        case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); show(`金の祈り! ${l.coins.toLocaleString()}銭`, 'coin'); await this.beat(900); break;
+        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`, 'act'); this.flowBurst(); await this.beat(500); break;
         default: break;
       }
+      this.flushVWhy();
     }
-    await sleep(120);
+    vs.acting = null; await this.beat(150);
+  }
+  flPos(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; }
+  // 同接の増減の理由(Live.log の増えた分)を短く出す
+  flushVWhy() {
+    const L = this.g.live; if (!L) return; const lg = L.log; if (this.vlogN == null || this.vlogLive !== L || lg.length < this.vlogN) { this.vlogN = lg.length; this.vlogLive = L; return; }
+    const names = { 'odai.clear': 'お題達成', 'odai.fail': 'お題失敗', repeat: '同じ技の繰り返し', troll: '荒らし放置', toreko: '撮れ高', win: '勝利', closewin: 'ギリギリ勝利', appeal: 'アピール', prayer: '祈り銭技', gold: '金の祈り', pinch: 'ピンチ', absorb: '吸いとり', flee: 'にげた', 'battle.start': '戦闘開始', skip: 'お題スキップ', okaeri: 'おかえり' };
+    for (let i = this.vlogN; i < lg.length; i++) { const [sg, why, dv] = lg[i]; const nmw = names[why]; if (!nmw || Math.abs(dv) < 0.5) continue; const t = `同接 ${dv > 0 ? '+' : ''}${Math.round(dv)}  ${nmw}`; this.vwhy = { t, at: performance.now() }; if (this.g.battle || this.vs.showing) this.blogAdd(t, 'v ' + (dv > 0 ? 'good' : 'bad')); }
+    this.vlogN = lg.length;
   }
   // ----- メニュー・画面 -----
   openMenu() {
@@ -440,11 +489,12 @@ export class UI {
     const g = this.g, s = g.screen, el = $('screen');
     if (!s) { el.hidden = true; el.innerHTML = ''; this.renderCtl(); return; }
     el.hidden = false;
-    const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">もどる</button>` : '';
+    const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">${esc(s.backLabel || 'もどる')}</button>` : '';
+    const note = this.screenNote && performance.now() - this.screenNote.at < 6000 ? `<div class="say note">${esc(this.screenNote.t)}</div>` : '';
     if (s.type === 'list' || s.type === 'plan' || s.type === 'break') {
       const rows = s.rows.map((r, i) => `<button class="sbtn ${r.ok === false ? 'dis' : ''}" data-i="${i}"><span>${esc(r.t)}${r.s ? `<br><small>${esc(r.s)}</small>` : ''}</span>${r.h != null ? `<span class="bar2"><i style="width:${r.h * 100}%"></i></span>` : ''}</button>`).join('');
-      el.innerHTML = `<h2>${esc(s.title)}</h2>${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
-      el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = s.rows[+b.dataset.i]; if (r.ok === false) return this.snd.sfx('cancel'); this.snd.sfx('accept'); r.cb && r.cb(); this.renderAll(); });
+      el.innerHTML = `<h2>${esc(s.title)}</h2>${note}${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
+      el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = s.rows[+b.dataset.i]; if (r.ok === false) return this.snd.sfx('cancel'); this.snd.sfx('accept'); this.screenNote = null; r.cb && r.cb(); this.renderAll(); });
       const bb = $('sBack'); if (bb) bb.onclick = () => { s.back(); this.renderAll(); };
     } else if (s.type === 'settle') this.renderSettle(s.res);
     else if (s.type === 'apology') this.renderApology(s.apo);
@@ -480,10 +530,11 @@ export class UI {
     const html = () => `<h2>設定</h2>
       <button class="sbtn" data-s="slow">コメントを ゆっくり<small>${st.speed === 'slow' ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" data-s="mute">音を ミュート<small>${st.mute ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" data-s="bspeed">戦闘の速さ<small>${st.bspeed === 'fast' ? 'はやい' : 'ふつう'}</small></button>
       <button class="sbtn" data-s="flow">流れるコメント<small>${FLOWNAME[st.flow || 'normal']}</small></button>
       <button class="sbtn" data-s="one">片手持ちの配置(十字キーを右へ)<small>${st.oneHand ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`;
-    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
+    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'bspeed') st.bspeed = st.bspeed === 'fast' ? 'normal' : 'fast'; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
     this.setCustom(html(), bind);
   }
   exportScreen() {

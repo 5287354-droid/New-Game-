@@ -123,10 +123,12 @@ export class Game {
     this.tel('streamStart', { key, V0: est.V0, Vmax: est.Vmax });
     if (key === 'hajimari:none') S.eventE04(this); else S.eventE15(this);
   }
-  closeMenu() {   // 配信を閉じる:締めのあいさつ → 精算
+  closeMenu(fromBreak = false) {   // 配信を閉じる:締めのあいさつ → 精算(休憩画面から来たときは「もう少し休む」で休憩画面に戻れる)
     const res = this.save.bossDown && this.live && this.live.key === 'uramori:boss' ? 'win' : 'close';
     const o = (id, t) => ({ t, cb: () => this.doSettle(id, res) });
-    this.ask('締めのあいさつを選んでください', [o('thanks', 'ありがとう、また見てね(次回の初期同接 +5%)'), o('preview', '次回予告をする(次の企画の旬度 +0.05)'), o('cut', '何も言わずに切る(名場面 +10)')], 'ピコ');
+    const ch = [o('thanks', 'ありがとう、また見てね(次回の初期同接 +5%)'), o('preview', '次回予告をする(次の企画の旬度 +0.05)'), o('cut', '何も言わずに切る(名場面 +10)')];
+    if (fromBreak && this._breakOpen) ch.push({ t: 'もう少し休む', cb: () => this._breakOpen() });
+    this.ask('締めのあいさつを選んでください', ch, 'ピコ');
   }
   doSettle(closing, result = 'close', legend = null) {
     const L0 = this.live; if (!L0) return;
@@ -463,10 +465,11 @@ export class Game {
         { t: '休憩する(HP/MP 全回復・ピコと雑談)', cb: () => { this.healAll(); this.bondUp('pico', 3); this.sfx('heal'); this.toast('絆 ピコ +3'); } },
         { t: 'セーブする', cb: () => { this.persist(1); this.toast('セーブした'); } },
         { t: '配信に戻る(おかえり +5%)', cb: () => this.resumeLive() },
-        { t: '今日はここまで(配信を閉じる)', cb: () => this.closeMenu() },
+        { t: '今日はここまで(配信を閉じる)', cb: () => { this.closeScreen(); this.closeMenu(true); } },
       ];
-      this.screen = { type: 'break', title: hut ? hut.name : '休憩中', rows, back: null }; this.emit('screen', this.screen);
+      this.screen = { type: 'break', title: hut ? hut.name : '休憩中', rows, back: () => this.resumeLive(), backLabel: 'もどる(配信に戻る)' }; this.emit('screen', this.screen);
     };
+    this._breakOpen = open;
     const sv = this.save;
     if (!restored && L0.key === 'hajimari:none' && !sv.flags.E12) {
       sv.flags.E12 = true;

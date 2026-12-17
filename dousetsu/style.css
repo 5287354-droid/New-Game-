@@ -46,7 +46,8 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 #cv { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 #spotc { position: absolute; right: 6px; top: 6px; background: #000; border: 1px solid #444; padding: 1px 6px; font-size: 14px; }
 #app[data-v="off"] #spotc { display: none; }
-#cards { position: absolute; z-index: 2; left: 6px; top: 6px; right: 70px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+#btop { position: absolute; z-index: 3; left: 6px; top: 6px; right: 70px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+#cards { display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
 .card { background: #000; border: 1px solid #555; border-left: 4px solid var(--tl); padding: 2px 6px; font-size: 12px; display: flex; gap: 6px; align-items: center; }
 .card .st { margin-left: auto; font-family: var(--num); font-size: 15px; } .card.ok { border-left-color: #55e08a; } .card.ng { border-left-color: var(--red); color: #ff8a8a; }
 #toasts { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; flex-direction: column; gap: 3px; align-items: center; pointer-events: none; z-index: 4; }
@@ -156,7 +157,7 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 @keyframes hush { 0% { opacity: 1 } 45% { opacity: 1 } 100% { opacity: 0 } }
 
 /* 戦闘: 撮れ高の札は隠す(お題の帯と重なるため)。敵の名前とHPの棒は絵の下 */
-#app[data-b="1"] #spotc { display: none; } #app[data-b="1"] #cards { right: 6px; }
+#app[data-b="1"] #spotc { display: none; } #app[data-b="1"] #btop { right: 6px; }
 #ebars { position: absolute; pointer-events: none; z-index: 1; }
 .eb { position: absolute; transform: translateX(-50%); width: 96px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
 .eb .en { font: 900 11px/1.1 var(--jp); color: #fff; text-align: center; white-space: nowrap; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; }
@@ -179,3 +180,17 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 #feed li.wait { color: #8a8a8a; font-size: 12px; justify-content: center; border-left-color: #222; }
 .clips canvas { width: 300px !important; height: 200px !important; }
 #dlg.wood.hasface { padding-left: 90px; min-height: 124px; } #dlg.wood #dtext { font-size: 15px; }
+
+/* 戦闘ログの帯(1 行ずつ。新しい行が明るい) */
+#blog { display: none; flex-direction: column; gap: 2px; } #app[data-b="1"] #blog { display: flex; min-height: 54px; justify-content: flex-start; }
+.bl { background: rgba(0,0,0,.82); border-left: 4px solid #f2eaf1; padding: 3px 8px; font: 900 14px/1.25 var(--jp); color: #fff; } .bl.old { opacity: .55; font-size: 12px; font-weight: 700; padding: 1px 8px; }
+.bl.act { border-left-color: var(--yel); } .bl.res { border-left-color: #71ddee; } .bl.res.bad { border-left-color: #e0394c; color: #ef9597; } .bl.res.good, .bl.good { border-left-color: #adbc3a; }
+.bl.v.good { border-left-color: #adbc3a; color: #adbc3a; } .bl.v.bad { border-left-color: #e0394c; color: #ef9597; } .bl.coin { border-left-color: var(--yel); color: var(--yel); }
+.card { font-size: 13px !important; } .card .ct { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .card .st { font-family: var(--jp) !important; font-size: 12px !important; font-weight: 900; color: var(--yel); white-space: nowrap; }
+.card.ok .st { color: #adbc3a; } .card.ng .st { color: #ef9597; } .card.hintc { border-left-color: #71ddee; }
+#btut { position: absolute; z-index: 7; left: 6px; right: 6px; top: 6px; background: #000; border: 2px solid var(--yel); padding: 6px 10px; font-size: 13px; line-height: 1.4; } #btut[hidden] { display: none; }
+#btut b { color: var(--yel); font-size: 15px; display: block; margin-bottom: 4px; } #btut p { margin: 2px 0; } #btut em { color: #adbc3a; font-style: normal; font-weight: 900; } #btut span { display: block; text-align: right; color: #8d977f; font-size: 12px; margin-top: 4px; }
+.eb .es { font: 700 10px/1.1 var(--jp); color: #f1c471; text-align: center; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; white-space: nowrap; }
+.eb.act .en { background: #f1c471; color: #141b1b; text-shadow: none; padding: 0 3px; }
+.say.note { border-left: 4px solid #adbc3a; color: #adbc3a; font-weight: 900; }
+#vdelta { font-size: 11px; }
