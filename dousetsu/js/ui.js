@@ -79,7 +79,7 @@ export class UI {
   toast(t) {
     const box = $('toasts'); if ([...box.children].some(c => c.dataset.t === t)) return;
     const k = toastKind(t); const d = document.createElement('div'); d.className = 'toast t-' + k.c; d.dataset.t = t;
-    d.innerHTML = `<b class="tg">${k.l}</b><span>${esc(t)}</span>`; box.appendChild(d); setTimeout(() => d.remove(), 3300);
+    d.innerHTML = `<b class="tg">${k.l}</b><span>${esc(k.c === 'pico' ? t.replace(/^ピコ「|」$/g, '') : t)}</span>`; if (k.c === 'coin') this.sideLog(t); box.appendChild(d); setTimeout(() => d.remove(), 3300);
     while (box.children.length > 3) box.firstChild.remove();
   }
   clearToasts() { $('toasts').innerHTML = ''; }
@@ -125,6 +125,7 @@ export class UI {
   loop(ts) {
     const dt = Math.min(0.1, (ts - this.lastT) / 1000); this.lastT = ts; const g = this.g;
     if (this.titleOn && g.mode === 'TITLE') this.titleTick(ts);
+    this.renderSide(ts);
     if (g.save) {
       // 十字キーの長押し
       let dir = null; for (const d of this.keys) dir = d; if (this.hold) dir = this.hold;
@@ -170,6 +171,20 @@ export class UI {
     this.renderHp();
     if (!L) this.pv = null;
     if (!L || $('app').dataset.v === 'off') { const b = sv.bond.pico || 0; const seg = Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(b / 10) ? 'on' : ''}"></i>`).join(''); $('bondBox').innerHTML = `絆 ピコ <span class="seg">${seg}</span><b class="num">${b}</b>`; }
+  }
+  // PC横長の左右パネル(配信ソフト風):左=同接グラフ、右=常連と祈り銭ログ
+  sideLog(t) { (this.coinLog = this.coinLog || []).push(t); if (this.coinLog.length > 8) this.coinLog.shift(); }
+  renderSide(ts) {
+    if (window.innerWidth < 900 || !$('sideL') || ts - (this.sideAt || 0) < 500) return; this.sideAt = ts;
+    const g = this.g, L = g.live, live = !!L && $('app').dataset.v === 'live';
+    const hs = this.vSeries = this.vSeries || []; if (live) { hs.push(Math.floor(L.V)); if (hs.length > 90) hs.shift(); } else if (hs.length) hs.length = 0;
+    const cv = $('sgraph'), x = cv.getContext('2d'), W = cv.width, H = cv.height; x.fillStyle = '#050505'; x.fillRect(0, 0, W, H);
+    const mx = Math.max(10, ...hs); x.strokeStyle = '#2a2a2a'; x.lineWidth = 1; for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(0, H * i / 4); x.lineTo(W, H * i / 4); x.stroke(); }
+    if (hs.length > 1) { x.strokeStyle = '#ff2d2d'; x.lineWidth = 2; x.beginPath(); hs.forEach((v, i) => { const px = W * i / 89, py = H - 4 - (H - 10) * v / mx; i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
+    $('sInfo').innerHTML = live ? `<div class="row"><span>同接</span><b>${Math.floor(L.V)}</b></div><div class="row"><span>最高</span><b>${Math.max(0, ...hs)}</b></div><div class="row"><span>熱量</span><b>${Math.floor(L.heat)}</b></div><div class="row"><span>経過</span><b>${L.clockText()}</b></div>` : '<div class="dim">配信オフ</div>';
+    const regs = g.save ? Object.keys(g.save.regulars || {}).filter(r => g.save.regulars[r].on) : [];
+    $('sRegs').innerHTML = !live ? '<div class="dim">配信オフ</div>' : regs.length ? regs.map(r => `<div class="rg"><i style="background:${REGULARS[r].color}"></i>${esc(REGULARS[r].name)}</div>`).join('') : '<div class="dim">まだ常連はいない</div>';
+    $('sCoin').innerHTML = (this.coinLog || []).slice().reverse().map(t => `<div class="cl">${esc(t)}</div>`).join('') || '<div class="dim">まだ祈り銭はない</div>';
   }
   popEl(el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   popV(d) {

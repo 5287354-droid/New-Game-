@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<aside id="sideL" class="side"><h3>配信ステータス</h3><canvas id="sgraph" width="240" height="120"></canvas><div id="sInfo"></div></aside>
 <div id="app" data-v="off">
   <header id="hud">
     <div id="liveBox"><span class="lamp"></span><b>LIVE</b><span id="clock" class="num">00:00:00</span></div>
@@ -33,6 +34,7 @@
   <div id="screen" hidden></div>
   <div id="cut"></div>
 </div>
+<aside id="sideR" class="side"><h3>常連</h3><div id="sRegs"></div><h3>祈り銭ログ</h3><div id="sCoin"></div></aside>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -115,13 +115,13 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 .sbtn small { color: #aaa; font-size: 11px; font-weight: 700; font-family: var(--num); }
 .bar2 { height: 8px; background: #2a2a2a; width: 110px; flex: none; } .bar2 i { display: block; height: 100%; background: var(--tl); }
 .title2 { display: flex; flex-direction: column; gap: 8px; min-height: 100%; text-align: center; }
-.stby { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 30dvh; margin: 0 auto; border: 2px solid #fff; background: #000; overflow: hidden; }
+.stby { position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 44dvh; min-height: 200px; margin: 0 auto; border: 2px solid #fff; background: #000; overflow: hidden; }
 .stby canvas { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
 .stop { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; padding: 4px; } .sbot { position: absolute; left: 0; right: 0; bottom: 0; background: #000; display: flex; justify-content: center; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 12px; border-top: 2px solid var(--red); } .sbot b { font-size: 22px; line-height: 1; color: var(--red); }
 .stop .chip, .stop .wait { background: #000; padding: 1px 7px; font-size: 12px; display: flex; align-items: center; gap: 5px; } .stop .chip { color: #fff; border-left: 4px solid var(--red); } .stop .wait b { font-size: 18px; line-height: 1; display: inline-block; }
 .stop .wait b.pop { animation: vup .32s steps(4); }
 .title2 h1 { margin: 2px 0 0; font-size: 46px; letter-spacing: .12em; line-height: 1.1; } .title2 p { color: var(--red); letter-spacing: .1em; margin: 0 0 4px; font-size: 13px; }
-.tchat { list-style: none; margin: 0; padding: 0; height: 78px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; background: #050505; border: 1px solid #222; text-align: left; }
+.tchat { list-style: none; margin: 0; padding: 0; flex: 0 1 130px; min-height: 104px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; background: #050505; border: 1px solid #222; text-align: left; }
 .tchat li { height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; border-left: 3px solid #333; animation: tin .14s steps(3) both; } .tchat .nm { color: #9a9a9a; font-size: 11px; } .tchat .tx { color: #ddd; } .tchat li.reg { border-left-color: #9fd3c7; background: #0d0d0d; } .tchat li.reg .nm { color: #fff; }
 .sbtn.go { background: var(--red); border-color: var(--red); color: #fff; font-size: 18px; padding: 14px 12px; } .sbtn.go small { color: #fff; font-size: 13px; }
 .two { display: flex; gap: 6px; } .two .sbtn { font-size: 11px; padding: 8px; justify-content: center; text-align: center; color: #bbb; } .title2 .keys { margin-top: auto; font-size: 10px; text-align: left; }
@@ -136,6 +136,16 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 .apo .tm { height: 5px; background: var(--red); transition: width linear; }
 .say { background: #111; border: 1px solid #333; padding: 6px 10px; font-size: 13px; min-height: 36px; }
 @media (min-width: 700px) { #app { max-width: 480px; } }
+.side { display: none; }
+@media (min-width: 900px) {
+  body { align-items: stretch; gap: 14px; background: #060606; }
+  .side { display: flex; flex-direction: column; gap: 8px; width: 250px; padding: 16px 0; flex: none; align-self: center; max-height: 100dvh; overflow: hidden; }
+  .side h3 { margin: 0; font-size: 13px; border-left: 5px solid var(--tl); padding-left: 8px; letter-spacing: .08em; }
+  #sgraph { width: 100%; height: 120px; border: 1px solid #333; }
+  #sInfo .row b { font-size: 20px; }
+  .rg { display: flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid #1c1c1c; } .rg i { width: 9px; height: 9px; display: block; }
+  .cl { font-size: 12px; color: var(--yel); padding: 3px 6px; border-left: 3px solid var(--yel); background: #100d00; margin-bottom: 3px; }
+}
 
 #cut { position: absolute; left: 0; right: 0; top: 34%; z-index: 40; display: none; pointer-events: none; text-align: center; background: #000; border-top: 3px solid var(--red); border-bottom: 3px solid var(--red); padding: 8px 0; }
 #cut b { display: block; font-family: var(--num); font-size: 34px; letter-spacing: .14em; line-height: 1; color: var(--red); } #cut small { display: block; font-size: 12px; margin-top: 4px; color: #fff; }

@@ -76,10 +76,15 @@ export class Feed {
     });
     let kind = this.rng.weighted(kinds, k => W[k]);
     if (kind === 'regular') return this.spawnRegular(ctx);
-    const t = this.pickTemplate(kind, ctx); if (!t) return null;
+    let t = this.pickTemplate(kind, ctx); if (!t) return null;
+    // 画面にある/直近6件と同じ文は出さない(3回までえらびなおし、だめなら今回は見送り)
+    const dup = tt => { const x = this.fill(tt.t, ctx); return this.items.some(i => i.text === x) || (this.lastTexts || []).includes(x); };
+    for (let k = 0; k < 3 && t && dup(t); k++) t = this.pickTemplate(kind, ctx);
+    if (!t || dup(t)) return null;
     this.recent.push(t); if (this.recent.length > 40) this.recent.shift();
     const v = this.viewer(t.p, ctx);
     const text = this.fill(t.t, ctx);
+    (this.lastTexts = this.lastTexts || []).push(text); if (this.lastTexts.length > 6) this.lastTexts.shift();
     const it = { id: this.nextId++, kind, name: v.name, pers: t.p, color: null, text, shown: text, born: this.t, life: P.life.normal, hold: false, act: t.act || null };
     if (kind === 'neta') { it.shown = '■'.repeat(Math.min(text.length, 14)); it.spoiler = true; }
     if (kind === 'shiji') it.act = t.act || 'attack';
