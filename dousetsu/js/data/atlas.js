@@ -1,0 +1,44 @@
+// 素材の切り出し表:名前 → [シート, x, y, w, h](すべて 16px マス単位)
+export const BASE = 'assets/na/';
+export const SHEETS = {
+  floor: 'Backgrounds/Tilesets/TilesetFloor.png',
+  water: 'Backgrounds/Tilesets/TilesetWater.png',
+  nature: 'Backgrounds/Tilesets/TilesetNature.png',
+  house: 'Backgrounds/Tilesets/TilesetHouse.png',
+  element: 'Backgrounds/Tilesets/TilesetElement.png',
+  ifloor: 'Backgrounds/Tilesets/Interior/TilesetInteriorFloor.png',
+  camp: 'Backgrounds/Tilesets/tileset_camp.png',
+  bed: 'Backgrounds/Tilesets/tileset_bed.png',
+  wtop: 'Backgrounds/Animated/Waterfall/TopSheet16x16.png',
+  wmid: 'Backgrounds/Animated/Waterfall/MiddleSheet16x16.png',
+  wbot: 'Backgrounds/Animated/Waterfall/BottomSheet16x16.png',
+};
+export const ATLAS = {
+  // 木・草・岩
+  tree: ['nature', 0, 0, 2, 2], pine: ['nature', 2, 0, 2, 2], dead: ['nature', 4, 0, 2, 2], bigtree: ['nature', 4, 2, 4, 3], bigpine: ['nature', 0, 2, 4, 3],
+  bush1: ['nature', 0, 10, 1, 1], bush2: ['nature', 1, 10, 1, 1], bush3: ['nature', 2, 10, 1, 1], bush4: ['nature', 3, 10, 1, 1],
+  tuft1: ['nature', 4, 10, 1, 1], tuft2: ['nature', 5, 10, 1, 1], fern1: ['nature', 4, 11, 1, 1], fern2: ['nature', 5, 11, 1, 1],
+  flowerY: ['nature', 0, 11, 1, 1], flowerY2: ['nature', 1, 11, 1, 1], flowerR: ['nature', 3, 11, 1, 1], flowerW: ['nature', 6, 11, 1, 1],
+  stump: ['nature', 0, 8, 2, 2], rockG: ['nature', 16, 8, 2, 2], rockGbig: ['nature', 16, 5, 4, 3], rockB: ['nature', 13, 8, 2, 2], rockBbig: ['nature', 12, 5, 4, 3],
+  // 建物
+  houseA: ['house', 0, 0, 4, 3], houseB: ['house', 4, 0, 4, 3], houseC: ['house', 8, 0, 4, 3], houseR: ['house', 12, 0, 4, 3], shopH: ['house', 16, 0, 3, 3], innH: ['house', 19, 0, 4, 3],
+  tower: ['house', 16, 3, 3, 8], statue: ['house', 3, 15, 2, 2], statueFrog: ['house', 3, 17, 2, 2], pillar: ['house', 0, 15, 1, 3], pillarG: ['house', 0, 19, 1, 3],
+  // 小物(element)
+  sign: ['element', 8, 0, 1, 1], pot: ['element', 4, 0, 1, 1], pot2: ['element', 1, 0, 1, 1], tansu: ['element', 1, 7, 1, 2], tansu2: ['element', 2, 7, 1, 2],
+  well: ['element', 6, 1, 1, 1], shelf: ['element', 3, 7, 1, 2], shelf2: ['element', 4, 7, 1, 2], desk: ['element', 2, 10, 3, 1], table: ['element', 5, 9, 1, 1], chairL: ['element', 0, 9, 1, 1],
+  bell: ['element', 13, 0, 1, 1], barrel: ['element', 2, 1, 1, 1], sack: ['element', 3, 0, 1, 1],
+  bed: ['bed', 0, 3, 2, 3], bedB: ['bed', 7, 3, 2, 3],
+  // キャンプ
+  tent: ['camp', 4, 0, 3, 3], campfire: ['camp', 10, 3, 2, 2], chest: ['camp', 4, 8, 1, 1], chest2: ['camp', 5, 8, 1, 1], logs: ['camp', 0, 0, 3, 1],
+};
+export const DOORCOL = { innH: 2 };
+export const TILE = {
+  grass: ['floor', 0, 12], grass2: ['floor', 1, 12], grass3: ['floor', 2, 12], grass4: ['floor', 3, 12], grass5: ['floor', 4, 12],
+  dirt: ['floor', 1, 8], plank: ['water', 5, 13], plank2: ['water', 6, 13],
+  iwood: ['ifloor', 12, 1], iwall: ['ifloor', 12, 12], imat: ['floor', 1, 4],
+};
+// 自動つなぎ(オートタイル)の配置:3x3 の外ぶち、細い道、点、内側の角
+export const AUTO = {
+  path: { sheet: 'floor', b3: [0, 7], v: [3, 7], h: [0, 10], dot: [3, 10], inner: [4, 7], fill: [1, 8] },
+  water: { sheet: 'water', b3: [0, 6], v: [3, 6], h: [0, 9], dot: [3, 9], inner: [4, 6], fill: [1, 7] },
+};

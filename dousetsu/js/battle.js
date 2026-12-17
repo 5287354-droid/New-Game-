@@ -1,0 +1,588 @@
+// 戦闘(§3):DOM を知らないコマンドバトル。UI は submit() と resolveRound() を呼ぶだけ。
+import { P, ENEMIES, ITEMS, SKILLS, REGULARS, statsAt, levelFor, skillsOf } from './params.js';
+import { OdaiInst, judge, rewardOf, odaiById, pickOdai, starOf } from './odai.js';
+import { mvOf } from './live.js';
+
+const ELEM_NAME = { fire: '火', ice: '氷', thunder: '雷', wind: '風', light: '光', dark: '闇', phys: '物理' };
+export const elemName = e => ELEM_NAME[e] || e;
+
+export function makeAlly(id, save) {
+  const p = save.party.find(x => x.id === id);
+  const L = levelFor(save.sub), s = statsAt(id, L);
+  const names = { yu: save.name || 'ユウ', pico: 'ピコ' };
+  const b = { id, name: names[id], side: 'ally', maxHp: s.hp, maxMp: s.mp, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: s.ei, lv: L };
+  b.hp = p && p.hp != null ? Math.min(p.hp, s.hp) : s.hp; b.mp = p && p.mp != null ? Math.min(p.mp, s.mp) : s.mp;
+  Object.assign(b, { alive: b.hp > 0, st: {}, buffs: [], last: [] });
+  b.skills = skillsOf(id, L);
+  return b;
+}
+export function makeEnemy(eid, idx) {
+  const d = ENEMIES[eid];
+  return { id: eid, key: eid + idx, idx, name: d.name, side: 'enemy', maxHp: d.hp, hp: d.hp, mp: 0, atk: d.atk, mag: d.mag, def: d.def, spd: d.spd, weak: d.weak, alive: true, st: {}, buffs: [], boss: !!d.boss,
+    asleep: !!d.asleep, idle: 0, followed: 0, unblocked: 0, shown: false, data: d };
+}
+
+export class Battle {
+  constructor({ save, live, feed, rng, enemies, boss = false, onSpot = null }) {
+    this.save = save; this.live = live; this.feed = feed; this.rng = rng; this.boss = boss;
+    this.allies = save.party.filter(p => p.on).map(p => makeAlly(p.id, save));
+    this.enemies = enemies.map((e, i) => makeEnemy(e, i));
+    this.round = 0; this.phase = 'input'; this.result = null; this.inputs = {}; this.lastInputs = {};
+    this.odai = []; this.odaiAccepted = 0; this.odaiAll = []; this.skipRun = 0; this.spoiled = false; this.spoilClip = false;
+    this.evlog = []; this.log = []; this.tagT = new Map(); this.t0 = feed.t;
+    this.prayerUsed = false; this.goldUsed = false; this.pinched = false; this.appealCount = 0; this.blocksThis = 0; this.heatAtStart = live.heat;
+    this.absorbed = 0; this.cry = 0; this.bossStream = false; this.torekoDone = new Set(); this.kills = 0; this.nanashiHint = false; this.hahaUsed = false;
+    this.comboRound = 0; this.followAct = null; this.followMul = 1; this.shown = []; this.unfollowedShiji = 0; this.reactions = [];
+    this.stats = { candidates: 0, accepted: 0, cleared: 0, failed: 0, acceptDelays: [], startReal: Date.now(), taps: 0 };
+    this.firstTarget = new Set(); this.hintText = null; this.donors = {};
+    this.heat0 = live.heat; this.ended = false; this.simul = 0;
+  }
+  tags(extra = []) {
+    const s = new Set(['battle', ...extra]);
+    for (const [k, exp] of this.tagT) if (exp > this.feed.t) s.add(k); else this.tagT.delete(k);
+    return s;
+  }
+  tag(k, sec = 8) { this.tagT.set(k, this.feed.t + sec); }
+  alive(side) { return (side === 'ally' ? this.allies : this.enemies).filter(x => x.alive); }
+  start() {
+    const L = this.live; L.gainU(P.battleStart, 0, { why: 'battle.start' });
+    L.boredom = 0; this.feed.startBattle(); this.tag('battle.start', 10);
+    if (this.boss) { this.tag('boss', 999); this.feed.bossStream = false; }
+    for (const e of this.enemies) { this.tag('enemy:' + e.id, 999); for (const w of Object.keys(e.weak)) this.tag('enemy.weak:' + w, 999); }
+    if (this.boss) this.say('boss');
+  }
+  say(tag) { /* 戦闘のきっかけのコメントはフィード側のタグで拾う */ void tag; }
+  mvA() { return mvOf(this.live.V); }
+  buffMul(b, stat) { let m = 1; for (const x of b.buffs) if (x.stat === stat || x.stat === 'all') m *= x.mul; return m; }
+  commentBuff() {
+    // 応援コメント1つごとに攻魔 +2%(最大+10%)、指示を無視して流れたら次のラウンド -5%
+    const n = this.feed.items.filter(i => i.kind === 'ouen' || (i.kind === 'regular' && i.regId === 'mayoi')).reduce((a, i) => a + (i.regId === 'mayoi' ? 2 : 1), 0);
+    return 1 + Math.min(0.10, n * 0.02);
+  }
+  trollCount() { return this.feed.items.filter(i => i.kind === 'arashi').length; }
+
+  // ---- 入力 ----
+  needInput() { return this.alive('ally').filter(a => !this.inputs[a.id]); }
+  submit(id, act) { if (this.phase !== 'input') return false; this.inputs[id] = act; return true; }
+  ready() { return this.alive('ally').every(a => this.inputs[a.id]); }
+  repeat() { for (const a of this.alive('ally')) { if (!this.inputs[a.id] && this.lastInputs[a.id]) { const l = { ...this.lastInputs[a.id] }; if (l.target != null && l.cmd === 'attack' && !this.enemies[l.target]?.alive) l.target = this.firstAlive(); this.inputs[a.id] = l; } } }
+  firstAlive() { const e = this.enemies.find(x => x.alive); return e ? e.idx : 0; }
+  canSkill(a, sk) { const d = SKILLS[sk]; return a.mp >= d.mp; }
+
+  // ---- イベント → お題 ----
+  emit(e) {
+    this.evlog.push(e);
+    for (const o of this.odai) { const r = judge(o, e, this); if (r) this.onOdaiResolved(o, r); }
+  }
+  acceptOdai(item) {
+    if (this.odai.length >= P.odaiMax || this.odaiAccepted >= P.odaiPerBattle) return null;
+    const od = item.odai, def = od.def;
+    const inst = new OdaiInst(def, od.star, od.text, { regular: od.regular, born: this.feed.t });
+    inst.reward = od.reward; inst.__bored = od.bored || 0; this.odai.push(inst); this.odaiAll.push(inst); this.odaiAccepted++; this.stats.accepted++;
+    this.stats.acceptDelays.push(+(this.feed.t - item.born).toFixed(2));
+    this.save.boredom[def.cat] = Math.min(1, (this.save.boredom[def.cat] || 0) + P.boredomAdd);
+    this.live.addHeat(5); this.skipRun = 0; this.live.boredom = 0; this.tag('odai.accept', 8);
+    this.feed.remove(item.id, 'accept');
+    return inst;
+  }
+  makeOdai(ctxBase) {
+    const bored = this.save.boredom;
+    const used = [...this.odai.map(o => o.id), ...this.feed.items.filter(i => i.kind === 'odai').map(i => i.odai.def.id)];
+    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: 1, exclude: used };
+    const def = pickOdai(this.rng, ctx, bored, 'battle'); if (!def) return null;
+    // 同じ cat は同時に出さない
+    const star = starOf(def, this.boss);
+    const text = this.rng.pick(def.text);
+    const rw = rewardOf(def, star, { live: this.live, bored: bored[def.cat] || 0, regular: false, ei: this.allies[0] ? this.allies[0].ei : 10 });
+    this.stats.candidates++;
+    return { def, star, text, reward: rw, bored: bored[def.cat] || 0 };
+  }
+  partyElems() { const out = []; for (const a of this.allies) for (const s of a.skills) { const e = SKILLS[s].elem; if (e && !out.includes(e)) out.push(e); } return out; }
+  onOdaiResolved(o, r) {
+    const L = this.live, bored = o.__bored ?? (this.save.boredom[o.cat] - P.boredomAdd);
+    if (r === 'cleared') {
+      const rw = rewardOf(o.def, o.star, { live: L, bored: Math.max(0, bored), regular: o.regular, spoil: this.spoiled, ei: this.allies[0].ei });
+      L.gainU(0, rw.dV, { why: 'odai.clear', ignoreCap: false });
+      L.coinsIn += rw.coins; L.addHeat(rw.heat); L.boredom = 0; L.odaiDone++; L.odaiFailStreak = 0; this.stats.cleared++; o.got = rw;
+      this.tag('odai.clear', 8);
+      if (o.star >= 3) L.addClip('odai' + o.star, 10 * o.star * (this.spoiled ? 0.5 : 1), this.frame('odai'));
+      this.reactions.push({ k: 'odai.clear', o });
+    } else if (r === 'failed') {
+      L.lose(P.odaiFailV * o.star, 'odai.fail'); L.addHeat(-10); L.odaiFail++; L.odaiFailStreak++; this.stats.failed++;
+      if (L.odaiFailStreak >= 3) { this.save.flame = Math.min(100, this.save.flame + 5); L.odaiFailStreak = 0; this.reactions.push({ k: 'flame', d: 5 }); }
+      this.tag('odai.fail', 8); this.reactions.push({ k: 'odai.fail', o });
+    }
+  }
+  frame(kind) {
+    const lines = this.feed.items.slice(-3).map(i => (i.name ? i.name + ': ' : '') + (i.spoiler ? '■■■' : i.text));
+    return { kind, enemies: this.enemies.map(e => e.id), boss: this.boss, lines, V: Math.floor(this.live.V) };
+  }
+  // ---- コメントのタップ ----
+  tap(id) {
+    const it = this.feed.get(id); if (!it) return null; this.stats.taps++;
+    switch (it.kind) {
+      case 'odai': { const inst = this.acceptOdai(it); return inst ? { k: 'odai', inst } : { k: 'odai.full' }; }
+      case 'ouen': { this.readCount = this.readCount || {}; const r = this.readCount[this.round] || 0; if (r >= 2) return { k: 'none' }; this.readCount[this.round] = r + 1; this.live.addHeat(3); this.feed.remove(id, 'read'); return { k: 'read' }; }
+      case 'shiji': {
+        this.feed.remove(id, 'follow'); this.unfollowedShiji = 0;
+        if (it.owner !== 'shiji') { this.followAct = it.act; this.followMul = 1.15; }
+        if (it.owner === 'shiji') { const gob = this.enemies.find(e => e.id === 'shiji' && e.alive); if (gob) gob.followed++; }
+        return { k: 'follow', act: it.act };
+      }
+      case 'arashi': {
+        this.feed.remove(id, 'block'); this.live.blocks++;
+        let r = { k: 'block' };
+        if (this.live.blocks > P.blockFree) { this.save.rep = Math.max(-100, this.save.rep - P.blockCostR); this.save.flame = Math.min(100, this.save.flame + P.blockCostB); r = { k: 'block.cost' }; }
+        return r;
+      }
+      case 'neta': {
+        if (it.used) return { k: 'none' };
+        this.spoiled = true; this.live.addHeat(-10); this.feed.remove(id, 'view');
+        const e = this.alive('enemy')[0]; const d = e ? e.data : ENEMIES.mugon;
+        const wk = e ? Object.keys(e.weak).map(elemName).join('・') || 'なし' : '?';
+        this.hintText = `${e ? e.name : '敵'}  弱点: ${wk}  撮れ高: ${d.hint}`;
+        return { k: 'spoil', text: this.hintText };
+      }
+      case 'regular': return this.tapRegular(it);
+      default: return { k: 'none' };
+    }
+  }
+  tapRegular(it) {
+    const id = it.regId;
+    if (id === 'nanashi') {
+      if (this.nanashiHint) return { k: 'none' };
+      if (it.hint || this.live.kessoku) {
+        this.nanashiHint = true; this.feed.remove(it.id, 'hint');
+        const e = this.alive('enemy')[0];
+        const wk = e ? Object.keys(e.weak).map(elemName).join('・') : '';
+        this.hintText = e ? `${e.name}は ${wk || 'なし'} が弱点らしい。${e.data.hint}` : null;
+        return { k: 'hint', text: this.hintText };
+      }
+      return { k: 'none' };
+    }
+    if (id === 'haha') {
+      if (this.hahaUsed) return { k: 'none' }; this.hahaUsed = true;
+      for (const a of this.alive('ally')) a.hp = Math.min(a.maxHp, a.hp + Math.floor(a.maxHp * 0.05));
+      this.feed.remove(it.id, 'read'); return { k: 'haha' };
+    }
+    if (id === 'migihidari') { this.followAct = it.act || 'attack'; this.followMul = 1.25; this.feed.remove(it.id, 'follow'); return { k: 'follow', act: this.followAct }; }
+    return { k: 'none' };
+  }
+  onFeedGone(it, why) {
+    if (why !== 'expire') return;
+    if (it.kind === 'odai') { this.skipRun++; if (this.skipRun >= 3) this.live.lose(P.odaiSkipV, 'skip'); }
+    if (it.kind === 'shiji' && it.owner !== 'shiji') this.unfollowedShiji++;
+    if (it.kind === 'arashi' && it.owner === 'arashi') { const b = this.enemies.find(e => e.id === 'arashi' && e.alive); if (b) b.unblocked++; }
+  }
+
+  // ---- ダメージ ----
+  hitChance(a, d) { return Math.max(0.75, Math.min(0.99, 0.95 + (a.spd - d.spd) / 400)); }
+  calc(att, def, { pw, kind, elem = 'phys' }) {
+    const A = kind === 'mag' ? att.mag * this.buffMul(att, 'mag') : att.atk * this.buffMul(att, 'atk');
+    const raw = A * pw / 100;
+    return { raw, A };
+  }
+  damage(att, tgt, { pw, kind, elem = 'phys', forceCrit = null, noCrit = false }) {
+    const ally = att.side === 'ally';
+    let crit = false;
+    if (!noCrit) { const cp = Math.min(P.critMax, P.critBase + (att.ei || 0) / P.critEiDiv); crit = forceCrit != null ? forceCrit : this.rng.next() < (ally ? cp : 0.04); }
+    const defv = tgt.def * (tgt.side === 'ally' ? this.buffMul(tgt, 'def') : 1) * (crit ? 0.5 : 1);
+    const { raw } = this.calc(att, tgt, { pw, kind });
+    let base = kind === 'mag' ? raw - defv / 4 : raw - defv / 2;
+    base = Math.max(base, raw * 0.15);
+    let mul = 1;
+    let weak = false;
+    if (ally) { mul *= this.mvA() * (1 + this.live.heat / P.heatDiv); }
+    const em = tgt.weak && tgt.weak[elem]; if (em) { mul *= em; weak = em > 1; }
+    if (tgt.data && tgt.data.physMul && kind === 'phys') mul *= tgt.data.physMul;
+    if (crit) mul *= P.critMul;
+    let mb = ally ? this.commentBuff() * this.buffMul(att, 'dmg') : this.buffMul(att, 'dmg');
+    if (ally && this.followAct) mb *= 1;           // 指示の ×1.15 は行動側で掛ける
+    if (!ally && tgt.st.appealed) mul *= P.appealWeak;
+    if (!ally && tgt.st.guard) mul *= P.guardMul;
+    mb = Math.max(0.5, Math.min(2.0, mb)); mul *= mb;
+    if (!ally && att.data && att.data.boss && this.absorbed) mul *= 1 + 0.03 * Math.floor(this.absorbed / 10);
+    if (ally && att.st.charge) { mul *= 2; att.st.charge = false; }
+    const dmg = Math.max(1, Math.floor(base * mul * (0.9 + 0.2 * this.rng.next())));
+    return { dmg, crit, weak };
+  }
+
+  // ---- ラウンド解決 ----
+  resolveRound() {
+    if (this.phase !== 'input') return [];
+    this.round++; this.log = []; this.phase = 'run';
+    const L = this.live;
+    const alliesAt = this.alive('ally');
+    for (const a of this.allies) { a.st.guard = false; a.st.appealed = false; }
+    for (const e of this.enemies) { e.st.guard = false; e.dmgThisRound = 0; }
+    if (this.unfollowedShiji > 0) { this.unfollowedShiji = 0; for (const a of alliesAt) a.buffs.push({ stat: 'atk', mul: 0.95, r: 1 }, { stat: 'mag', mul: 0.95, r: 1 }); }
+    // 行動表
+    const acts = [];
+    for (const a of alliesAt) acts.push({ who: a, act: this.inputs[a.id] || { cmd: 'guard' }, p: a.spd * (0.9 + 0.2 * this.rng.next()) + 1000 * 0 });
+    for (const e of this.alive('enemy')) acts.push({ who: e, act: this.enemyAct(e), p: e.spd * (0.9 + 0.2 * this.rng.next()) - 0.001 });
+    acts.sort((x, y) => (y.act.first ? 1000 : 0) + y.p - ((x.act.first ? 1000 : 0) + x.p));
+    this.roundStartHP = Object.fromEntries(alliesAt.map(a => [a.id, a.hp]));
+    // 同じ行動の連続(#11)
+    for (const a of alliesAt) { const ia = this.inputs[a.id]; if (ia) { a.last.push(ia.cmd + ':' + (ia.skill || '')); if (a.last.length > 3) a.last.shift(); } }
+    for (const x of acts) {
+      if (!x.who.alive || this.phase === 'done') continue;
+      if (this.alive('ally').length === 0 || this.alive('enemy').length === 0) break;
+      if (x.who.side === 'ally') this.allyAct(x.who, x.act); else this.enemyDo(x.who, x.act);
+    }
+    for (const a of alliesAt) if (this.inputs[a.id]) this.lastInputs[a.id] = this.inputs[a.id];
+    this.inputs = {};
+    // 勝敗
+    if (this.alive('enemy').length === 0) return this.finish('win');
+    if (this.alive('ally').length === 0) return this.finish('lose');
+    if (this.result === 'flee') return this.log;
+    this.roundEnd();
+    if (this.alive('enemy').length === 0) return this.finish('win');
+    this.phase = 'input';
+    return this.log;
+  }
+  roundEnd() {
+    const L = this.live;
+    // 敵ごとのラウンド末
+    for (const e of this.alive('enemy')) {
+      if (e.id === 'mugon') { e.idle = e.dmgThisRound > 0 ? 0 : e.idle + 1; if (e.idle >= 3 && !e.split) { e.split = true; this.toreko(e, '99匹に分裂した!', 40); } }
+      if (e.id === 'tensai' && e.stolen) { e.stolenR--; if (e.stolenR <= 0) { this.log.push({ k: 'text', s: `${e.name}は 名場面をくわえて逃げた…` }); L.score = Math.max(0, L.score - e.stolen.score); e.alive = false; e.stolen = null; this.log.push({ k: 'gone', who: e.key }); } }
+    }
+    // 弾幕(熱量 80 以上)
+    if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
+      const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
+      let dm = Math.floor(d.len * (1 + Math.log10(L.V + 1)));
+      for (const e of this.alive('enemy')) { let x = dm; if (e.boss) x = Math.min(x, Math.floor(e.maxHp * 0.03)); this.hurt(e, x, { silent: true, from: 'danmaku' }); }
+      this.log.push({ k: 'danmaku', text: d.text, dmg: dm });
+    }
+    // 祈り銭
+    if (this.rng.next() < 0.03 + L.heat / 300) this.donate();
+    // 金の祈り
+    if (L.heat >= P.goldAt && !this.goldUsed) {
+      this.goldUsed = true; const w = Math.ceil(Math.log10(L.V + 1)); const c = 100 * w * w;
+      L.coinsIn += c; L.gainU(P.goldV, 0, { why: 'gold' }); L.heat = P.goldBack; L.addClip('gold', 25, this.frame('gold'));
+      this.log.push({ k: 'gold', coins: c }); this.tag('heat.high', 8);
+    }
+    // 同接のいろいろ
+    for (const a of this.alive('ally')) { if (a.last.length >= 3 && a.last.every(x => x === a.last[0])) { L.lose(P.repeatLoss, 'repeat'); L.addHeat(-5); this.tag('act.repeat', 8); a.last = []; break; } }
+    if (this.trollCount() >= 3) L.lose(P.trollIdle, 'troll');
+    if (L.heat >= 50) L.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L.heat < 20) L.lose(P.pullHeat, 'pull');
+    L.addHeat(-(L.kessoku ? P.heatNaturalK : P.heatNatural));
+    if (L.heat >= 80) this.tag('heat.high', 6); if (L.heat < 20) this.tag('heat.low', 8);
+    // 状態の寿命
+    for (const b of [...this.allies, ...this.enemies]) { b.buffs.forEach(x => x.r--); b.buffs = b.buffs.filter(x => x.r > 0); if (b.st.confuse) b.st.confuse--; }
+    if (this.cry > 0) this.cry--;
+    this.emit({ type: 'roundEnd', n: this.round });
+    L.advance(8);
+    for (const e of this.alive('enemy')) if (e.shown) { /* noop */ }
+    this.appealThisRound = 0;
+  }
+  donate() {
+    const L = this.live, w = Math.log10(L.V + 1);
+    const odaijin = this.save.regulars.odaijin && this.save.regulars.odaijin.on;
+    const amt = this.rng.weighted(P.coinTable, r => (r[1] + r[2] * w) * (odaijin && r[0] >= 1000 ? 2 : 1))[0];
+    L.coinsIn += amt;
+    let name = this.feed.pool.length ? this.rng.pick(this.feed.pool).name : '名無しの村人';
+    if (odaijin && amt >= 1000) name = 'おだいじん'; else if (amt >= 300 && this.rng.next() < 0.4) name = '名無しの村人';
+    L.donors = L.donors || {}; L.donors[name] = (L.donors[name] || 0) + amt; L.lastDonor = name;
+    this.log.push({ k: 'donate', amt, name });
+    return amt;
+  }
+  topDonor() { const d = this.live.donors || {}; const ks = Object.keys(d); if (!ks.length) return '名無しの村人'; ks.sort((a, b) => d[b] - d[a]); return ks[0]; }
+
+  hurt(t, dmg, { crit = false, weak = false, from = null, elem = 'phys', by = null, cmd = null, silent = false } = {}) {
+    if (!t.alive) return 0;
+    const before = t.hp; t.hp = Math.max(0, t.hp - dmg);
+    if (t.side === 'enemy') t.dmgThisRound = (t.dmgThisRound || 0) + dmg;
+    if (t.asleep && t.side === 'enemy' && from !== 'danmaku') { t.asleep = false; this.log.push({ k: 'text', s: `${t.name}は 目を覚ました` }); }
+    this.log.push({ k: 'dmg', to: t.side === 'ally' ? t.id : t.key, side: t.side, amount: dmg, crit, weak });
+    this.emit({ type: 'dmg', from: by, to: t.id, toSide: t.side, amount: dmg, elem, crit, weak });
+    if (crit) this.live.addHeat(8);
+    if (t.side === 'ally') {
+      if (dmg >= t.maxHp * 0.3) this.live.addHeat(6);
+      if (!this.pinched && t.hp > 0 && t.hp <= t.maxHp * 0.25) { this.pinched = true; this.live.gainU(P.pinch, 0, { why: 'pinch' }); this.tag('hero.hpLow', 10); }
+    }
+    if (t.hp <= 0) {
+      t.alive = false; t.hp = 0;
+      if (t.side === 'enemy') this.onEnemyDown(t, { by, elem, crit, cmd });
+      else { this.log.push({ k: 'down', who: t.id }); this.tag('ally.down', 8); }
+    }
+    return before - t.hp;
+  }
+  onEnemyDown(e, { by, elem, crit, cmd }) {
+    this.kills++;
+    const aliveBefore = [...this.alive('enemy'), e].map(x => ({ maxHp: x.maxHp }));
+    this.emit({ type: 'kill', by, target: e.id, targetMaxHp: e.maxHp, aliveBefore, elem, cmd, crit, overkill: 0 });
+    this.log.push({ k: 'down', who: e.key });
+    const L = this.live; L.dropCoins = (L.dropCoins || 0) + e.data.coins;
+    L.killsBySpecies[e.id] = (L.killsBySpecies[e.id] || 0) + 1;
+    if (L.killsBySpecies[e.id] > P.H.workOver) { /* 作業配信:旬度を下げる */ L.workPenalty = (L.workPenalty || 0) + P.H.work; L.Vmax = Math.max(L.vfloor, L.Vmax * 0.97); }
+    if (crit) { L.addClip('crit', 10, this.frame('crit')); }
+    if (e.id === 'sutema' && elem === 'fire') this.toreko(e, '「案件じゃないです!」と焼けながら言った', 40, true);
+    if (e.id === 'samune' && this.round <= 1) this.toreko(e, '本当の小ささが映った「サムネと違う!」', 40, true);
+    if (e.id === 'tensai' && e.stolen) { const s = e.stolen; L.score += s.score * 0.5; this.log.push({ k: 'text', s: `くわえられた名場面を取り返した!(×1.5)` }); L.addClip('toreko', 0, this.frame('recover')); e.stolen = null; this.toreko(e, '転載カラスから名場面を取り返した', 0, true); }
+    if (e.id === 'mugon') { if (e.split) this.log.push({ k: 'text', s: '「99人が退出しました」' }); }
+    if (e.id === 'anti') { this.save.flame = Math.max(0, this.save.flame - 2); this.toreko(e, '論破!', 40, true); }
+    if (e.boss) this.onBossDown(e);
+  }
+  onBossDown(e) {
+    const back = Math.floor(this.absorbed * 1.2);
+    if (back > 0) { this.live.gainRaw(back, 'boss.return'); this.log.push({ k: 'text', s: `取りこまれていた ${back} 人が戻ってきた!` }); }
+    this.absorbed = 0;
+  }
+  // 撮れ高行動
+  toreko(e, text, score, allowCount = true) {
+    const key = e.id; const L = this.live;
+    this.log.push({ k: 'toreko', who: e.key, s: text });
+    this.reactions.push({ k: 'toreko', id: e.id });
+    const first = !this.save.dex[key] || !this.save.dex[key].toreko;
+    if (!this.save.dex[key]) this.save.dex[key] = { seen: 0, beat: 0, toreko: false };
+    this.save.dex[key].toreko = true;
+    if (this.torekoDone.has(key + ':' + e.idx)) return;
+    this.torekoDone.add(key + ':' + e.idx);
+    L.gainU(P.toreko, P.torekoFlat, { why: 'toreko' }); L.addHeat(20); L.torekoCount++;
+    if (score) L.addClip('toreko', score * (this.spoiled ? 0.5 : 1), this.frame('toreko'));
+    this.tag('toreko', 10);
+    this.firstToreko = first;
+  }
+
+  // ---- 味方の行動 ----
+  allyAct(a, act) {
+    const L = this.live;
+    if (a.st.confuse > 0 && this.rng.next() < 0.5) {
+      const tgt = this.rng.pick(this.alive('ally').filter(x => x !== a).concat([a]));
+      this.log.push({ k: 'text', s: `${a.name}は 混乱して ${tgt.name}を殴った!` });
+      const r = this.damage(a, tgt, { pw: 60, kind: 'phys', noCrit: true }); this.hurt(tgt, Math.max(1, Math.floor(r.dmg * 0.4)), { by: a.id }); return;
+    }
+    const cmd = act.cmd;
+    this.emit({ type: 'act', actor: a.id, side: 'ally', cmd, skill: act.skill || null, elem: act.skill ? SKILLS[act.skill].elem || 'phys' : 'phys', target: act.target });
+    // 指示に従った行動か
+    let mulFollow = 1;
+    if (this.followAct) {
+      const ok = this.followAct === 'any' || this.followAct === cmd || (this.followAct === 'skill' && cmd === 'skill') || (this.followAct === 'attack' && (cmd === 'attack' || cmd === 'skill')) || (this.followAct === 'heal' && (act.skill === 'choi' || act.skill === 'mato' || cmd === 'item'));
+      if (ok) { mulFollow = this.followMul; this.log.push({ k: 'text', s: '指示に従った!' }); this.followAct = null; }
+    }
+    switch (cmd) {
+      case 'attack': { const t = this.pickEnemy(act.target); if (!t) break; this.log.push({ k: 'act', who: a.id, s: `${a.name}の こうげき!`, fx: 'slash', to: t.key }); this.strike(a, t, { pw: 100, kind: 'phys', cmd, mulFollow }); break; }
+      case 'skill': this.doSkill(a, act, mulFollow); break;
+      case 'appeal': this.doAppeal(a); break;
+      case 'guard': a.st.guard = true; L.addHeat(-3); this.log.push({ k: 'act', who: a.id, s: `${a.name}は 身をまもっている` }); break;
+      case 'item': this.doItem(a, act); break;
+      case 'prayer': this.doPrayer(a, act); break;
+      case 'flee': this.doFlee(a); break;
+    }
+  }
+  pickEnemy(idx) { let t = idx != null ? this.enemies[idx] : null; if (!t || !t.alive) t = this.enemies.find(e => e.alive); return t; }
+  strike(a, t, { pw, kind, elem = 'phys', cmd, mulFollow = 1, name = null, p = 1 }) {
+    if (kind === 'phys' && this.rng.next() > this.hitChance(a, t) * (1 - 0.03 * this.trollCount())) { this.log.push({ k: 'miss', to: t.key }); this.tag('miss', 6); return 0; }
+    const r = this.damage(a, t, { pw, kind, elem });
+    let d = Math.floor(r.dmg * mulFollow);
+    if (a.id === 'yu' && elem === 'fire' && !this.firstTarget.has(t.key)) { d = Math.floor(d * SKILLS.fire.firstMul); this.firstTarget.add(t.key); }
+    if (r.weak && !this.weakDone) { this.weakDone = true; L_heat(this.live, 5); }
+    this.hurt(t, d, { crit: r.crit, weak: r.weak, by: a.id, elem, cmd });
+    if (r.crit) { this.tag('crit', 8); }
+    return d;
+  }
+  doSkill(a, act, mulFollow) {
+    const sk = SKILLS[act.skill]; if (!sk || !this.canSkill(a, act.skill)) { this.log.push({ k: 'text', s: 'MPが足りない!' }); return; }
+    a.mp -= sk.mp;
+    const L = this.live;
+    this.log.push({ k: 'act', who: a.id, s: `${a.name}の ${sk.name}!` });
+    switch (sk.kind) {
+      case 'phys': case 'mag': {
+        if (sk.tgt === 'rand3') { for (let i = 0; i < 3; i++) { const t = this.rng.pick(this.alive('enemy')); if (!t) break; this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow }); } break; }
+        const t = this.pickEnemy(act.target); if (!t) break;
+        this.log.push({ k: 'fx', fx: sk.elem === 'fire' ? 'fire' : 'slash', to: t.key });
+        this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow });
+        break;
+      }
+      case 'charge': a.st.charge = true; L.addHeat(sk.heat); this.log.push({ k: 'text', s: `${a.name}は 次の攻撃に力をためた!` }); break;
+      case 'heal': {
+        const targets = sk.tgt === 'allies' ? this.alive('ally') : [this.allies.find(x => x.id === act.target && x.alive) || this.alive('ally').sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0]];
+        for (const t of targets) {
+          const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (0.95 + 0.1 * this.rng.next()));
+          t.hp = Math.min(t.maxHp, t.hp + h);
+          this.log.push({ k: 'heal', to: t.id, amount: h });
+          this.emit({ type: 'heal', from: a.id, to: t.id, amount: h, side: 'ally' });
+        }
+        break;
+      }
+      case 'scan': { const t = this.pickEnemy(act.target); if (t) { this.scanText = `${t.name} HP ${t.hp}/${t.maxHp}`; this.log.push({ k: 'text', s: this.scanText }); } break; }
+    }
+  }
+  doAppeal(a) {
+    const L = this.live; this.appealCount++;
+    const n = this.appealCount;
+    const inc = n === 1 ? 15 : n === 2 ? 8 : 3;
+    L.addHeat(inc + (a.ei >= 30 ? 5 : 0));
+    L.gainU(n === 1 ? P.appeal : n === 2 ? P.appeal / 2 : 0, 0, { why: 'appeal' });
+    a.st.appealed = true; this.tag('act.appeal', 8);
+    this.log.push({ k: 'act', who: a.id, s: `${a.name}は 決めポーズ!` });
+    for (const e of this.alive('enemy')) {
+      if (e.id === 'tanuki' && e.asleep) { e.asleep = false; this.toreko(e, '寝ていたタヌキが踊り出した!', 40); L.addHeat(20); for (const al of this.alive('ally')) al.buffs.push({ stat: 'dmg', mul: 1.1, r: 3 }); this.log.push({ k: 'text', s: '味方の攻撃力が 3ラウンド 上がった!' }); e.skipNext = true; }
+    }
+    if (this.cry > 0 && this.absorbed > 0) { const back = Math.floor(this.absorbed * 0.5); this.absorbed -= back; L.gainRaw(back, 'cry.return'); this.log.push({ k: 'text', s: `取りこまれた視聴者が ${back} 人 先に戻ってきた!` }); }
+  }
+  doItem(a, act) {
+    const it = ITEMS[act.item]; if (!it || !(this.save.items[act.item] > 0)) { this.log.push({ k: 'text', s: '道具がない!' }); return; }
+    this.save.items[act.item]--; if (this.save.items[act.item] <= 0) delete this.save.items[act.item];
+    this.log.push({ k: 'act', who: a.id, s: `${a.name}は ${it.name}を使った` });
+    const tg = this.allies.find(x => x.id === act.target) || a;
+    if (it.hp) { if (tg.alive) { tg.hp = Math.min(tg.maxHp, tg.hp + it.hp); this.log.push({ k: 'heal', to: tg.id, amount: it.hp }); this.emit({ type: 'heal', from: a.id, to: tg.id, amount: it.hp, side: 'ally' }); } }
+    if (it.hpAll) for (const t of this.alive('ally')) { t.hp = Math.min(t.maxHp, t.hp + it.hpAll); this.log.push({ k: 'heal', to: t.id, amount: it.hpAll }); this.emit({ type: 'heal', from: a.id, to: t.id, amount: it.hpAll, side: 'ally' }); }
+    if (it.mp) tg.mp = Math.min(tg.maxMp, tg.mp + it.mp);
+    if (it.rev && !tg.alive) { tg.alive = true; tg.hp = Math.max(1, Math.floor(tg.maxHp * it.rev)); this.log.push({ k: 'heal', to: tg.id, amount: tg.hp }); }
+    if (it.cure) { tg.st.confuse = 0; }
+    if (it.heat) this.live.addHeat(it.heat);
+  }
+  prayerBelt() { return Math.max(0, this.live.coinsIn - this.live.coinsSpent); }
+  prayerTiers() { return ['s', 'm', 'l'].map(k => ({ k, cost: P.prayer[k].cost, ok: !this.prayerUsed && this.prayerBelt() >= P.prayer[k].cost })); }
+  doPrayer(a, act) {
+    const tier = P.prayer[act.tier]; const L = this.live;
+    if (!tier || this.prayerUsed || this.prayerBelt() < tier.cost) { this.log.push({ k: 'text', s: '祈り銭が足りない!' }); return; }
+    this.prayerUsed = true; L.coinsSpent += tier.cost;
+    const nm = this.topDonor();
+    const label = `${nm}さんの ${tier.cost.toLocaleString()}銭${act.tier === 's' ? '斬り' : act.tier === 'm' ? 'の雨' : '、全部のせ'}`;
+    this.log.push({ k: 'act', who: a.id, s: label, fx: 'light' });
+    this.emit({ type: 'act', actor: a.id, side: 'ally', cmd: 'prayer', skill: null, elem: act.tier === 'm' || act.tier === 'l' ? 'light' : 'phys' });
+    const elem = act.tier === 'm' || act.tier === 'l' ? 'light' : 'phys';
+    const kind = act.tier === 's' ? 'phys' : 'mag';
+    const A = { ...a, atk: Math.max(a.atk, a.mag) , mag: Math.max(a.atk, a.mag) };
+    const targets = act.tier === 'm' ? this.alive('enemy') : [this.pickEnemy(act.target)];
+    for (const t of targets) { if (!t) continue; const r = this.damage(A, t, { pw: tier.p, kind, elem }); this.hurt(t, r.dmg, { crit: r.crit, weak: r.weak, by: a.id, elem, cmd: 'prayer' }); }
+    L.gainU(P.prayerV * (act.tier === 'l' ? 2 : 1), 0, { why: 'prayer' }); if (tier.heat) L.addHeat(tier.heat); else L.addHeat(15);
+    this.tag('heat.high', 6);
+  }
+  doFlee(a) {
+    if (this.boss) { this.log.push({ k: 'text', s: 'ボス戦からは にげられない!' }); return; }
+    const L = this.live;
+    if (this.rng.next() < 0.7) {
+      L.lose(P.fleeLoss, 'flee'); L.addHeat(-20); L.fleeCount++; this.result = 'flee'; this.phase = 'done';
+      if (L.fleeCount === 3) { this.save.flame = Math.min(100, this.save.flame + 2); this.reactions.push({ k: 'flame', d: 2, s: 'ビビり勇者' }); }
+      this.log.push({ k: 'text', s: 'うまく にげきれた' }); this.finalize('flee');
+    } else this.log.push({ k: 'text', s: 'にげられなかった!' });
+  }
+
+  // ---- 敵の行動 ----
+  enemyAct(e) {
+    const r = this.round;
+    if (e.skipNext) { e.skipNext = false; return { kind: 'none' }; }
+    if (e.asleep) return { kind: 'sleep' };
+    switch (e.id) {
+      case 'mugon': return r % 2 === 0 ? { kind: 'attack', name: '体当たり' } : { kind: 'none' };
+      case 'arashi': if (e.unblocked >= 2 && !e.shy) return { kind: 'shy' }; return r % 2 === 0 ? { kind: 'troll' } : { kind: 'attack', name: 'かみつき' };
+      case 'shiji': if (e.followed >= 2 && !e.rock) return { kind: 'rock' }; return r % 2 === 0 ? { kind: 'order' } : { kind: 'attack', name: 'なぐる' };
+      case 'sutema': return r % 2 === 1 ? { kind: 'spore' } : { kind: 'card' };
+      case 'tensai': if (!e.grabbed && r >= 2) return { kind: 'grab' }; return { kind: 'attack', name: 'つつく' };
+      case 'samune': return { kind: 'attack', name: '舌' };
+      case 'tanuki': return { kind: 'attack', name: '寝返り' };
+      case 'doutou': return this.bossAct(e);
+      default: return { kind: 'attack', name: 'こうげき' };
+    }
+  }
+  bossAct(e) {
+    if (this.cry > 0) return { kind: 'cry' };
+    const ratio = e.hp / e.maxHp;
+    if (ratio <= 0.25 && !e.cried) { e.cried = true; this.cry = 3; this.bossStream = false; this.feed.bossStream = false; return { kind: 'cry', start: true }; }
+    if (ratio < 0.6 && !this.bossStream && ratio > 0.25 && this.absorbed >= 0.5 * this.live.V && !e.streamed) { e.streamed = true; this.bossStream = true; this.feed.bossStream = true; return { kind: 'stream' }; }
+    if (this.round % 2 === 0) return { kind: 'absorb' };
+    return { kind: 'attack', name: '体当たり' };
+  }
+  enemyDo(e, act) {
+    const L = this.live;
+    const pickA = () => { const al = this.alive('ally'); return this.rng.pick(al); };
+    this.emit({ type: 'act', actor: e.id, side: 'enemy', cmd: act.kind, skill: null, elem: 'phys', target: null });
+    switch (act.kind) {
+      case 'none': return;
+      case 'sleep': this.log.push({ k: 'text', s: `${e.name}は ぐっすり眠っている…` }); return;
+      case 'attack': {
+        const t = pickA(); if (!t) return;
+        this.log.push({ k: 'act', who: e.key, s: `${e.name}の ${act.name}!`, fx: 'enemyhit', to: t.id });
+        if (this.rng.next() > Math.max(0.75, Math.min(0.99, 0.95 + (e.spd - t.spd) / 400))) { this.log.push({ k: 'miss', to: t.id }); return; }
+        const r = this.damage(e, t, { pw: 100, kind: 'phys' }); this.hurt(t, r.dmg, { crit: r.crit, by: e.id, cmd: 'attack' }); return;
+      }
+      case 'troll': {
+        this.log.push({ k: 'act', who: e.key, s: `${e.name}は 荒らしコメントを流した!` });
+        const lines = ['へたくそwww', '雑魚勇者', 'つまらん', 'やめちまえ配信']; for (let i = 0; i < 2; i++) this.feed.say({ kind: 'arashi', name: '荒らしコウモリ', text: this.rng.pick(lines), shown: null, owner: 'arashi', life: P.life.normal });
+        return;
+      }
+      case 'shy': e.shy = true; this.log.push({ k: 'text', s: `${e.name}は 自分の荒らしコメントを読み上げてしまった…` }); this.toreko(e, '自分の荒らしを読み上げて、照れて逃げた', 40); e.alive = false; this.log.push({ k: 'gone', who: e.key }); this.kills++; this.emit({ type: 'kill', by: 'toreko', target: e.id, targetMaxHp: e.maxHp, aliveBefore: [{ maxHp: e.maxHp }], elem: 'phys', cmd: 'toreko', crit: false, overkill: 0 }); L.dropCoins = (L.dropCoins || 0) + e.data.coins; return;
+      case 'order': {
+        this.log.push({ k: 'act', who: e.key, s: `${e.name}の「そこは右!」` });
+        this.feed.say({ kind: 'shiji', name: '指示厨ゴブリン', text: 'そこは右!', shown: 'そこは右!', owner: 'shiji', act: 'goblin', life: P.life.normal, hold: false });
+        return;
+      }
+      case 'rock': e.rock = true; this.log.push({ k: 'text', s: `${e.name}は 指示どおり右へ動いて、岩にぶつかった!` }); this.toreko(e, '自分で岩にぶつかった', 40); this.hurt(e, Math.floor(e.maxHp * 0.4), { from: 'self', by: 'self' }); e.skipNext = true; return;
+      case 'spore': {
+        this.log.push({ k: 'act', who: e.key, s: `${e.name}の 胞子!` });
+        for (const t of this.alive('ally')) { const r = this.damage(e, t, { pw: 70, kind: 'mag', noCrit: true }); this.hurt(t, r.dmg, { by: e.id }); if (this.rng.next() < 0.3) { t.st.confuse = 2; this.log.push({ k: 'text', s: `${t.name}は 混乱した!` }); } }
+        return;
+      }
+      case 'card': this.log.push({ k: 'text', s: `${e.name}は「提供:キノコ組合」の札を出した!(映え−5)` }); for (const t of this.alive('ally')) t.ei = Math.max(0, t.ei - 5); this.cardUsed = true; return;
+      case 'grab': {
+        e.grabbed = true;
+        const cand = [...L.clips].sort((x, y) => y.score - x.score)[0];
+        if (cand) { L.clips.splice(L.clips.indexOf(cand), 1); e.stolen = cand; } else e.stolen = { kind: 'draft', score: 15, t: L.clock, frame: {} };
+        e.stolenR = 3; this.log.push({ k: 'text', s: `${e.name}は 名場面候補をくわえた! 3ラウンドで逃げられる` });
+        return;
+      }
+      case 'absorb': {
+        const take = Math.max(0, Math.min(L.V * 0.15, L.V - L.vfloor)); L.lose(take / Math.max(1, L.V), 'absorb'); this.absorbed += take;
+        this.log.push({ k: 'act', who: e.key, s: `${e.name}の 吸い取り! 同接 ${Math.floor(take)} をとりこんだ`, fx: 'absorb' }); return;
+      }
+      case 'stream': this.log.push({ k: 'text', s: `${e.name}は「スライムの配信」を始めた! コメント欄が荒れる` }); this.tag('boss.stream', 30); return;
+      case 'cry': if (act.start) this.log.push({ k: 'text', s: `${e.name}は ガチ泣きした…(3ラウンド動けない。アピールで視聴者が戻る)` }); else this.log.push({ k: 'text', s: `${e.name}は 泣いている…` }); return;
+    }
+  }
+
+  // ---- 終了 ----
+  allyHpRatio() { return Object.fromEntries(this.allies.map(a => [a.id, a.alive ? a.hp / a.maxHp : 0])); }
+  finish(result) {
+    const L = this.live; this.phase = 'done';
+    const hpRatio = this.allyHpRatio(); const allAlive = this.allies.every(a => a.alive);
+    this.emit({ type: 'end', result, hpRatio, allAlive, rounds: this.round });
+    if (result === 'win') {
+      L.gainU(P.win, P.winFlat, { why: 'win' }); this.tag('battle.win', 10);
+      const close = Object.values(hpRatio).some(r => r > 0 && r <= 0.1);
+      if (close) { L.gainU(P.closeWin, 0, { why: 'closewin' }); L.addHeat(20); L.addClip('closewin', 35, this.frame('closewin')); }
+      // 同時達成
+      const cleared = this.odaiAll.filter(o => o.status === 'cleared');
+      if (cleared.length >= 2) {
+        const sum = cleared.reduce((s, o) => s + (o.got ? o.got.dV : 0), 0);
+        L.gainRaw(sum * (P.simul - 1), 'simul'); L.addClip('simul', 50, this.frame('simul')); this.simul = cleared.length;
+        if (this.bossStream && this.absorbed > 0) { L.gainRaw(this.absorbed, 'gyakuten'); L.addClip('gyakuten', 40, this.frame('gyakuten')); this.log.push({ k: 'text', s: '同接逆転! 視聴者がまとめて寝返った!' }); this.absorbed = 0; this.torekoBossDone = true; this.reactions.push({ k: 'toreko', id: 'doutou' }); L.torekoCount++; if (!this.save.dex.doutou) this.save.dex.doutou = { seen: 1, beat: 0, toreko: false }; this.save.dex.doutou.toreko = true; }
+      }
+      if (this.bossStream && this.absorbed > 0) this.bossStream = false;
+      for (const e of this.enemies) { const d = this.save.dex[e.id] || (this.save.dex[e.id] = { seen: 0, beat: 0, toreko: false }); d.beat++; }
+    }
+    this.finalize(result);
+    return this.log;
+  }
+  finalize(result) {
+    if (this.ended) return; this.ended = true;
+    const L = this.live; this.heatAtEnd = L.heat;
+    // 能力値の書きもどし
+    for (const a of this.allies) { const p = this.save.party.find(x => x.id === a.id); if (p) { p.hp = result === 'lose' ? a.maxHp : Math.max(1, a.hp); p.mp = result === 'lose' ? a.maxMp : a.mp; } }
+    // 飽き値:使わなかった種類は -0.10
+    const used = new Set(this.odaiAll.map(o => o.cat));
+    for (const k of Object.keys(this.save.boredom)) if (!used.has(k)) this.save.boredom[k] = Math.max(0, this.save.boredom[k] - P.boredomDecay);
+    // 開いていたお題は戦闘が終わると消える
+    this.feed.endBattle(); this.feed.bossStream = false;
+    L.heat = result === 'lose' ? 0 : Math.floor(L.heat * P.heatCarry);
+    L.boredom = 0;
+    this.result = this.result === 'flee' ? 'flee' : result;
+    this.phase = 'done';
+    if (result !== 'lose') { for (const e of this.enemies) { const d = this.save.dex[e.id] || (this.save.dex[e.id] = { seen: 0, beat: 0, toreko: false }); void d; } }
+  }
+  summary() {
+    const t = (Date.now() - this.stats.startReal) / 1000;
+    return { rounds: this.round, boss: this.boss, result: this.result, candidates: this.stats.candidates, accepted: this.stats.accepted, cleared: this.stats.cleared, failed: this.stats.failed, delays: this.stats.acceptDelays, taps: this.stats.taps, realSec: +t.toFixed(1), enemies: this.enemies.map(e => e.id) };
+  }
+  // 全滅の種類(§3.7)
+  legendLoss() {
+    if (!this.boss || this.result !== 'lose') return false;
+    const e = this.enemies.find(x => x.boss); if (!e) return false;
+    return !this.save.legendLoss[e.id] && this.heatAtEnd >= 70 && e.hp <= e.maxHp * 0.5;
+  }
+  markLoseHeat() { this.heatAtEnd = this.live.heat; }
+}
+function L_heat(live, d) { live.addHeat(d); }

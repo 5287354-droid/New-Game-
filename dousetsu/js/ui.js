@@ -1,0 +1,468 @@
+// 画面(DOM)とキー・タップ入力。ゲームの状態は core.js が持つ。ここは見せるのと、入力を渡すだけ。
+import { P, ITEMS, SKILLS, ENEMIES, levelFor, subForLevel, statsAt, REGULARS, SFX } from './params.js';
+import { MAPS, DIRV } from './maps.js';
+import { KIKAKU } from './core.js';
+import { Renderer } from './render.js';
+import { apologyDelta } from './flame.js';
+import { elemName } from './battle.js';
+import { T as TEMPLATES, REG_LINES } from './data/templates.js';
+import { img, ready } from './assets.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TLC = { hajimari: '#2fb36d', uramori: '#e8a216', boss: '#e5473b', interior: '#4aa3e0' };
+
+export class UI {
+  constructor(game, sound) {
+    this.g = game; this.snd = sound; this.rd = new Renderer($('cv')); this.animating = false; this.bs = null; this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: null, showing: false };
+    this.hold = null; this.lastHud = 0; this.lastT = performance.now(); this.menu = 'main'; this.cur = 0; this.pend = null; this.settings = game.store.meta().settings; this.keys = new Set();
+    this.apoTimer = null; this.pendingEnd = null; this.moveAt = 0; this.shots = { n: 0 };
+  }
+  init() {
+    const g = this.g;
+    g.slow = this.settings.speed === 'slow'; this.snd.setMute(!!this.settings.mute); $('app').classList.toggle('onehand', !!this.settings.oneHand);
+    g.onEvent = (t, d) => this.onEvent(t, d);
+    window.addEventListener('resize', () => this.resize()); this.resize();
+    $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); this.tapFeed(li ? +li.dataset.id : null, e); });
+    $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
+    document.addEventListener('keydown', e => this.onKey(e, true)); document.addEventListener('keyup', e => this.onKey(e, false));
+    document.addEventListener('pointerdown', () => this.snd.unlock(), { once: true });
+    requestAnimationFrame(t => this.loop(t));
+    setInterval(() => { if (!document.hidden) this.g.save && (this.g.save.play.ms += 1000); }, 1000);
+    this.showTitle(); this.renderCtl();
+  }
+  resize() { const st = $('stage'); this.rd.resize(st.clientWidth, st.clientHeight); }
+  // ----- イベント -----
+  onEvent(t, d) {
+    const g = this.g;
+    switch (t) {
+      case 'sfx': this.snd.sfx(d); break;
+      case 'bgm': this.snd.playBgm(d); break;
+      case 'toast': this.toast(d); break;
+      case 'dlg': this.renderDlg(); break;
+      case 'mode': this.syncMode(); break;
+      case 'screen': this.renderScreen(); break;
+      case 'map': this.resize(); this.syncMode(); break;
+      case 'battle': this.onBattleStart(d); break;
+      case 'battleEnd': this.pendingEnd = d; break;
+      case 'flame': this.banner('炎上中', '店の値段が上がり、アンチが出る'); break;
+      case 'spot': break;
+      case 'bond': break;
+      case 'live': break;
+    }
+  }
+  syncMode() {
+    const g = this.g, m = g.mode; const live = m === 'LIVE_FIELD' || m === 'LIVE_BATTLE' || m === 'LIVE_SCENE' || m === 'ACCIDENT';
+    $('app').dataset.v = live ? 'live' : 'off';
+    const map = g.save ? g.save.pos.map : 'hajimari';
+    const col = g.live && g.live.key === 'uramori:boss' ? TLC.boss : (map === 'uramori' ? TLC.uramori : MAPS[map] && MAPS[map].theme === 'interior' ? TLC.interior : TLC.hajimari);
+    document.documentElement.style.setProperty('--tl', col);
+    $('place').textContent = g.save ? (MAPS[map] ? MAPS[map].name : '') : '同接勇者';
+    this.renderCtl();
+  }
+  toast(t) { if ([...$('toasts').children].some(c => c.textContent === t)) return; const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').appendChild(d); setTimeout(() => d.remove(), 3300); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); }
+  banner(a, b = '') { const e = $('banner'); e.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); e.style.display = 'block'; clearTimeout(this.bt); this.bt = setTimeout(() => { e.style.display = 'none'; }, 1600); }
+  // ----- ダイアログ -----
+  renderDlg() {
+    const d = this.g.dlg, el = $('dlg');
+    if (!d || this.animating) { el.hidden = !d || this.animating; if (!d) return; }
+    el.hidden = false;
+    const l = d.lines[Math.min(d.i, d.lines.length - 1)];
+    $('dwho').textContent = l.who || ''; $('dtext').textContent = l.t;
+    const ch = $('dchoices'); ch.innerHTML = '';
+    const last = d.i >= d.lines.length - 1;
+    if (d.choices && last) { $('dnext').style.display = 'none'; d.choices.forEach((c, i) => { const b = document.createElement('button'); b.textContent = c.t; b.onpointerdown = ev => { ev.preventDefault(); this.snd.sfx('accept'); this.g.advance(i); this.renderDlg(); this.renderAll(); }; ch.appendChild(b); }); }
+    else $('dnext').style.display = '';
+  }
+  advance() { const d = this.g.dlg; if (!d) return; if (d.choices && d.i >= d.lines.length - 1) return; this.snd.sfx('move'); this.g.advance(0); this.renderDlg(); this.renderAll(); }
+  renderAll() { this.renderCtl(); if (this.g.screen) this.renderScreen(); }
+  // ----- キー -----
+  onKey(e, down) {
+    const k = e.key; const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+    if (map[k]) { e.preventDefault(); if (down) this.keys.add(map[k]); else this.keys.delete(map[k]); return; }
+    if (!down) return;
+    if (k === 'z' || k === 'Z' || k === 'Enter' || k === ' ') { e.preventDefault(); this.pressA(); }
+    if (k === 'x' || k === 'X' || k === 'Escape') { e.preventDefault(); this.pressB(); }
+  }
+  pressA() {
+    const g = this.g; this.snd.unlock();
+    if (g.dlg) return this.advance();
+    if (g.canAct() && !this.animating) { if (!g.interact()) this.snd.sfx('cancel'); this.renderAll(); }
+  }
+  pressB() { const g = this.g; if (g.dlg || this.animating) return; if (g.screen && g.screen.back) { g.screen.back(); this.renderAll(); return; } if (g.canAct()) this.openMenu(); }
+  tryMove(dir) { const g = this.g; if (this.animating || g.busy()) return; const r = g.walk(dir); if (r.moved) { this.moveAt = performance.now(); } if (g.dlg || g.screen || g.battle) this.renderAll(); }
+  // ----- ループ -----
+  loop(ts) {
+    const dt = Math.min(0.1, (ts - this.lastT) / 1000); this.lastT = ts; const g = this.g;
+    if (g.save) {
+      // 十字キーの長押し
+      let dir = null; for (const d of this.keys) dir = d; if (this.hold) dir = this.hold;
+      if (dir && ts - this.moveAt > 125) { this.moveAt = ts; this.tryMove(dir); }
+      if (g.live && !this.animating) g.tickFeed(dt);
+      if (g.mode === 'BREAK') g.tickBreak(dt);
+      this.draw(ts);
+      if (ts - this.lastHud > 100) { this.lastHud = ts; this.renderHud(); }
+    }
+    requestAnimationFrame(t => this.loop(t));
+  }
+  draw(ts) {
+    const g = this.g;
+    if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
+    if (g.battle || this.vs.showing) this.rd.drawBattle(g, this.vs, ts); else this.rd.drawWorld(g, ts);
+  }
+  renderHud() {
+    const g = this.g, L = g.live, sv = g.save; if (!sv) return;
+    const spotText = L ? `撮れ高 ${g.spotsGot().length}/${g.spotTotal()}` : ''; $('spotc').textContent = spotText;
+    if (L) {
+      $('clock').textContent = L.clockText(); const v = Math.floor(L.V); $('vnum').textContent = v;
+      const tr = g.vHist.length > 3 ? (L.V - g.vHist[0]) : 0; $('varrow').textContent = tr > 0.5 ? '▲' : tr < -0.5 ? '▼' : ''; $('varrow').style.color = tr > 0 ? '#55e08a' : '#ff6a6a';
+      $('heatbar').style.width = L.heat + '%'; $('heatnum').textContent = Math.floor(L.heat);
+      $('coin').textContent = Math.max(0, Math.floor(L.coinsIn - L.coinsSpent)).toLocaleString();
+      $('kessoku').hidden = !L.kessoku;
+      $('feed').style.setProperty('--rows', this.g.rows || P.rowsPhone);
+      this.renderFeed(); this.renderCards();
+    }
+    this.renderHp();
+    if (!L || $('app').dataset.v === 'off') { const b = sv.bond.pico || 0; const seg = Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(b / 10) ? 'on' : ''}"></i>`).join(''); $('bondBox').innerHTML = `絆 ピコ <span class="seg">${seg}</span><b class="num">${b}</b>`; }
+  }
+  renderHp() {
+    const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox');
+    const list = b && (g.battle || this.vs.showing) ? b.allies.map(a => ({ name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsAt(p.id, g.lv); return { name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'}"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%"></i></div></div>`).join('');
+    if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+  }
+  renderFeed() {
+    const g = this.g, f = g.feed, t = f.t; const rows = this.g.rows || P.rowsPhone;
+    const items = f.items.slice(-rows);
+    const html = items.map(it => {
+      const age = t - it.born, life = it.life * (g.slow ? 1.5 : 1), p = Math.max(0, Math.min(1, 1 - age / life));
+      const nm = it.name ? `<span class="nm">${esc(it.name)}</span>` : '';
+      const tut = it.tutorial ? ' tut' : '';
+      switch (it.kind) {
+        case 'ouen': return `<li class="k-ouen${tut}" data-id="${it.id}"><span class="mk">▲</span>${nm}<span class="tx">${esc(it.text.replace(/^▲\s*/, ''))}</span></li>`;
+        case 'shiji': return `<li class="k-shiji" data-id="${it.id}"><span class="mk">→</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+        case 'arashi': return `<li class="k-arashi" data-id="${it.id}"><span class="mk">×</span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+        case 'neta': return `<li class="k-neta" data-id="${it.id}"><span class="mk">!</span><span class="tag">ネタバレ</span><span class="tx">${esc(it.shown)}</span></li>`;
+        case 'regular': return `<li class="k-regular" data-id="${it.id}"><i class="chip" style="background:${it.color}"></i><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span>${it.hint ? '<span class="hint">ヒント</span>' : ''}<span class="ring" style="--p:${p}"></span></li>`;
+        case 'odai': { const od = it.odai, rw = od.reward; const mata = od.bored >= 0.5 ? '<span class="mata">またそれ</span>' : ''; return `<li class="k-odai" data-id="${it.id}"><span class="star">★${od.star}</span><span class="tx">${esc(od.text)}</span>${mata}<span class="rw">同接 +${Math.max(1, Math.round(rw.dV))}<br>${rw.coins}銭</span><span class="ring" style="--p:${p}"></span></li>`; }
+        default: return `<li class="k-zatsu" data-id="${it.id}"><span class="mk"></span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+      }
+    }).join('');
+    const el = $('feed'); if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+  }
+  renderCards() {
+    const g = this.g, b = g.battle, out = [];
+    if (b) for (const o of b.odai) out.push(`<div class="card ${o.status === 'cleared' ? 'ok' : o.status === 'failed' ? 'ng' : ''}"><b class="num">★${o.star}</b><span>${esc(o.text)}</span><span class="st">${o.status === 'cleared' ? '◯' : o.status === 'failed' ? '×' : '…'}</span></div>`);
+    else if (g.fieldOdai) out.push(`<div class="card"><b class="num">★${g.fieldOdai.star}</b><span>${esc(g.fieldOdai.text)}</span><span class="st">${g.fieldOdai.left != null ? g.fieldOdai.left + '歩' : '…'}</span></div>`);
+    if (b && b.hintText) out.push(`<div class="card"><span>${esc(b.hintText)}</span></div>`);
+    const h = out.join(''); if ($('cards').dataset.h !== h) { $('cards').innerHTML = h; $('cards').dataset.h = h; }
+  }
+  tapFeed(id, e) {
+    const g = this.g; if (!g.live || this.animating) return;
+    const r = id != null ? g.tapComment(id) : (g.tapLog.push({ t: g.now(), id: null, hit: false, mode: g.mode }), { k: 'miss' });
+    if (r && r.k !== 'none' && r.k !== 'miss' && r.k !== 'gone') this.snd.sfx('accept');
+    if (r && r.k === 'odai') this.toast('お題を受けた!');
+    if (r && r.k === 'block.cost') this.toast('器が小さい… 評判 -2');
+    void e; this.renderCtl();
+  }
+  // ----- 操作パネル -----
+  renderCtl() {
+    const g = this.g, c = $('ctl'); if (!g.save) { c.innerHTML = ''; return; }
+    if (g.mode === 'LIVE_BATTLE' && g.battle && !this.animating) return this.renderBattleCtl();
+    if (this.animating) { c.innerHTML = '<div class="who"><span>…</span></div>'; return; }
+    if (g.mode === 'OFF' || g.mode === 'LIVE_FIELD') {
+      c.innerHTML = `<div class="pad"><button class="u" data-d="up">▲</button><button class="l" data-d="left">◀</button><button class="r" data-d="right">▶</button><button class="d" data-d="down">▼</button></div>
+      <div class="acts"><button class="a" id="bA">調べる / 話す</button><button class="m" id="bM">メニュー</button></div>`;
+      c.querySelectorAll('.pad button').forEach(b => {
+        const d = b.dataset.d;
+        b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.hold = d; this.moveAt = 0; });
+        const up = () => { if (this.hold === d) this.hold = null; };
+        b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
+      });
+      $('bA').onpointerdown = e => { e.preventDefault(); this.pressA(); }; $('bM').onpointerdown = e => { e.preventDefault(); this.openMenu(); };
+    } else c.innerHTML = '';
+  }
+  // ----- 戦闘 -----
+  onBattleStart(b) {
+    this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: b, showing: true }; this.cur = 0; this.menu = 'main'; this.pend = null;
+    this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+  }
+  curAlly() { const b = this.g.battle; return b ? b.alive('ally').find(a => !b.inputs[a.id]) : null; }
+  renderBattleCtl() {
+    const g = this.g, b = g.battle, c = $('ctl'), a = this.curAlly();
+    if (!a) { if (b.ready()) { this.runRound(); } return; }
+    const head = `<div class="who"><span>${esc(a.name)} のコマンド</span><span class="num">HP ${a.hp}/${a.maxHp}  MP ${a.mp}/${a.maxMp}</span></div>`;
+    const btn = (t, id, cls = '', sub = '') => `<button data-c="${id}" class="${cls}">${t}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    let body = '';
+    const back = '<div class="sub"><button data-c="back">もどる</button></div>';
+    if (this.menu === 'main') {
+      const tiers = b.prayerTiers(); const anyP = tiers.some(t => t.ok);
+      body = `<div class="grid">${btn('たたかう', 'attack')}${btn('スキル', 'skill')}${btn('アピール', 'appeal')}${btn('道具', 'item')}${btn('防御', 'guard')}${btn('祈り銭技', 'prayer', anyP ? '' : 'dis', b.prayerUsed ? '使用済み' : `${Math.floor(b.prayerBelt())}銭`)}</div>
+      <div class="sub"><button data-c="repeat">いつもの</button><button data-c="flee" ${b.boss ? 'class="dis"' : ''}>にげる</button></div>`;
+    } else if (this.menu === 'skill') {
+      body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp; return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
+    } else if (this.menu === 'item') {
+      const its = Object.entries(g.save.items).filter(([, n]) => n > 0);
+      body = `<div class="list">${its.length ? its.map(([id, n]) => `<button data-c="it:${id}"><span>${ITEMS[id].name}</span><span class="num">× ${n}</span></button>`).join('') : '<div class="dim">道具がない</div>'}</div>${back}`;
+    } else if (this.menu === 'prayer') {
+      const nm = b.topDonor();
+      body = `<div class="dim">${esc(nm)}さんの祈りが技名に入ります</div><div class="list">${b.prayerTiers().map(t => `<button data-c="pr:${t.k}" class="${t.ok ? '' : 'dis'}"><span>${{ s: '小:単体 物理', m: '中:全体 光', l: '大:単体 光(全部のせ)' }[t.k]}</span><span class="num">${t.cost}銭</span></button>`).join('')}</div>${back}`;
+    } else if (this.menu === 'target') {
+      const list = this.pend.side === 'ally' ? b.allies.filter(x => x.alive || this.pend.rev).map(x => ({ id: x.id, t: `${x.name}  ${x.hp}/${x.maxHp}` })) : b.alive('enemy').map(e => ({ id: e.idx, t: `${e.name}  HP ${e.data.fake && e.id === 'samune' ? e.data.fake : e.hp}` }));
+      body = `<div class="dim">対象をえらぶ</div><div class="list">${list.map(x => `<button data-c="tg:${x.id}">${esc(x.t)}</button>`).join('')}</div>${back}`;
+    }
+    c.innerHTML = head + body;
+    c.querySelectorAll('[data-c]').forEach(el => { el.onpointerdown = ev => { ev.preventDefault(); if (el.classList.contains('dis')) { this.snd.sfx('cancel'); return; } this.onCmd(el.dataset.c, a); }; });
+  }
+  onCmd(id, a) {
+    const g = this.g, b = g.battle; this.snd.sfx('accept');
+    const submit = act => { g.battleSubmit(a.id, act); this.menu = 'main'; this.pend = null; this.renderCtl(); };
+    const needTarget = (act, side = 'enemy', rev = false) => { if (side === 'enemy' && b.alive('enemy').length === 1) return submit({ ...act, target: b.firstAlive() }); this.pend = { act, side, rev }; this.menu = 'target'; this.renderCtl(); };
+    if (id === 'back') { this.menu = 'main'; this.pend = null; return this.renderCtl(); }
+    if (id === 'attack') return needTarget({ cmd: 'attack' });
+    if (id === 'skill') { this.menu = 'skill'; return this.renderCtl(); }
+    if (id === 'item') { this.menu = 'item'; return this.renderCtl(); }
+    if (id === 'prayer') { this.menu = 'prayer'; return this.renderCtl(); }
+    if (id === 'appeal') return submit({ cmd: 'appeal' });
+    if (id === 'guard') return submit({ cmd: 'guard' });
+    if (id === 'flee') return submit({ cmd: 'flee' });
+    if (id === 'repeat') { b.repeat(); for (const x of b.alive('ally')) if (!b.inputs[x.id]) b.inputs[x.id] = { cmd: 'guard' }; this.renderCtl(); return; }
+    if (id.startsWith('sk:')) { const s = id.slice(3), d = SKILLS[s]; if (d.tgt === 'ally') return needTarget({ cmd: 'skill', skill: s }, 'ally'); if (d.tgt === 'one') return needTarget({ cmd: 'skill', skill: s }); return submit({ cmd: 'skill', skill: s, target: b.firstAlive() }); }
+    if (id.startsWith('it:')) { const it = id.slice(3); const d = ITEMS[it]; if (d.hp || d.mp || d.rev || d.cure) return needTarget({ cmd: 'item', item: it }, 'ally', !!d.rev); return submit({ cmd: 'item', item: it, target: a.id }); }
+    if (id.startsWith('pr:')) { const t = id.slice(3); if (t === 'm') return submit({ cmd: 'prayer', tier: t }); return needTarget({ cmd: 'prayer', tier: t }); }
+    if (id.startsWith('tg:')) { const v = id.slice(3); const act = { ...this.pend.act }; act.target = this.pend.side === 'ally' ? v : +v; return submit(act); }
+  }
+  async runRound() {
+    const g = this.g, b = g.battle; if (this.animating || !b) return;
+    this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
+    const log = g.battleRun() || [];
+    await this.playLog(log, b);
+    this.animating = false; $('bmsg').style.display = 'none';
+    if (this.pendingEnd) {
+      const end = this.pendingEnd; this.pendingEnd = null;
+      const r = end.res;
+      if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', `同接 ${Math.floor(g.live.V)}  熱量 ${Math.floor(g.live.heat)}`); }
+      else if (r === 'flee') this.banner('にげた', ''); else this.banner('全滅', '');
+      await sleep(900); this.vs.showing = false; this.vs.last = null; $('banner').style.display = 'none';
+    }
+    this.menu = 'main'; this.renderDlg(); this.renderAll();
+  }
+  async playLog(log, b) {
+    const vs = this.vs, now = () => performance.now();
+    const pos = key => { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__base || 80) - 40 } : { x: e.__x || 60, y: (e.__y || 120) - 30 }; };
+    const show = s => { const m = $('bmsg'); m.textContent = s; m.style.display = 'block'; };
+    for (const l of log) {
+      switch (l.k) {
+        case 'act': show(l.s); if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: l.to || (b.enemies.find(e => e.alive) || {}).key, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await sleep(420); break;
+        case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await sleep(260); break;
+        case 'text': show(l.s); await sleep(520); break;
+        case 'miss': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#aaa', t0: now() }); await sleep(260); break; }
+        case 'dmg': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffd23f' : l.side === 'ally' ? '#ff6a6a' : '#fff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 260; this.snd.sfx(l.crit ? 'crit' : 'hit'); if (l.weak) show('弱点!'); await sleep(300); break; }
+        case 'heal': { const p = pos(l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#55e08a', t0: now() }); this.snd.sfx('heal'); await sleep(280); break; }
+        case 'down': vs.dying.set(l.who, now()); await sleep(380); break;
+        case 'gone': vs.dying.set(l.who, now()); await sleep(380); break;
+        case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show(l.s); await sleep(1100); break;
+        case 'donate': this.toast(`${l.name}さん ${l.amt.toLocaleString()}銭`); this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); await sleep(180); break;
+        case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); await sleep(900); break;
+        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`); await sleep(400); break;
+        default: break;
+      }
+    }
+    await sleep(120);
+  }
+  // ----- メニュー・画面 -----
+  openMenu() {
+    const g = this.g; if (!g.canAct()) return;
+    const rows = [
+      { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: '図鑑', cb: () => this.dexScreen() },
+      { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
+    ];
+    if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.persist(1); this.toast('セーブした'); g.closeScreen(); } });
+    if (g.live) rows.push({ t: '配信を閉じる', cb: () => { g.closeScreen(); g.closeMenu(); } });
+    rows.push({ t: '日本語クレジット(素材)', cb: () => this.creditsScreen() });
+    g.openList('メニュー', rows); this.renderScreen();
+  }
+  screenEl() { return $('screen'); }
+  renderScreen() {
+    const g = this.g, s = g.screen, el = $('screen');
+    if (!s) { el.hidden = true; el.innerHTML = ''; this.renderCtl(); return; }
+    el.hidden = false;
+    const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">もどる</button>` : '';
+    if (s.type === 'list' || s.type === 'plan' || s.type === 'break') {
+      const rows = s.rows.map((r, i) => `<button class="sbtn ${r.ok === false ? 'dis' : ''}" data-i="${i}"><span>${esc(r.t)}${r.s ? `<br><small>${esc(r.s)}</small>` : ''}</span>${r.h != null ? `<span class="bar2"><i style="width:${r.h * 100}%"></i></span>` : ''}</button>`).join('');
+      el.innerHTML = `<h2>${esc(s.title)}</h2>${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
+      el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = s.rows[+b.dataset.i]; if (r.ok === false) return this.snd.sfx('cancel'); this.snd.sfx('accept'); r.cb && r.cb(); this.renderAll(); });
+      const bb = $('sBack'); if (bb) bb.onclick = () => { s.back(); this.renderAll(); };
+    } else if (s.type === 'settle') this.renderSettle(s.res);
+    else if (s.type === 'apology') this.renderApology(s.apo);
+    else if (s.type === 'ending') this.renderEnding();
+    else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
+  }
+  setCustom(html, bind, back) { const g = this.g; g.screen = { type: 'custom', html, bind, back: back === undefined ? (() => this.openMenu()) : back }; this.renderScreen(); }
+  itemScreen() {
+    const g = this.g, sv = g.save; const its = Object.entries(sv.items).filter(([, n]) => n > 0);
+    g.openList('持ち物', its.length ? its.map(([id, n]) => ({ t: ITEMS[id].name, s: `× ${n}`, cb: () => this.itemTarget(id) })) : [{ t: '(なにもない)', ok: false }], { back: () => this.openMenu() });
+  }
+  itemTarget(id) {
+    const g = this.g, sv = g.save, d = ITEMS[id];
+    if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure)) { this.toast('いまは使えない'); return; }
+    g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsAt(p.id, g.lv); return { t: p.id === 'yu' ? sv.name : 'ピコ', s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
+  }
+  statusScreen() {
+    const g = this.g, sv = g.save, L = g.lv; const next = subForLevel(L + 1);
+    const pc = sv.party.map(p => { const s = statsAt(p.id, L); return `<div class="row"><span>${p.id === 'yu' ? esc(sv.name) : 'ピコ'}</span><span>HP ${p.hp}/${s.hp} MP ${p.mp}/${s.mp} 攻${s.atk} 魔${s.mag} 守${s.def} 速${s.spd} 映え${s.ei}</span></div>`; }).join('');
+    const regs = Object.keys(sv.regulars).filter(k => sv.regulars[k].on).map(k => REGULARS[k].name).join('、');
+    this.setCustom(`<h2>ステータス</h2><div class="row"><span>チャンネル Lv</span><b>${L}</b></div><div class="row"><span>登録者</span><b>${sv.sub} / 次 ${next}</b></div><div class="row"><span>所持金</span><b>${sv.coins} 銭</b></div>${pc}
+      <div class="row"><span>評判</span><b>${sv.rep}</b></div><div class="row"><span>炎上度</span><b>${Math.floor(sv.flame)}${sv.flaming ? ' (炎上中)' : ''}</b></div>
+      <div class="row"><span>絆 ピコ</span><b>${sv.bond.pico}</b></div><div class="row"><span>常連 (${g.vfloorNow()}人)</span><span>${esc(regs)}</span></div>
+      <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, el => { $('sBack').onclick = () => this.openMenu(); });
+  }
+  dexScreen() {
+    const sv = this.g.save; const ids = Object.keys(ENEMIES);
+    const rows = ids.map(id => { const d = ENEMIES[id], r = sv.dex[id]; return `<div class="row"><span>${r ? esc(d.name) : '？？？'}</span><span>${r ? `遭遇${r.seen} 撃破${r.beat}  撮れ高 ${r.toreko ? '★ ' + esc(d.toreko) : '？ ' + (r.seen ? esc(d.hint) : '')}` : ''}</span></div>`; }).join('');
+    this.setCustom(`<h2>撮れ高図鑑</h2>${rows}<button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => { $('sBack').onclick = () => this.openMenu(); });
+  }
+  settingsScreen() {
+    const g = this.g, st = this.settings;
+    const html = () => `<h2>設定</h2>
+      <button class="sbtn" data-s="slow">コメントを ゆっくり<small>${st.speed === 'slow' ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" data-s="mute">音を ミュート<small>${st.mute ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" data-s="one">片手持ちの配置(十字キーを右へ)<small>${st.oneHand ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`;
+    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
+    this.setCustom(html(), bind);
+  }
+  exportScreen() {
+    const g = this.g; const data = JSON.stringify({ app: 'dousetsu', v: 1, settings: this.settings, telemetry: g.store.telemetry() }, null, 1);
+    this.setCustom(`<h2>記録を書き出す(端末の中だけ)</h2><div class="dim">縦切りの計測ログです。外へは送りません。テストする人が、この JSON を渡してください。</div><textarea id="tj" readonly style="height:240px;background:#111;color:#ccc;border:1px solid #333;font-size:10px">${esc(data)}</textarea>
+      <button class="sbtn" id="cp">クリップボードへコピー</button><button class="sbtn" id="dl">ファイルとして保存</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => {
+      $('cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(data).then(() => this.toast('コピーした')).catch(() => { $('tj').select(); }); };
+      $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'dousetsu-telemetry.json'; a.click(); };
+      $('sBack').onclick = () => this.openMenu();
+    });
+  }
+  creditsScreen() {
+    this.setCustom(`<h2>クレジット(素材台帳より)</h2><div class="say">絵・音:Ninja Adventure Asset Pack / Pixel-boy, AAA (CC0)。BGM は仮で、魔王魂に差し替える予定です。</div><div class="dim">台帳:assets/CREDITS.md</div><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => { $('sBack').onclick = () => this.openMenu(); });
+  }
+  // ----- タイトル -----
+  showTitle() {
+    const g = this.g; g.mode = 'TITLE'; $('app').dataset.v = 'off'; document.documentElement.style.setProperty('--tl', '#e5473b');
+    const has = g.store.load(1);
+    const el = $('screen'); el.hidden = false;
+    el.innerHTML = `<div class="title"><div class="dim"><span class="lamp2"></span>LIVE</div><h1>同接勇者</h1><p>魔王討伐、生配信中。</p><div class="dim" style="margin-bottom:22px">第1章 縦切り(遊べる試作)</div></div>
+      <button class="sbtn" id="tNew">はじめから</button>
+      <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont">つづきから <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
+      <button class="sbtn" id="tTest">コメントの見分けテスト(縦切りの確認 5)</button>
+      <button class="sbtn" id="tExp">計測の記録を書き出す</button>
+      <div class="dim" style="margin-top:auto">キー: 矢印=移動 / Z=決定・調べる / X=メニュー・戻る。画面のボタンだけでも遊べます。</div>`;
+    $('tNew').onclick = () => { this.snd.unlock(); el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.syncMode(); this.renderDlg(); };
+    $('tCont').onclick = () => { if (!has.ok) return; this.snd.unlock(); el.hidden = true; g.loadData(has.data); this.syncMode(); if (g.screen) this.renderScreen(); };
+    $('tTest').onclick = () => this.test5(); $('tExp').onclick = () => { g.save = null; this.exportTitle(); };
+  }
+  exportTitle() { const data = JSON.stringify({ app: 'dousetsu', v: 1, telemetry: this.g.store.telemetry() }, null, 1); $('screen').innerHTML = `<h2>記録を書き出す</h2><textarea style="height:300px;background:#111;color:#ccc;font-size:10px" readonly>${esc(data)}</textarea><button class="sbtn" id="xb">もどる</button>`; $('xb').onclick = () => this.showTitle(); }
+  // 縦切り確認 5:コメントの見分け
+  test5() {
+    const rng = Math.random; const kinds = ['regular', 'arashi', 'neta', 'other'];
+    const mk = () => {
+      const k = kinds[Math.floor(rng() * 4)];
+      if (k === 'regular') { const id = ['nanashi', 'haha', 'mayoi', 'migihidari'][Math.floor(rng() * 4)]; const ls = REG_LINES[id]; return { k, kind: 'regular', name: REGULARS[id].name, color: REGULARS[id].color, text: ls[Math.floor(rng() * ls.length)][1] }; }
+      const pick = kk => { const a = TEMPLATES.filter(t => t.k === kk); return a[Math.floor(rng() * a.length)]; };
+      if (k === 'arashi') return { k, kind: 'arashi', name: '通りすがり', text: pick('arashi').t.replace(/\{.*?\}/g, '敵') };
+      if (k === 'neta') { const t = pick('neta').t.replace(/\{.*?\}/g, '敵'); return { k, kind: 'neta', name: '', shown: '■'.repeat(Math.min(t.length, 14)), text: t }; }
+      const kk = ['ouen', 'zatsu', 'shiji'][Math.floor(rng() * 3)]; const t = pick(kk); return { k: 'other', kind: kk, name: 'ひな', text: t.t.replace(/\{.*?\}/g, '敵') };
+    };
+    const res = { color: [], gray: [] }; let phase = 'color', n = 0; const total = 10;
+    const el = $('screen');
+    const next = () => {
+      if (n >= total) { if (phase === 'color') { phase = 'gray'; n = 0; } else { const acc = a => a.length ? Math.round(100 * a.filter(Boolean).length / a.length) : 0; const r = { color: acc(res.color), gray: acc(res.gray), n: total * 2 }; this.g.tel('test5', r); el.innerHTML = `<h2>結果</h2><div class="row"><span>色あり 正解率</span><b>${r.color}%</b></div><div class="row"><span>色なし 正解率</span><b>${r.gray}%</b></div><div class="dim">合格の線:色あり 90%、色なし 85%</div><button class="sbtn" id="xb">もどる</button>`; $('xb').onclick = () => this.showTitle(); return; } }
+      const it = mk(); n++;
+      const cls = it.kind === 'regular' ? 'k-regular' : 'k-' + it.kind;
+      const li = it.kind === 'regular' ? `<li class="${cls}"><i class="chip" style="background:${it.color}"></i><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span></li>`
+        : it.kind === 'neta' ? `<li class="k-neta"><span class="mk">!</span><span class="tag">ネタバレ</span><span class="tx">${esc(it.shown)}</span></li>`
+        : it.kind === 'arashi' ? `<li class="k-arashi"><span class="mk">×</span><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span></li>`
+        : it.kind === 'shiji' ? `<li class="k-shiji"><span class="mk">→</span><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span></li>`
+        : it.kind === 'ouen' ? `<li class="k-ouen"><span class="mk">▲</span><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span></li>`
+        : `<li class="k-zatsu"><span class="mk"></span><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span></li>`;
+      el.innerHTML = `<h2>見分けテスト(${phase === 'color' ? '色あり' : '色なし'} ${n}/${total})</h2><div class="dim">1秒で消えます。どの種類?</div><ol id="feed" style="height:34px;${phase === 'gray' ? 'filter:grayscale(1)' : ''}">${li}</ol>
+        <div class="grid" style="grid-template-columns:1fr 1fr"><button data-a="regular" style="height:56px">常連</button><button data-a="arashi" style="height:56px">荒らし</button><button data-a="neta" style="height:56px">ネタバレ</button><button data-a="other" style="height:56px">それ以外</button></div>`;
+      let answered = false; const t0 = setTimeout(() => { const f = el.querySelector('#feed li'); if (f) f.style.visibility = 'hidden'; }, 1000);
+      el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { if (answered) return; answered = true; clearTimeout(t0); res[phase].push(b.dataset.a === it.k); setTimeout(next, 150); });
+    };
+    next();
+  }
+  // ----- 精算 -----
+  renderSettle(r) {
+    const g = this.g, el = $('screen'), sv = g.save;
+    const clips = r.clips.map((c, i) => `<canvas data-c="${i}" width="250" height="140"></canvas>`).join('');
+    const star = (id) => `<div class="stars" data-q="${id}">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}">${n}</button>`).join('')}</div>`;
+    el.innerHTML = `<h2>配信の結果 — ${esc(r.name || '')}</h2>
+      ${r.accident ? '<div class="say">配信事故。同接が半分になった。お金と道具は無事。</div>' : ''}${r.legend ? '<div class="say">伝説の負け配信。登録者が増えた(ボス初回のみ)。</div>' : ''}
+      <canvas id="graph" width="360" height="120"></canvas>
+      <div class="row"><span>ピーク / 平均 / 長さ</span><b>${Math.floor(r.peak)} / ${Math.floor(r.avg)} / ${(g.live ? g.live.minutes() : 0).toFixed(1)}分</b></div>
+      <div class="row"><span>アーカイブ再生</span><b>${r.A.toLocaleString()}</b></div>
+      <div class="row"><span>登録者</span><b id="subn">${r.S0} → ${r.S1}</b></div>
+      <div class="row"><span>チャンネル Lv</span><b>${r.lv0} → ${r.lv1}</b></div>
+      <div class="row"><span>祈り銭 入った / 技で使った</span><b>${r.coinsIn.toLocaleString()} / ${r.spent.toLocaleString()}</b></div>
+      <div class="row"><span>上納(2割)</span><b>- ${r.upkeep.toLocaleString()}</b></div>
+      <div class="row"><span>持ち帰り</span><b>+ ${r.coinsTake.toLocaleString()} 銭</b></div>
+      <div class="row"><span>撮れ高スポット / 撮れ高行動</span><b>${r.spotsGot} / ${r.toreko}</b></div>
+      <div class="row"><span>炎上度 / 評判</span><b>${Math.floor(sv.flame)} / ${sv.rep}${sv.flaming ? '(炎上中)' : ''}</b></div>
+      <h2>切り抜きカード</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>
+      <h2>アンケート(縦切りの確認)</h2><div class="dim">お題は楽しかった?</div>${star('odai')}<div class="dim">同接の伸びは気持ちよかった?</div>${star('growth')}
+      <button class="sbtn" id="sOk" style="justify-content:center;margin-top:6px">OK(町にもどる)</button>`;
+    this.drawGraph($('graph'), r.graph, r.peak);
+    el.querySelectorAll('canvas[data-c]').forEach(cv => this.drawClip(cv, r.clips[+cv.dataset.c], r.graph));
+    const ans = {}; el.querySelectorAll('.stars').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => { s.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); ans[s.dataset.q] = +b.dataset.n; }));
+    $('sOk').onclick = () => { if (ans.odai || ans.growth) g.tel('survey', { odai: ans.odai || null, growth: ans.growth || null, key: r.key, oneHand: !!this.settings.oneHand }); this.reportTaps(); g.finishSettle(); this.syncMode(); this.renderAll(); this.renderDlg(); };
+    this.snd.jingle(r.lv1 > r.lv0 ? 'levelup' : 'success');
+  }
+  reportTaps() { const t = this.g.tapLog; if (!t.length) return; const miss = t.filter(x => !x.hit).length; this.g.tel('taps', { n: t.length, miss, missRate: +(miss / t.length).toFixed(3), oneHand: !!this.settings.oneHand }); this.g.tapLog.length = 0; }
+  drawGraph(cv, g, peak) {
+    const c = cv.getContext('2d'); c.fillStyle = '#050505'; c.fillRect(0, 0, cv.width, cv.height);
+    const max = Math.max(10, ...g) * 1.1; const n = g.length; c.strokeStyle = '#2a2a2a'; for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(0, i * 30); c.lineTo(cv.width, i * 30); c.stroke(); }
+    c.beginPath(); g.forEach((v, i) => { const x = n > 1 ? i * (cv.width - 8) / (n - 1) + 4 : 4, y = cv.height - 6 - v / max * (cv.height - 14); i ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.strokeStyle = '#2fb36d'; c.lineWidth = 3; c.stroke();
+    const pi = g.indexOf(Math.max(...g)); const px = n > 1 ? pi * (cv.width - 8) / (n - 1) + 4 : 4, py = cv.height - 6 - g[pi] / max * (cv.height - 14);
+    c.fillStyle = '#ff2d2d'; c.fillRect(px, py - 16, 2, 16); c.fillRect(px, py - 16, 12, 7); c.fillStyle = '#fff'; c.font = 'bold 14px sans-serif'; c.fillText(String(Math.floor(peak)), Math.min(px + 14, cv.width - 36), py - 8);
+  }
+  drawClip(cv, cl, graph) {
+    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.fillStyle = '#000'; c.fillRect(0, 0, 250, 140);
+    c.fillStyle = cl.bad ? '#8a1c1c' : '#2fb36d'; c.fillRect(0, 0, 250, 14); c.fillStyle = '#fff'; c.font = 'bold 11px sans-serif';
+    const kindName = { crit: '会心でとどめ', closewin: 'ギリギリ勝利', toreko: '撮れ高行動', simul: '同時達成', gold: '金の祈り', gyakuten: '同接逆転', ransack: '民家に不法侵入', pot: '壺割り勇者' };
+    const k = cl.kind; const nm = (cl.frame && cl.frame.name) || kindName[k] || (k.startsWith('spot') ? '撮れ高スポット' : k.startsWith('odai') ? 'お題達成' : k);
+    c.fillText(`切り抜き ${cl.bad ? '(悪い切り抜き)' : ''} ${nm}  ${Math.floor(cl.score)}点`, 5, 11);
+    const fr = cl.frame || {}; const en = (fr.enemies && fr.enemies[0]); const d = en && ENEMIES[en];
+    if (d && ready(`Actor/${d.sprite[0]}/${d.sprite[1]}`)) { const im = img(`Actor/${d.sprite[0]}/${d.sprite[1]}`); if (d.boss) c.drawImage(im, 0, 0, 62, 52, 6, 24, 124, 104); else c.drawImage(im, 0, 0, 16, 16, 20, 36, 80, 80); }
+    else if (ready('Actor/Character/Boy/SpriteSheet.png')) c.drawImage(img('Actor/Character/Boy/SpriteSheet.png'), 0, 0, 16, 16, 20, 36, 80, 80);
+    const lines = fr.lines && fr.lines.length ? fr.lines : ['みてる', 'ごはん冷めるよ', 'よき'];
+    c.fillStyle = '#fff'; c.font = 'bold 10px sans-serif'; lines.slice(0, 3).forEach((l, i) => c.fillText(String(l).slice(0, 18), 130, 40 + i * 16));
+    // 同接グラフ
+    c.strokeStyle = '#2fb36d'; c.lineWidth = 2; c.beginPath(); const mx = Math.max(10, ...graph); graph.forEach((v, i) => { const x = 8 + i * (234 / Math.max(1, graph.length - 1)), y = 134 - v / mx * 30; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
+    c.fillStyle = '#888'; c.font = '9px sans-serif'; c.fillText('同接', 8, 102);
+    cv.onclick = () => { cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'kirinuki.png'; a.click(); }); };
+  }
+  // ----- 謝罪配信 -----
+  renderApology(a) {
+    const el = $('screen'); clearTimeout(this.apoTimer);
+    if (a.result) {
+      el.innerHTML = `<h2>謝罪配信 — 結果</h2><div class="big">${a.result.verdict}</div><div class="row"><span>炎上度の変化</span><b>${a.result.d > 0 ? '+' : ''}${a.result.d}</b></div><div class="row"><span>炎上度</span><b>${Math.floor(a.result.flame)}</b></div><div class="dim">謝罪配信は 登録者も祈り銭も入りません。</div>${a.reacts.map((r, i) => `<div class="say">${esc(a.picks[i] ? a.picks[i].t : '……')}<br><span class="dim">コメント: ${esc(r)}</span></div>`).join('')}<button class="sbtn" id="aOk" style="justify-content:center">OK</button>`;
+      $('aOk').onclick = () => { this.g.apologyDone(); this.syncMode(); this.renderAll(); }; return;
+    }
+    const sl = a.slots[a.i]; const slow = this.g.slow;
+    el.innerHTML = `<h2>謝罪配信 ${a.i + 1}/5 — ${esc(sl.slot)}</h2><div class="dim">1枠 8秒。時間切れは「……(沈黙)」。言い訳と余計な一言は、燃えます。</div>${slow ? '' : '<div class="tm" id="tm" style="width:100%"></div>'}
+      ${a.reacts.length ? `<div class="say">コメント: ${esc(a.reacts[a.reacts.length - 1])}</div>` : '<div class="say">コメント: (みんな見ている)</div>'}
+      <div class="apo">${sl.parts.map((p, i) => `<button data-i="${i}">${esc(p.t)}</button>`).join('')}</div>`;
+    el.querySelectorAll('.apo button').forEach(b => b.onclick = () => { clearTimeout(this.apoTimer); this.snd.sfx('accept'); this.g.apologyPick(+b.dataset.i); this.renderScreen(); });
+    if (!slow) { const tm = $('tm'); requestAnimationFrame(() => { tm.style.transition = 'width 8s linear'; tm.style.width = '0%'; }); this.apoTimer = setTimeout(() => { this.g.apologyPick(null); this.renderScreen(); }, 8000); }
+  }
+  renderEnding() {
+    const g = this.g, sv = g.save, el = $('screen');
+    el.innerHTML = `<div class="title"><div class="dim">第1章 おわり</div><h1>同接 3 → ${Math.floor(sv.streams.history.reduce((m, h) => Math.max(m, h.peak), 0))}</h1><p>見られているあいだだけ、勇者は強い。</p></div>
+      <div class="row"><span>チャンネル Lv</span><b>${g.lv}</b></div><div class="row"><span>登録者</span><b>${sv.sub}</b></div><div class="row"><span>配信回数</span><b>${sv.streams.count}</b></div>
+      <div class="say">宿屋の掲示板の「みてる」の主は、まだ分からない。(つづく)</div>
+      <button class="sbtn" id="eExp">計測の記録を書き出す</button><button class="sbtn" id="eCont" style="justify-content:center">村にもどる(自由に遊ぶ)</button>`;
+    $('eExp').onclick = () => this.exportScreen(); $('eCont').onclick = () => { g.screen = null; g.setMode('OFF'); this.syncMode(); this.renderAll(); };
+  }
+}
+void DIRV; void KIKAKU; void levelFor; void SFX; void apologyDelta; void elemName;

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>同接勇者 — 魔王討伐、生配信中。(第1章 縦切り)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" data-v="off">
+  <header id="hud">
+    <div id="liveBox"><span class="lamp"></span><b>LIVE</b><span id="clock" class="num">00:00:00</span></div>
+    <div id="vBox"><small>同接</small><b id="vnum" class="num">3</b><i id="varrow"></i></div>
+    <div id="heatBox"><small>熱量</small><span class="bar"><i id="heatbar"></i></span><b id="heatnum" class="num">0</b></div>
+    <div id="offBox"><span id="place">—</span><span id="bondBox"></span></div>
+  </header>
+  <main id="stage">
+    <canvas id="cv"></canvas>
+    <div id="spotc" class="num"></div>
+    <div id="cards"></div>
+    <div id="toasts"></div>
+    <div id="bmsg"></div>
+    <div id="banner"></div>
+    <div id="dlg" hidden><div id="dwho"></div><div id="dtext"></div><div id="dchoices"></div><i id="dnext">▼</i></div>
+  </main>
+  <section id="feedwrap">
+    <div id="kessoku" hidden>いつものメンバー</div>
+    <ol id="feed"></ol>
+  </section>
+  <div id="belt"><div id="coinBox"><small>祈り銭</small><b id="coin" class="num">0</b><small>銭</small></div><div id="hpBox"></div></div>
+  <section id="ctl"></section>
+  <div id="screen" hidden></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
