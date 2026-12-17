@@ -3,7 +3,7 @@ import { MUSIC, SFX, JINGLE } from './params.js';
 const ROOT = 'assets/na/Audio/';
 export class Sound {
   constructor() { this.mute = false; this.cur = null; this.bgm = null; this.vol = 0.35; this.unlocked = false; this.pool = {}; }
-  unlock() { this.unlocked = true; if (this.cur) this.playBgm(this.cur, true); }
+  unlock() { if (this.unlocked) return; this.unlocked = true; if (this.cur) this.playBgm(this.cur, true); } // 最初の1回だけ。操作のたびに曲を頭から鳴らし直さない
   setMute(m) { this.mute = m; if (this.bgm) this.bgm.volume = m ? 0 : this.vol; }
   playBgm(name, force = false) {
     if (name === this.cur && !force) return;
