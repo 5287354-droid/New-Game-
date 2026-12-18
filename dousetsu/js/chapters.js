@@ -7,11 +7,15 @@
 //   items / equip { id: 定義 }(任意)       talk   { npcId: g=>… }                 picoInn [ … ]
 //   hooks         できごとの差しこみ口(HOOK_NAMES)。無ければ何も起きない。
 //   bgm(mapId, mode, g) → 曲の名前 | undefined(undefined なら共通の曲)
-import { MAPS, ENEMIES, ODAI, ODAI_BOSSES, ITEMS, EQUIP, KIKAKU, TALK, PICO_INN, CHAPTERS } from './registry.js';
+import { MAPS, ENEMIES, ODAI, ODAI_BOSSES, ITEMS, EQUIP, KIKAKU, TALK, PICO_INN, CHAPTERS, MAP_CH, BATTLE_EXT, REGULARS } from './registry.js';
 import { ENEMY_ART } from './data/enemyart.js';
 import ch1 from './data/ch1/index.js';
+import ch2 from './data/ch2/index.js';
+import { REG_LINES } from './data/templates.js';
 
-export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamStart', 'step', 'warpBlocked', 'warpEnter', 'trigger', 'settled', 'breakEnter', 'bossBump', 'bossIntro', 'previewTarget', 'home'];
+export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamStart', 'step', 'warpBlocked', 'warpEnter', 'trigger', 'settled', 'breakEnter', 'bossBump', 'bossIntro', 'previewTarget', 'home',
+  // 第2章で足した口
+  'thing', 'warpResolve', 'afterBoss', 'unlocked', 'fieldOdai', 'streamEnd', 'actorBump', 'battleStart', 'bossLossInfo', 'stepBlocked', 'footprints', 'gmul', 'battlePending', 'e19'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
@@ -20,10 +24,14 @@ export function registerChapter(ch) {
   const maps = ch.buildMaps ? ch.buildMaps() : {};
   dupe(MAPS, maps, '地図'); dupe(ENEMIES, ch.enemies, '敵'); dupe(KIKAKU, ch.kikaku, '企画'); dupe(ITEMS, ch.items, '道具'); dupe(EQUIP, ch.equip, '装備');
   Object.assign(MAPS, maps); Object.assign(ENEMIES, ch.enemies || {}); Object.assign(ITEMS, ch.items || {}); Object.assign(EQUIP, ch.equip || {});
+  for (const id of Object.keys(maps)) MAP_CH[id] = ch.id;
+  Object.assign(BATTLE_EXT, ch.battleExt || {}); Object.assign(REGULARS, ch.regulars || {}); Object.assign(REG_LINES, ch.regLines || {});
+  if (ch.templates) ch.templates();                                   // コメントの定型(templates.js の T に足す)
+  if (ch.install) ch.install(MAPS);                                  // 前の章の地図に出入り口を足すなど
   Object.assign(ENEMY_ART, ch.art || {}); Object.assign(TALK, ch.talk || {});
   for (const [k, v] of Object.entries(ch.kikaku || {})) KIKAKU[k] = { ...v, ch: ch.id };
   for (const o of ch.odai || []) ODAI.push({ ...o, scope: o.scope || 'battle', needs: o.needs || [], minCh: o.minCh || ch.id });
-  if (ch.odaiBoss) ODAI_BOSSES.push({ ...ch.odaiBoss, minCh: ch.odaiBoss.minCh || ch.id });
+  for (const b of [].concat(ch.odaiBoss || [])) ODAI_BOSSES.push({ ...b, minCh: b.minCh || ch.id });
   PICO_INN.push(...(ch.picoInn || []));
   CHAPTERS[ch.id] = ch;
   return ch;
@@ -31,7 +39,8 @@ export function registerChapter(ch) {
 export const chapterIds = () => Object.keys(CHAPTERS).map(Number).sort((a, b) => a - b);
 export const chapterOf = n => CHAPTERS[n] || null;
 export const chapterOfKikaku = key => CHAPTERS[(KIKAKU[key] || {}).ch] || null;
+export const chapterOfMap = id => CHAPTERS[MAP_CH[id]] || null;
 export const hook = (ch, name, ...a) => { const f = ch && ch.hooks && ch.hooks[name]; return f ? f(...a) : undefined; };
 
-[ch1].forEach(registerChapter);
+[ch1, ch2].forEach(registerChapter);
 export { KIKAKU, CHAPTERS };

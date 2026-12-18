@@ -17,8 +17,8 @@ export const sheet = n => img(SHEETS[n]);
 export async function loadSwap() { try { const r = await fetch('assets/swap/index.json'); if (r.ok) setSwapIndex(await r.json()); } catch (e) { /* なし */ } }
 export const eart = id => enemyArt(id, ENEMIES[id] && ENEMIES[id].sprite);
 export function allPaths() {
-  const chars = ['Boy', 'Spirit', 'OldWoman', 'OldMan2', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'Monk', 'Noble', 'Pig', 'Child', 'Woman', 'Inspector'].map(c => `Actor/Character/${c}/SpriteSheet.png`);
-  const faces = ['Boy', 'Spirit', 'OldMan2', 'Monk', 'Inspector', 'Woman', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'OldWoman', 'Child', 'Noble'].map(c => `Actor/Character/${c}/Faceset.png`);
+  const chars = ['Boy', 'Spirit', 'OldWoman', 'OldMan2', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'Monk', 'Noble', 'Pig', 'Child', 'Woman', 'Inspector', 'Cavegirl', 'FighterRed', 'KnightGold', 'MaskRacoon', 'MaskFrog', 'Village6', 'Samurai', 'OldMan3', 'Villager5', 'Villager6'].map(c => `Actor/Character/${c}/SpriteSheet.png`);
+  const faces = ['Boy', 'Spirit', 'OldMan2', 'Monk', 'Inspector', 'Woman', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'OldWoman', 'Child', 'Noble', 'Cavegirl', 'FighterRed', 'KnightGold', 'MaskRacoon', 'MaskFrog', 'Villager5', 'Village6', 'Samurai'].map(c => `Actor/Character/${c}/Faceset.png`);
   const ea = Object.keys(ENEMY_ART).flatMap(id => { const a = eart(id); return [a.path, a.facePath].filter(Boolean); });
   const fx = ['FX/Attack/Cut/SpriteSheet.png', 'FX/Elemental/Flam/SpriteSheet.png', 'FX/Magic/Spark/SpriteSheet.png'];
   const emotes = [21, 22, 23].map(n => `Ui/Emote/emote${n}.png`);

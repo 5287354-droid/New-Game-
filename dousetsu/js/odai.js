@@ -5,6 +5,9 @@ import { ODAI_BOSSES } from './registry.js';
 export function needsOk(def, ctx) {
   for (const n of def.needs || []) {
     if (n === 'boss') { if (!ctx.boss) return false; continue; }
+    if (n === 'guest.on') { if (!ctx.guest) return false; continue; }
+    if (n === 'guest.atk') { if (!ctx.guest || !['strong', 'kosan'].includes(ctx.guest.kind)) return false; continue; }
+    if ((n.match(/^enemy:(\w+)$/))) { if (!(ctx.enemyIds || []).includes(n.slice(6))) return false; continue; }
     let m;
     if ((m = n.match(/^party\.has:(\w+)$/))) { if (!(ctx.partyElems || []).includes(m[1])) return false; continue; }
     if ((m = n.match(/^enemy\.count>=(\d+)$/))) { if ((ctx.enemyCount || 0) < +m[1]) return false; continue; }
@@ -17,7 +20,7 @@ export function odaiById(id) { return catalog().find(o => o.id === id); }
 
 // 候補を引く:minCh、needs、飽き値(0.8 以上は ×0.3)。★は章 + rng で寄せる(第1章は ★1〜3 が 85%)
 export function pickOdai(rng, ctx, boredom, scope = 'battle') {
-  const pool = catalog().filter(o => o.scope === scope && o.minCh <= (ctx.ch || 1) && needsOk(o, ctx) && !(ctx.exclude || []).includes(o.id));
+  const pool = catalog().filter(o => o.scope === scope && o.minCh <= (ctx.ch || 1) && !(o.maxCh && (ctx.ch || 1) > o.maxCh) && needsOk(o, ctx) && !(ctx.exclude || []).includes(o.id));
   if (!pool.length) return null;
   return rng.weighted(pool, o => {
     let w = o.weight * (boredom[o.cat] >= 0.8 ? 0.3 : 1);
@@ -62,13 +65,17 @@ export function judge(inst, ev, ctx) {
       if (ev.type === 'roundEnd' && ev.n >= c.rounds && !ctx.over) return set('failed');
       if (ev.type === 'end') return ev.result === 'win' && ev.rounds <= c.rounds ? set('cleared') : set('failed');
       return null;
-    case 'count':
-      if (ev.type === 'act' && eq(ev, c.match)) inst.n++;
+    case 'count': {
+      const { type: mt, ...mrest } = c.match, evT = mt || 'act';
+      if (ev.type === evT && eq(ev, mrest)) inst.n++;
+      if (c.forbid && ev.type === c.forbid.type) return set('failed');
       if (ev.type === 'end') return ev.result === 'win' && inst.n >= c.min ? set('cleared') : set('failed');
       return null;
+    }
     case 'endState':
       if (ev.type !== 'end') return null;
       if (ev.result !== 'win') return set('failed');
+      if (c.guestAlive) return set(ev.guestAlive ? 'cleared' : 'failed');
       if (c.allAlive) return set(ev.allAlive ? 'cleared' : 'failed');
       if (c.hpRatioMax != null) return set(Object.values(ev.hpRatio).some(r => r > 0 && r <= c.hpRatioMax) ? 'cleared' : 'failed');
       return set('failed');

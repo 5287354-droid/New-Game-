@@ -3,6 +3,7 @@ import { Game } from '../../js/core.js';
 import { Store } from '../../js/save.js';
 import { MAPS, DIRV, DIRS } from '../../js/maps.js';
 import { SKILLS } from '../../js/params.js';
+import { solutionFromSeed, doorDest } from '../../js/data/ch2/lostdata.js';
 
 export function memStorage() { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), _m: m, get length() { return m.size; }, key: i => [...m.keys()][i] }; }
 export function makeGame(seed = 42, storage = memStorage()) { let t = 0; const g = new Game({ store: new Store(storage), now: () => t * 1000 }); g.__storage = storage; g.__tick = d => { t += d; }; g.newGame('ユウ', seed); return g; }
@@ -20,7 +21,9 @@ export function findPath(g, goal, { allowSym = null } = {}) {
       const sym = g.symbolAt(m, nx, ny);
       if (sym && !(allowSym && allowSym(sym))) continue;
       if (!sym && g.isBlocked(M, nx, ny)) continue;
-      let tm = m, tx = nx, ty = ny; const w = M.warps[nx + ',' + ny];
+      let tm = m, tx = nx, ty = ny; let w = M.warps[nx + ',' + ny];
+      if (w && w.needCh && g.unlockedCh() < w.needCh) continue;        // まだ開いていない出口
+      if (w && w.lost) { const ex = g.live && g.live.ext; if (!ex) continue; const dd = doorDest(w.lost.room, w.lost.side, solutionFromSeed(ex.seed)); w = { to: dd.map, tx: dd.x, ty: dd.y }; }
       if (w) { tm = w.to; tx = w.tx; ty = w.ty; }
       const k2 = key(tm, tx, ty); if (seen.has(k2)) continue;
       seen.set(k2, [key(m, x, y), d]); q.push([tm, tx, ty]);
@@ -75,11 +78,25 @@ export function fightBattle(g, { style = 'normal', maxRounds = 60 } = {}) {
     g.autoDialog();
     for (const a of b.alive('ally')) g.battleSubmit(a.id, chooseAct(g, b, a, style));
     g.battleRun(); g.autoDialog();
+    if (g.battle === b) { g.afterRound(); cardPolicy(g, style); g.autoDialog(); }
     if (style === 'good') { stat.cleared = b.odaiAll.filter(o => o.status === 'cleared').length; }
   }
   return stat;
 }
+// 凸カードの選び方(ふつうの人):悪い凸は断る。手がかり(しっぽ・名前の二重)があれば見破る。それ以外は迎える。
+export function cardPolicy(g, style = 'normal') {
+  let n = 0;
+  while (g.screen && g.screen.type === 'totsu' && n++ < 8) {
+    const c = g.screen.card, bad = c.bad, clue = c.tail || c.clues.some(k => k.true) || c.leaf || c.revealed === 'bake';
+    let id;
+    if (style === 'lazy') id = 'tt-refuse'; else if (bad) id = style === 'good' ? 'tt-fight' : 'tt-refuse'; else if (c.revealed === 'real') id = 'tt-accept'; else if (clue && c.canExpose) id = 'tt-expose'; else id = style === 'turtle' ? 'tt-refuse' : 'tt-accept';
+    g.screen.act(id); g.autoDialog();
+    if (g.battle && g.mode === 'LIVE_BATTLE' && !g.battle.__seen) { g.battle.__seen = true; return; }
+  }
+}
 function chooseAct(g, b, a, style) {
+  if (a.id === 'mira') { const ts = b.enemies.filter(e => e.alive && !e.decoy); const tg = ts.length ? ts[0].idx : b.firstAlive(); if (!b.enemies[tg].stolenFrom && !b.boss && !a.did) { a.did = true; return { cmd: 'skill', skill: 'nusumu', target: tg }; } if (a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: tg }; return { cmd: 'attack', target: tg }; }
+  if (a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) return { cmd: 'totsuru' };
   const tgt = b.firstAlive();
   const needHeal = b.alive('ally').filter(x => x.hp / x.maxHp < 0.5).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
   const hasFireTarget = b.alive('enemy').some(e => e.weak.fire);

@@ -1,6 +1,7 @@
 // 戦闘(§3):DOM を知らないコマンドバトル。UI は submit() と resolveRound() を呼ぶだけ。
 import { P, ENEMIES, ITEMS, SKILLS, REGULARS, statsAt, statsFor, levelFor, skillsOf } from './params.js';
 import { OdaiInst, judge, rewardOf, odaiById, pickOdai, starOf } from './odai.js';
+import { BATTLE_EXT } from './registry.js';
 import { mvOf } from './live.js';
 
 const ELEM_NAME = { fire: '火', ice: '氷', thunder: '雷', wind: '風', light: '光', dark: '闇', phys: '物理' };
@@ -9,12 +10,20 @@ export const elemName = e => ELEM_NAME[e] || e;
 export function makeAlly(id, save) {
   const p = save.party.find(x => x.id === id);
   const L = levelFor(save.sub), s = statsFor(p || { id }, L);
-  const names = { yu: save.name || 'ユウ', pico: 'ピコ' };
+  const names = { yu: save.name || 'ユウ', pico: 'ピコ', mira: 'ミラ' };
   const b = { id, name: names[id], side: 'ally', maxHp: s.hp, maxMp: s.mp, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: s.ei, lv: L };
   b.hp = p && p.hp != null ? Math.min(p.hp, s.hp) : s.hp; b.mp = p && p.mp != null ? Math.min(p.mp, s.mp) : s.mp;
   Object.assign(b, { alive: b.hp > 0, st: {}, buffs: [], last: [] });
   b.skills = skillsOf(id, L);
   return b;
+}
+// ゲスト(凸の人)。ユウの能力を元に、種類ごとの倍率(CH2_3 §5.5)。行動は AI
+const GUEST_MUL = { ouen: [0.6, 0.4, 0.6, 0.6, 0.8], strong: [0.8, 0.8, 0.3, 0.8, 1.0], kosan: [0.7, 0.5, 0.7, 0.7, 0.9] };
+export function makeGuest(sv) {
+  const g = sv.guest, L = levelFor(sv.sub), s = statsFor({ id: 'yu' }, L), kind = g.kind === 'guide' ? 'ouen' : g.kind, m = GUEST_MUL[kind] || GUEST_MUL.ouen;
+  const maxHp = Math.max(8, Math.floor(s.hp * m[0]));
+  return { id: 'guest', name: g.name, side: 'ally', guest: true, kind, real: g.real || g.kind, who: g.who, maxHp, hp: Math.min(maxHp, g.hp == null ? maxHp : g.hp), maxMp: 0, mp: 0,
+    atk: Math.max(1, Math.floor(s.atk * m[1])), mag: Math.max(1, Math.floor(s.mag * m[2])), def: Math.max(1, Math.floor(s.def * m[3])), spd: Math.max(1, Math.floor(s.spd * m[4])), ei: 0, lv: L, alive: true, st: {}, buffs: [], last: [], cheer: 0, skills: [] };
 }
 export function makeEnemy(eid, idx) {
   const d = ENEMIES[eid];
@@ -23,12 +32,21 @@ export function makeEnemy(eid, idx) {
 }
 
 export class Battle {
-  constructor({ save, live, feed, rng, enemies, boss = false, onSpot = null }) {
+  constructor({ save, live, feed, rng, enemies, boss = false, onSpot = null, ch = 1, exposed = false }) {
     this.save = save; this.live = live; this.feed = feed; this.rng = rng; this.boss = boss;
+    this.hitBy = {}; this.ch = ch; this.exposed = exposed; this.pending = []; this.guests = []; this.mercyN = 0;
     this.allies = save.party.filter(p => p.on).map(p => makeAlly(p.id, save));
+    if (save.guest && (save.guest.kind !== 'guide' || save.guest.real === 'bake')) this.guests.push(makeGuest(save));
     this.enemies = enemies.map((e, i) => makeEnemy(e, i));
     // ボスに負けるたびに、次からボスの攻撃・魔力を 10% ずつ下げる(最大 30%)。守りの遊び方でも、何度か挑めば必ず倒せる
-    { const lost = (save.bossLoss || {}); for (const e of this.enemies) if (e.boss) { const k = 1 - Math.min(0.3, 0.1 * (lost[e.id] || 0)); e.atk = Math.round(e.atk * k); e.mag = Math.round(e.mag * k); } }
+    { const lost = (save.bossLoss || {}); for (const e of this.enemies) if (e.boss) {
+      if (e.data.mercy) {   // 第2章からの情け(CH2_3 §1.2):攻・魔 −8%、HP −5%、はじまりの熱量 +10(1 回ごと。最大 3 回ぶん)
+        const n = Math.min(P.mercy.max, lost[e.id] || 0); this.mercyN = Math.max(this.mercyN, n); const ka = 1 - P.mercy.atk * n, kh = 1 - P.mercy.hp * n;
+        e.atk = Math.round(e.atk * ka); e.mag = Math.round(e.mag * ka); e.maxHp = Math.round(e.maxHp * kh); e.hp = e.maxHp;
+      } else { const k = 1 - Math.min(0.3, 0.1 * (lost[e.id] || 0)); e.atk = Math.round(e.atk * k); e.mag = Math.round(e.mag * k); }
+    } }
+    if (exposed) for (const e of this.enemies) if (e.id === 'bake') { e.hp = Math.floor(e.maxHp * 0.7); e.skipNext = true; e.exposedStart = true; }
+    for (const e of this.enemies) { const X = BATTLE_EXT[e.id]; if (X && X.init) X.init(e, this); }
     this.round = 0; this.phase = 'input'; this.result = null; this.inputs = {}; this.lastInputs = {};
     this.odai = []; this.odaiAccepted = 0; this.odaiAll = []; this.skipRun = 0; this.spoiled = false; this.spoilClip = false;
     this.evlog = []; this.log = []; this.tagT = new Map(); this.t0 = feed.t;
@@ -50,6 +68,9 @@ export class Battle {
     const L = this.live; L.gainU(P.battleStart, 0, { why: 'battle.start' });
     L.boredom = 0; this.feed.startBattle(); this.tag('battle.start', 10);
     if (this.boss) { this.tag('boss', 999); this.feed.bossStream = false; }
+    if (this.mercyN) L.addHeat(P.mercy.heat * this.mercyN);
+    if (this.guests.length) this.tag('totsu.guest', 999);
+    if (this.enemies.some(e => e.id === 'tanuki_m' || e.id === 'tanuki_b')) this.tag('boss:tanuki', 999);
     for (const e of this.enemies) { this.tag('enemy:' + e.id, 999); for (const w of Object.keys(e.weak)) this.tag('enemy.weak:' + w, 999); }
     if (this.boss) this.say('boss');
   }
@@ -90,7 +111,7 @@ export class Battle {
   makeOdai(ctxBase) {
     const bored = this.save.boredom;
     const used = [...this.odai.map(o => o.id), ...this.feed.items.filter(i => i.kind === 'odai').map(i => i.odai.def.id)];
-    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.save.ch || 1), exclude: used };
+    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.ch || this.save.ch || 1), exclude: used, enemyIds: this.enemies.map(e => e.id), guest: this.guests[0] || null };
     let def = null;
     // 最初の戦闘の最初のお題は、仕様どおり ★1「1回ちゃんと防御して」に固定(E07)
     if (this.save.flags && !this.save.flags.odaiFirst && !this.boss && !used.includes('odai.guard')) { this.save.flags.odaiFirst = true; def = odaiById('odai.guard'); }
@@ -136,6 +157,7 @@ export class Battle {
         return { k: 'follow', act: it.act };
       }
       case 'arashi': {
+        if (it.owner === 'troll') { const t = this.enemies.find(e => e.id === 'troll' && e.alive); this.feed.remove(id, 'read'); if (t) { t.read = (t.read || 0) + 1; const X = BATTLE_EXT.troll; if (X && X.onRead) X.onRead(t, this); } return { k: 'read' }; }
         this.feed.remove(id, 'block'); this.live.blocks++;
         let r = { k: 'block' };
         if (this.live.blocks > P.blockFree) { this.save.rep = Math.max(-100, this.save.rep - P.blockCostR); this.save.flame = Math.min(100, this.save.flame + P.blockCostB); r = { k: 'block.cost' }; }
@@ -225,6 +247,9 @@ export class Battle {
     // 行動表
     const acts = [];
     for (const a of alliesAt) acts.push({ who: a, act: this.inputs[a.id] || { cmd: 'guard' }, p: a.spd * (0.9 + 0.2 * this.rng.next()) + 1000 * 0 });
+    if (this.round === 2) for (const gu of this.guests) if (gu.alive && gu.real === 'bake') this.betray(gu);
+    this.hitBy = {};
+    for (const gu of this.guests) if (gu.alive) acts.push({ who: gu, act: { cmd: 'guest' }, p: gu.spd * (0.9 + 0.2 * this.rng.next()) });
     for (const e of this.alive('enemy')) acts.push({ who: e, act: this.enemyAct(e), p: e.spd * (0.9 + 0.2 * this.rng.next()) - 0.001 });
     acts.sort((x, y) => (y.act.first ? 1000 : 0) + y.p - ((x.act.first ? 1000 : 0) + x.p));
     this.roundStartHP = Object.fromEntries(alliesAt.map(a => [a.id, a.hp]));
@@ -233,7 +258,7 @@ export class Battle {
     for (const x of acts) {
       if (!x.who.alive || this.phase === 'done') continue;
       if (this.alive('ally').length === 0 || this.alive('enemy').length === 0) break;
-      if (x.who.side === 'ally') this.allyAct(x.who, x.act); else this.enemyDo(x.who, x.act);
+      if (x.who.guest) this.guestAct(x.who); else if (x.who.side === 'ally') this.allyAct(x.who, x.act); else this.enemyDo(x.who, x.act);
     }
     for (const a of alliesAt) if (this.inputs[a.id]) this.lastInputs[a.id] = this.inputs[a.id];
     this.inputs = {};
@@ -253,6 +278,7 @@ export class Battle {
       if (e.id === 'mugon') { e.idle = e.dmgThisRound > 0 ? 0 : e.idle + 1; if (e.idle >= 3 && !e.split) { e.split = true; this.toreko(e, '99匹に分裂した!', 40); } }
       if (e.id === 'tensai' && e.stolen) { e.stolenR--; if (e.stolenR <= 0) { this.log.push({ k: 'text', s: `${e.name}は 名場面をくわえて逃げた…` }); L.score = Math.max(0, L.score - e.stolen.score); e.alive = false; e.stolen = null; this.log.push({ k: 'gone', who: e.key }); } }
     }
+    for (const e of [...this.alive('enemy')]) { const X = BATTLE_EXT[e.id]; if (X && X.roundEnd) X.roundEnd(e, this); }
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
       const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
@@ -298,6 +324,7 @@ export class Battle {
   hurt(t, dmg, { crit = false, weak = false, from = null, elem = 'phys', by = null, cmd = null, silent = false } = {}) {
     if (!t.alive) return 0;
     const before = t.hp; t.hp = Math.max(0, t.hp - dmg);
+    if (t.side === 'enemy' && t.data && t.data.fleeAt && t.hp > 0 && t.hp <= t.maxHp * t.data.fleeAt) { t.hp = 0; this.log.push({ k: 'text', s: `${t.name}「凸待ちの続きは奥でな。わしは、待つのは得意じゃ」` }); }
     if (t.side === 'enemy') t.dmgThisRound = (t.dmgThisRound || 0) + dmg;
     if (t.asleep && t.side === 'enemy' && from !== 'danmaku') { t.asleep = false; this.log.push({ k: 'text', s: `${t.name}は 目を覚ました` }); }
     this.log.push({ k: 'dmg', to: t.side === 'ally' ? t.id : t.key, side: t.side, amount: dmg, crit, weak });
@@ -328,6 +355,7 @@ export class Battle {
     if (e.id === 'tensai' && e.stolen) { const s = e.stolen; L.score += s.score * 0.5; this.log.push({ k: 'text', s: `くわえられた名場面を取り返した!(×1.5)` }); L.addClip('toreko', 0, this.frame('recover')); e.stolen = null; this.toreko(e, '転載カラスから名場面を取り返した', 0, true); }
     if (e.id === 'mugon') { if (e.split) this.log.push({ k: 'text', s: '「99人が退出しました」' }); }
     if (e.id === 'anti') { this.save.flame = Math.max(0, this.save.flame - 2); this.toreko(e, '論破!', 40, true); }
+    { const X = BATTLE_EXT[e.id]; if (X && X.onDown) X.onDown(e, this, { by, elem, crit, cmd }); }
     if (e.boss) this.onBossDown(e);
   }
   onBossDown(e) {
@@ -360,6 +388,7 @@ export class Battle {
       const r = this.damage(a, tgt, { pw: 60, kind: 'phys', noCrit: true }); this.hurt(tgt, Math.max(1, Math.floor(r.dmg * 0.4)), { by: a.id }); return;
     }
     const cmd = act.cmd;
+    for (const e of this.alive('enemy')) { const X = BATTLE_EXT[e.id]; if (X && X.onAllyCmd) X.onAllyCmd(e, this, cmd); }
     this.emit({ type: 'act', actor: a.id, side: 'ally', cmd, skill: act.skill || null, elem: act.skill ? SKILLS[act.skill].elem || 'phys' : 'phys', target: act.target });
     // 指示に従った行動か
     let mulFollow = 1;
@@ -375,10 +404,15 @@ export class Battle {
       case 'item': this.doItem(a, act); break;
       case 'prayer': this.doPrayer(a, act); break;
       case 'flee': this.doFlee(a); break;
+      case 'totsuru': { const X = BATTLE_EXT.tanuki_b; if (X && X.totsuru) X.totsuru(a, this); break; }
     }
   }
   pickEnemy(idx) { let t = idx != null ? this.enemies[idx] : null; if (!t || !t.alive) t = this.enemies.find(e => e.alive); return t; }
-  strike(a, t, { pw, kind, elem = 'phys', cmd, mulFollow = 1, name = null, p = 1 }) {
+  strike(a, t, { pw, kind, elem = 'phys', cmd, mulFollow = 1, name = null, p = 1, skill = null }) {
+    if (t.dodge && kind === 'phys') { t.dodge = false; this.log.push({ k: 'text', s: `${t.name}は 木の葉を身代わりにした!` }); this.log.push({ k: 'miss', to: t.key }); return 0; }
+    { const X = BATTLE_EXT[t.id]; if (X && X.beforeHit && X.beforeHit(t, a, this, { kind, elem, cmd, skill }) === true) return 0; }
+    if (a.side === 'ally' && !a.guest) this.hitBy[t.key] = true;
+    if (a.guest && this.hitBy[t.key]) this.emit({ type: 'assist' });
     if (kind === 'phys' && this.rng.next() > this.hitChance(a, t) * (1 - 0.03 * this.trollCount())) { this.log.push({ k: 'miss', to: t.key }); this.tag('miss', 6); return 0; }
     const r = this.damage(a, t, { pw, kind, elem });
     let d = Math.floor(r.dmg * mulFollow);
@@ -398,7 +432,7 @@ export class Battle {
         if (sk.tgt === 'rand3') { for (let i = 0; i < 3; i++) { const t = this.rng.pick(this.alive('enemy')); if (!t) break; this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow }); } break; }
         const t = this.pickEnemy(act.target); if (!t) break;
         this.log.push({ k: 'fx', fx: sk.elem === 'fire' ? 'fire' : 'slash', to: t.key });
-        this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow });
+        for (let h = 0; h < (sk.hits || 1) && t.alive; h++) this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow, skill: act.skill });
         break;
       }
       case 'charge': a.st.charge = true; L.addHeat(sk.heat); this.log.push({ k: 'text', s: `${a.name}は 次の攻撃に力をためた!` }); break;
@@ -412,11 +446,17 @@ export class Battle {
         }
         break;
       }
-      case 'scan': { const t = this.pickEnemy(act.target); if (t) { this.scanText = `${t.name} HP ${t.hp}/${t.maxHp}`; this.log.push({ k: 'text', s: this.scanText }); } break; }
+      case 'scan': { const t = this.pickEnemy(act.target); if (t) { this.scanText = t.decoy ? `${t.name}は 葉っぱだ!` : (this.enemies.some(x => x.decoy && x.alive) ? `${t.name}は 本物だ!` : `${t.name} HP ${t.hp}/${t.maxHp}`); this.log.push({ k: 'text', s: this.scanText }); const X = BATTLE_EXT[t.id]; if (X && X.onScan) X.onScan(t, this); } break; }
+      case 'steal': {
+        const t = this.pickEnemy(act.target); if (!t) break;
+        if (t.stolenFrom || t.decoy) { this.log.push({ k: 'text', s: 'もう 何も持っていない…' }); break; }
+        t.stolenFrom = true; const c = Math.max(1, Math.floor((t.data.coins || 5) * 0.6)); L.dropCoins = (L.dropCoins || 0) + c;
+        this.log.push({ k: 'text', s: `${a.name}は ${t.name}から ${c}銭 ぬすんだ!` }); L.addHeat(3); break;
+      }
     }
   }
   doAppeal(a) {
-    const L = this.live; this.appealCount++;
+    const L = this.live; this.appealCount++; this.appealedRound = this.round;
     const n = this.appealCount;
     const inc = n === 1 ? 15 : n === 2 ? 8 : 3;
     L.addHeat(inc + (a.ei >= 30 ? 5 : 0));
@@ -432,6 +472,7 @@ export class Battle {
     const it = ITEMS[act.item]; if (!it || !(this.save.items[act.item] > 0)) { this.log.push({ k: 'text', s: '道具がない!' }); return; }
     this.save.items[act.item]--; if (this.save.items[act.item] <= 0) delete this.save.items[act.item];
     this.log.push({ k: 'act', who: a.id, s: `${a.name}は ${it.name}を使った` });
+    if (it.atk) { const t = this.pickEnemy(act.target); if (t) { this.log.push({ k: 'fx', fx: it.atk.elem === 'thunder' ? 'light' : 'slash', to: t.key }); this.strike(a, t, { pw: it.atk.pw, kind: 'mag', elem: it.atk.elem, cmd: 'item' }); } return; }
     const tg = this.allies.find(x => x.id === act.target) || a;
     if (it.hp) { if (tg.alive) { tg.hp = Math.min(tg.maxHp, tg.hp + it.hp); this.log.push({ k: 'heal', to: tg.id, amount: it.hp }); this.emit({ type: 'heal', from: a.id, to: tg.id, amount: it.hp, side: 'ally' }); } }
     if (it.hpAll) for (const t of this.alive('ally')) { t.hp = Math.min(t.maxHp, t.hp + it.hpAll); this.log.push({ k: 'heal', to: t.id, amount: it.hpAll }); this.emit({ type: 'heal', from: a.id, to: t.id, amount: it.hpAll, side: 'ally' }); }
@@ -468,11 +509,49 @@ export class Battle {
     } else this.log.push({ k: 'text', s: 'にげられなかった!' });
   }
 
+  // ---- ゲスト(凸の人)の行動(AI。CH2_3 §5.5) ----
+  guestAct(gu) {
+    const L = this.live, foes = this.alive('enemy').filter(e => !e.decoy);
+    this.emit({ type: 'act', actor: 'guest', side: 'guest', cmd: 'guest', skill: null, elem: 'phys', target: null });
+    const hitWeak = pw => { const t = [...foes].sort((p, q) => p.hp - q.hp)[0]; if (!t) return; this.log.push({ k: 'act', who: 'guest', s: `${gu.name}の こうげき!`, fx: 'slash', to: t.key }); this.strike(gu, t, { pw, kind: 'phys', cmd: 'attack' }); };
+    if (gu.kind === 'ouen') {
+      gu.cheer = Math.min(3, gu.cheer + 1); this.log.push({ k: 'act', who: 'guest', s: `${gu.name}の エール!` });
+      for (const a of this.alive('ally')) a.buffs.push({ stat: 'atk', mul: 1 + 0.05 * gu.cheer, r: 2 }, { stat: 'mag', mul: 1 + 0.05 * gu.cheer, r: 2 });
+      const low = this.alive('ally').filter(a => a.hp / a.maxHp <= 0.4).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
+      if (low) { const h = Math.floor(gu.mag * 0.6 * this.mvA() + 6); low.hp = Math.min(low.maxHp, low.hp + h); this.log.push({ k: 'heal', to: low.id, amount: h }); this.emit({ type: 'heal', from: 'guest', to: low.id, amount: h, side: 'ally' }); }
+    } else if (gu.kind === 'strong') hitWeak(90);
+    else if (gu.kind === 'kosan') {
+      if (gu.who === 'haha') for (const a of this.alive('ally')) { const h = Math.floor(a.maxHp * 0.03); a.hp = Math.min(a.maxHp, a.hp + h); }
+      if (gu.who === 'migihidari') { this.followMul = Math.max(this.followMul, 1.4); }
+      this.log.push({ k: 'act', who: 'guest', s: `${gu.name}の 応援!` }); hitWeak(60);
+    }
+  }
+  // 化け狸の裏切り(§5.6):煙 → 敵の列へ。同接の 8% を親分への上納として持っていく
+  betray(gu) {
+    const L = this.live; gu.alive = false; this.guests = this.guests.filter(x => x !== gu); this.save.guest = null;
+    const idx = this.enemies.length, e = makeEnemy('bake', idx); e.key = 'bake' + idx; e.carry = Math.floor(L.V * P.totsu.betray.steal);
+    L.lose(P.totsu.betray.steal, 'betray'); L.stolenForBoss = (L.stolenForBoss || 0) + e.carry; this.enemies.push(e);
+    this.log.push({ k: 'text', s: `ぽん! ${gu.name}は 化け狸だった! 同接 ${e.carry} を持っていかれた` }); this.tag('totsu.betray', 10);
+    this.emit({ type: 'betray' }); this.reactions.push({ k: 'betray' });
+  }
+  // 敵が自分から去る(撮れ高行動。勝利扱い)
+  vanish(e, text, score = 40, coinMul = 1) {
+    this.toreko(e, text, score); e.alive = false; this.log.push({ k: 'gone', who: e.key }); this.kills++;
+    this.emit({ type: 'kill', by: 'toreko', target: e.id, targetMaxHp: e.maxHp, aliveBefore: [{ maxHp: e.maxHp }], elem: 'phys', cmd: 'toreko', crit: false, overkill: 0 });
+    this.live.dropCoins = (this.live.dropCoins || 0) + e.data.coins * coinMul;
+  }
+  endGuests(result) {
+    const sv = this.save, gu = this.guests[0], L = this.live; if (!gu && !sv.guest) return;
+    if (gu && !gu.alive) { sv.guest = null; L.addHeat(P.totsu.guest.downHeat); L.lose(P.totsu.guest.downV, 'guest.down'); this.reactions.push({ k: 'guestDown' }); return; }
+    if (gu && sv.guest) { sv.guest.hp = gu.hp; if (result === 'win') sv.guest.left--; if (sv.guest.left <= 0) this.reactions.push({ k: 'guestLeave', g: sv.guest }); }
+  }
+
   // ---- 敵の行動 ----
   enemyAct(e) {
     const r = this.round;
     if (e.skipNext) { e.skipNext = false; return { kind: 'none' }; }
     if (e.asleep) return { kind: 'sleep' };
+    { const X = BATTLE_EXT[e.id]; if (X && X.act) { const a = X.act(e, this); if (a) return a; } }
     switch (e.id) {
       case 'mugon': return r % 2 === 0 ? { kind: 'attack', name: '体当たり' } : { kind: 'none' };
       case 'arashi': if (e.unblocked >= 2 && !e.shy) return { kind: 'shy' }; return r % 2 === 0 ? { kind: 'troll' } : { kind: 'attack', name: 'かみつき' };
@@ -495,8 +574,9 @@ export class Battle {
   }
   enemyDo(e, act) {
     const L = this.live;
-    const pickA = () => { const al = this.alive('ally'); return this.rng.pick(al); };
+    const pickA = () => { const al = this.alive('ally'); const gs = this.guests.filter(x => x.alive); if (!gs.length) return this.rng.pick(al); return this.rng.weighted([...al, ...gs], x => x.guest ? P.totsu.guest.targetMul : 1); };
     this.emit({ type: 'act', actor: e.id, side: 'enemy', cmd: act.kind, skill: null, elem: 'phys', target: null });
+    { const X = BATTLE_EXT[e.id]; if (X && X.do && X.do(e, act, this, pickA)) return; }
     switch (act.kind) {
       case 'none': return;
       case 'sleep': this.log.push({ k: 'text', s: `${e.name}は ぐっすり眠っている…` }); return;
@@ -545,7 +625,7 @@ export class Battle {
   finish(result) {
     const L = this.live; this.phase = 'done';
     const hpRatio = this.allyHpRatio(); const allAlive = this.allies.every(a => a.alive);
-    this.emit({ type: 'end', result, hpRatio, allAlive, rounds: this.round });
+    this.emit({ type: 'end', result, hpRatio, allAlive, rounds: this.round, guestAlive: this.guests.length > 0 && this.guests.every(x => x.alive) });
     if (result === 'win') {
       L.gainU(P.win, P.winFlat, { why: 'win' }); this.tag('battle.win', 10);
       const close = Object.values(hpRatio).some(r => r > 0 && r <= 0.1);
@@ -573,6 +653,7 @@ export class Battle {
     for (const k of Object.keys(this.save.boredom)) if (!used.has(k)) this.save.boredom[k] = Math.max(0, this.save.boredom[k] - P.boredomDecay);
     // 開いていたお題は戦闘が終わると消える
     this.feed.endBattle(); this.feed.bossStream = false;
+    this.endGuests(result);
     if (result === 'lose') for (const e of this.enemies) if (e.boss) { const bl = this.save.bossLoss || (this.save.bossLoss = {}); bl[e.id] = (bl[e.id] || 0) + 1; }
     L.heat = result === 'lose' ? 0 : Math.floor(L.heat * P.heatCarry);
     L.boredom = 0;

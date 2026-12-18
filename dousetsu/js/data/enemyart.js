@@ -23,7 +23,7 @@ export function enemyArt(id, fallback) {
   const sw = a.swap && SWAP[a.swap];
   if (sw && sw.files && sw.files[a.file]) { path = sw.files[a.file]; if (sw.files['Faceset.png']) facePath = sw.files['Faceset.png']; }
   const [fw, fh, n] = a.boss || [16, 16, 2];
-  return { path, fw, fh, n, boss: !!a.boss, facePath, swapped: !!(sw && sw.files && sw.files[a.file]) };
+  return { path, fw, fh, n, boss: !!a.boss, facePath, vert: !!a.vert, swapped: !!(sw && sw.files && sw.files[a.file]) };
 }
 // 画像の置き場: swap のパスは dousetsu/ からの相対(BASE を付けない)、元素材は BASE(assets/na/)つき
 export const isSwapPath = p => p.startsWith('assets/');

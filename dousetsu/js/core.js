@@ -2,7 +2,7 @@
 // g.onEvent で「何が起きたか」を受けとる。テストの自動プレイも同じ入口を使う。
 import { P, ITEMS, ENEMIES, MUSIC, REGULARS, SKILLS, levelFor, subForLevel, statsAt, statsFor, gearClipMul, gearText, EQUIP, skillsOf } from './params.js';
 import { KIKAKU, TALK, PICO_INN, SLOT_NAME } from './registry.js';
-import { chapterOf, chapterOfKikaku, chapterIds, hook } from './chapters.js';
+import { chapterOf, chapterOfKikaku, chapterOfMap, chapterIds, hook } from './chapters.js';
 import { RNG, hashStr } from './rng.js';
 import { MAPS, DIRV, G } from './maps.js';
 import { Live, calcVmax, calcV0, applyHAfter } from './live.js';
@@ -33,22 +33,22 @@ export class Game {
   setMode(m) { this.mode = m; this.emit('mode', m); this.emit('bgm', this.bgmKey()); }
   bgmKey() {
     switch (this.mode) {
-      case 'TITLE': return MUSIC.title; case 'LIVE_BATTLE': return this.battle && this.battle.boss ? MUSIC.boss : MUSIC.battle;
+      case 'TITLE': return MUSIC.title; case 'LIVE_BATTLE': return this.battle && this.battle.boss ? ((this.cur().bgm && this.cur().bgm(this.save.pos.map, 'boss', this)) || MUSIC.boss) : MUSIC.battle;
       case 'BREAK': return null; case 'SETTLE': return MUSIC.settle; case 'APOLOGY': case 'PLAN': return MUSIC.off;
       case 'LIVE_FIELD': case 'LIVE_SCENE': return (this.cur().bgm && this.cur().bgm(this.save.pos.map, 'field', this)) || MUSIC.live;
-      case 'OFF': return this.M().theme === 'interior' ? MUSIC.inn : MUSIC.village;
+      case 'OFF': return (this.cur().bgm && this.cur().bgm(this.save.pos.map, 'off', this)) || (this.M().theme === 'interior' ? MUSIC.inn : MUSIC.village);
       case 'END': return MUSIC.ending; default: return null;
     }
   }
   M() { return MAPS[this.save.pos.map]; }
   // 章の進行:save.chapters = { unlocked, cleared[] }。解放は登録されている章までしか進まない
   goal() { return this.save ? hook(this.cur(), 'goal', this) || null : null; }
-  cur() { return this.live && KIKAKU[this.live.key] ? chapterOfKikaku(this.live.key) : chapterOf(this.save.ch || 1) || chapterOf(1); }
+  cur() { return this.live && KIKAKU[this.live.key] ? chapterOfKikaku(this.live.key) : (this.save && chapterOfMap(this.save.pos.map)) || chapterOf(this.save.ch || 1) || chapterOf(1); }
   unlockedCh() { return Math.max(1, (this.save.chapters && this.save.chapters.unlocked) || 1); }
   clearChapter(n) {
     const c = this.save.chapters || (this.save.chapters = { unlocked: 1, cleared: [] });
     if (!c.cleared.includes(n)) c.cleared.push(n);
-    const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた`); }
+    const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた`); hook(chapterOf(next), 'unlocked', this); }
     return c;
   }
   get lv() { return levelFor(this.save.sub); }
@@ -65,7 +65,7 @@ export class Game {
   loadData(data) {
     this.save = data; this.rng = new RNG(data.rngState || data.seed); this.feed = new Feed(new RNG((data.seed ^ 0x5bd1e995) >>> 0));
     this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null); this.initParty(false); this.syncChapters();
-    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this.enterBreak(this.save.pos.map === 'uramori' ? this.M().safehouses.find(s => s.id === (data.stream && data.stream.hut)) : null, true); }
+    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
     else { this.save.state = 'OFF'; this.setMode('OFF'); }
     this.emit('map', this.save.pos.map);
   }
@@ -113,7 +113,7 @@ export class Game {
   hOf(key) { return (this.save.kikaku[key] || { H: 1 }).H; }
   estimate(key) {
     const sv = this.save, H = this.hOf(key);
-    const Vmax = calcVmax({ S: sv.sub, ch: KIKAKU[key].ch, H, flaming: sv.flaming });
+    const Vmax = calcVmax({ S: sv.sub, ch: KIKAKU[key].ch, H, flaming: sv.flaming, gmul: hook(chapterOfKikaku(key), 'gmul', this, key) || 1 });
     const clipD = sv.clips.reduce((a, c) => a + c.D, 0);
     const V0 = calcV0({ vfloor: this.vfloorNow(), S: sv.sub, H, clipD, thanks: sv.thanks, accident: sv.nextAccident, VmaxNext: Vmax });
     return { Vmax, V0, H };
@@ -132,8 +132,9 @@ export class Game {
     this.tel('streamStart', { key, V0: est.V0, Vmax: est.Vmax });
     hook(chapterOfKikaku(key), 'streamStart', this, key);
   }
+  bossWon(key) { const k = KIKAKU[key]; if (!k || !k.boss) return false; return k.bossId ? !!(this.save.bossesDown || {})[k.bossId] : !!this.save.bossDown; }
   closeMenu(fromBreak = false) {   // 配信を閉じる:締めのあいさつ → 精算(休憩画面から来たときは「もう少し休む」で休憩画面に戻れる)
-    const res = this.save.bossDown && this.live && KIKAKU[this.live.key].boss ? 'win' : 'close';
+    const res = this.bossWon(this.live && this.live.key) ? 'win' : 'close';
     const o = (id, t) => ({ t, cb: () => this.doSettle(id, res) });
     const ch = [o('thanks', 'ありがとう、また見てね(次回の初期同接 +5%)'), o('preview', '次回予告をする(次の企画の旬度 +0.05)'), o('cut', '何も言わずに切る(名場面 +10)')];
     if (fromBreak && this._breakOpen) ch.push({ t: 'もう少し休む', cb: () => this._breakOpen() });
@@ -143,7 +144,8 @@ export class Game {
     const L0 = this.live; if (!L0) return;
     const sv = this.save, key = L0.key;
     const lv0 = this.lv;
-    const res = settleStream(sv, L0, { closing, result, legend });
+    hook(chapterOfKikaku(key), 'streamEnd', this, L0, closing, result);
+    const res = settleStream(sv, L0, { closing, result, legend, dsMul: P.dsMul[(chapterOfKikaku(key) || {}).id] || 1 });
     const bossWin = result === 'win';
     if (KIKAKU[key].boss) { if (bossWin) applyHAfter(sv.kikaku, key, L0.dungeon, { bossDefeated: true }); }
     else applyHAfter(sv.kikaku, key, L0.dungeon, { bossDefeated: true });
@@ -175,18 +177,23 @@ export class Game {
   activeSymbols(mapId) {
     if (!this.live) return [];
     const M = MAPS[mapId], out = [];
-    for (const s of M.symbols) { if (this.cleared.has(s.id)) continue; out.push(s); }
+    for (const s of M.symbols) { if (this.cleared.has(s.id) || (s.once && this.save.flags[s.once])) continue; out.push(s); }
     if (this.save.flaming) M.antis.forEach((a, i) => { const id = 'anti' + mapId + i; if (!this.cleared.has(id)) out.push({ id, x: a[0], y: a[1], enemies: ['anti'], name: 'アンチ', anti: true }); });
     return out;
   }
   symbolAt(mapId, x, y) { return this.activeSymbols(mapId).find(s => s.x === x && s.y === y) || null; }
   isGone(M, x, y) { const t = M.things[x + ',' + y]; return !!(t && t.id && (this.save.ransacked[M.id] || []).includes(t.id) && (t.type === 'pot' || t.type === 'leaf')); }
+  gateShut(M, x, y) { return !!(M.flameGate && this.save.flaming && M.flameGate.cells.some(c => c[0] === x && c[1] === y)); }
+  npcGone(n) { return !!((n.until && this.save.flags[n.until]) || (n.vanish && this.live && this.live.ext && this.live.ext.gone && this.live.ext.gone[n.id])); }
+  actorAt(mapId, x, y) { return (this.actors || []).find(a => a.map === mapId && a.x === x && a.y === y) || null; }
   isBlocked(M, x, y) {
     if (!M.inb(x, y)) return true;
+    if (M.flameGate && this.gateShut(M, x, y)) return true;
     const k = M.i(x, y);
     if (M.b[k]) {
       if (M.symbols.some(s => s.x === x && s.y === y) && !this.symbolAt(M.id, x, y) && !M.things[x + ',' + y]) return false;   // いまはいないシンボルのマス
       if (this.isGone(M, x, y)) return false;
+      if (M.npcs.some(n => n.x === x && n.y === y && this.npcGone(n)) && !M.things[x + ',' + y]) return false;
       return true;
     }
     return false;
@@ -198,6 +205,8 @@ export class Game {
     if (!M.inb(nx, ny)) return { moved: false };
     const sym = this.symbolAt(M.id, nx, ny);
     if (sym) { this.bump(sym); return { moved: false, bump: sym }; }
+    if (this.actors && this.actors.length) { const ac = this.actorAt(M.id, nx, ny); if (ac) { hook(this.cur(), 'actorBump', this, ac); return { moved: false, actor: ac }; } }
+    if (M.flameGate && this.gateShut(M, nx, ny)) { this.toast(M.flameGate.msg); return { moved: false, gate: true }; }
     if (this.isBlocked(M, nx, ny)) return { moved: false };
     p.x = nx; p.y = ny; this.emit('step', { x: nx, y: ny, dir });
     if (this.live) this.stepLive();
@@ -220,7 +229,8 @@ export class Game {
     hook(chapterOfKikaku(L0.key), 'step', this, L0);
     // 探索お題
     if (L0.boredom >= 15 && L0.steps % 5 === 0 && !this.fieldOdai && !this.feed.active('odai') && this.rng.next() < 0.25) this.spawnFieldOdai();
-    if (this.fieldOdai && this.fieldOdai.cond === 'reach') { this.fieldOdai.left--; if (this.fieldOdai.left <= 0) this.failFieldOdai(); }
+    if (this.fieldOdai && this.fieldOdai.kind) { if (--this.fieldOdai.left <= 0) this.failFieldOdai(); }
+    else if (this.fieldOdai && this.fieldOdai.cond === 'reach') { this.fieldOdai.left--; if (this.fieldOdai.left <= 0) this.failFieldOdai(); }
     else if (this.fieldOdai && this.fieldOdai.cond === 'nochest') {   // 開けずに素通り(となりのマスまで近づいた)した宝箱が 2 つで達成。150 歩で期限切れ
       const fo = this.fieldOdai, M = this.M(), p = this.save.pos;
       for (const t of Object.values(M.things)) if (t.type === 'chest' && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) <= 1 && !(this.save.ransacked[M.id] || []).includes(t.id)) fo.passed.add(M.id + ':' + t.id);
@@ -264,18 +274,31 @@ export class Game {
   }
   doWarp(w) {
     const sv = this.save;
+    if (w.needCh && this.unlockedCh() < w.needCh) { const [bx, by] = DIRV[sv.pos.dir] || [0, 0]; sv.pos = { ...sv.pos, x: sv.pos.x - bx, y: sv.pos.y - by }; this.say([L(PICO, 'この先は、まだ行けないようです。')]); return; }
+    if (w.lost) { const r = hook(chapterOfMap(sv.pos.map), 'warpResolve', this, w); if (!r) return; w = r; }
     if (this.live) {
       const k = KIKAKU[this.live.key];
       if (!k.maps.includes(w.to)) { const [bx, by] = DIRV[sv.pos.dir] || [0, 0]; sv.pos = { ...sv.pos, x: sv.pos.x - bx, y: sv.pos.y - by }; this.confirmClose(); return; }
     } else if (hook(this.cur(), 'warpBlocked', this, w)) return;
     sv.pos = { map: w.to, x: w.tx, y: w.ty, dir: w.dir }; this.emit('map', w.to); this.emit('bgm', this.bgmKey()); this.sfx('move');
     hook(this.cur(), 'warpEnter', this, w);
+    if (!this.live && w.to === 'inn' && sv.chapters.unlocked >= 2 && !sv.flags.E19) hook(chapterOf(2), "e19", this);   // 第1章のあと、宿に入ると E19(第2章の予告)
   }
   fireTrigger(ev) {
     const sv = this.save;
     void sv; hook(this.cur(), 'trigger', this, ev);
   }
   // ---------- スポット ----------
+  // 探索のできごと(第2章の凸・迷いの区画など)。お題の数え上げと、event 型の撮れ高スポットを動かす
+  fieldEvent(ev, data = {}) {
+    const fo = this.fieldOdai; if (this.live && fo && fo.kind) {
+      const c = fo.def.cond;
+      if (fo.kind === 'fcount' && ev === c.ev && (!c.good || data.good !== false)) { fo.n++; if (fo.n >= c.min) this.clearFieldOdai(); }
+      else if (fo.kind === 'fforbid') { if (ev === c.ev) this.failFieldOdai(); else if (ev === c.until && this.fieldOdai) this.clearFieldOdai(); }
+    }
+    if (!this.live) return;
+    const M = this.M(), sp = M.spots.find(q => q.mode === 'event' && q.ev === ev); if (sp) this.takeSpotIf(sp);
+  }
   spotById(id) { for (const m of Object.values(MAPS)) { const s = m.spots.find(x => x.id === id); if (s) return s; } return null; }
   spotsGot() { return (this.save.spots[this.live ? this.live.key : ''] || []); }
   spotTotal() { const k = this.live ? KIKAKU[this.live.key].maps : []; return k.reduce((a, m) => a + MAPS[m].spots.length, 0); }
@@ -311,7 +334,8 @@ export class Game {
     if (!this.canAct()) return false;
     const M = this.M(), [x, y] = this.facing();
     const sym = this.symbolAt(M.id, x, y); if (sym) { this.bump(sym); return true; }
-    const npc = M.npcs.find(n => n.x === x && n.y === y);
+    const ac = this.actorAt(M.id, x, y); if (ac) { hook(this.cur(), 'actorBump', this, ac); return true; }
+    const npc = M.npcs.find(n => n.x === x && n.y === y && !this.npcGone(n));
     if (npc) { this.talk(npc); return true; }
     const t = M.things[x + ',' + y];
     if (t && !this.isGone(M, x, y)) { this.useThing(t); return true; }
@@ -339,7 +363,7 @@ export class Game {
       case 'leaf': return this.sweep(t);
       case 'safe': return this.enterBreak(this.M().safehouses.find(s => s.id === t.hut));
       case 'nest': return this.say([L('', 'カラスの巣だ。何かくわえて帰ってきそうだ…')]);
-      default: return false;
+      default: return hook(chapterOfMap(this.save.pos.map) || this.cur(), 'thing', this, t);
     }
   }
   deskMenu() {
@@ -488,9 +512,10 @@ export class Game {
     const rows = [
       { t: '泊まる(HP/MP 全回復・炎上度 -5)', cb: () => this.rest() },
     ];
+    if (sv.pos.map === 'kinn') rows.splice(1, 0, { t: '企画会議(配信の準備)', cb: () => this.openPlan() });   // 第2章は宿で企画会議(E22)
     if (sv.flame >= 30) rows.push({ t: `謝罪配信をする(炎上度 ${Math.floor(sv.flame)})`, cb: () => this.startApology() });
     rows.push({ t: 'セーブする', cb: () => { this.persist(1); this.toast('セーブした'); this.closeScreen(); } });
-    this.openList('宿屋「ひとやすみ」', rows);
+    this.openList(sv.pos.map === 'kinn' ? '宿「たぬき寝入り」' : '宿屋「ひとやすみ」', rows);
   }
   rest() {
     const sv = this.save; this.closeScreen(); this.healAll();
@@ -554,10 +579,11 @@ export class Game {
     const en = sym.enemies; const boss = en.some(e => ENEMIES[e] && ENEMIES[e].boss);
     this.battleSym = sym; this.setMode('LIVE_BATTLE');
     this.gtags.clear();
-    this.battle = new Battle({ save: sv, live: L0, feed: this.feed, rng: this.rng, enemies: en, boss });
+    this.battle = new Battle({ save: sv, live: L0, feed: this.feed, rng: this.rng, enemies: en, boss, ch: (chapterOfMap(sv.pos.map) || this.cur()).id, exposed: !!sym.exposed });
     const b = this.battle; b.start(); this.battleIdx++;
+    hook(this.cur(), 'battleStart', this, b, sym);
     for (const e of b.enemies) { const d = sv.dex[e.id] || (sv.dex[e.id] = { seen: 0, beat: 0, toreko: false }); d.seen++; }
-    if (boss) hook(chapterOfKikaku(L0.key), 'bossIntro', this);
+    if (boss) hook(chapterOfKikaku(L0.key), 'bossIntro', this, b);
     // 探索お題:宝箱を開けなかった → クリア
     this.feed.rows = this.rows || P.rowsPhone;
     this.emit('battle', b);
@@ -599,7 +625,16 @@ export class Game {
     return { k: 'none' };
   }
   // 探索お題
+  spawnFieldOdai2() {
+    const ids = hook(this.cur(), 'fieldOdai', this) || []; if (!ids.length) return;
+    const def = this.rng.weighted(ids.map(odaiById).filter(Boolean), d => d.weight); if (!def) return;
+    const rw = rewardOf(def, def.star, { live: this.live, bored: this.save.boredom[def.cat] || 0, regular: false, ei: 10 }), text = this.rng.pick(def.text);
+    const od = { def, star: def.star, text, reward: rw, field: true };
+    const ctx = this.feedCtx(); ctx.makeOdai = () => od; const it = this.feed.spawnOdai(ctx);
+    if (it) this.toast('コメントがお題になりそうだ(タップで受ける)');
+  }
   spawnFieldOdai() {
+    if (this.cur().id > 1) return this.spawnFieldOdai2();
     const L0 = this.live, M = this.M(), got = this.spotsGot();
     const views = M.spots.filter(s => s.kind === 'view' && !got.includes(s.id));
     const chests = Object.values(M.things).filter(t => t.type === 'chest' && !(this.save.ransacked[M.id] || []).includes(t.id));
@@ -616,7 +651,8 @@ export class Game {
     const od = it.odai, def = od.def;
     this.feed.remove(it.id, 'accept');
     this.save.boredom[def.cat] = Math.min(1, (this.save.boredom[def.cat] || 0) + P.boredomAdd);
-    if (def.cond.kind === 'reach') this.fieldOdai = { def, star: od.star, text: od.text, cond: 'reach', spotKind: 'view', left: def.cond.steps, reward: od.reward, itemId: it.id };
+    if (def.cond.kind === 'fcount' || def.cond.kind === 'fforbid') this.fieldOdai = { def, star: od.star, text: od.text, kind: def.cond.kind, n: 0, left: def.cond.steps || 300, reward: od.reward, itemId: it.id };
+    else if (def.cond.kind === 'reach') this.fieldOdai = { def, star: od.star, text: od.text, cond: 'reach', spotKind: 'view', left: def.cond.steps, reward: od.reward, itemId: it.id };
     else this.fieldOdai = { def, star: od.star, text: od.text, cond: 'nochest', need: 2, passed: new Set(), left: 150, reward: od.reward, itemId: it.id };
     this.live.addHeat(5); this.toast(`お題「${od.text}」を受けた`); return this.fieldOdai;
   }
@@ -636,9 +672,16 @@ export class Game {
     for (const r of b.reactions.splice(0)) this.afterReaction(r);
     return log;
   }
+  // 1 ラウンドが終わったあと(演出を見せ終えてから)呼ぶ。戦闘の途中で止める場面(ボスの凸・身の上話)を開く
+  afterRound() {
+    const b = this.battle; if (!b || b.phase !== 'input' || !b.pending || !b.pending.length) return false;
+    const ev = b.pending.shift(); return !!hook(this.cur(), 'battlePending', this, b, ev);
+  }
   afterReaction(r) {
     if (r.k === 'flame') this.afterFlame();
     if (r.k === 'toreko') { this.sfx('bonus'); }
+    if (r.k === 'guestLeave') { const sv = this.save; sv.guestLog.push({ name: r.g.name, kind: r.g.kind === 'bake' ? 'ouen' : r.g.kind, stream: sv.streams.count }); while (sv.guestLog.length > P.totsu.ongaeshi.log) sv.guestLog.shift(); sv.guest = null; this.toast(`${r.g.name}「楽しかったです! また来ます」`); }
+    if (r.k === 'guestDown') this.toast('凸者が倒れた…(熱量 -5)');
   }
   endBattle(log) {
     const b = this.battle, sv = this.save, L0 = this.live, sym = this.battleSym;
@@ -650,23 +693,28 @@ export class Game {
       sv.coins += 0;
       this.gtag('battle.win', 8);
       if (sym.spot) { const sp = this.spotById(sym.spot); this.takeSpotIf(sp); }
+
       if (sym.story === 'E10') sv.flags.E10 = true;
+      if (sym.once) sv.flags[sym.once] = true;
       if (sym.anti) { /* 論破 */ }
       L0.boredom = 0;
-      if (b.boss) { sv.bossDown = true; sv.flags.E16 = true; }
+      const bid = b.boss ? (sym.enemies.find(e => ENEMIES[e] && ENEMIES[e].boss) || 'doutou') : null;
+      if (bid && bid !== 'doutou') (sv.bossesDown || (sv.bossesDown = {}))[bid] = true;
+      else if (b.boss) { sv.bossDown = true; sv.flags.E16 = true; (sv.bossesDown || (sv.bossesDown = {})).doutou = true; }
       this.battle = null; this.setMode('LIVE_FIELD'); this.emit('battleEnd', this.battleEnd);
-      if (b.boss) this.afterBoss();
+      if (b.boss) this.afterBoss(bid);
     } else if (res === 'flee') {
       this.battle = null; this.setMode('LIVE_FIELD'); this.emit('battleEnd', this.battleEnd);
       this.save.pos = { ...this.save.pos }; const p = sv.pos; const [dx, dy] = DIRV[p.dir]; if (!this.isBlocked(this.M(), p.x - dx, p.y - dy)) { p.x -= dx; p.y -= dy; }
     } else {
       this.battle = null; this.emit('battleEnd', this.battleEnd);
-      const legend = b.legendLoss() ? { legendBase: P.legendBase.doutou } : null;
-      if (legend) { sv.legendLoss.doutou = true; this.say([L('', '【伝説の負け配信】派手に負けたが、視聴者は忘れない。')], () => this.doSettle('thanks', 'lose', legend)); }
+      const eb = b.enemies.find(x => x.boss), legend = b.legendLoss() ? { legendBase: P.legendBase[eb.id] || P.legendBase.doutou } : null;
+      if (legend) { sv.legendLoss[eb.id] = true; this.say([L('', '【伝説の負け配信】派手に負けたが、視聴者は忘れない。')], () => this.doSettle('thanks', 'lose', legend)); }
       else { this.setMode('ACCIDENT'); this.sfx('boom'); this.say([L('コメント', 'え'), L('コメント', '落ちた?'), L(PICO, '配信事故です…同接が半分になりました。HP も MP も 全回復して、町に戻ります。お金と道具は、無事です。')], () => this.doSettle('cut', 'accident')); }
     }
   }
-  afterBoss() {
+  afterBoss(bid = 'doutou') {
+    if (bid !== 'doutou' && hook(this.cur(), 'afterBoss', this, bid)) return;
     this.say([L(PICO, '倒しました…!! 同接が、戻ってきます!'), L('コメント', 'おだいじん: よき')], () => {
       if (!this.save.regulars.odaijin) { this.save.regulars.odaijin = { on: true }; this.syncFloor(); }
       this.closeMenu();

@@ -18,4 +18,4 @@ export const ODAI = [
   { id: 'odai.field.nochest', cat: 'field_chest', star: 1, scope: 'field', text: ['宝箱を2つ、開けずに通りすぎて'], cond: { kind: 'nochest' }, coins: 30, weight: 6 },
 ];
 ODAI.forEach(o => { o.scope = o.scope || 'battle'; o.minCh = 1; o.needs = o.needs || []; });
-export const ODAI_BOSS = { id: 'odai.boss6', cat: 'within', star: 3, text: ['9ターン以内に倒して', '取りこまれる前に倒して'], cond: { kind: 'within', rounds: 9 }, coins: 100, weight: 14, scope: 'battle', minCh: 1, needs: ['boss'] };
+export const ODAI_BOSS = { id: 'odai.boss6', cat: 'within', star: 3, text: ['9ターン以内に倒して', '取りこまれる前に倒して'], cond: { kind: 'within', rounds: 9 }, coins: 100, weight: 14, scope: 'battle', minCh: 1, maxCh: 1, needs: ['boss'] };

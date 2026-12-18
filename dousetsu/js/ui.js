@@ -25,9 +25,10 @@ function toastKind(t) {
   return { c: 'info', l: 'お知らせ' };
 }
 const TITLE_CHAT = [['名無しの村人', '待機'], ['まよい人', '初見です'], ['はは', 'ユウくん ケガしないでね', 'reg'], ['名無しの村人', 'ピコちゃん待ち'], ['まよい人', 'wktk'], ['名無しの村人', '今日は3人から始まるのか'], ['はは', 'お弁当たべた?', 'reg'], ['名無しの村人', '魔王てほんとに倒すんか']];
-const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee' };
+const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee', kitsunezaka: '#e8a33d', mayoi_mae: '#5aa17d', mayoi_oku: '#9a86e0' };
 // 顔(Faceset)の引き方:話し手の名前 → キャラ素材
-const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager' };
+const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager', 'ミラ': 'Cavegirl', 'かえる亭': 'MaskFrog', '看板娘': 'Village6', '関所の役人': 'Samurai', '水車守': 'OldMan3', '旅人': 'Villager5', '宿の人': 'Villager4', 'ミナモ': 'Villager3', '通りすがりの編集者': 'Cavegirl', 'まよい人': 'Villager3', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child' };
+const FACE_ID = { yu: 'Boy', pico: 'Spirit', mira: 'Cavegirl' };
 const FLOWLV = { off: 0, few: 0.5, normal: 1, many: 1.7 }, FLOWCAP = { few: 3, normal: 6, many: 10 };
 const FLOWCOL = { ouen: '#adbc3a', shiji: '#ef914f', arashi: '#e0394c', neta: '#a5608b', zatsu: '#f2eaf1', regular: '#71ddee' };
 const FLOWNAME = { off: 'オフ', few: '少なめ', normal: 'ふつう', many: '多め' };
@@ -91,7 +92,7 @@ export class UI {
     if (pv !== nv) { this.clearToasts(); }
     if (pv !== nv && this.started) this.liveCut(live);
     const map = g.save ? g.save.pos.map : 'hajimari';
-    const col = g.live && g.live.key === 'uramori:boss' ? TLC.boss : (map === 'uramori' ? TLC.uramori : MAPS[map] && MAPS[map].theme === 'interior' ? TLC.interior : TLC.hajimari);
+    const col = g.live && (g.live.key === 'uramori:boss' || g.live.key === 'mayoi:boss') ? TLC.boss : (TLC[map] && map !== 'hajimari' ? TLC[map] : MAPS[map] && MAPS[map].theme === 'interior' ? TLC.interior : TLC.hajimari);
     document.documentElement.style.setProperty('--tl', col);
     $('place').textContent = g.save ? (MAPS[map] ? MAPS[map].name : '') : '同接勇者';
     this.renderCtl();
@@ -221,9 +222,9 @@ export class UI {
   renderHp() {
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
     const cur = inB && g.battle ? this.curAlly() : null;
-    const list = inB ? b.allies.map(a => ({ id: a.id, name: a.name, hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const list = inB ? [...b.allies, ...(b.guests || [])].map(a => ({ id: a.id, name: a.name + (a.guest ? '【凸】' : ''), hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive, guest: a.guest, kind: a.kind })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : p.id === 'mira' ? 'ミラ' : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
     const hpCol = r => r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
-    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${a.id === 'yu' ? 'Boy' : 'Spirit'}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
+    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${FACE_ID[a.id] || (a.guest ? (a.kind === 'strong' ? 'FighterRed' : a.kind === 'kosan' ? 'OldMan2' : 'Villager3') : 'Spirit')}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
   }
   // 敵の名前と HP の棒(DOM。ドットの絵の下に置く)
@@ -367,7 +368,7 @@ export class UI {
   // ----- 戦闘 -----
   onBattleStart(b) {
     this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: b, showing: true }; this.cur = 0; this.menu = 'main'; this.pend = null;
-    this.clearToasts(); this.releaseInput(); this.clearEnemyBars(); this.rd.reserve = 0; this.blogClear(); this.vlogN = null; $('app').dataset.b = '1'; this.battleTutorial(); this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ')); this.renderCtl(); this.resize();
+    this.clearToasts(); this.releaseInput(); this.clearEnemyBars(); this.rd.reserve = 0; this.blogClear(); this.vlogN = null; $('app').dataset.b = '1'; this.battleTutorial(); this.banner(b.boss ? 'BOSS' : '戦闘', b.enemies.map(e => e.name).join(' / ') + (b.mercyN ? `   研究 ${b.mercyN}` : '')); this.renderCtl(); this.resize();
   }
   // はじめての戦闘で 1 度だけ、短い操作説明
   battleTutorial() {
@@ -386,7 +387,7 @@ export class UI {
     if (this.menu === 'main') {
       const tiers = b.prayerTiers(); const anyP = tiers.some(t => t.ok);
       body = `<div class="grid">${btn('たたかう', 'attack')}${btn('スキル', 'skill')}${btn('アピール', 'appeal')}${btn('道具', 'item')}${btn('防御', 'guard')}${btn('祈り銭技', 'prayer', anyP ? '' : 'dis', b.prayerUsed ? '使用済み' : `${Math.floor(b.prayerBelt())}銭`)}</div>
-      <div class="sub"><button data-c="repeat">いつもの</button><button data-c="flee" ${b.boss ? 'class="dis"' : ''}>にげる</button></div>`;
+      <div class="sub"><button data-c="repeat">いつもの</button>${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss ? 'class="dis"' : ''}>にげる</button></div>`;
     } else if (this.menu === 'skill') {
       body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp; return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
     } else if (this.menu === 'item') {
@@ -414,9 +415,10 @@ export class UI {
     if (id === 'appeal') return submit({ cmd: 'appeal' });
     if (id === 'guard') return submit({ cmd: 'guard' });
     if (id === 'flee') return submit({ cmd: 'flee' });
+    if (id === 'totsuru') return submit({ cmd: 'totsuru' });
     if (id === 'repeat') { b.repeat(); for (const x of b.alive('ally')) if (!b.inputs[x.id]) b.inputs[x.id] = { cmd: 'guard' }; this.renderCtl(); return; }
     if (id.startsWith('sk:')) { const s = id.slice(3), d = SKILLS[s]; if (d.tgt === 'ally') return needTarget({ cmd: 'skill', skill: s }, 'ally'); if (d.tgt === 'one') return needTarget({ cmd: 'skill', skill: s }); return submit({ cmd: 'skill', skill: s, target: b.firstAlive() }); }
-    if (id.startsWith('it:')) { const it = id.slice(3); const d = ITEMS[it]; if (d.hp || d.mp || d.rev || d.cure) return needTarget({ cmd: 'item', item: it }, 'ally', !!d.rev); return submit({ cmd: 'item', item: it, target: a.id }); }
+    if (id.startsWith('it:')) { const it = id.slice(3); const d = ITEMS[it]; if (d.atk) return needTarget({ cmd: 'item', item: it }); if (d.hp || d.mp || d.rev || d.cure) return needTarget({ cmd: 'item', item: it }, 'ally', !!d.rev); return submit({ cmd: 'item', item: it, target: a.id }); }
     if (id.startsWith('pr:')) { const t = id.slice(3); if (t === 'm') return submit({ cmd: 'prayer', tier: t }); return needTarget({ cmd: 'prayer', tier: t }); }
     if (id.startsWith('tg:')) { const v = id.slice(3); const act = { ...this.pend.act }; act.target = this.pend.side === 'ally' ? v : +v; return submit(act); }
   }
@@ -427,6 +429,7 @@ export class UI {
     const log = g.battleRun() || [];
     await this.playLog(log, b);
     this.animating = false;
+    if (g.battle && !this.pendingEnd) g.afterRound();
     if (this.pendingEnd) {
       const end = this.pendingEnd; this.pendingEnd = null;
       const r = end.res; this.clearToasts();
@@ -445,7 +448,7 @@ export class UI {
   blogClear() { const box = $('blog'); if (box) box.innerHTML = ''; }
   // 1 行を見せる間。ふつう=そのまま、はやい=短く。ステージをタップすると今の待ちを飛ばす
   beat(ms) { const k = this.settings.bspeed === 'fast' ? 0.4 : 1; return new Promise(res => { const t = setTimeout(done, ms * k); const self = this; function done() { clearTimeout(t); if (self._skip === done) self._skip = null; res(); } this._skip = done; }); }
-  nameOf(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); return e ? e.name : ''; }
+  nameOf(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key) || (b.guests || []).find(x => x.id === key); return e ? e.name : ''; }
   async playLog(log, b) {
     const vs = this.vs, now = () => performance.now(), nm = k => this.nameOf(b, k);
     const show = (s, kind) => this.blogAdd(s, kind);
@@ -507,7 +510,24 @@ export class UI {
     } else if (s.type === 'settle') this.renderSettle(s.res);
     else if (s.type === 'apology') this.renderApology(s.apo);
     else if (s.type === 'ending') this.renderEnding();
+    else if (s.type === 'totsu') this.renderTotsu(s);
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
+  }
+  // 凸カード(CH2_3 §5.4):判断の材料は全部カードの上。時間制限なし。ボタンは [迎える][断る][見破る]([戦う])
+  renderTotsu(s) {
+    const c = s.card, el = $('screen'), g = this.g;
+    const face = `Actor/Character/${c.face}/Faceset.png`;
+    const shadow = `<svg class="tshadow" width="64" height="22" viewBox="0 0 64 22" aria-label="足もとの影"><ellipse cx="22" cy="14" rx="14" ry="5" fill="#141b1b" opacity=".45"/>${c.tail ? '<path d="M34 14 C46 12 50 5 58 8 C52 10 50 16 38 16 Z" fill="#141b1b" opacity=".45"/>' : ''}</svg>`;
+    const clues = c.clues.map(k => `<div class="tclue ${k.liar ? 'liar' : ''}"><b>${k.liar ? '×' : '■'}${esc(k.who)}</b> ${esc(k.text)}</div>`).join('');
+    const rv = c.revealed ? `<div class="treveal ${c.revealed}">${c.revealed === 'bake' ? '正体は 化け狸!' : '本物の凸の人'}</div>` : '';
+    const btn = (id, t, cls = '') => `<button class="sbtn ${cls}" data-t="${id}" id="${id}" style="justify-content:center">${t}</button>`;
+    const bad = c.bad;
+    el.innerHTML = `<div class="tcard"><div class="thead"><span class="tag">凸</span>${c.prior ? '<span class="tprior">前に会った</span>' : ''}<small>${esc(c.claimJp)}</small></div>
+      <div class="tbody"><img class="tface" alt="" src="${urlOf(face)}">${c.leaf ? '<i class="tleaf" title="木の葉"></i>' : ''}<div><b class="tname">${esc(c.name)}</b><div class="tline">「${esc(c.line)}」</div>${c.priorLine ? `<div class="tprior2">${esc(c.priorLine)}</div>` : ''}</div></div>
+      <div class="tfoot"><small>足もと</small>${shadow}</div>${rv}<div class="tclues"><small>コメント</small>${clues}</div>
+      <div class="tbtns">${btn('tt-accept', '迎える')}${btn('tt-refuse', '断る')}${bad ? btn('tt-fight', '戦う') : btn('tt-expose', '見破る')}</div>
+      <div class="tsub"><button class="sbtn mini ${s.scans > 0 ? '' : 'dis'}" data-t="tt-scan" id="tt-scan">ピコの身元確認(MP5・あと${s.scans}回)</button>${s.konoha > 0 ? `<button class="sbtn mini" data-t="tt-leaf" id="tt-leaf">狸よけの葉(${s.konoha})</button>` : ''}</div></div>`;
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (b.classList.contains('dis')) return this.snd.sfx('cancel'); this.snd.sfx('accept'); g.screen.act(b.dataset.t); this.renderAll(); });
   }
   setCustom(html, bind, back) { const g = this.g; g.setScreen({ type: 'custom', html, bind, back: back === undefined ? (() => g.mode === 'END' ? g.setScreen({ type: 'ending' }) : this.openMenu()) : back }); }
   itemScreen() {

@@ -147,6 +147,34 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await ev(() => { window.__ui.statusScreen(); }); await wait(100); ok(await ev(() => /武器:木の棒/.test(document.getElementById('screen').textContent) && /攻14/.test(document.getElementById('screen').textContent)), 'ステータスに装備と数値が出る');
   await page.tap('#sBack'); await wait(100); for (let k = 0; k < 4 && (await ev(() => !!window.__g.screen)); k++) { await ev(() => { const b = document.getElementById('sBack'); if (b) b.click(); else window.__ui.pressB(); }); await wait(60); }
   ok(await ev(() => !window.__g.screen && window.__g.canAct()), 'もどるで町に戻れる');
+  // 10b) 第2章:凸カードの 3 つのボタン(迎える / 断る / 見破る)と迷いの区画を、本物のタップで通す
+  await ev(async () => {
+    const g = window.__g; g.dlg = null; g.setScreen(null); g.setMode('OFF'); const sv = g.save; g.closeScreen && g.closeScreen();
+    Object.assign(sv.flags, { E02: true, E03: true, E04: true, E05: true, E08: true, E12: true, E13: true, E15: true, E16: true, E18: true, E19: true, E20: true, E20b: true });
+    sv.bossDown = true; sv.bossesDown = { doutou: true }; sv.chapters = { unlocked: 2, cleared: [1] }; sv.sub = 160; g.syncFloor(); g.healAll();
+    window.__tt = await import('/js/data/ch2/totsu.js'); window.__maps = (await import('/js/maps.js')).MAPS;
+    sv.pos = { map: 'mayoi_mae', x: 29, y: 47, dir: 'up' }; g.startStream('mayoi:mid'); for (let j = 0; j < 20 && g.dlg; j++) g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg();
+  });
+  ok(await ev(() => window.__g.mode === 'LIVE_FIELD' && window.__g.live.key === 'mayoi:mid'), '第2章の配信(迷いの森)が始まる');
+  const openCard = async kind => { await ev(k => { const g = window.__g; g.autoDialog(); window.__tt.summon(g, window.__tt.makeCard(g, k, {})); window.__ui.renderAll(); }, kind); await wait(150); return ev(() => window.__g.screen && window.__g.screen.type); };
+  ok(await openCard('ouen') === 'totsu', '凸カードが開く(応援)'); ok(await ev(() => !!document.getElementById('tt-accept') && !!document.getElementById('tt-refuse')), '凸カードに「迎える」「断る」がある');
+  await page.tap('#tt-accept'); await wait(250); for (let k = 0; k < 6 && (await ev(() => !!window.__g.dlg)); k++) { await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); }); }
+  ok(await ev(() => !(window.__g.screen && window.__g.screen.type === 'totsu') && window.__g.canAct() && !!window.__g.save.guest), '「迎える」をタップ → カードが閉じて、仲間として連れて歩ける');
+  ok(await openCard('troll') === 'totsu', '凸カードが開く(荒らし)'); await page.tap('#tt-refuse'); await wait(250); for (let k = 0; k < 6 && (await ev(() => !!window.__g.dlg)); k++) { await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); }); }
+  ok(await ev(() => !(window.__g.screen && window.__g.screen.type === 'totsu') && window.__g.canAct()), '「断る」をタップ → カードが閉じて歩ける');
+  ok(await ev(() => { const g = window.__g; g.autoDialog(); const c = window.__tt.makeCard(g, 'bake', { claim: 'ouen' }); window.__tt.summon(g, c); window.__ui.renderAll(); return g.screen && g.screen.type === 'totsu'; }), '凸カードが開く(化け狸)');
+  ok(await ev(() => !!document.getElementById('tt-expose')), '凸カードに「見破る」がある'); await page.tap('#tt-expose'); await wait(300);
+  for (let k = 0; k < 8 && (await ev(() => !!window.__g.dlg)); k++) { await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); }); }
+  ok(await ev(() => !!window.__g.battle), '「見破る」をタップ → 化け狸の戦闘がはじまる(先制)');
+  await ev(() => { const g = window.__g; window.__bot.fightBattle(g, { style: 'normal', maxRounds: 60 }); window.__bot.cardPolicy(g, 'normal'); for (let j = 0; j < 20 && g.dlg; j++) g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg(); });
+  ok(await ev(() => !window.__g.battle), '化け狸の戦闘が終わる');
+  await ev(async () => { const g = window.__g, c2 = await import('/tools/test/ch2bot.mjs'); c2.closeStream(g, () => true); g.save.flags.E27 = true; g.save.flags.E29 = true; g.save.pos = { map: 'mayoi_oku', x: 29, y: 47, dir: 'up' }; g.startStream('mayoi:boss'); for (let j = 0; j < 20 && g.dlg; j++) g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg(); });
+  // 迷いの区画:第 1 室の北のドアに、本物の十字キー(▲)で入る → 場所が変わる
+  const lp = await ev(() => { const g = window.__g, M = window.__maps.mayoi_oku; const [k, w] = Object.entries(M.warps).find(([, w]) => w.lost && w.lost.room === 0 && w.lost.side === 'N'); const [x, y] = k.split(',').map(Number);
+    g.save.pos = { map: 'mayoi_oku', x, y: y + 1, dir: 'up' }; g.autoDialog(); window.__ui.renderAll(); return { x, y }; });
+  { const up = page.locator('.pad [data-d="up"]'); await up.dispatchEvent('pointerdown', { pointerId: 7 }); await wait(350); await up.dispatchEvent('pointerup', { pointerId: 7 }); await wait(250); } for (let k = 0; k < 6 && (await ev(() => !!window.__g.dlg)); k++) { await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); }); }
+  ok(await ev(p => { const q = window.__g.save.pos; return q.map === 'mayoi_oku' && !(q.x === p.x && q.y === p.y + 1) && window.__g.canAct(); }, lp), '迷いの区画のドアを、十字キーのタップで抜けて別の部屋に出る');
+  await ev(() => { const g = window.__g; g.autoDialog(); if (g.mode === 'LIVE_FIELD') { g.closeMenu(); } g.autoDialog(); });
   // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
   const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
   for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }

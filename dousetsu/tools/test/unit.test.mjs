@@ -8,6 +8,7 @@ import { apologyDelta, apologyVerdict, clipChance } from '../../js/flame.js';
 import { RNG } from '../../js/rng.js';
 import { newSave } from '../../js/save.js';
 import { T, NG_WORDS } from '../../js/data/templates.js';
+import { chapterOf } from '../../js/chapters.js';
 let n = 0; const t = (name, fn) => { fn(); n++; };
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} != ${b}`);
 const inst = id => { const d = odaiById(id); return new OdaiInst(d, d.star, d.text[0]); };
@@ -148,6 +149,6 @@ t('お題の報酬: ★が高いほど大きく、飽きると減る', () => {
 
 // ---- 設定とデータの整合
 t('音楽テーブルは params.js の1箇所', () => { for (const k of ['title', 'village', 'forest', 'live', 'battle', 'boss', 'settle', 'off', 'inn', 'ending']) assert.ok(MUSIC[k], k); });
-t('敵7種+ボス', () => { assert.equal(Object.values(ENEMIES).filter(e => !e.boss).length, 8, 'アンチを含む8(通常7+アンチ)'); assert.ok(ENEMIES.doutou.boss); });
+t('敵7種+ボス', () => { const E1 = chapterOf(1).enemies; assert.equal(Object.values(E1).filter(e => !e.boss).length, 8, 'アンチを含む8(通常7+アンチ)'); assert.ok(ENEMIES.doutou.boss); });
 t('コメント定型に禁止語なし', () => { const all = JSON.stringify(T); for (const w of NG_WORDS) assert.ok(!all.includes(w), '禁止語: ' + w); });
 console.log(`unit: ${n} tests PASS`);

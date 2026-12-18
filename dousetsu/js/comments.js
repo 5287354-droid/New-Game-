@@ -57,7 +57,7 @@ export class Feed {
   fill(t, ctx) {
     const e = ctx.enemies && ctx.enemies.length ? this.rng.pick(ctx.enemies) : null;
     const eName = e ? e.name : 'この敵', weak = e && e.weakText ? e.weakText : '火';
-    return t.replace('{enemy}', eName).replace('{weak}', weak).replace('{elem}', weak).replace('{hero}', 'ユウ').replace('{n}', Math.floor(ctx.V)).replace('{spot}', ctx.spotName || 'あそこ').replace('{item}', 'やくそう');
+    return t.replace('{enemy}', eName).replace('{weak}', weak).replace('{elem}', weak).replace('{hero}', 'ユウ').replace('{n}', Math.floor(ctx.V)).replace('{spot}', ctx.spotName || 'あそこ').replace('{item}', 'やくそう').replace('{guest}', ctx.guestName || '凸の人');
   }
   pickTemplate(kind, ctx) {
     const tags = ctx.tags;

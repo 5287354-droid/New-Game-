@@ -11,6 +11,7 @@ export const SHEETS = {
   bed: 'Backgrounds/Tilesets/tileset_bed.png',
   dungeon: 'Backgrounds/Tilesets/TilesetDungeon.png',
   iwallS: 'Backgrounds/Tilesets/Interior/TilesetWallSimple.png',
+  aband: 'Backgrounds/Tilesets/TilesetVillageAbandoned.png',
   wtop: 'Backgrounds/Animated/Waterfall/TopSheet16x16.png',
   wmid: 'Backgrounds/Animated/Waterfall/MiddleSheet16x16.png',
   wbot: 'Backgrounds/Animated/Waterfall/BottomSheet16x16.png',
@@ -31,6 +32,11 @@ export const ATLAS = {
   bell: ['element', 13, 0, 1, 1], barrel: ['element', 2, 1, 1, 1], sack: ['element', 3, 0, 1, 1],
   orb: ['dungeon', 4, 2, 1, 1], bookshelf: ['element', 8, 7, 2, 2],
   bed: ['bed', 0, 3, 2, 3], bedB: ['bed', 7, 3, 2, 3],
+  // 第2章:苔むした廃村(VillageAbandoned)。化け村・お堂・苔の木・凸待ちの切り株
+  mtreeBig: ['aband', 0, 6, 4, 3], mtreeBig2: ['aband', 0, 9, 4, 3], mtree: ['aband', 4, 6, 2, 2], mtree2: ['aband', 4, 9, 2, 2],
+  logV: ['aband', 6, 6, 1, 2], logStump: ['aband', 6, 8, 1, 1], tstump: ['aband', 8, 7, 1, 1], tstump2: ['aband', 7, 7, 1, 1], bigStump: ['aband', 7, 8, 2, 3],
+  frogStat: ['aband', 9, 5, 2, 2], mrock: ['aband', 3, 3, 1, 2], mrock2: ['aband', 0, 3, 2, 2], mbush: ['aband', 4, 5, 1, 1], mbush2: ['aband', 5, 5, 1, 1],
+  hutA: ['aband', 11, 0, 3, 3], hutB: ['aband', 11, 3, 3, 3], bigHouse: ['aband', 12, 6, 4, 5], hall: ['aband', 16, 5, 4, 6], stiltHut: ['aband', 14, 0, 3, 6],
   // キャンプ
   tent: ['camp', 4, 0, 3, 3], campfire: ['camp', 10, 3, 2, 2], chest: ['camp', 4, 8, 1, 1], chest2: ['camp', 5, 8, 1, 1], logs: ['camp', 0, 0, 3, 1],
 };
@@ -38,10 +44,13 @@ export const DOORCOL = { innH: 2 };
 export const TILE = {
   grass: ['floor', 0, 12], grass2: ['floor', 1, 12], grass3: ['floor', 2, 12], grass4: ['floor', 3, 12], grass5: ['floor', 4, 12],
   dirt: ['floor', 1, 8], plank: ['water', 5, 13], plank2: ['water', 6, 13],
+  dgrass: ['floor', 11, 12], dgrass2: ['floor', 12, 12], dgrass3: ['floor', 13, 12], dgrass4: ['floor', 14, 12], dgrass5: ['floor', 15, 12],
+  mossA: ['aband', 7, 3], mossB: ['aband', 8, 3], mossC: ['aband', 9, 3], mossD: ['aband', 7, 4], mossE: ['aband', 10, 3],
   iwood: ['ifloor', 14, 1], iwood2: ['ifloor', 16, 4], iwall: ['ifloor', 12, 12], imat: ['floor', 1, 4],
 };
 // 自動つなぎ(オートタイル)の配置:3x3 の外ぶち、細い道、点、内側の角
 export const AUTO = {
+  pathDark: { sheet: 'floor', b3: [11, 7], v: [14, 7], h: [11, 10], dot: [14, 10], inner: [15, 7], fill: [12, 8] },   // 第2章の森の道(濃い草の縁の土)
   path: { sheet: 'floor', b3: [0, 7], v: [3, 7], h: [0, 10], dot: [3, 10], inner: [4, 7], fill: [1, 8] },
   water: { sheet: 'water', b3: [0, 6], v: [3, 6], h: [0, 9], dot: [3, 9], inner: [4, 6], fill: [1, 7] },
 };

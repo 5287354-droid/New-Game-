@@ -1,12 +1,13 @@
 // 同接勇者 縦切り:数値と表をすべてここに置く。式は docs/dousetsu/SYSTEM_SPEC.md の § 番号に対応。
-export const SAVE_V = 2;   // v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した
+export const SAVE_V = 3;   // v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
 export const KEY_PREFIX = 'dousetsu:';
 
 export const P = {
   // §2 同接
   mvK: 0.25,                       // Mv = 1 + 0.25 log10(V+1)
   vfloorCap1: 120,                 // 第1章の初配信ご祝儀
-  G: { 1: 4.0 },                   // 企画の格
+  dsMul: { 1: 1, 2: 0.76 },        // 章ごとの登録者の伸び(第2章は調整で下げた)
+  G: { 1: 4.0, 2: 3.0 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
   flameF: 1.2,
   battleStart: 0.03, win: 0.05, winFlat: 2, closeWin: 0.12, toreko: 0.15, torekoFlat: 5,
   odaiV: { 1: [0.08, 3], 2: [0.15, 6], 3: [0.25, 9], 4: [0.40, 12], 5: [0.60, 15] },
@@ -70,10 +71,31 @@ export const P = {
   stats: {
     yu: { init: [40, 12, 12, 8, 8, 10, 10], grow: [9, 2.5, 2.6, 1.8, 2.0, 1.5, 1.2] },   // hp mp atk mag def spd ei
     pico: { init: [28, 24, 6, 14, 6, 14, 12], grow: [6, 4.0, 1.0, 2.8, 1.5, 2.0, 1.5] },
+    mira: { init: [34, 14, 13, 8, 7, 18, 9], grow: [7.5, 2.0, 2.4, 1.5, 1.6, 2.8, 1.4] },   // 第2章の終わりに加入(SYSTEM_SPEC §8.2)
   },
   start: { S: 3, coins: 30, bond: { pico: 20, gard: 0, mira: 10, nemu: 10 } },
-  legendBase: { doutou: 40 },
+  legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180 },
   clipTop: 3, clipMin: 15,
+  // 情け(CH2_3 §1.2):ボスに負けるたびに次から弱くなる。n = 負けた回数(上限 max)。第2章からのボスはこの表。
+  // 第1章のボス(doutou)は従来どおり 攻・魔 −10%/回(上限 −30%)のまま(下の legacy)。判断の理由は dousetsu/tools/sim の結果を参照。
+  mercy: { atk: 0.08, hp: 0.05, heat: 10, max: 3, bakeRate: 0.15 },
+  mercyLegacy: { atk: 0.10, hp: 0, heat: 0, max: 3 },
+  // 第2章:凸(視聴者の実体化)と迷いの区画(CH2_3 §5.9・§6)
+  totsu: {
+    maxField: 1, announceSteps: 8, approachGiveUp: 30,
+    stump: { wait: 20, pBase: 0.45, pK: 0.12, pMax: 0.9, tries: 3, perStump: 2, noShowV: 0.05 },
+    wild: { every: 40, p: 0.20, cooldown: 60, max: 6 },
+    guest: { battles: 3, guideSteps: 150, targetMul: 0.7, downHeat: -5, downV: 0.02 },
+    expose: { v: 0.10, heat: 10, score: 30, wrongV: 0.03, wrongR: -2, wrongHeat: -5 },
+    refuseGood: { R: -1, V: 0.02, freeCount: 2 },
+    betray: { steal: 0.08, perAtk: 0.03, per: 20, cap: 0.15, back: 1.2 },
+    tells: { tail: 0.55, tailGrass: 0.25, name: 0.40, line: 0.35, leaf: 0.30, nanashi: 0.10, fakeAccuse: 0.12 },
+    scan: { mp: 5, perStream: 3 },
+    ongaeshi: { per: 0.15, max: 0.85, rounds: 2, maxCount: 4, log: 12 },
+    board: { all: { n: 1.3, good: -10, bake: 5, bad: 5, G: 1.1 }, normal: { n: 1, good: 0, bake: 0, bad: 0, G: 1 }, regular: { n: 0.6, good: 15, bake: -10, bad: -5, G: 0.9 } },
+    streetG: 0.6,                    // 街ブラ配信の企画の格 ×0.6
+  },
+  lost: { liePct: 0.30, hintAt: [2, 3, 4], loopBoredReset: true },
 };
 
 export const MUSIC = {                // 曲は名前で引く。魔王魂に差し替えるときはここだけ直す
@@ -87,6 +109,11 @@ export const MUSIC = {                // 曲は名前で引く。魔王魂に差
   off: '27 - Chill',
   inn: '4 - Village',
   ending: '10 - Dark Castle',
+  // 第2章(曲名だけ足す。音響班が差し替える)
+  town2: '36 - Village',            // きつね坂の宿場(オフ)
+  mori2: '37 - Dark Forest',       // 迷いの森(配信中のフィールド)
+  lost: '13 - Mystical',        // 迷いの区画
+  boss2: '28 - Tension',           // 大狸(中ボス・ボス)
 };
 export const SFX = {
   accept: 'Menu/Accept', cancel: 'Menu/Cancel', move: 'Menu/Move1',
@@ -112,17 +139,12 @@ export const SKILLS = {
   choi: { name: 'ちょい回復', who: 'pico', lv: 1, mp: 3, tgt: 'ally', kind: 'heal', pw: 120 },
   kaku: { name: '数字の確認', who: 'pico', lv: 1, mp: 0, tgt: 'one', kind: 'scan' },
   mato: { name: 'まとめて回復', who: 'pico', lv: 4, mp: 7, tgt: 'allies', kind: 'heal', pw: 80 },
+  nusumu: { name: 'ぬすむ', who: 'mira', lv: 1, mp: 0, tgt: 'one', kind: 'steal' },
+  haya: { name: '早切り', who: 'mira', lv: 1, mp: 4, tgt: 'one', kind: 'phys', pw: 90, hits: 2 },
 };
 
-// §4.7 常連
-export const REGULARS = {
-  nanashi: { name: '名無しの村人', color: '#9fd3c7', join: 'start' },
-  haha: { name: 'はは', color: '#f2b8c6', join: 'start' },
-  mayoi: { name: 'まよい人', color: '#c9c3ff', join: 'start' },
-  migihidari: { name: 'みぎひだり', color: '#ffd35c', join: 'E09' },
-  odaijin: { name: 'おだいじん', color: '#ffb84d', join: 'boss' },
-  yakin: { name: 'ふくろう夜勤', color: '#8fb4ff', join: 'E15' },
-};
+// §4.7 常連(中身は registry.js。章の登録が第2章以降の常連を足すので、同じ 1 つの辞書をここから取り出す)
+export { REGULARS } from './registry.js';
 
 export const BOSS_ODAI_BOOST = { 'odai.within6': true };
 

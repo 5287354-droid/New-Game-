@@ -66,8 +66,8 @@ export class Live {
 }
 
 // 上限 Vmax = max(cap, floor(S × F))、F = G × H × flameF
-export function calcVmax({ S, ch = 1, H = 1, flaming = false, hot = false }) {
-  const G = (P.G[ch] || 3) * (hot ? 1.5 : 1);
+export function calcVmax({ S, ch = 1, H = 1, flaming = false, hot = false, gmul = 1 }) {
+  const G = (P.G[ch] || 3) * (hot ? 1.5 : 1) * gmul;
   const F = G * H * (flaming ? P.flameF : 1);
   const cap = ch === 1 ? P.vfloorCap1 : 30 * ch;
   return Math.max(cap, Math.floor(S * F));

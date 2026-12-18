@@ -21,7 +21,7 @@ export function pickClips(clips) {
 export function takeHome(coinsIn, spent, drops) { return Math.floor(Math.max(0, coinsIn - spent) * P.upkeep) + drops; }
 
 // 精算本体。save を更新して結果を返す
-export function settleStream(save, live, { closing = 'thanks', result = 'close', legend = null, bossFirstWin = false } = {}) {
+export function settleStream(save, live, { closing = 'thanks', result = 'close', legend = null, bossFirstWin = false, dsMul = 1 } = {}) {
   const accident = result === 'accident';
   const V = accident ? Math.max(live.vfloor, live.V * P.accidentMul) : live.V;
   const H = (save.kikaku[live.key] || { H: 1 }).H;
@@ -29,7 +29,7 @@ export function settleStream(save, live, { closing = 'thanks', result = 'close',
   let score = live.score + (closing === 'cut' ? 10 : 0);
   const A = archiveViews({ Vavg: accident ? live.avg() * 0.5 : live.avg(), Vpeak: live.peak, Tmin: live.minutes(), score });
   const c = regRate({ R: save.rep, flaming, H });
-  let dS = Math.round(A * c);
+  let dS = Math.round(A * c * dsMul);
   const mira = !!(save.party || []).find(p => p.id === 'mira' && p.on);
   // 拡散(前回までの切り抜き由来)
   let fromClips = 0;

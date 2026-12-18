@@ -1,7 +1,7 @@
 // マップの部品(全章共通):タイルの種類、マップを組み立てる MapB、飾りのまき方、閉じたすき間の封鎖。章ごとの地形は data/chN/maps.js に置く。
 import { ATLAS, DOORCOL } from './data/atlas.js';
 
-export const G = { GRASS: 0, PATH: 1, WATER: 2, PLANK: 3, IFLOOR: 4, IWALL: 5, MAT: 6, FALL: 7 };
+export const G = { GRASS: 0, PATH: 1, WATER: 2, PLANK: 3, IFLOOR: 4, IWALL: 5, MAT: 6, FALL: 7, DGRASS: 8, MOSS: 9, LOG: 10, STUMP: 11 };   // 8〜11 は第2章(濃い草・苔・倒木の橋・凸待ちの切り株)
 export const DIRV = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
 export const DIRS = ['down', 'up', 'left', 'right'];
 export const OPP = { down: 'up', up: 'down', left: 'right', right: 'left' };
@@ -23,7 +23,7 @@ export class MapB {
   // 軸に平行な道(幅 wd)
   road(x1, y1, x2, y2, wd = 2) {
     const xa = Math.min(x1, x2), xb = Math.max(x1, x2), ya = Math.min(y1, y2), yb = Math.max(y1, y2);
-    const paint = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const t = this.gt(i, j); if (t === G.GRASS || t === G.PATH) this.setG(i, j, G.PATH); } };
+    const paint = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const t = this.gt(i, j); if (t === G.GRASS || t === G.PATH || t === G.DGRASS || t === G.MOSS) this.setG(i, j, G.PATH); } };
     if (y1 === y2) { paint(xa, ya, xb - xa + 1, wd); this.keepRect(xa - 1, ya - 1, xb - xa + 3, wd + 2); }
     else { paint(xa, ya, wd, yb - ya + 1); this.keepRect(xa - 1, ya - 1, wd + 2, yb - ya + 3); }
   }
@@ -57,18 +57,18 @@ export class MapB {
   blocked(x, y) { return !this.inb(x, y) || this.b[this.i(x, y)] === 1; }
 }
 
-export function scatter(M, rng, { trees = 0.1, decor = 0.08, edge = 2, treeNames = ['tree', 'pine'], decorNames = ['tuft1', 'tuft2', 'bush1', 'bush3', 'flowerY', 'flowerR', 'flowerW', 'fern1'] }) {
+export function scatter(M, rng, { trees = 0.1, decor = 0.08, edge = 2, base = G.GRASS, treeNames = ['tree', 'pine'], decorNames = ['tuft1', 'tuft2', 'bush1', 'bush3', 'flowerY', 'flowerR', 'flowerW', 'fern1'] }) {
   // 外周は木でかこむ(2 マス幅)
   for (let x = 0; x < M.w; x += 2) { for (const y of [1, M.h - 1]) { if (M.keep[M.i(x, y)] || M.keep[M.i(x + 1, y)] || M.keep[M.i(x, y - 1)]) continue; M.obj(rng.next() < 0.5 ? treeNames[0] : treeNames[treeNames.length - 1], x, y); } }
   for (let y = 3; y < M.h - 2; y += 2) { for (const x of [0, M.w - 2]) { if (M.keep[M.i(x, y)] || M.keep[M.i(x + 1, y)] || M.keep[M.i(x, y - 1)] || M.keep[M.i(x + 1, y - 1)]) continue; M.obj(rng.next() < 0.5 ? treeNames[0] : treeNames[treeNames.length - 1], x, y); } }
   // 内側の木・飾り
   for (let y = 3; y < M.h - 3; y++) for (let x = 2; x < M.w - 3; x++) {
     const k = M.i(x, y);
-    if (M.keep[k] || M.g[k] !== G.GRASS || M.b[k]) continue;
+    if (M.keep[k] || M.g[k] !== base || M.b[k]) continue;
     const r = rng.next();
     if (r < trees) {
       const k2 = [M.i(x + 1, y), M.i(x, y - 1), M.i(x + 1, y - 1)];
-      if (k2.some(q => M.keep[q] || M.g[q] !== G.GRASS || M.b[q])) continue;
+      if (k2.some(q => M.keep[q] || M.g[q] !== base || M.b[q])) continue;
       M.obj(rng.pick(treeNames), x, y);
     } else if (r < trees + decor) {
       M.decal(rng.pick(decorNames), x, y);

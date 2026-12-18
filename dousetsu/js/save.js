@@ -23,6 +23,7 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     dex: {}, spots: {}, ransacked: {}, legendLoss: { doutou: false },
     streams: { count: 0, history: [] },
     flags: {}, quests: {}, bossDown: false,
+    bossLoss: {}, bossesDown: {}, guestLog: [], totsu: { met: 0, good: 0, bad: 0, exposed: 0, refusedGood: 0 }, trust: {}, lantern: { fuel: 100, on: true }, lost: { loops: 0, cleared: false }, rail: {},
     seed, rngState: seed, play: { ms: 0 }, live: null, stream: null,
   };
 }
@@ -42,6 +43,14 @@ export function migrate(o) {
     o.chapters = o.chapters || { unlocked: 1, cleared };
     for (const p of o.party || []) p.equip = p.equip || { w: null, a: null, x: null };
     o.v = 2;
+  }
+  if (o.v === 2) {   // v2 → v3: 第2章(CH2_3 §1.4)。第3章用の項目(信用度・ランタン・トロッコ)も先に空で入れておく
+    o.bossLoss = o.bossLoss || {};                                  // 情け(ボスに負けた回数)
+    o.bossesDown = o.bossesDown || (o.bossDown ? { doutou: true } : {});   // 倒したボス(第1章の bossDown から復元)
+    o.guestLog = o.guestLog || [];                                  // 迎えたゲストの記録(恩返し凸)
+    o.totsu = o.totsu || { met: 0, good: 0, bad: 0, exposed: 0, refusedGood: 0 };
+    o.trust = o.trust || {}; o.lantern = o.lantern || { fuel: 100, on: true }; o.lost = o.lost || { loops: 0, cleared: false }; o.rail = o.rail || {};
+    o.v = 3;
   }
   return o.v === SAVE_V ? o : null;     // 知らない新しい版は読まない(上書きもしない)
 }

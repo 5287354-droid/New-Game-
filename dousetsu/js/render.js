@@ -8,6 +8,7 @@ const T = 16;
 const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const spritePath = s => `Actor/${s}/SpriteSheet.png`;
+const ALLY_SPRITE = { yu: 'Character/Boy', pico: 'Character/Spirit', mira: 'Character/Cavegirl' }, GUEST_SPRITE = { ouen: 'Character/Villager3', strong: 'Character/FighterRed', kosan: 'Character/OldMan2' };
 
 // 屋内の壁: WallSimple の枠(クリーム色の 1 マス幅)。四隅・上下・左右
 function wallPick(M, x, y) {
@@ -48,14 +49,19 @@ export class Renderer {
     const sh = n => img(SHEETS[n]); let ok = true;
     for (const k of Object.keys(SHEETS)) if (!ready(SHEETS[k])) ok = false;
     const put = (sn, tx, ty, dx, dy, w = 1, h = 1) => x2.drawImage(sh(sn), tx * T, ty * T, w * T, h * T, dx * T, dy * T, w * T, h * T);
-    const isPath = t => t === G.PATH || t === G.PLANK, isWater = t => t === G.WATER || t === G.PLANK || t === G.FALL;
+    const isPath = t => t === G.PATH || t === G.PLANK, isWater = t => t === G.WATER || t === G.PLANK || t === G.FALL || t === G.LOG;
+    const pathCfg = M.dark ? AUTO.pathDark : AUTO.path;   // 第2章の森は濃い草の縁の道
+    const dgrass = (x, y) => { const r = hash(x, y); const n = r < 0.74 ? 'dgrass' : r < 0.84 ? 'dgrass2' : r < 0.91 ? 'dgrass3' : r < 0.96 ? 'dgrass4' : 'dgrass5'; const [s0, a, b] = TILE[n]; put(s0, a, b, x, y); };
     for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
       const t = M.g[M.i(x, y)];
       switch (t) {
         case G.GRASS: { const r = hash(x, y); const n = r < 0.78 ? 'grass' : r < 0.86 ? 'grass2' : r < 0.93 ? 'grass3' : r < 0.97 ? 'grass4' : 'grass5'; const [s0, a, b] = TILE[n]; put(s0, a, b, x, y); break; }
-        case G.PATH: { const [a, b] = autoPick(M, x, y, isPath, AUTO.path); put('floor', a, b, x, y); break; }
+        case G.PATH: { const [a, b] = autoPick(M, x, y, isPath, pathCfg); put('floor', a, b, x, y); break; }
         case G.WATER: case G.FALL: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); break; }
         case G.PLANK: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); const [s0, pa, pb] = TILE.plank; put(s0, pa, pb, x, y); break; }
+        case G.DGRASS: case G.STUMP: dgrass(x, y); break;
+        case G.MOSS: { dgrass(x, y); const n = ['mossA', 'mossB', 'mossC', 'mossD', 'mossE'][Math.floor(hash(y, x) * 5)]; const [s0, a, b] = TILE[n]; put(s0, a, b, x, y); break; }
+        case G.LOG: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); const [s0, pa, pb] = TILE.plank2; put(s0, pa, pb, x, y); break; }
         case G.IFLOOR: case G.MAT: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); break; }   // 出口(MAT)も床と同じ柄
         case G.IWALL: { const [s0, a, b] = wallPick(M, x, y); put(s0, a, b, x, y); break; }
       }
@@ -97,7 +103,10 @@ export class Renderer {
       if (g.save.ransacked[M.id] && g.save.ransacked[M.id].includes(th.id) && (th.type === 'tansu')) { list.push({ y: th.y * T + T, draw: () => { ctx.globalAlpha = 0.65; this.blit(sn, sx, sy, w, h, ox * T, (th.y - h + 1) * T); ctx.globalAlpha = 1; } }); continue; }
       list.push({ y: th.y * T + T, draw: () => this.blit(sn, sx, sy, w, h, ox * T, (th.y - h + 1) * T) });
     }
-    for (const n of M.npcs) list.push({ y: n.y * T + T, draw: () => this.drawChar(n.sprite, n.dir, n.x * T, n.y * T, 0) });
+    for (const n of M.npcs) if (!g.npcGone(n)) list.push({ y: n.y * T + T, draw: () => this.drawChar(n.sprite, n.dir, n.x * T, n.y * T, 0) });
+    for (const ac of g.actors || []) if (ac.map === M.id) list.push({ y: ac.y * T + T, draw: () => { this.drawChar(ac.sprite, ac.dir, ac.x * T, ac.y * T, Math.floor(t * 4) % 2); if (ready('Ui/Emote/emote22.png')) ctx.drawImage(img('Ui/Emote/emote22.png'), ac.x * T + 1, ac.y * T - 12 + Math.round(Math.sin(t * 6) * 1.5)); } });
+    // 迷いの区画の足あと(第2章):ミラの靴=細い長円、狸の足=丸に点 4 つ。4 回迷うと正解の足あとが点滅する
+    { const h = g.cur() && g.cur().hooks && g.cur().hooks.footprints, fp = h ? h(g) : null; if (fp) for (const f of fp) this.drawPrint(f, t); }
     const syms = g.activeSymbols(M.id);
     for (const s of syms) list.push({ y: s.y * T + T, draw: () => this.drawSymbol(s, t) });
     list.push({ y: a.py * T + T + 0.5, draw: () => this.drawChar('Character/Boy', g.save.pos.dir, a.px * T, a.py * T, a.moving ? (a.step % 4) : 0) });
@@ -112,6 +121,12 @@ export class Renderer {
     for (const k of Object.keys(M.warps)) { if (M.theme === 'interior' && ready('Ui/Arrow.png') && Math.floor(t * 2.5) % 2 === 0) { const [x, y] = k.split(',').map(Number); ctx.drawImage(img('Ui/Arrow.png'), x * T + 1, y * T + 2); } }
     ctx.restore();
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }
+  }
+  drawPrint(f, t) {
+    const ctx = this.ctx, x = f.x * T, y = f.y * T; ctx.save(); ctx.fillStyle = '#141b1b'; ctx.globalAlpha = 0.5;
+    if (f.k === 'boot') { ctx.fillRect(x + 4, y + 3, 3, 8); ctx.fillRect(x + 9, y + 5, 3, 8); ctx.globalAlpha = 0.35; ctx.fillRect(x + 5, y + 11, 1, 2); if (f.glow && Math.floor(t * 3) % 2) { ctx.globalAlpha = 1; ctx.strokeStyle = '#ffd35c'; ctx.lineWidth = 1; ctx.strokeRect(x + 1.5, y + 1.5, 13, 13); } }
+    else { ctx.beginPath(); ctx.arc(x + 8, y + 10, 3, 0, 6.3); ctx.fill(); for (const [dx, dy] of [[4, 5], [7, 3], [10, 3], [13, 5]]) ctx.fillRect(x + dx - 1, y + dy, 2, 2); }
+    ctx.restore();
   }
   drawFall(an, t) {
     const f = Math.floor(t * 8);
@@ -131,7 +146,7 @@ export class Renderer {
     const d = ENEMIES[s.enemies[0]]; if (!d) return;
     const A = eart(s.enemies[0]); if (!ready(A.path)) return; const im = img(A.path);
     if (A.boss) { const k = Math.floor(t * 4) % A.n; this.ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, Math.round(s.x * T + 8 - A.fw / 2), Math.round(s.y * T + T - A.fh), A.fw, A.fh); return; }
-    const col = Math.floor(t * 3 + s.x) % 2; this.ctx.drawImage(im, col * T, 0, T, T, s.x * T, s.y * T, T, T);
+    const col = Math.floor(t * 3 + s.x) % 2; this.ctx.drawImage(im, A.vert ? 0 : col * T, A.vert ? col * T : 0, T, T, s.x * T, s.y * T, T, T);
     if (s.rare && ready('Ui/Emote/emote22.png')) this.ctx.drawImage(img('Ui/Emote/emote22.png'), s.x * T + 1, s.y * T - 11);
   }
 
@@ -213,21 +228,23 @@ export class Renderer {
       else if (e.id === 'mugon' && e.split) {
         const vstep = Math.max(2, Math.min(8, Math.floor((base - 6 - T - this.reserve) / 8))), top0 = base - T - vstep * 8;   // 小さい画面でも上にはみ出さない
         for (let j = 0; j < 99; j++) { const gx = (j % 11) * 12, gy = Math.floor(j / 11) * vstep; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 66 + gx + shake, top0 + gy, T, T); } topMin = Math.min(topMin, top0);
-      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : (Math.floor(t * 2.5 + i) % 2) * sc; ctx.drawImage(im, k * T, 0, T, T, cx - T * sc / 2 + shake, base - eh + bob + lunge, T * sc, T * sc); topMin = Math.min(topMin, base - eh); }
+      } else { const k = Math.floor(t * 3 + i) % 2; const bob = e.asleep ? 0 : (Math.floor(t * 2.5 + i) % 2) * sc; ctx.drawImage(im, A.vert ? 0 : k * T, A.vert ? k * T : 0, T, T, cx - T * sc / 2 + shake, base - eh + bob + lunge, T * sc, T * sc); topMin = Math.min(topMin, base - eh); }
       ctx.globalAlpha = 1; e.__cx = cx; e.__base = base; e.__top = base - eh;
       if (acting && ready('Ui/Arrow.png')) ctx.drawImage(img('Ui/Arrow.png'), cx - 6, Math.max(0, base - eh - 16) + (Math.floor(now / 200) % 2) * 2);   // 行動する者のしるし
     });
     this.topFree = Math.max(0, topMin - 2);
     if (b.boss && b.absorbed > 0) { const e = alive[0]; this.digits('-' + Math.floor(b.absorbed), (e.__cx || W / 2), Math.max(2, (e.__top || 30) - 34), '#e0394c', 1); }
     // 味方(全員同じ倍率。だれの番かは HP の欄の顔で示す)
-    b.allies.forEach((a, i) => {
-      const pth = a.id === 'yu' ? spritePath('Character/Boy') : spritePath('Character/Spirit'); if (!ready(pth)) return;
-      const ax = Math.round(W * (i === 0 ? 0.3 : 0.7)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
+    const party = [...b.allies, ...(b.guests || [])], np = party.length, as = np >= 3 ? Math.min(bs, 2) : bs, ah2 = T * as;
+    party.forEach((a, i) => {
+      const pth = spritePath(ALLY_SPRITE[a.id] || (a.guest ? GUEST_SPRITE[a.kind] || 'Character/Villager3' : 'Character/Spirit')); if (!ready(pth)) return;
+      const ax = Math.round(np === 2 ? W * (i === 0 ? 0.3 : 0.7) : W * (i + 1) / (np + 1)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
       const acting = vs.acting && vs.acting.key === a.id;
       ctx.globalAlpha = (a.alive ? 1 : 0.35) * (hit && Math.floor(now / 60) % 2 ? 0.4 : 1);
-      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah / 2, ay - ah - (acting ? 4 : 0), ah, ah);
-      if (acting && ready('Ui/Arrow.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Arrow.png'), ax - 6, ay - ah - 18 + (Math.floor(now / 200) % 2) * 2); }
-      ctx.globalAlpha = 1; a.__x = ax; a.__y = ay;
+      ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah2 / 2, ay - ah2 - (acting ? 4 : 0), ah2, ah2);
+      if (a.guest && ready('Ui/Emote/emote22.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Emote/emote22.png'), ax - 6, ay - ah2 - 14); }
+      if (acting && ready('Ui/Arrow.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Arrow.png'), ax - 6, ay - ah2 - 18 + (Math.floor(now / 200) % 2) * 2); }
+      ctx.globalAlpha = 1; a.__x = ax; a.__y = ay - (ah - ah2) / 2;
     });
     // 効果
     vs.fx = vs.fx.filter(f => now - f.t0 < f.dur);

@@ -10,4 +10,15 @@ export const KIKAKU = {};        // 配信企画
 export const TALK = {};          // 村人の会話(npc id → 関数)
 export const PICO_INN = [];      // 宿屋のピコとの会話
 export const CHAPTERS = {};      // 章番号 → 章データ
+export const MAP_CH = {};        // 地図 id → その地図をつくった章の番号(いまの章 g.cur() を、居る場所から決める)
+export const BATTLE_EXT = {};    // 敵 id → 戦闘の特別ルール(章のデータが足す。battle.js が引く)
 export const SLOT_NAME = { w: '武器', a: '防具', x: '飾り' };
+// 常連(§4.7)。第2章以降の常連は、章の登録(chapters.js)が regulars を足す
+export const REGULARS = {
+  nanashi: { name: '名無しの村人', color: '#9fd3c7', join: 'start' },
+  haha: { name: 'はは', color: '#f2b8c6', join: 'start' },
+  mayoi: { name: 'まよい人', color: '#c9c3ff', join: 'start' },
+  migihidari: { name: 'みぎひだり', color: '#ffd35c', join: 'E09' },
+  odaijin: { name: 'おだいじん', color: '#ffb84d', join: 'boss' },
+  yakin: { name: 'ふくろう夜勤', color: '#8fb4ff', join: 'E15' },
+};
