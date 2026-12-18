@@ -222,7 +222,7 @@ export class UI {
   renderHp() {
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
     const cur = inB && g.battle ? this.curAlly() : null;
-    const list = inB ? [...b.allies, ...(b.guests || [])].map(a => ({ id: a.id, name: a.name + (a.guest ? '【凸】' : ''), hp: a.hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: a.alive, guest: a.guest, kind: a.kind })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : p.id === 'mira' ? 'ミラ' : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const list = inB ? [...b.allies, ...(b.guests || [])].map(a => ({ id: a.id, name: a.name + (a.guest ? '【凸】' : ''), hp: this.vw(a).hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: this.vw(a).alive, guest: a.guest, kind: a.kind })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : p.id === 'mira' ? 'ミラ' : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
     const hpCol = r => r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
     const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${FACE_ID[a.id] || (a.guest ? (a.kind === 'strong' ? 'FighterRed' : a.kind === 'kosan' ? 'OldMan2' : 'Villager3') : 'Spirit')}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
@@ -237,8 +237,8 @@ export class UI {
     for (const e of b.enemies) {
       if (e.__cx == null) continue; let el = this.ebm.get(e.key);
       if (!el) { el = document.createElement('div'); el.className = 'eb'; el.innerHTML = '<span class="en"></span><span class="eh"><i></i></span>'; el.firstChild.textContent = e.name; box.appendChild(el); this.ebm.set(e.key, el); }
-      el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; el.style.display = e.alive ? '' : 'none';
-      const r = Math.max(0, e.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
+      el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; const ev = this.vw(e); el.style.display = ev.alive ? '' : 'none';
+      const r = Math.max(0, ev.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
       const st = e.asleep ? 'ねむり中' : (b.boss && b.absorbed > 0 && e === b.enemies[0]) ? `とりこみ中 ${Math.floor(b.absorbed)}` : e.split ? 'ぶんれつ中' : e.shy ? 'てれている' : e.stolen ? 'めいばめんを くわえている' : (e.id === 'samune' && !e.toreko) ? '見た目ほど大きくない?' : '';
       let es = el.querySelector('.es'); if (!es) { es = document.createElement('span'); es.className = 'es'; el.appendChild(es); } es.textContent = st; es.style.display = st ? '' : 'none';
       const ac = this.vs.acting && this.vs.acting.key === e.key; el.classList.toggle('act', !!ac); el.classList.toggle('zz', !!e.asleep);
@@ -426,8 +426,10 @@ export class UI {
     const g = this.g, b = g.battle; if (this.animating || !b) return;
     const L0 = g.live;   // 勝ったあと、会話や精算で g.live が null になっても、勝利表示は戦闘中の値で出す
     this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
+    this.vs.view = this.snapView(b);   // 見た目は、ログを1行ずつ見せるのに合わせて変える(結果を先に見せない)
     const log = g.battleRun() || [];
     await this.playLog(log, b);
+    this.vs.view = null;
     this.animating = false;
     if (g.battle && !this.pendingEnd) g.afterRound();
     if (this.pendingEnd) {
@@ -449,6 +451,10 @@ export class UI {
   // 1 行を見せる間。ふつう=そのまま、はやい=短く。ステージをタップすると今の待ちを飛ばす
   beat(ms) { const k = this.settings.bspeed === 'fast' ? 0.4 : 1; return new Promise(res => { const t = setTimeout(done, ms * k); const self = this; function done() { clearTimeout(t); if (self._skip === done) self._skip = null; res(); } this._skip = done; }); }
   nameOf(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key) || (b.guests || []).find(x => x.id === key); return e ? e.name : ''; }
+  // 戦闘の見た目用の HP と生死。ラウンドの結果は一度に決まるが、画面にはログの順に反映する
+  snapView(b) { const m = new Map(); for (const u of [...b.enemies, ...b.allies, ...(b.guests || [])]) m.set(u.side === 'enemy' ? u.key : u.id, { hp: u.hp, alive: u.alive, max: u.maxHp }); return m; }
+  vw(u) { const v = this.vs.view && this.vs.view.get(u.side === 'enemy' ? u.key : u.id); return v || u; }
+  viewHit(key, f) { const v = this.vs.view && this.vs.view.get(key); if (v) f(v); }
   async playLog(log, b) {
     const vs = this.vs, now = () => performance.now(), nm = k => this.nameOf(b, k);
     const show = (s, kind) => this.blogAdd(s, kind);
@@ -459,9 +465,9 @@ export class UI {
         case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await this.beat(300); break;
         case 'text': show(l.s, 'txt'); await this.beat(800); break;
         case 'miss': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); show(`→ ${nm(l.to)}には 当たらなかった`, 'res'); await this.beat(550); break; }
-        case 'dmg': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 360; this.snd.sfx(l.crit ? 'crit' : 'hit'); show(`→ ${nm(l.to)}に ${l.amount} ダメージ${l.crit ? '(会心!)' : ''}${l.weak ? '(弱点!)' : ''}`, l.side === 'ally' ? 'res bad' : 'res'); await this.beat(650); break; }
-        case 'heal': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); show(`→ ${nm(l.to)}の HP が ${l.amount} 回復`, 'res good'); await this.beat(550); break; }
-        case 'down': case 'gone': vs.dying.set(l.who, now()); show(`→ ${nm(l.who) || '相手'}は 倒れた`, 'res'); await this.beat(550); break;
+        case 'dmg': { this.viewHit(l.to, v => { v.hp = Math.max(0, v.hp - l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 360; this.snd.sfx(l.crit ? 'crit' : 'hit'); show(`→ ${nm(l.to)}に ${l.amount} ダメージ${l.crit ? '(会心!)' : ''}${l.weak ? '(弱点!)' : ''}`, l.side === 'ally' ? 'res bad' : 'res'); await this.beat(650); break; }
+        case 'heal': { this.viewHit(l.to, v => { if (!v.alive) { v.alive = true; v.hp = 0; } v.hp = Math.min(v.max || 1e9, v.hp + l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); show(`→ ${nm(l.to)}の HP が ${l.amount} 回復`, 'res good'); await this.beat(550); break; }
+        case 'down': case 'gone': this.viewHit(l.who, v => { v.alive = false; v.hp = 0; }); vs.dying.set(l.who, now()); show(`→ ${nm(l.who) || '相手'}は 倒れた`, 'res'); await this.beat(550); break;
         case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show('撮れ高! ' + l.s, 'good'); await this.beat(1100); break;
         case 'donate': this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); show(`祈り銭 ${l.name}さん ${l.amt.toLocaleString()}銭`, 'coin'); this.sideLog(`${l.name}さん ${l.amt.toLocaleString()}銭`); await this.beat(350); break;
         case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); show(`金の祈り! ${l.coins.toLocaleString()}銭`, 'coin'); await this.beat(900); break;

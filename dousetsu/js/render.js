@@ -209,19 +209,20 @@ export class Renderer {
     for (let x = -8, i = 0; x < W; x += 28, i++) { const [sn, sx, sy, w, h] = ATLAS[trees[i % 3]]; this.blit(sn, sx, sy, w, h, x, Math.floor(H * 0.2) - 28); }
     ctx.fillStyle = 'rgba(43,54,49,0.35)'; ctx.fillRect(0, 0, W, H);
     const alive = b.enemies, n = alive.length, t = now / 1000;
+    const isAlive = u => { const v = vs.view && vs.view.get(u.side === 'enemy' ? u.key : u.id); return v ? v.alive : u.alive; };   // ログの再生に合わせた生死
     if (!b.__bs || b.__bsH !== H || b.__bsW !== W) { b.__bs = this.battleScale(b); b.__bsH = H; b.__bsW = W; }   // 倍率は戦闘中ずっと同じ(画面の大きさが変わったときだけ計算しなおす)
     const bs = b.__bs;
     const ay = H - 8, ah = T * bs;                        // 味方の足もと
     const base = ay - ah - 24;                            // 敵の足もと(下に名前と HP の棒)
     this.bs = bs; let topMin = H;
     alive.forEach((e, i) => {
-      if (!e.alive && !vs.dying.has(e.key)) return;
+      if (!isAlive(e) && !vs.dying.has(e.key)) return;
       const A = eart(e.id); if (!ready(A.path)) return; const im = img(A.path);
       let sc = bs; if (e.id === 'samune' && e.toreko) sc = Math.max(1, bs - 1);
       const eh = (A.boss ? A.fh : T) * sc;
       const acting = vs.acting && vs.acting.key === e.key, lunge = acting ? 4 : 0;
       const cx = Math.round(W * (i + 1) / (n + 1)), shake = vs.shake[e.key] && now < vs.shake[e.key] ? Math.round(Math.sin(now / 30) * 3) : 0;
-      const fade = !e.alive ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
+      const fade = !isAlive(e) ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
       const blink = vs.shake[e.key] && now < vs.shake[e.key] && Math.floor(now / 60) % 2 ? 0.4 : 1;
       ctx.globalAlpha = (e.asleep ? fade * 0.8 : fade) * blink;
       if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc + lunge, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
@@ -240,7 +241,7 @@ export class Renderer {
       const pth = spritePath(ALLY_SPRITE[a.id] || (a.guest ? GUEST_SPRITE[a.kind] || 'Character/Villager3' : 'Character/Spirit')); if (!ready(pth)) return;
       const ax = Math.round(np === 2 ? W * (i === 0 ? 0.3 : 0.7) : W * (i + 1) / (np + 1)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
       const acting = vs.acting && vs.acting.key === a.id;
-      ctx.globalAlpha = (a.alive ? 1 : 0.35) * (hit && Math.floor(now / 60) % 2 ? 0.4 : 1);
+      ctx.globalAlpha = (isAlive(a) ? 1 : 0.35) * (hit && Math.floor(now / 60) % 2 ? 0.4 : 1);
       ctx.drawImage(img(pth), 1 * T, (a.st && a.st.guard ? 4 : Math.floor(t * 3) % 2) * T, T, T, ax - ah2 / 2, ay - ah2 - (acting ? 4 : 0), ah2, ah2);
       if (a.guest && ready('Ui/Emote/emote22.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Emote/emote22.png'), ax - 6, ay - ah2 - 14); }
       if (acting && ready('Ui/Arrow.png')) { ctx.globalAlpha = 1; ctx.drawImage(img('Ui/Arrow.png'), ax - 6, ay - ah2 - 18 + (Math.floor(now / 200) % 2) * 2); }

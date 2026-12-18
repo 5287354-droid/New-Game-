@@ -27,6 +27,8 @@ export class Sound {
     this.mute = false; this.cur = null; this.vol = 0.35; this.unlocked = false;
     this.ctx = null; this.master = null; this.buf = {}; this.trk = null; this.heat = 60; this.tok = 0;
     // 熱量は game から直接読む(ui.js を変えずに済ませる)。0.4 秒ごとに見るだけで、曲は触らない
+    // 画面が裏に回ったら(タブ切り替え・ホームに戻る・画面オフ)音を止め、戻ったら続きから鳴らす
+    if (typeof document !== 'undefined') { const vis = () => { const c = this.ctx; if (!c) return; if (document.hidden) { if (c.state === 'running') c.suspend(); } else if (this.unlocked && c.state !== 'running') c.resume(); }; document.addEventListener('visibilitychange', vis); window.addEventListener('pagehide', () => { if (this.ctx) this.ctx.suspend(); }); }
     if (typeof setInterval === 'function') setInterval(() => { const g = typeof window !== 'undefined' && window.__g; if (g && g.live && typeof g.live.heat === 'number') this.setHeat(g.live.heat); }, 400);
   }
   _ctx() {
