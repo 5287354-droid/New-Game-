@@ -1,0 +1,33 @@
+/* 拡張・段 2 コラボ配信者の画面を Pixel 7 で撮る: node tools/shots_collab.cjs → tools/shots/collab_*.png */
+const path = require('path'), fs = require('fs'), http = require('http');
+const { chromium, devices } = require('playwright');
+const ROOT = path.resolve(__dirname, '..'), OUT = path.join(__dirname, 'shots');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
+const server = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p === '/') p = '/index.html'; const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  await new Promise(r => server.listen(0, r)); const port = server.address().port;
+  const browser = await chromium.launch(); const ctx = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' }); const page = await ctx.newPage();
+  await page.goto(`http://localhost:${port}/index.html`); await page.waitForFunction(() => window.__ready); await page.evaluate(() => localStorage.clear());
+  await page.tap('#tNew'); await wait(200);
+  const ev = (f, a) => page.evaluate(f, a); const shot = async n => { await wait(250); await page.screenshot({ path: path.join(OUT, `collab_${n}.png`) }); };
+  await ev(async () => { const g = window.__g, CR = await import('/js/crew.js'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.save.flags.E02 = true; g.save.chapters = { unlocked: 2, cleared: [1] }; g.save.streams.count = 4;
+    CR.joinCrew(g, 'chip', { quiet: true }); CR.joinCrew(g, 'mira', { quiet: true }); CR.joinCrew(g, 'luna', { quiet: true }); CR.placeCrew(g.save, 'luna', 'on', 2); CR.placeCrew(g.save, 'chip', 'bench', 0);
+    CR.pairAdd(g.save, 'yu', 'pico', 40); CR.pairAdd(g.save, 'luna', 'mira', 35); CR.grantGear(g, true); for (const p of g.save.party) { p.lv = 9; p.hp = null; p.mp = null; } g.healAll(); g.openPlan(); window.__ui.renderAll(); });
+  await shot('plan');
+  await ev(() => { const g = window.__g; const i = g.screen.rows.findIndex(r => /^出演/.test(r.t)); document.querySelectorAll('#screen [data-i]')[i].click(); }); await shot('cast');
+  await page.tap('#screen button.cs[data-id="mira"]'); await shot('cast_pick');
+  await page.tap('#sBack'); await ev(() => { const g = window.__g; g.closeScreen(); window.__ui.equipScreen(); const i = g.screen.rows.findIndex(r => /ルナ/.test(r.t)); document.querySelectorAll('#screen [data-i]')[i].click(); }); await shot('equip_luna');
+  await ev(() => { const g = window.__g; g.closeScreen(); g.setMode('OFF'); g.startStream('hajimari:none'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); window.__ui.renderAll(); }); await wait(2500);
+  await ev(() => { const g = window.__g; g.startBattle({ id: 'cx', enemies: ['mugon', 'mugon'], x: 1, y: 1, name: 't' }); window.__ui.renderAll(); }); await wait(2500); await shot('battle3');
+  const hb = await ev(() => { const r = document.querySelector('#hpBox .hp[data-id="luna"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(hb.x, hb.y); await page.mouse.down(); await wait(700); await page.mouse.up(); await shot('swap');
+  await page.tap('#ctl [data-c="back"]'); await ev(() => { const b = window.__g.battle; b.live.ban = 62; b.tete.gauge = 100; b.tete.ready = true; window.__ui.renderAll(); }); await shot('tete_ready_ban');
+  await page.tap('#ctl [data-c="tete"]'); await wait(100); await page.tap('#ctl [data-c^="tg:"]'); await wait(200); await page.tap('#ctl [data-c="guard"]'); await wait(1900); await shot('tete_banner');
+  await wait(6000);
+  await ev(() => { const g = window.__g; if (g.battle) { g.battle = null; g.setMode('LIVE_FIELD'); } window.__ui.vs.showing = false; window.__ui.vs.last = null; document.getElementById('app').dataset.b = '0'; window.__ui.animating = false; window.__ui.pendingEnd = null; window.__ui.menu = 'main'; window.__ui.renderAll(); }); await wait(1500); await shot('feed_fans');
+  await page.reload(); await page.waitForFunction(() => window.__ready); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForFunction(() => window.__ready); await page.tap('#tNew'); await wait(300);
+  await ev(async () => { const g = window.__g, CR = await import('/js/crew.js'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); const sv = g.save; sv.chapters = { unlocked: 2, cleared: [1] }; sv.flags.E02 = true; sv.flags.E29 = true; sv.pos = { map: 'kinn', x: 5, y: 6, dir: 'down' }; g.setMode('OFF'); CR.checkCrewJoins(g); window.__ui.renderAll(); window.__ui.renderDlg(); });
+  await wait(800); await shot('join_scene');
+  await browser.close(); server.close();
+})().catch(e => { console.error(e); process.exit(1); });

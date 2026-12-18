@@ -8,6 +8,10 @@ import { apologyDelta } from './flame.js';
 import { elemName } from './battle.js';
 import { T as TEMPLATES, REG_LINES } from './data/templates.js';
 import { img, ready, eart, urlOf } from './assets.js';
+import { CREW, PAIRS } from './data/crew.js';
+import { charPath } from './data/enemyart.js';
+import * as CR from './crew.js';
+import * as CB from './crewbattle.js';
 import * as LS from './listeners.js';
 import { happenPick } from './happen.js';
 import { REG_DEF } from './data/regulars.js';
@@ -35,6 +39,7 @@ const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior
 // 顔(Faceset)の引き方:話し手の名前 → キャラ素材
 const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager', 'ミラ': 'Cavegirl', 'かえる亭': 'MaskFrog', '看板娘': 'Village6', '関所の役人': 'Samurai', '水車守': 'OldMan3', '旅人': 'Villager5', '宿の人': 'Villager4', 'ミナモ': 'Villager3', '通りすがりの編集者': 'Cavegirl', 'まよい人': 'Villager3', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child' };
 const FACE_ID = { yu: 'Boy', pico: 'Spirit', mira: 'Cavegirl' };
+const faceUrl = id => { const c = CREW[id]; if (!c) return null; return urlOf(String(c.face).startsWith('swap:') ? charPath(c.face, 'Faceset.png') : `Actor/Character/${c.face}/Faceset.png`); };
 const FLOWLV = { off: 0, few: 0.5, normal: 1, many: 1.7 }, FLOWCAP = { few: 3, normal: 6, many: 10 };
 const FLOWCOL = { ouen: '#adbc3a', shiji: '#ef914f', arashi: '#e0394c', neta: '#a5608b', zatsu: '#f2eaf1', regular: '#71ddee' };
 const FLOWNAME = { off: 'オフ', few: '少なめ', normal: 'ふつう', many: '多め' };
@@ -53,10 +58,11 @@ export class UI {
     if (window.ResizeObserver) { let lw = 0, lh = 0; new ResizeObserver(() => { const st = $('stage'); if (st.clientWidth !== lw || st.clientHeight !== lh) { lw = st.clientWidth; lh = st.clientHeight; this.resize(); } }).observe($('stage')); }   // 舞台の大きさが変わったら(戦闘の欄、アドレスバー等)描画も合わせる
     $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); if (li && (li.classList.contains('gh') || li.dataset.id == null)) return; this.tapFeed(li ? +li.dataset.id : null, e); });   // うすい過去ログは触っても何も起きない(押し間違いにも数えない)
     $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
-    const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) this.releaseInput(); } else this.releaseInput(); };
+    const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) { this.hold = null; this.holdPtr = null; this.keys.clear(); } /* 指を離しただけでは、タップ移動の行き先は消さない */ } else this.releaseInput(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, rel, true);
     window.addEventListener('blur', rel); document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseInput(); }); window.addEventListener('pagehide', rel);
     $('stage').addEventListener('pointerdown', () => { this._skip && this._skip(); });
+    $('cv').addEventListener('pointerdown', e => this.tapWorld(e));   // 画面のマスをタップすると、そこまで歩く(人や物なら、となりまで行って話す・調べる)
     document.addEventListener('keydown', e => this.onKey(e, true)); document.addEventListener('keyup', e => this.onKey(e, false));
     document.addEventListener('pointerdown', () => this.snd.unlock(), { once: true });
     requestAnimationFrame(t => this.loop(t));
@@ -68,7 +74,57 @@ export class UI {
     const im = img('Ui/Dialog/DialogBox.png'); const go = () => { try { const c = document.createElement('canvas'); c.width = 300; c.height = 50; c.getContext('2d').drawImage(im, 0, 8, 300, 50, 0, 0, 300, 50); document.documentElement.style.setProperty('--wood', `url(${c.toDataURL()})`); } catch (e) { /* なし */ } }; if (ready('Ui/Dialog/DialogBox.png')) go(); else im.addEventListener('load', go);
   }
   // 押しっぱなしの状態をすべて解除(戦闘や画面が変わって pointerup が届かないときの暴走を防ぐ)
-  releaseInput() { this.hold = null; this.holdPtr = null; this.keys.clear(); }
+  releaseInput() { this.hold = null; this.holdPtr = null; this.keys.clear(); this.stopPath(); }
+  stopPath() { this.path = null; this.pathEnd = null; if (this.rd) this.rd.tapMark = null; }
+  // ----- タップ移動 -----
+  tapWorld(e) {
+    const g = this.g; if (!g.save || g.battle || this.animating || g.dlg || g.screen || !g.canAct() || this.frozen) return;
+    this.snd.unlock();
+    const rd = this.rd, r = $('cv').getBoundingClientRect(); if (!r.width) return;
+    const tx = Math.floor(((e.clientX - r.left) / r.width * rd.W + (rd.camX || 0)) / 16), ty = Math.floor(((e.clientY - r.top) / r.height * rd.H + (rd.camY || 0)) / 16);
+    const M = g.M(); if (!M.inb(tx, ty)) return;
+    const p = g.save.pos; if (tx === p.x && ty === p.y) { this.stopPath(); return; }
+    const res = this.findPath(M, p.x, p.y, tx, ty);
+    if (!res) { this.snd.sfx('cancel'); this.stopPath(); return; }
+    this.path = res.dirs; this.pathEnd = res.act; this.moveAt = 0; rd.tapMark = { map: M.id, x: tx, y: ty };
+  }
+  // 話せる・調べられる・戦えるマスか(そこへは入らず、となりから向く)
+  tapTarget(M, x, y) {
+    const g = this.g; if (g.symbolAt(M.id, x, y) || g.actorAt(M.id, x, y)) return true;
+    if (M.npcs.some(n => n.x === x && n.y === y && !g.npcGone(n))) return true;
+    const t = M.things[x + ',' + y]; if (t && !g.isGone(M, x, y)) return true;
+    return M.spots.some(q => q.x === x && q.y === y && q.mode === 'thing');
+  }
+  // 幅優先で最短の道。出入口(ワープ)と敵のマスは、行き先でなければ通らない
+  findPath(M, sx, sy, tx, ty) {
+    const g = this.g, act = this.tapTarget(M, tx, ty), goalOpen = !act && !g.isBlocked(M, tx, ty);
+    if (!act && !goalOpen) return null;
+    const D = [['down', 0, 1], ['up', 0, -1], ['left', -1, 0], ['right', 1, 0]], W = M.w, prev = new Map(), start = sx + sy * W; prev.set(start, null);
+    const isGoal = (x, y) => act ? Math.abs(x - tx) + Math.abs(y - ty) === 1 : (x === tx && y === ty);
+    const q = [[sx, sy]]; let end = isGoal(sx, sy) ? [sx, sy] : null;
+    while (q.length && !end && prev.size < 6000) {
+      const [x, y] = q.shift();
+      for (const [d, dx, dy] of D) {
+        const nx = x + dx, ny = y + dy, k = nx + ny * W; if (prev.has(k) || !M.inb(nx, ny)) continue;
+        if (g.isBlocked(M, nx, ny) || g.symbolAt(M.id, nx, ny) || g.actorAt(M.id, nx, ny)) continue;
+        if (M.warps[nx + ',' + ny] && !(nx === tx && ny === ty)) continue;
+        if (M.flameGate && g.gateShut(M, nx, ny)) continue;
+        prev.set(k, [x + y * W, d]); if (isGoal(nx, ny)) { end = [nx, ny]; break; } q.push([nx, ny]);
+      }
+    }
+    if (!end) return null;
+    const dirs = []; let k = end[0] + end[1] * W; while (prev.get(k)) { const [pk, d] = prev.get(k); dirs.unshift(d); k = pk; }
+    let face = null; if (act) face = D.find(([, dx, dy]) => end[0] + dx === tx && end[1] + dy === ty)[0];
+    return { dirs, act: face };
+  }
+  // 1 マスずつ進む(十字キーと同じ速さ)。最後に向きを変えて、話す・調べる・戦う
+  stepPath() {
+    const g = this.g;
+    if (this.path.length) { const d = this.path.shift(); const r = g.walk(d); if (r.moved) this.moveAt = performance.now(); if (!r.moved || r.warp || g.dlg || g.screen || g.battle) { this.stopPath(); this.renderAll(); } return; }
+    const f = this.pathEnd; this.stopPath();
+    if (f) { const r = g.walk(f); if (!r.moved && !r.bump && !r.actor && !g.dlg && !g.screen && !g.battle) { if (!g.interact()) this.snd.sfx('cancel'); } }
+    this.renderAll();
+  }
   resize() { const st = $('stage'); this.rd.resize(st.clientWidth, st.clientHeight); }
   // ----- イベント -----
   onEvent(t, d) {
@@ -164,6 +220,33 @@ export class UI {
     $('mDel').onclick = () => { g.setMod(sl, null); };
     $('sBack').onclick = () => { s.back(); this.renderAll(); };
   }
+  // 出演タブ:出る 3 人(1 枠目はユウ固定)・控え 2 人・お留守番。顔をタップ→枠をタップで入れかえ
+  renderCast(s) {
+    const g = this.g, sv = g.save, el = $('screen'); const sl = CR.slotsOf(sv); const sel = this.castSel && CR.member(sv, this.castSel) ? this.castSel : null;
+    const face = id => `<img class="cf" alt="" src="${faceUrl(id) || ''}">`;
+    const card = (id, grp, i) => { const c = id ? CREW[id] : null; const fixed = grp === 'on' && i === 0; return `<button class="sbtn cs${id && id === sel ? ' on' : ''}${fixed ? ' fixed' : ''}" data-g="${grp}" data-i="${i}" data-id="${id || ''}" style="--rc:${c ? c.color : '#444'}">${id ? face(id) : '<span class="cf em"></span>'}<span class="cn">${id ? esc(CR.crewName(id, sv)) : '空き'}</span><small>${id ? esc(c.role) : grp === 'on' ? '出る' : '控え'}${fixed ? '(固定)' : ''}</small></button>`; };
+    const on = sl.on.map((id, i) => card(id, 'on', i)).join(''), bn = sl.bench.map((id, i) => card(id, 'bench', i)).join('');
+    const rest = sl.rest.map(id => card(id, 'rest', 0)).join('') || '<div class="dim">お留守番の人はいない</div>';
+    const ids = CR.onIds(sv).concat(CR.benchIds(sv), CR.restIds(sv)); const prs = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = [ids[i], ids[j]].sort().join('+'); const d = PAIRS[k]; if (!d || d.slot) continue; const v = CR.pairVal(sv, ids[i], ids[j]); const both = CR.onIds(sv).includes(ids[i]) && CR.onIds(sv).includes(ids[j]); prs.push(`<div class="pr${both && v >= P.crew.pair.use ? ' ok' : ''}"><span>${esc(CR.crewName(ids[i], sv))} × ${esc(CR.crewName(ids[j], sv))}</span><span class="bar2"><i style="width:${v}%"></i></span><b class="num">${v}</b><small>${esc(d.name)}${v >= P.crew.pair.use ? (both ? '' : '(2 人とも出ると使える)') : '(仲 30 から)'}</small></div>`); }
+    el.innerHTML = `<h2>出演</h2><div class="dim">顔をタップして、入れかえたい枠をタップ。ユウは外せない。</div>
+      <div class="dim cl">出る(3 人まで)</div><div class="slotrow cast">${on}</div>
+      <div class="dim cl">控え(戦闘で交代できる・ファンは半分だけ流れ込む)</div><div class="slotrow cast">${bn}</div>
+      <div class="dim cl">お留守番(別の配信でお小遣いを稼ぐ)</div><div class="slotrow cast wrap" data-rest="1">${rest}</div>
+      <div class="tend">この顔ぶれ:${esc(CR.tendencyText(sv))}</div>
+      <div class="dim cl">てぇてぇ(仲 30 以上のペアは、戦闘で連携技)</div><div class="prs">${prs.join('') || '<div class="dim">まだペアがいない</div>'}</div>
+      <div class="dock"><button class="sbtn" id="sBack" style="justify-content:center">もどる</button></div>`;
+    el.querySelectorAll('button.cs').forEach(b => b.onclick = () => {
+      const id = b.dataset.id, grp = b.dataset.g, i = +b.dataset.i;
+      if (sel && grp !== 'rest') { if (g.placeCrew(sel, grp, i)) { this.snd.sfx('accept'); this.castSel = null; } else { this.snd.sfx('cancel'); } this.renderScreen(); return; }
+      if (sel && grp === 'rest' && !id) { g.placeCrew(sel, 'rest'); this.castSel = null; this.renderScreen(); return; }
+      if (sel && grp === 'rest' && id) { if (id === sel) this.castSel = null; else { g.placeCrew(sel, 'rest'); this.castSel = id; } this.snd.sfx('accept'); this.renderScreen(); return; }
+      if (!id || id === 'yu') { this.snd.sfx('cancel'); return; }
+      this.castSel = id; this.snd.sfx('accept'); this.renderScreen();
+    });
+    const rz = el.querySelector('[data-rest]'); if (rz) rz.onclick = e => { if (e.target !== rz || !sel) return; g.placeCrew(sel, 'rest'); this.castSel = null; this.snd.sfx('accept'); this.renderScreen(); };
+    $('sBack').onclick = () => { this.castSel = null; s.back(); this.renderAll(); };
+  }
   renderEdit(s) {
     const g = this.g, el = $('screen'), r = g.settleRes, ed = r && r.edit; if (!ed) { g.closeScreen(); return; }
     const st = this.editSt = this.editSt || { slots: [...(ed.plan ? ed.plan.slots : [])], title: ed.plan ? ed.plan.title : 'shoujiki', pick: 0 };
@@ -233,7 +316,7 @@ export class UI {
   // ----- キー -----
   onKey(e, down) {
     const k = e.key; const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
-    if (map[k]) { e.preventDefault(); if (down) this.keys.add(map[k]); else this.keys.delete(map[k]); return; }
+    if (map[k]) { e.preventDefault(); if (down) { this.stopPath(); this.keys.add(map[k]); } else this.keys.delete(map[k]); return; }
     if (!down) return;
     if (k === 'z' || k === 'Z' || k === 'Enter' || k === ' ') { e.preventDefault(); this.pressA(); }
     if (k === 'x' || k === 'X' || k === 'Escape') { e.preventDefault(); this.pressB(); }
@@ -254,7 +337,9 @@ export class UI {
       // 十字キーの長押し
       if (g.busy() || this.animating) this.releaseInput();   // 戦闘・会話・画面のあいだは押しっぱなしを持ち越さない
       let dir = null; for (const d of this.keys) dir = d; if (this.hold) dir = this.hold;
+      if (dir && this.path) this.stopPath();   // 十字キーを押したら、タップの行き先はやめる
       if (dir && ts - this.moveAt > 125) { this.moveAt = ts; this.tryMove(dir); }
+      else if (!dir && this.path && ts - this.moveAt > 125 && !g.busy() && !this.animating) { this.moveAt = ts; this.stepPath(); }
       if (g.live && !this.animating) g.tickFeed(dt);
       if (g.mode === 'BREAK') g.tickBreak(dt);
       this.draw(ts);
@@ -318,12 +403,39 @@ export class UI {
     const w = this.vwhy && performance.now() - this.vwhy.at < 1500 ? ' ' + this.vwhy.t.replace(/^同接 [+-]?\d+\s*/, '') : ''; const e = $('vdelta'); e.textContent = (d > 0 ? '+' : '') + d + w; e.className = d > 0 ? 'up' : 'dn'; void e.offsetWidth; e.classList.add('go');
   }
   renderHp() {
+    this.bindHpHold();
     const g = this.g, sv = g.save, b = g.battle || this.vs.last; const box = $('hpBox'); const inB = !!(b && (g.battle || this.vs.showing));
     const cur = inB && g.battle ? this.curAlly() : null;
-    const list = inB ? [...b.allies, ...(b.guests || [])].map(a => ({ id: a.id, name: a.name + (a.guest ? '【凸】' : ''), hp: this.vw(a).hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: this.vw(a).alive, guest: a.guest, kind: a.kind })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: p.id === 'yu' ? sv.name : p.id === 'mira' ? 'ミラ' : 'ピコ', hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
+    const list = inB ? [...b.allies, ...(b.guests || [])].map(a => ({ id: a.id, name: a.name + (a.guest ? '【凸】' : ''), hp: this.vw(a).hp, max: a.maxHp, mp: a.mp, maxMp: a.maxMp, alive: this.vw(a).alive, guest: a.guest, kind: a.kind })) : sv.party.map(p => { const s = statsFor(p, g.lv); return { id: p.id, name: CR.crewName(p.id, sv), hp: p.hp ?? s.hp, max: s.hp, mp: p.mp ?? s.mp, maxMp: s.mp, alive: (p.hp ?? 1) > 0 }; });
     const hpCol = r => r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
-    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${urlOf(`Actor/Character/${FACE_ID[a.id] || (a.guest ? (a.kind === 'strong' ? 'FighterRed' : a.kind === 'kosan' ? 'OldMan2' : 'Villager3') : 'Spirit')}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
+    const h = list.map(a => `<div class="hp ${a.hp / a.max < 0.3 ? 'low' : ''} ${a.alive ? '' : 'dead'} ${cur && cur.id === a.id ? 'cur' : ''}"><img class="fc" alt="" src="${faceUrl(a.id) || urlOf(`Actor/Character/${FACE_ID[a.id] || (a.guest ? (a.kind === 'strong' ? 'FighterRed' : a.kind === 'kosan' ? 'OldMan2' : 'Villager3') : 'Spirit')}/Faceset.png`)}"><div class="hv"><div class="l"><span>${esc(a.name)}</span><b>${a.hp}/${a.max}</b></div><div class="b"><i style="width:${Math.max(0, 100 * a.hp / a.max)}%;background:${hpCol(a.hp / a.max)}"></i></div></div></div>`).join('');
     if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+    box.querySelectorAll('.hp').forEach((el, i) => { el.dataset.id = list[i].id; });
+    this.renderCgauge();
+  }
+  // 戦闘中の てぇてぇ・BAN ゲージ(ステージの左上。ログに合わせて動く)
+  renderCgauge() {
+    const g = this.g, el = $('cgauge'); if (!el) return; const b = g.battle; const L = g.live;
+    if (!b || !L || !(g.battle)) { el.hidden = true; return; }
+    const gg = this.vs.gg || {}; const t = gg.tete != null ? gg.tete : b.tete.gauge, ban = gg.ban != null ? gg.ban : (L.ban || 0);
+    const tp = CB.tetePairs(b).length > 0; const rd = t >= P.crew.tete.max;
+    const hasKiss = b.allies.some(a => a.id === 'luna') || ban > 0;
+    let h = '';
+    if (tp) h += `<div class="cg tt${rd ? ' rd' : ''}"><small>てぇてぇ</small><span class="b"><i style="width:${Math.min(100, t)}%"></i></span><b class="num">${rd ? 'MAX' : Math.floor(t)}</b></div>`;
+    if (hasKiss) h += `<div class="cg bn${ban >= 50 ? ' wr' : ''}"><small>BAN</small><span class="b"><i style="width:${Math.min(100, ban)}%"></i></span><b class="num">${Math.floor(ban)}</b></div>`;
+    el.hidden = !h; if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+  }
+  bindHpHold() {
+    const box = $('hpBox'); if (!box || box.__hold) return; box.__hold = true; let tm = null;
+    const clr = () => { clearTimeout(tm); tm = null; };
+    box.addEventListener('pointerdown', e => { const hp = e.target.closest('.hp'); if (!hp || !this.g.battle) return; clr(); tm = setTimeout(() => { tm = null; this.openSwap(hp.dataset.id); }, 450); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'pointermove']) box.addEventListener(ev, e => { if (ev === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return; clr(); });
+  }
+  // 交代の選び方(出ている人 → 控えの人)。フリー行動・1 ラウンド 1 回
+  openSwap(outId) {
+    const g = this.g, b = g.battle; if (!b || this.animating) return;
+    if (!CB.canSwap(b)) { this.toast(b.swapUsed ? 'このラウンドは もう交代した' : b.bench.length ? 'いまは交代できない' : '控えがいない'); return; }
+    this.snd.sfx('accept'); this.menu = 'swap'; this.swapOut = outId && outId !== 'yu' && b.allies.some(a => a.id === outId) ? outId : null; this.renderCtl();
   }
   // 敵の名前と HP の棒(DOM。ドットの絵の下に置く)
   clearEnemyBars() { if ($('btut')) $('btut').hidden = true; const e = $('ebars'); if (e) { e.innerHTML = ''; this.ebm = null; } }
@@ -337,7 +449,7 @@ export class UI {
       if (!el) { el = document.createElement('div'); el.className = 'eb'; el.innerHTML = '<span class="en"></span><span class="eh"><i></i></span>'; el.firstChild.textContent = e.name; box.appendChild(el); this.ebm.set(e.key, el); }
       el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; const ev = this.vw(e); el.style.display = ev.alive ? '' : 'none';
       const r = Math.max(0, ev.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
-      const st = e.asleep ? 'ねむり中' : (b.boss && b.absorbed > 0 && e === b.enemies[0]) ? `とりこみ中 ${Math.floor(b.absorbed)}` : e.split ? 'ぶんれつ中' : e.shy ? 'てれている' : e.stolen ? 'めいばめんを くわえている' : (e.id === 'samune' && !e.toreko) ? '見た目ほど大きくない?' : '';
+      const st = e.asleep ? 'ねむり中' : (b.boss && b.absorbed > 0 && e === b.enemies[0]) ? `とりこみ中 ${Math.floor(b.absorbed)}` : e.split ? 'ぶんれつ中' : e.shy ? 'てれている' : e.stolen ? 'めいばめんを くわえている' : e.omen ? '星詠み:' + e.omen : (e.id === 'samune' && !e.toreko) ? '見た目ほど大きくない?' : '';
       let es = el.querySelector('.es'); if (!es) { es = document.createElement('span'); es.className = 'es'; el.appendChild(es); } es.textContent = st; es.style.display = st ? '' : 'none';
       const ac = this.vs.acting && this.vs.acting.key === e.key; el.classList.toggle('act', !!ac); el.classList.toggle('zz', !!e.asleep);
     }
@@ -349,7 +461,7 @@ export class UI {
     for (const it of items) if (!this.flowSeen.has(it.id)) { this.flowSeen.add(it.id); if (['zatsu', 'ouen', 'shiji', 'arashi'].includes(it.kind) && Math.random() < 0.5 && this.flowQ.length < 4) this.flowQ.push({ k: it.kind, text: String(it.text).replace(/^[▲→×]\s*/, '') }); }
     const mk = it => {
       const age = t - it.born, life = it.life * (g.slow ? 1.5 : 1), p = Math.max(0, Math.min(1, 1 - age / life));
-      const nm = it.name ? `<span class="nm">${esc(it.name)}</span>` : '';
+      const fs = it.fan && CREW[it.fan] ? `<i class="fan" style="background:${CREW[it.fan].color}" title="${esc(CREW[it.fan].fanName)}"></i>` : ''; const nm = fs + (it.name ? `<span class="nm">${esc(it.name)}</span>` : '');
       const tut = it.tutorial ? ' tut' : '';
       switch (it.kind) {
         case 'ouen': return `<li class="k-ouen${tut}" data-id="${it.id}"><span class="mk">▲</span>${nm}<span class="tx">${esc(it.text.replace(/^▲\s*/, ''))}</span></li>`;
@@ -456,7 +568,7 @@ export class UI {
       <div class="acts"><button class="a" id="bA">調べる / 話す</button><button class="m" id="bM">メニュー</button></div>`;
       c.querySelectorAll('.pad button').forEach(b => {
         const d = b.dataset.d;
-        b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.hold = d; this.holdPtr = e.pointerId; this.moveAt = 0; });
+        b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.stopPath(); this.hold = d; this.holdPtr = e.pointerId; this.moveAt = 0; });
         const up = () => { if (this.hold === d) this.hold = null; };
         b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
       });
@@ -485,7 +597,7 @@ export class UI {
     if (this.menu === 'main') {
       const tiers = b.prayerTiers(); const anyP = tiers.some(t => t.ok);
       body = `<div class="grid">${btn('たたかう', 'attack')}${btn('スキル', 'skill')}${btn('アピール', 'appeal')}${btn('道具', 'item')}${btn('防御', 'guard')}${btn('祈り銭技', 'prayer', anyP ? '' : 'dis', b.prayerUsed ? '使用済み' : `${Math.floor(b.prayerBelt())}銭`)}</div>
-      <div class="sub"><button data-c="repeat">いつもの</button>${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss || b.blocked({ cmd: 'flee' }) ? 'class="dis"' : ''}>にげる</button></div>`;
+      <div class="sub"><button data-c="repeat">いつもの</button>${CB.teteChoices(b, a).length ? '<button data-c="tete" class="tt">てぇてぇ</button>' : ''}${CB.canSwap(b) ? '<button data-c="swap">交代</button>' : ''}${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss || b.blocked({ cmd: 'flee' }) ? 'class="dis"' : ''}>にげる</button></div>`;
     } else if (this.menu === 'skill') {
       body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp && !b.blocked({ cmd: 'skill', skill: s }); return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
     } else if (this.menu === 'item') {
@@ -494,6 +606,13 @@ export class UI {
     } else if (this.menu === 'prayer') {
       const nm = b.topDonor();
       body = `<div class="dim">${esc(nm)}さんの祈りが技名に入ります</div><div class="list">${b.prayerTiers().map(t => `<button data-c="pr:${t.k}" class="${t.ok ? '' : 'dis'}"><span>${{ s: '小:単体 物理', m: '中:全体 光', l: '大:単体 光(全部のせ)' }[t.k]}</span><span class="num">${t.cost}銭</span></button>`).join('')}</div>${back}`;
+    } else if (this.menu === 'tete') {
+      body = `<div class="dim">てぇてぇ技(この戦闘で 1 回。2 人ぶんの行動を使う)</div><div class="list">${CB.teteChoices(b, a).map(c => `<button data-c="te:${c.key}"><span>${esc(c.name)}${c.strong ? ' ★' : ''}</span><span class="num">${esc(CR.crewName(c.partner, g.save))}と</span></button>`).join('')}</div>${back}`;
+    } else if (this.menu === 'swap') {
+      const outs = b.allies.filter(x => x.id !== 'yu' && !x.guest), ins = b.bench;
+      const rows = [];
+      for (const o of outs) for (const n of ins) if (!this.swapOut || this.swapOut === o.id) rows.push(`<button data-c="sw:${o.id}:${n.id}"><span>${esc(o.name)} → ${esc(n.name)}</span><span class="num">HP ${n.hp}/${n.maxHp}</span></button>`);
+      body = `<div class="dim">交代(行動は消費しない・1 ラウンド 1 回・ユウは代われない)</div><div class="list">${rows.join('') || '<div class="dim">代われる人がいない</div>'}</div>${back}`;
     } else if (this.menu === 'target') {
       const list = this.pend.side === 'ally' ? b.allies.filter(x => x.alive || this.pend.rev).map(x => ({ id: x.id, t: `${x.name}  ${x.hp}/${x.maxHp}` })) : b.alive('enemy').map(e => ({ id: e.idx, t: `${e.name}  HP ${e.data.fake && e.id === 'samune' ? e.data.fake : e.hp}` }));
       body = `<div class="dim">対象をえらぶ</div><div class="list">${list.map(x => `<button data-c="tg:${x.id}">${esc(x.t)}</button>`).join('')}</div>${back}`;
@@ -506,6 +625,10 @@ export class UI {
     const submit = act => { g.battleSubmit(a.id, act); this.menu = 'main'; this.pend = null; this.renderCtl(); };
     const needTarget = (act, side = 'enemy', rev = false) => { if (side === 'enemy' && b.alive('enemy').length === 1) return submit({ ...act, target: b.firstAlive() }); this.pend = { act, side, rev }; this.menu = 'target'; this.renderCtl(); };
     if (id === 'back') { this.menu = 'main'; this.pend = null; return this.renderCtl(); }
+    if (id === 'tete') { const ch = CB.teteChoices(b, a); if (ch.length === 1) return needTarget({ cmd: 'tete', pair: ch[0].key }); this.menu = 'tete'; return this.renderCtl(); }
+    if (id.startsWith('te:')) return needTarget({ cmd: 'tete', pair: id.slice(3) });
+    if (id === 'swap') { this.swapOut = null; this.menu = 'swap'; return this.renderCtl(); }
+    if (id.startsWith('sw:')) { const [, o, n] = id.split(':'); g.battleSwap(o, n); this.menu = 'main'; this.snd.sfx('accept'); this.renderAll(); return; }
     if (id === 'attack') return needTarget({ cmd: 'attack' });
     if (id === 'skill') { this.menu = 'skill'; return this.renderCtl(); }
     if (id === 'item') { this.menu = 'item'; return this.renderCtl(); }
@@ -524,10 +647,11 @@ export class UI {
     const g = this.g, b = g.battle; if (this.animating || !b) return;
     const L0 = g.live;   // 勝ったあと、会話や精算で g.live が null になっても、勝利表示は戦闘中の値で出す
     this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
+    this.vs.gg = { tete: b.tete.gauge, ban: (L0 && L0.ban) || 0 }; this.vs.banSaid = (L0 && L0.ban >= 50) || false;
     this.vs.view = this.snapView(b);   // 見た目は、ログを1行ずつ見せるのに合わせて変える(結果を先に見せない)
     const log = g.battleRun() || [];
     await this.playLog(log, b);
-    this.vs.view = null;
+    this.vs.view = null; this.vs.gg = null;
     this.animating = false;
     if (g.battle && !this.pendingEnd) g.afterRound();
     if (this.pendingEnd) {
@@ -569,6 +693,10 @@ export class UI {
         case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show('撮れ高! ' + l.s, 'good'); await this.beat(1100); break;
         case 'donate': this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); show(`祈り銭 ${l.name}さん ${l.amt.toLocaleString()}銭`, 'coin'); this.sideLog(`${l.name}さん ${l.amt.toLocaleString()}銭`); await this.beat(350); break;
         case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); show(`金の祈り! ${l.coins.toLocaleString()}銭`, 'coin'); await this.beat(900); break;
+        case 'teteg': vs.gg = vs.gg || {}; vs.gg.tete = l.v; this.renderCgauge(); break;
+        case 'ban': vs.gg = vs.gg || {}; vs.gg.ban = l.v; this.renderCgauge(); if (l.v >= 50 && !vs.banSaid) { vs.banSaid = true; show('BAN ゲージが 半分をこえた', 'res bad'); } break;
+        case 'tete.ready': this.banner('てぇてぇ MAX', 'コマンドに「てぇてぇ」が出た'); this.snd.sfx('bonus'); show('てぇてぇゲージが たまった!', 'good'); await this.beat(700); break;
+        case 'tete': this.banner(l.name, (l.names || []).join(' × ')); this.snd.sfx('gold'); this.flowBurst(); show(`てぇてぇ技「${l.name}」 ${(l.names || []).join(' × ')}`, 'act'); await this.beat(1100); break;
         case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`, 'act'); this.flowBurst(); await this.beat(500); break;
         default: break;
       }
@@ -617,6 +745,7 @@ export class UI {
     else if (s.type === 'apology') this.renderApology(s.apo);
     else if (s.type === 'ending') this.renderEnding();
     else if (s.type === 'mods') this.renderMods(s);
+    else if (s.type === 'cast') this.renderCast(s);
     else if (s.type === 'edit') this.renderEdit(s);
     else if (s.type === 'totsu') this.renderTotsu(s);
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
@@ -645,24 +774,24 @@ export class UI {
   itemTarget(id) {
     const g = this.g, sv = g.save, d = ITEMS[id];
     if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure)) { this.toast('いまは使えない'); return; }
-    g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: p.id === 'yu' ? sv.name : 'ピコ', s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
+    g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: CR.crewName(p.id, sv), s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
   }
   // ----- 装備(武器・防具・飾りが 1 枠ずつ) -----
-  nameOf(p) { return p.id === 'yu' ? this.g.save.name : 'ピコ'; }
+  partyName(p) { return CR.crewName(p.id, this.g.save); }
   equipScreen() {
     const g = this.g, sv = g.save;
-    g.openList('そうび(だれの?)', sv.party.map(p => { const e = p.equip || {}; return { t: this.nameOf(p), s: ['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : '-'}`).join(' / '), cb: () => this.equipMember(p.id) }; }), { back: () => this.openMenu() });
+    g.openList('そうび(だれの?)', sv.party.map(p => { const e = p.equip || {}; return { t: this.partyName(p), s: ['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : '-'}`).join(' / '), cb: () => this.equipMember(p.id) }; }), { back: () => this.openMenu() });
   }
   equipMember(pid) {
     const g = this.g, p = g.save.party.find(x => x.id === pid), e = p.equip || {};
-    g.openList(`${this.nameOf(p)} のそうび`, ['w', 'a', 'x'].map(k => ({ t: `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : 'なし'}`, s: e[k] ? gearText(EQUIP[e[k]]) : 'タップで えらぶ', cb: () => this.equipPick(pid, k) })), { back: () => this.equipScreen() });
+    g.openList(`${this.partyName(p)} のそうび`, ['w', 'a', 'x'].map(k => ({ t: `${SLOT_NAME[k]}:${e[k] ? EQUIP[e[k]].name : 'なし'}`, s: e[k] ? gearText(EQUIP[e[k]]) : 'タップで えらぶ', cb: () => this.equipPick(pid, k) })), { back: () => this.equipScreen() });
   }
   equipPick(pid, slot) {
     const g = this.g, p = g.save.party.find(x => x.id === pid), cur = (p.equip || {})[slot];
     const rows = [];
     if (cur) rows.push({ t: 'はずす', cb: () => { g.equip(pid, slot, null); this.equipMember(pid); } });
     for (const [id, e] of Object.entries(EQUIP)) {
-      if (e.slot !== slot || g.gearOwned(id) < 1) continue;
+      if (e.slot !== slot || g.gearOwned(id) < 1 || !CR.canWear(e, pid)) continue;
       const mine = cur === id, free = g.gearFree(id) > 0;
       rows.push({ t: `${e.name}${mine ? '(つけている)' : ''}`, s: `${gearText(e)}${!mine && !free ? '  ほかの人がつけている' : ''}`, ok: mine || free, cb: () => { if (!mine) g.equip(pid, slot, id); this.equipMember(pid); } });
     }
@@ -671,7 +800,7 @@ export class UI {
   }
   statusScreen() {
     const g = this.g, sv = g.save, L = g.lv; const next = subForLevel(L + 1);
-    const pc = sv.party.map(p => { const s = statsFor(p, L); return `<div class="row"><span>${p.id === 'yu' ? esc(sv.name) : 'ピコ'}</span><span>HP ${p.hp}/${s.hp} MP ${p.mp}/${s.mp} 攻${s.atk} 魔${s.mag} 守${s.def} 速${s.spd} 映え${s.ei}</span></div><div class="row"><span></span><span class="dim">${['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${p.equip && p.equip[k] ? esc(EQUIP[p.equip[k]].name) : '-'}`).join(' ')}</span></div>`; }).join('');
+    const pc = sv.party.map(p => { const s = statsFor(p, L); return `<div class="row"><span>${esc(CR.crewName(p.id, sv))}</span><span>HP ${p.hp}/${s.hp} MP ${p.mp}/${s.mp} 攻${s.atk} 魔${s.mag} 守${s.def} 速${s.spd} 映え${s.ei}</span></div><div class="row"><span></span><span class="dim">${['w', 'a', 'x'].map(k => `${SLOT_NAME[k]}:${p.equip && p.equip[k] ? esc(EQUIP[p.equip[k]].name) : '-'}`).join(' ')}</span></div>`; }).join('');
     const regs = Object.keys(sv.regulars).filter(k => sv.regulars[k].on).map(k => REGULARS[k].name).join('、');
     this.setCustom(`<h2>ステータス</h2><div class="row"><span>チャンネル Lv</span><b>${L}</b></div><div class="row"><span>登録者</span><b>${sv.sub} / 次 ${next}</b></div><div class="row"><span>所持金</span><b>${sv.coins} 銭</b></div>${pc}
       <div class="row"><span>評判</span><b>${sv.rep}</b></div><div class="row"><span>炎上度</span><b>${Math.floor(sv.flame)}${sv.flaming ? ' (炎上中)' : ''}</b></div>
@@ -777,6 +906,7 @@ export class UI {
       <div class="row"><span>撮れ高スポット / 撮れ高行動</span><b>${r.spotsGot} / ${r.toreko}</b></div>
       <div class="row"><span>炎上度 / 評判</span><b>${Math.floor(sv.flame)} / ${sv.rep}${sv.flaming ? '(炎上中)' : ''}</b></div>
       ${r.typeName && r.type && r.type.id !== 'normal' ? `<div class="row"><span>企画の型:${esc(r.typeName)}</span><b>${{ ok: '達成', fail: '失敗', giveup: 'ギブアップ', none: '未達', vote: '民意', shoken: '初見' }[r.typeRes] || ''}</b></div>` : ''}
+      ${r.rusu && r.rusu.length ? r.rusu.map(x => `<div class="row"><span>${esc(CR.crewName(x.id, sv))} の留守番配信</span><b>+ ${x.coins} 銭${x.letter ? '  ' + esc(LS.shortName(x.letter)) + 'から手紙' : ''}</b></div>`).join('') : ''}
       ${r.joined && r.joined.length ? `<div class="row"><span>新しい常連</span><b>${r.joined.map(i => esc(LS.shortName(i))).join('・')}</b></div>` : ''}${r.mods && r.mods.length ? `<div class="row"><span>モデの親密度</span><b>${r.mods.map(i => esc(LS.shortName(i))).join('・')} +</b></div>` : ''}
       <h2>切り抜きカード${r.E ? ` <small class="num">評価 ×${r.E.toFixed(2)}</small>` : ''}</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>
       <h2>アンケート(縦切りの確認)</h2><div class="dim">お題は楽しかった?</div>${star('odai')}<div class="dim">同接の伸びは気持ちよかった?</div>${star('growth')}

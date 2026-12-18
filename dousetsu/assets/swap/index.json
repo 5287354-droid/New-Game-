@@ -52,5 +52,13 @@
       "Hit.png": "assets/swap/osusume_god/Hit.png",
       "Faceset.png": "assets/swap/osusume_god/Faceset.png"
     }
+  },
+  "luna": {
+    "name": "ルナ(夜の占い配信者。Princess の服の黄を紫に)",
+    "from": "assets/na/Actor/Character/Princess",
+    "files": {
+      "SpriteSheet.png": "assets/swap/luna/SpriteSheet.png",
+      "Faceset.png": "assets/swap/luna/Faceset.png"
+    }
   }
 }

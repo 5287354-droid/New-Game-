@@ -6,6 +6,9 @@ import { ruleBlocks, RULE_CATS } from './types.js';
 import { banAdd } from './happen.js';
 import { BATTLE_EXT } from './registry.js';
 import { mvOf } from './live.js';
+import { CREW_KINDS } from './data/crew.js';
+import { crewName, fanShare, fanCatMul } from './crew.js';
+import * as CB from './crewbattle.js';
 
 const ELEM_NAME = { fire: '火', ice: '氷', thunder: '雷', wind: '風', light: '光', dark: '闇', phys: '物理' };
 export const elemName = e => ELEM_NAME[e] || e;
@@ -13,8 +16,7 @@ export const elemName = e => ELEM_NAME[e] || e;
 export function makeAlly(id, save, nogear = false) {
   const p = save.party.find(x => x.id === id);
   const L = levelFor(save.sub), s = statsFor(nogear ? { id } : (p || { id }), L);
-  const names = { yu: save.name || 'ユウ', pico: 'ピコ', mira: 'ミラ' };
-  const b = { id, name: names[id], side: 'ally', maxHp: s.hp, maxMp: s.mp, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: s.ei, lv: L };
+  const b = { id, name: crewName(id, save), side: 'ally', maxHp: s.hp, maxMp: s.mp, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: s.ei, lv: L };
   b.hp = p && p.hp != null ? Math.min(p.hp, s.hp) : s.hp; b.mp = p && p.mp != null ? Math.min(p.mp, s.mp) : s.mp;
   Object.assign(b, { alive: b.hp > 0, st: {}, buffs: [], last: [] });
   b.skills = skillsOf(id, L);
@@ -40,6 +42,7 @@ export class Battle {
     this.hitBy = {}; this.ch = ch; this.exposed = exposed; this.pending = []; this.guests = []; this.mercyN = 0;
     this.g = g; this.rule = rule; this.stunRounds = 0; this.bid = live.battleSeq = (live.battleSeq || 0) + 1; this.weakShown = false; this.coverUsed = false;
     this.allies = save.party.filter(p => p.on && !(rule === 'solo' && p.id !== 'yu')).map(p => makeAlly(p.id, save, rule === 'nogear'));
+    this.noGear = rule === 'nogear'; this.bench = rule === 'solo' ? [] : save.party.filter(p => p.bench && !p.on).map(p => makeAlly(p.id, save, rule === 'nogear'));   // 控え(戦闘中にフリー行動で交代)
     if (save.guest && (save.guest.kind !== 'guide' || save.guest.real === 'bake')) this.guests.push(makeGuest(save));
     this.enemies = enemies.map((e, i) => makeEnemy(e, i));
     // ボスに負けるたびに、次からボスの攻撃・魔力を 10% ずつ下げる(最大 30%)。守りの遊び方でも、何度か挑めば必ず倒せる
@@ -60,6 +63,7 @@ export class Battle {
     this.stats = { candidates: 0, accepted: 0, cleared: 0, failed: 0, acceptDelays: [], startReal: Date.now(), taps: 0 };
     this.firstTarget = new Set(); this.hintText = null; this.donors = {};
     this.heat0 = live.heat; this.ended = false; this.simul = 0;
+    CB.crewInit(this);
   }
   tags(extra = []) {
     const s = new Set(['battle', ...extra]);
@@ -70,7 +74,7 @@ export class Battle {
   alive(side) { return (side === 'ally' ? this.allies : this.enemies).filter(x => x.alive); }
   start() {
     const L = this.live; L.gainU(P.battleStart, 0, { why: 'battle.start' });
-    L.boredom = 0; this.feed.startBattle(); this.tag('battle.start', 10);
+    L.boredom = 0; this.feed.startBattle(); this.tag('battle.start', 10); CB.crewStart(this);
     if (this.boss) { this.tag('boss', 999); this.feed.bossStream = false; }
     if (this.mercyN) L.addHeat(P.mercy.heat * this.mercyN);
     if (this.guests.length) this.tag('totsu.guest', 999);
@@ -93,9 +97,11 @@ export class Battle {
 
   // ---- 入力 ----
   needInput() { return this.alive('ally').filter(a => !this.inputs[a.id]); }
-  submit(id, act) { if (this.phase !== 'input') return false; if (this.blocked(act)) return false; this.inputs[id] = act; return true; }
+  submit(id, act) { if (this.phase !== 'input') return false; if (this.blocked(act)) return false; if (act.cmd === 'tete') return CB.teteSubmit(this, id, act); this.inputs[id] = act; return true; }
+  swap(outId, inId) { return CB.doSwap(this, outId, inId); }
+  canSwap() { return CB.canSwap(this); }
   // 縛り中に禁じられている行動か(UI は灰色にする)
-  blocked(act) { return ruleBlocks(this.rule, act, { SKILLS, ITEMS }); }
+  blocked(act) { return ruleBlocks(this.rule, act, { SKILLS, ITEMS }) || CB.skillBlocked(this, act); }
   ready() { return this.alive('ally').every(a => this.inputs[a.id]); }
   repeat() { for (const a of this.alive('ally')) { if (!this.inputs[a.id] && this.lastInputs[a.id]) { const l = { ...this.lastInputs[a.id] }; if (l.target != null && l.cmd === 'attack' && !this.enemies[l.target]?.alive) l.target = this.firstAlive(); this.inputs[a.id] = l; } } }
   firstAlive() { const e = this.enemies.find(x => x.alive); return e ? e.idx : 0; }
@@ -122,7 +128,7 @@ export class Battle {
     const used = [...this.odai.map(o => o.id), ...this.feed.items.filter(i => i.kind === 'odai').map(i => i.odai.def.id)];
     const ruleCats = RULE_CATS[this.rule] || [];
     for (const cat0 of ruleCats) for (const o0 of catalog().filter(o => o.cat === cat0)) used.push(o0.id);
-    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.ch || this.save.ch || 1), exclude: used, enemyIds: this.enemies.map(e => e.id), guest: this.guests[0] || null };
+    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.ch || this.save.ch || 1), exclude: used, enemyIds: this.enemies.map(e => e.id), guest: this.guests[0] || null, crew: this.allies.map(a => a.id), catMul: fanCatMul(fanShare(this.save, { on: this.allies.map(a => a.id), bench: this.bench.map(a => a.id) })) };
     let def = null;
     // 最初の戦闘の最初のお題は、仕様どおり ★1「1回ちゃんと防御して」に固定(E07)
     if (this.save.flags && !this.save.flags.odaiFirst && !this.boss && !used.includes('odai.guard')) { this.save.flags.odaiFirst = true; def = odaiById('odai.guard'); }
@@ -146,7 +152,8 @@ export class Battle {
       if (o.star >= 3) L.addClip('odai' + o.star, 10 * o.star * (this.spoiled ? 0.5 : 1), this.frame('odai'));
       this.reactions.push({ k: 'odai.clear', o });
     } else if (r === 'failed') {
-      L.lose(P.odaiFailV * o.star * (fxK(L, 'ganko07') ? 0.7 : 1), 'odai.fail'); L.addHeat(-10); L.odaiFail++; L.odaiFailStreak++; this.stats.failed++;
+      const predict = o.def.cat === 'predict';   // 予言は賭けなので、外れの減りは ★1 相当で、「口だけ」の連続には数えない
+      L.lose(P.odaiFailV * (o.def.failStar || o.star) * (fxK(L, 'ganko07') ? 0.7 : 1), 'odai.fail'); L.addHeat(-10); L.odaiFail++; if (!predict) L.odaiFailStreak++; this.stats.failed++;
       if (L.odaiFailStreak >= 3) { this.save.flame = Math.min(100, this.save.flame + 5); L.odaiFailStreak = 0; this.reactions.push({ k: 'flame', d: 5 }); }
       this.tag('odai.fail', 8); this.reactions.push({ k: 'odai.fail', o });
     }
@@ -228,6 +235,7 @@ export class Battle {
   damage(att, tgt, { pw, kind, elem = 'phys', forceCrit = null, noCrit = false }) {
     const ally = att.side === 'ally';
     let crit = false;
+    if (ally && this.critNow && forceCrit == null && !noCrit) forceCrit = true;   // てぇてぇ「数字と編集」:次の行動が会心
     if (!noCrit) { const cp = Math.min(P.critMax, P.critBase + (att.ei || 0) / P.critEiDiv); crit = forceCrit != null ? forceCrit : this.rng.next() < (ally ? cp : 0.04); }
     const defv = tgt.def * (tgt.side === 'ally' ? this.buffMul(tgt, 'def') : 1) * (crit ? 0.5 : 1);
     const { raw } = this.calc(att, tgt, { pw, kind });
@@ -253,7 +261,7 @@ export class Battle {
   // ---- ラウンド解決 ----
   resolveRound() {
     if (this.phase !== 'input') return [];
-    this.round++; this.log = []; this.phase = 'run';
+    this.round++; this.log = []; this.phase = 'run'; this.prevAlly = null; this.hitRound = {}; this.teteRound = {};
     const L = this.live;
     const alliesAt = this.alive('ally');
     for (const a of this.allies) { a.st.guard = false; a.st.appealed = false; }
@@ -265,7 +273,7 @@ export class Battle {
     if (this.round === 2) for (const gu of this.guests) if (gu.alive && gu.real === 'bake') this.betray(gu);
     this.hitBy = {};
     for (const gu of this.guests) if (gu.alive) acts.push({ who: gu, act: { cmd: 'guest' }, p: gu.spd * (0.9 + 0.2 * this.rng.next()) });
-    for (const e of this.alive('enemy')) acts.push({ who: e, act: this.enemyAct(e), p: e.spd * (0.9 + 0.2 * this.rng.next()) - 0.001 });
+    for (const e of this.alive('enemy')) acts.push({ who: e, act: this.enemyAct(e), p: e.spd * this.buffMul(e, 'spd') * (0.9 + 0.2 * this.rng.next()) - 0.001 });
     acts.sort((x, y) => (y.act.first ? 1000 : 0) + y.p - ((x.act.first ? 1000 : 0) + x.p));
     this.roundStartHP = Object.fromEntries(alliesAt.map(a => [a.id, a.hp]));
     // 同じ行動の連続(#11)
@@ -273,9 +281,9 @@ export class Battle {
     for (const x of acts) {
       if (!x.who.alive || this.phase === 'done') continue;
       if (this.alive('ally').length === 0 || this.alive('enemy').length === 0) break;
-      if (x.who.guest) this.guestAct(x.who); else if (x.who.side === 'ally') this.allyAct(x.who, x.act); else this.enemyDo(x.who, x.act);
+      if (x.who.guest) this.guestAct(x.who); else if (x.who.side === 'ally') { CB.teteOnAct(this, x.who); this.allyAct(x.who, x.act); } else this.enemyDo(x.who, x.act);
     }
-    for (const a of alliesAt) if (this.inputs[a.id]) this.lastInputs[a.id] = this.inputs[a.id];
+    for (const a of alliesAt) if (this.inputs[a.id] && !['swapin', 'tete', 'tetep'].includes(this.inputs[a.id].cmd)) this.lastInputs[a.id] = this.inputs[a.id];
     this.inputs = {};
     // 勝敗
     if (this.alive('enemy').length === 0) return this.finish('win');
@@ -284,7 +292,7 @@ export class Battle {
     this.roundEnd();
     if (this.alive('enemy').length === 0) return this.finish('win');
     if (this.round === 1 && fxK(L, 'weakauto')) { const e = this.enemies.find(x => x.alive && this.save.dex[x.id] && this.save.dex[x.id].seen === 1); if (e) { this.hintText = `${e.name} 弱点: ${Object.keys(e.weak).map(elemName).join('・') || 'なし'}`; this.log.push({ k: 'text', s: `考察班のヨミ「${this.hintText}」` }); modFire(this.g, 'weakauto', '考察:' + this.hintText); } }
-    this.phase = 'input'; this.applyStun();
+    this.phase = 'input'; this.swapUsed = false; this.critNow = false; this.applyStun();
     return this.log;
   }
   roundEnd() {
@@ -295,6 +303,7 @@ export class Battle {
       if (e.id === 'tensai' && e.stolen) { e.stolenR--; if (e.stolenR <= 0) { this.log.push({ k: 'text', s: `${e.name}は 名場面をくわえて逃げた…` }); L.score = Math.max(0, L.score - e.stolen.score); e.alive = false; e.stolen = null; this.log.push({ k: 'gone', who: e.key }); } }
     }
     for (const e of [...this.alive('enemy')]) { const X = BATTLE_EXT[e.id]; if (X && X.roundEnd) X.roundEnd(e, this); }
+    CB.crewRoundEnd(this);
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
       const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
@@ -349,6 +358,7 @@ export class Battle {
     if (t.asleep && t.side === 'enemy' && from !== 'danmaku') { t.asleep = false; this.log.push({ k: 'text', s: `${t.name}は 目を覚ました` }); }
     this.log.push({ k: 'dmg', to: t.side === 'ally' ? t.id : t.key, side: t.side, amount: dmg, crit, weak });
     this.emit({ type: 'dmg', from: by, to: t.id, toSide: t.side, amount: dmg, elem, crit, weak });
+    if (t.side === 'ally') CB.fateOnHurt(this, t, before - t.hp);
     if (crit) this.live.addHeat(8);
     if (t.side === 'ally') {
       if (dmg >= t.maxHp * 0.3) this.live.addHeat(6);
@@ -411,6 +421,7 @@ export class Battle {
     const cmd = act.cmd;
     for (const e of this.alive('enemy')) { const X = BATTLE_EXT[e.id]; if (X && X.onAllyCmd) X.onAllyCmd(e, this, cmd); }
     this.emit({ type: 'act', actor: a.id, side: 'ally', cmd, skill: act.skill || null, elem: act.skill ? SKILLS[act.skill].elem || 'phys' : 'phys', target: act.target });
+    this.critNow = this.critActs > 0 && (cmd === 'attack' || cmd === 'prayer' || (cmd === 'skill' && ['phys', 'mag'].includes((SKILLS[act.skill] || {}).kind))); if (this.critNow) this.critActs--;
     // 指示に従った行動か
     let mulFollow = 1;
     if (this.followAct) {
@@ -426,6 +437,8 @@ export class Battle {
       case 'prayer': this.doPrayer(a, act); break;
       case 'flee': this.doFlee(a); break;
       case 'idle': this.log.push({ k: 'text', s: `${a.name}は キラの配信に見入っている…` }); break;
+      case 'swapin': a.st.guard = true; this.log.push({ k: 'text', s: `${a.name}は 交代して 身がまえている` }); break;
+      case 'tete': case 'tetep': CB.teteDo(this, a, cmd === 'tete' ? act : (act.pair ? act : { pair: null })); break;
       case 'totsuru': { const X = BATTLE_EXT.tanuki_b; if (X && X.totsuru) X.totsuru(a, this); break; }
     }
   }
@@ -433,7 +446,7 @@ export class Battle {
   strike(a, t, { pw, kind, elem = 'phys', cmd, mulFollow = 1, name = null, p = 1, skill = null }) {
     if (t.dodge && kind === 'phys') { t.dodge = false; this.log.push({ k: 'text', s: `${t.name}は 木の葉を身代わりにした!` }); this.log.push({ k: 'miss', to: t.key }); return 0; }
     { const X = BATTLE_EXT[t.id]; if (X && X.beforeHit && X.beforeHit(t, a, this, { kind, elem, cmd, skill }) === true) return 0; }
-    if (a.side === 'ally' && !a.guest) this.hitBy[t.key] = true;
+    if (a.side === 'ally' && !a.guest) { this.hitBy[t.key] = true; CB.teteOnHit(this, a, t); }
     if (a.guest && this.hitBy[t.key]) this.emit({ type: 'assist' });
     if (kind === 'phys' && this.rng.next() > this.hitChance(a, t) * (1 - 0.03 * this.trollCount())) { this.log.push({ k: 'miss', to: t.key }); this.tag('miss', 6); return 0; }
     const r = this.damage(a, t, { pw, kind, elem });
@@ -449,6 +462,7 @@ export class Battle {
     a.mp -= sk.mp;
     const L = this.live;
     this.log.push({ k: 'act', who: a.id, s: `${a.name}の ${sk.name}!` });
+    if (CREW_KINDS.has(sk.kind)) { CB.crewSkill(this, a, act, sk, mulFollow); return; }
     switch (sk.kind) {
       case 'phys': case 'mag': {
         if (sk.tgt === 'rand3') { for (let i = 0; i < 3; i++) { const t = this.rng.pick(this.alive('enemy')); if (!t) break; this.strike(a, t, { pw: sk.pw, kind: sk.kind, elem: sk.elem || 'phys', cmd: 'skill', mulFollow }); } break; }
@@ -464,7 +478,7 @@ export class Battle {
           const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (0.95 + 0.1 * this.rng.next()));
           t.hp = Math.min(t.maxHp, t.hp + h);
           this.log.push({ k: 'heal', to: t.id, amount: h });
-          this.emit({ type: 'heal', from: a.id, to: t.id, amount: h, side: 'ally' });
+          this.emit({ type: 'heal', from: a.id, to: t.id, amount: h, side: 'ally' }); CB.teteOnHeal(this, a, t);
         }
         break;
       }
@@ -600,6 +614,7 @@ export class Battle {
     const L = this.live;
     const pickA = () => { const al = this.alive('ally'); const gs = this.guests.filter(x => x.alive); if (!gs.length) return this.rng.pick(al); return this.rng.weighted([...al, ...gs], x => x.guest ? P.totsu.guest.targetMul : 1); };
     this.emit({ type: 'act', actor: e.id, side: 'enemy', cmd: act.kind, skill: null, elem: 'phys', target: null });
+    if (act.kind !== 'none' && act.kind !== 'sleep' && CB.charmAct(this, e)) return;
     { const X = BATTLE_EXT[e.id]; if (X && X.do && X.do(e, act, this, pickA)) return; }
     switch (act.kind) {
       case 'none': return;
@@ -607,7 +622,7 @@ export class Battle {
       case 'attack': {
         const t = pickA(); if (!t) return;
         this.log.push({ k: 'act', who: e.key, s: `${e.name}の ${act.name}!`, fx: 'enemyhit', to: t.id });
-        if (this.rng.next() > Math.max(0.75, Math.min(0.99, 0.95 + (e.spd - t.spd) / 400))) { this.log.push({ k: 'miss', to: t.id }); return; }
+        if (this.rng.next() > Math.max(0.75, Math.min(0.99, 0.95 + (e.spd - t.spd) / 400)) * (e.st.blind > 0 ? 0.8 : 1) * (1 - CB.evaOf(t))) { this.log.push({ k: 'miss', to: t.id }); return; }
         const r = this.damage(e, t, { pw: 100, kind: 'phys' }); this.hurt(t, r.dmg, { crit: r.crit, by: e.id, cmd: 'attack' }); return;
       }
       case 'troll': {
@@ -671,7 +686,7 @@ export class Battle {
     if (this.ended) return; this.ended = true;
     const L = this.live; this.heatAtEnd = L.heat;
     // 能力値の書きもどし
-    for (const a of this.allies) { const p = this.save.party.find(x => x.id === a.id); if (p) { p.hp = result === 'lose' ? a.maxHp : Math.max(1, a.hp); p.mp = result === 'lose' ? a.maxMp : a.mp; } }
+    for (const a of [...this.allies, ...this.bench]) { const p = this.save.party.find(x => x.id === a.id); if (p) { p.hp = result === 'lose' ? a.maxHp : Math.max(1, a.hp); p.mp = result === 'lose' ? a.maxMp : a.mp; } }
     // 飽き値:使わなかった種類は -0.10
     const used = new Set(this.odaiAll.map(o => o.cat));
     for (const k of Object.keys(this.save.boredom)) if (!used.has(k)) this.save.boredom[k] = Math.max(0, this.save.boredom[k] - P.boredomDecay);

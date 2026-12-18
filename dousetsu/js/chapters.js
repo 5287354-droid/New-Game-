@@ -13,6 +13,7 @@ import ch1 from './data/ch1/index.js';
 import ch2 from './data/ch2/index.js';
 import { REG_LINES } from './data/templates.js';
 import { REG_DEF, MORE_LINES } from './data/regulars.js';
+import { CREW_EQUIP, ODAI_CREW } from './data/crew.js';
 
 export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamStart', 'step', 'warpBlocked', 'warpEnter', 'trigger', 'settled', 'breakEnter', 'bossBump', 'bossIntro', 'previewTarget', 'home',
   // 第2章で足した口
@@ -52,4 +53,7 @@ for (const d of Object.values(REG_DEF)) {
   const have = REG_LINES[d.id] || (REG_LINES[d.id] = []);
   for (const l of [...(MORE_LINES[d.id] || []), ...d.lines, ['', d.quip]]) if (!have.some(h => h[1] === l[1])) have.push(l);
 }
+// コラボ配信者(段 2):仲間専用の装備と予言のお題を足す(章の登録のあとに追記する形)
+for (const [id, e] of Object.entries(CREW_EQUIP)) { const { grant, ...rest } = e; void grant; if (id in EQUIP) throw new Error('装備 ' + id + ' が重複'); EQUIP[id] = { ...rest, grant }; }
+for (const o of ODAI_CREW) ODAI.push({ ...o, scope: 'battle', minCh: 1, needs: [...o.needs] });
 export { KIKAKU, CHAPTERS };

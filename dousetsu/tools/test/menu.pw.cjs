@@ -208,6 +208,37 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(await ev(() => window.__g.screen.type === 'settle' && window.__g.settleRes.clips.length >= 1), '「決める」で精算に戻り、切り抜きが作りなおされる');
   await page.tap('#sEdit'); await wait(100); await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen.type === 'settle'), '編集の「もどる」で精算に戻れる');
   await ev(() => { const g = window.__g; g.finishSettle(); for (let i = 0; i < 10 && g.dlg; i++) g.autoDialog(); window.__ui.renderAll(); });
+  // 12) コラボ配信者(段2 B): 出演タブ → 控えをタップ → 枠をタップで入れかえ → もどる / 戦闘: 長押しで交代・交代ボタン・てぇてぇ
+  await ev(async () => { const g = window.__g, CR = await import('/js/crew.js'); if (g.live) { g.closeScreen(); } CR.joinCrew(g, 'chip', { quiet: true }); CR.joinCrew(g, 'luna', { quiet: true }); CR.joinCrew(g, 'mira', { quiet: true });
+    CR.placeCrew(g.save, 'chip', 'on', 1); CR.placeCrew(g.save, 'pico', 'on', 2); CR.pairAdd(g.save, 'yu', 'pico', 40); for (const p of g.save.party) { p.lv = 8; p.hp = null; p.mp = null; } g.healAll(); g.openPlan(); window.__ui.renderAll(); });
+  await ev(() => { const g = window.__g; const i = g.screen.rows.findIndex(r => /^出演/.test(r.t)); document.querySelectorAll('#screen [data-i]')[i].click(); });
+  ok(await ev(() => window.__g.screen.type === 'cast' && document.querySelectorAll('#screen button.cs').length >= 5), '出演タブが開く(出る 3・控え 2 の枠)');
+  const fcast = await ev(() => { const r = document.getElementById('sBack').getBoundingClientRect(); return { y: r.y, h: window.innerHeight }; }); ok(fcast.y > fcast.h * 0.6, '出演タブの「もどる」は画面の下側');
+  await page.tap('#screen button.cs[data-id="luna"]'); await wait(80); ok(await ev(() => !!document.querySelector('#screen button.cs.on[data-id="luna"]')), '顔をタップすると選ばれる');
+  await page.tap('#screen button.cs[data-g="on"][data-i="2"]'); await wait(120);
+  ok(await ev(async () => { const CR = await import('/js/crew.js'); const sv = window.__g.save; return CR.onIds(sv).includes('luna') && CR.onIds(sv).includes('yu') && CR.onIds(sv).length === 3; }), '枠をタップで入れかえ(ルナが出る・ユウは外れない)');
+  await page.tap('#screen button.cs[data-g="on"][data-i="0"]'); await wait(80); await page.tap('#screen button.cs[data-g="bench"][data-i="0"]'); await wait(80);
+  ok(await ev(async () => { const CR = await import('/js/crew.js'); return CR.onIds(window.__g.save)[0] === 'yu'; }), 'ユウは動かせない');
+  await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen.type === 'plan'), '出演タブの「もどる」で企画会議に戻る');
+  await ev(() => { const g = window.__g; g.closeScreen(); g.setMode('OFF'); });
+  await ev(() => { const g = window.__g; g.startStream('hajimari:none'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.startBattle({ id: 'cx', enemies: ['mugon', 'mugon'], x: 1, y: 1, name: 't' }); window.__tb = g.battle; window.__ui.renderAll(); });
+  await wait(300); ok(await ev(() => !!window.__g.battle && window.__g.battle.allies.length === 3 && window.__g.battle.bench.length >= 1), '戦闘に 3 人が出て、控えがいる');
+  ok(await ev(() => !document.getElementById('cgauge').hidden && !!document.querySelector('#cgauge .tt')), 'てぇてぇゲージが出る(ユウ+ピコ 仲 40)');
+  const hbox = await ev(() => { const r = document.querySelector('#hpBox .hp[data-id="luna"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(hbox.x, hbox.y); await page.mouse.down(); await wait(650); await page.mouse.up(); await wait(120);
+  ok(await ev(() => window.__ui.menu === 'swap' && !!document.querySelector('#ctl [data-c^="sw:"]')), 'HP 欄の長押しで交代の一覧が出る');
+  await page.tap('#ctl [data-c="back"]'); await wait(80); ok(await ev(() => window.__ui.menu === 'main'), '交代の一覧から「もどる」で戻れる');
+  await page.tap('#ctl [data-c="swap"]'); await wait(80); await page.tap('#ctl [data-c^="sw:luna:"]'); await wait(150);
+  ok(await ev(() => { const b = window.__g.battle; return !b.allies.some(a => a.id === 'luna') && b.bench.some(a => a.id === 'luna') && b.swapUsed && b.inputs[b.allies[2].id].cmd === 'swapin'; }), '交代ボタンで控えと入れかわる(行動は使わない)');
+  ok(await ev(() => !document.querySelector('#ctl [data-c="swap"]')), '1 ラウンドに 2 回は交代できない(ボタンが消える)');
+  await ev(() => { const b = window.__g.battle; b.tete.gauge = 100; b.tete.ready = true; window.__ui.renderAll(); });
+  ok(await ev(() => !!document.querySelector('#ctl [data-c="tete"]')), 'ゲージ満タンで「てぇてぇ」ボタンが出る');
+  const cmdY = await ev(() => document.querySelector('#ctl [data-c="tete"]').getBoundingClientRect().y / window.innerHeight); ok(cmdY > 0.6, '「てぇてぇ」ボタンは画面の下側');
+  await page.tap('#ctl [data-c="tete"]'); await wait(100); await page.tap('#ctl [data-c^="tg:"]'); await wait(300);
+  for (let i = 0; i < 40 && await ev(() => !window.__tb.tete.used); i++) await wait(250);
+  ok(await ev(() => window.__tb.tete.used && window.__tb.tete.gauge === 0), 'てぇてぇ技が撃たれる(1 戦闘 1 回・ゲージは 0)');
+  for (let i = 0; i < 80 && await ev(() => window.__ui.animating); i++) await wait(250);
+  await ev(() => { const g = window.__g; if (g.battle) { g.battle = null; g.setMode('LIVE_FIELD'); } window.__ui.vs.showing = false; window.__ui.vs.last = null; document.getElementById('app').dataset.b = '0'; window.__ui.pendingEnd = null; window.__ui.animating = false; window.__ui.menu = 'main'; g.closeScreen(); window.__ui.renderAll(); });
   // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
   const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
   for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }

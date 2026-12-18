@@ -16,6 +16,12 @@ export const ENEMY_ART = {
 export const SWAP_KEYS = ['kosan_ghost', 'tensai_karasu', 'enjo_bat', 'romsen_king', 'sand_serpent', 'osusume_god'];
 let SWAP = {};
 export function setSwapIndex(o) { SWAP = o && typeof o === 'object' ? o : {}; }
+// 仲間の絵の引き方('Character/Boy' のような素材名、または 'swap:luna' = 色ちがいの素材)。swap の表が読めていなければ元の素材
+const SWAP_BASE = { luna: 'Character/Princess' };
+export function charPath(sprite, file = 'SpriteSheet.png') {
+  if (String(sprite).startsWith('swap:')) { const k = sprite.slice(5), sw = SWAP[k]; if (sw && sw.files && sw.files[file]) return sw.files[file]; return `Actor/${SWAP_BASE[k]}/${file}`; }
+  return `Actor/${sprite}/${file}`;
+}
 // 敵 id の絵: { path(BASE からの相対), fw, fh, n, boss, facePath }
 export function enemyArt(id, fallback) {
   const a = ENEMY_ART[id]; if (!a) { const [dir, file, fw, fh, n] = fallback; return { path: `Actor/${dir}/${file}`, fw: fw || 16, fh: fh || 16, n: n || 2, boss: !!fw, facePath: null }; }

@@ -3,12 +3,14 @@ import { img, ready, eart } from './assets.js';
 import { ATLAS, TILE, AUTO, SHEETS } from './data/atlas.js';
 import { G, DIRV } from './maps.js';
 import { ENEMIES } from './params.js';
+import { charPath } from './data/enemyart.js';
+import { CREW } from './data/crew.js';
 
 const T = 16;
 const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const spritePath = s => `Actor/${s}/SpriteSheet.png`;
-const ALLY_SPRITE = { yu: 'Character/Boy', pico: 'Character/Spirit', mira: 'Character/Cavegirl' }, GUEST_SPRITE = { ouen: 'Character/Villager3', strong: 'Character/FighterRed', kosan: 'Character/OldMan2' };
+const spritePath = s => charPath(s);
+const ALLY_SPRITE = Object.fromEntries(Object.entries(CREW).map(([id, c]) => [id, c.sprite])), GUEST_SPRITE = { ouen: 'Character/Villager3', strong: 'Character/FighterRed', kosan: 'Character/OldMan2' };
 
 // 屋内の壁: WallSimple の枠(クリーム色の 1 マス幅)。四隅・上下・左右
 function wallPick(M, x, y) {
@@ -86,6 +88,7 @@ export class Renderer {
     let cx = Math.round(pxw - this.W / 2), cy = Math.round(pyh - this.H / 2);
     cx = mw <= this.W ? -Math.round((this.W - mw) / 2) : Math.max(0, Math.min(mw - this.W, cx));
     cy = mh <= this.H ? -Math.round((this.H - mh) / 2) : Math.max(0, Math.min(mh - this.H, cy));
+    this.camX = cx; this.camY = cy;   // タップ移動で、画面の位置からマスを出すのに使う
     ctx.save(); ctx.translate(-cx, -cy);
     const ground = this.bake(M); ctx.drawImage(ground, 0, 0);
     const list = [];
@@ -119,6 +122,10 @@ export class Renderer {
     // 出口: 床と同じ柄のマスの足もとに、下向き矢印をゆっくり点滅(? は「調べられる物」だけ)
     { const go = g.goal(); if (go && go.map === M.id && ready('Ui/Arrow.png') && Math.floor(t * 3) % 2 === 0) ctx.drawImage(img('Ui/Arrow.png'), go.x * T + 1, go.y * T - 2); }   // 行き先の目印
     for (const k of Object.keys(M.warps)) { if (M.theme === 'interior' && ready('Ui/Arrow.png') && Math.floor(t * 2.5) % 2 === 0) { const [x, y] = k.split(',').map(Number); ctx.drawImage(img('Ui/Arrow.png'), x * T + 1, y * T + 2); } }
+    // タップ移動の行き先(白い角のしるし。着くか、やめたら消える)
+    if (this.tapMark && this.tapMark.map === M.id) { const m = this.tapMark, x = m.x * T, y = m.y * T, k = Math.floor(t * 4) % 2; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.85; const L = 4, o = k;
+      for (const [ax, ay, sx, sy] of [[x + o, y + o, 1, 1], [x + T - o, y + o, -1, 1], [x + o, y + T - o, 1, -1], [x + T - o, y + T - o, -1, -1]]) { ctx.fillRect(sx > 0 ? ax : ax - L, sy > 0 ? ay : ay - 1, L, 1); ctx.fillRect(sx > 0 ? ax : ax - 1, sy > 0 ? ay : ay - L, 1, L); }
+      ctx.globalAlpha = 1; }
     ctx.restore();
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }
   }

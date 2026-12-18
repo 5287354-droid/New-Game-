@@ -2,6 +2,7 @@
 import { P, REGULARS } from './params.js';
 import { T, REG_LINES, SYL, NETA_FALLBACK } from './data/templates.js';
 import { REG_DEF } from './data/regulars.js';
+import { fanKindMul, fanStep, fanPick } from './crew.js';
 
 const KUROMARU = ['つまんな', '見て損した', 'またそれ?', 'へたくそ', 'やめちまえ配信', '…(ため息)'];
 
@@ -11,9 +12,9 @@ export class Feed {
   constructor(rng) {
     this.rng = rng; this.t = 0; this.items = []; this.nextId = 1; this.acc = 0;
     this.recent = []; this.pool = []; this.lastOdaiGone = -99; this.battleT = null;
-    this.flying = []; this.guaranteed = false; this.events = [];
+    this.flying = []; this.guaranteed = false; this.events = []; this.fanMix = {};   // 出ている仲間のファンの混ぜぐあい(交代すると 5 秒かけて入れかわる)
   }
-  reset() { this.items = []; this.acc = 0; this.recent = []; this.pool = []; this.battleT = null; this.flying = []; this.guaranteed = false; this.lastOdaiGone = -99; this.events = []; }
+  reset() { this.items = []; this.acc = 0; this.recent = []; this.pool = []; this.battleT = null; this.flying = []; this.guaranteed = false; this.lastOdaiGone = -99; this.events = []; this.fanMix = {}; }
   startBattle() { this.items = this.items.filter(i => !(i.kind === 'odai' && i.odai && i.odai.field)); this.battleT = 0; this.guaranteed = false; this.lastOdaiGone = this.t - 99; }
   endBattle() { this.battleT = null; this.items = this.items.filter(i => { if (i.kind === 'odai') { this.events.push({ type: 'odaiDrop', item: i }); return false; } return true; }); }
 
@@ -70,6 +71,7 @@ export class Feed {
   }
   spawn(ctx) {
     let W = this.weights(ctx); const joined = ctx.regulars || [];
+    { const km = fanKindMul(this.fanMix); W = { ...W }; for (const k of Object.keys(km)) if (W[k] !== undefined) W[k] *= km[k]; }   // ファン流入(§3.3)
     if (ctx.modPending && ctx.modPending.length) W = { ...W, regular: W.regular * 3 };   // モデは配信に必ず来る(まだ来ていないモデがいるあいだは、常連の出る率を上げる)
     const kinds = Object.keys(W).filter(k => {
       if (k === 'odai') return false;                       // お題は別の保証ロジック
@@ -93,6 +95,7 @@ export class Feed {
     const text = this.fill(t.t, ctx);
     (this.lastTexts = this.lastTexts || []).push(text); if (this.lastTexts.length > 6) this.lastTexts.shift();
     const it = { id: this.nextId++, kind, name: v.name, pers: t.p, color: null, text, shown: text, born: this.t, life: P.life.normal, hold: false, act: t.act || null };
+    if (['ouen', 'zatsu', 'shiji', 'neta'].includes(kind)) { const f = fanPick(this.fanMix, ((it.id * 2654435761) >>> 0) / 4294967296); if (f) it.fan = f; }   // 名前の左に、その仲間の色の四角(乱数を使わず、番号から決める)
     if (kind === 'neta') { it.shown = '■'.repeat(Math.min(text.length, 14)); it.spoiler = true; if (ctx.fx && ctx.fx.neta && ctx.netaWeak) it.shown += `〔${ctx.netaWeak}〕`; }
     if (kind === 'shiji') { it.act = t.act || 'attack'; if (ctx.fx && ctx.fx.shiji30 && this.rng.next() < 0.3 * ctx.fx.shiji30) { it.real = true; it.name = 'みぎひだり'; it.act = this.rng.next() < 0.5 ? 'attack' : 'guard'; } }
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
@@ -132,11 +135,13 @@ export class Feed {
   tick(dt, ctx) {
     this.rows = ctx.rows || P.rowsPhone;
     const gone = [];
+    this.fanTarget = ctx.fanShare || null;
     const step = Math.min(dt, 0.25);
     let left = dt;
     while (left > 1e-9) {
       const d = Math.min(left, step); left -= d;
       this.t += d; if (this.battleT !== null) this.battleT += d;
+      if (this.fanTarget) this.fanMix = Object.keys(this.fanMix).length ? fanStep(this.fanMix, this.fanTarget, d) : { ...this.fanTarget };
       for (const it of [...this.items]) {
         const life = it.life * (ctx.slow ? 1.5 : 1);
         if (this.t - it.born >= life) { this.items.splice(this.items.indexOf(it), 1); this._gone(it, 'expire'); gone.push(it); }

@@ -1,4 +1,5 @@
 // 第2章を自動で最後まで遊ぶ:宿場(E19・練習)→ 街ブラ → 迷いの森・表(凸・中ボス)→ 宿(E29)→ 奥(迷いの区画・ミラ・化け村)→ 大狸 → E34
+import * as CR from '../../js/crew.js';
 import assert from 'node:assert/strict';
 import { MAPS } from '../../js/maps.js';
 import { goAdjacent, goTo, cardPolicy } from './bot.mjs';
@@ -30,6 +31,7 @@ export function playCh2(seed = 7, style = 'normal', { S0 = 108, log = () => {}, 
   r1 = closeStream(g, onBusy); out.S1 = g.save.sub; log('配信1 精算 ΔS', r1.dS, 'S', r1.S0, '→', r1.S1, 'Lv', r1.lv0, '→', r1.lv1, '凸', g.save.totsu.met, '見破り', g.save.totsu.exposed);
   g.autoDialog(); assert.ok(g.save.flags.E29, 'E29');
   // 配信 2:奥(迷いの区画 → 化け村 → ミラ → 大狸)
+  if (process.env.SIM_ON) for (const id of process.env.SIM_ON.split(',')) CR.placeCrew(g.save, id, 'on', 2);   // 検証用:出す人を指定(例 SIM_ON=luna)
   for (; out.bossTries < 5 && !(g.save.bossesDown && g.save.bossesDown.tanuki_b); out.bossTries++) {
     if (out.bossTries > 0) { const r = closeStream(g, onBusy); log('敗北の精算 S', r.S1); }
     startPlan(g, 'mayoi:boss', onBusy); assert.equal(g.live.key, 'mayoi:boss'); if (out.bossTries === 0) out.V0b = g.live.V;

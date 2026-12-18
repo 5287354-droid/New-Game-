@@ -1,6 +1,7 @@
 // 画像の読みこみ(ブラウザ専用)。補間なし。
 import { BASE, SHEETS } from './data/atlas.js';
-import { ENEMY_ART, enemyArt, setSwapIndex, isSwapPath } from './data/enemyart.js';
+import { ENEMY_ART, enemyArt, setSwapIndex, isSwapPath, charPath } from './data/enemyart.js';
+import { CREW } from './data/crew.js';
 import { ENEMIES } from './params.js';
 const cache = new Map();
 export const urlOf = path => isSwapPath(path) ? path : BASE + path;
@@ -20,8 +21,9 @@ export function allPaths() {
   const chars = ['Boy', 'Spirit', 'OldWoman', 'OldMan2', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'Monk', 'Noble', 'Pig', 'Child', 'Woman', 'Inspector', 'Cavegirl', 'FighterRed', 'KnightGold', 'MaskRacoon', 'MaskFrog', 'Village6', 'Samurai', 'OldMan3', 'Villager5', 'Villager6'].map(c => `Actor/Character/${c}/SpriteSheet.png`);
   const faces = ['Boy', 'Spirit', 'OldMan2', 'Monk', 'Inspector', 'Woman', 'Villager', 'Villager2', 'Villager3', 'Villager4', 'OldWoman', 'Child', 'Noble', 'Cavegirl', 'FighterRed', 'KnightGold', 'MaskRacoon', 'MaskFrog', 'Villager5', 'Village6', 'Samurai'].map(c => `Actor/Character/${c}/Faceset.png`);
   const ea = Object.keys(ENEMY_ART).flatMap(id => { const a = eart(id); return [a.path, a.facePath].filter(Boolean); });
+  const crew = Object.values(CREW).filter(c => !c.slot).flatMap(c => [charPath(c.sprite), charPath(c.sprite, 'Faceset.png')]);   // 仲間(ルナは色ちがい)
   const fx = ['FX/Attack/Cut/SpriteSheet.png', 'FX/Elemental/Flam/SpriteSheet.png', 'FX/Magic/Spark/SpriteSheet.png'];
   const emotes = [21, 22, 23].map(n => `Ui/Emote/emote${n}.png`);
   const ui = ['Ui/Arrow.png', 'Ui/Font/font24x30.png', 'Ui/Dialog/DialogBox.png', 'Ui/Dialog/FacesetBox.png'];
-  return [...Object.values(SHEETS), ...chars, ...faces, ...ea, ...fx, ...emotes, ...ui];
+  return [...new Set([...Object.values(SHEETS), ...chars, ...faces, ...crew, ...ea, ...fx, ...emotes, ...ui])];
 }

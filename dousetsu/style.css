@@ -258,3 +258,31 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 .eres { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--tl); border-bottom: 1px solid #333; padding: 4px 2px; } .eres b { font-family: var(--num); font-size: 26px; color: var(--yel); } .eres small { color: #aaa; font-size: 11px; }
 .trend { background: var(--yel); color: #000; font-weight: 900; padding: 2px 8px; font-size: 12px; display: inline-block; }
 .rgrid.one { grid-template-columns: 1fr; }
+/* ---- 段2:コラボ配信者(出演タブ・交代・てぇてぇ・BAN・ファンの四角) ---- */
+.fan { display: inline-block; width: 7px; height: 7px; flex: none; margin-right: 3px; align-self: center; }
+#cgauge { position: absolute; left: 6px; top: 6px; z-index: 3; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+#cgauge[hidden] { display: none; }
+.cg { display: flex; align-items: center; gap: 4px; background: #000; border: 1px solid #444; padding: 1px 5px 1px 4px; font-size: 10px; font-weight: 900; }
+.cg small { color: #ccc; font-size: 10px; width: 40px; } .cg .b { width: 56px; height: 6px; background: #2a2a2a; display: block; } .cg .b i { display: block; height: 100%; background: #ffe18d; } .cg b { font-size: 12px; min-width: 24px; text-align: right; color: #fff; }
+.cg.tt.rd { border-color: var(--yel); } .cg.tt.rd b { color: var(--yel); }
+.cg.bn .b i { background: #9a86e0; } .cg.bn.wr { border-color: var(--red); } .cg.bn.wr .b i { background: var(--red); } .cg.bn.wr b { color: #ef9597; }
+.sub button.tt { border-color: var(--yel); color: var(--yel); }
+.slotrow.cast { flex-wrap: nowrap; } .slotrow.cast.wrap { flex-wrap: wrap; min-height: 56px; }
+.slotrow.cast .sbtn.cs { flex: 1 1 0; min-width: 0; padding: 6px 4px; min-height: 92px; border-left: 5px solid var(--rc, #444); gap: 2px; align-items: center; }
+.slotrow.cast.wrap .sbtn.cs { flex: 0 0 31%; } .slotrow.cast .sbtn.cs.fixed { opacity: .85; } .slotrow.cast .sbtn.cs.on { border-color: var(--yel); outline: 2px solid var(--yel); outline-offset: -2px; }
+.cs .cf { width: 40px; height: 40px; image-rendering: pixelated; background: #141b1b; border: 2px solid #141b1b; display: block; } .cs .cf.em { background: #111; border-style: dashed; border-color: #444; }
+.cs .cn { font-weight: 900; font-size: 13px; } .cs small { font-size: 10px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dim.cl { margin-top: 4px; } .tend { font-size: 12px; color: var(--tl); border-left: 3px solid var(--tl); padding: 3px 8px; margin: 4px 0; font-weight: 900; }
+.prs { display: flex; flex-direction: column; gap: 3px; } .pr { display: grid; grid-template-columns: 1fr 60px 28px; gap: 2px 6px; align-items: center; font-size: 12px; font-weight: 900; background: #0b0b0b; padding: 3px 6px; border-left: 3px solid #444; }
+.pr.ok { border-left-color: var(--yel); } .pr .bar2 { display: block; height: 5px; background: #2a2a2a; } .pr .bar2 i { display: block; height: 100%; background: var(--tl); } .pr small { grid-column: 1 / -1; color: #999; font-size: 10px; font-weight: 700; }
+.cg small { width: 52px; white-space: nowrap; }
+.pr .bar2 { width: 100% !important; margin: 0 !important; min-width: 0; }
+.pr { grid-template-columns: minmax(0, 1fr) 64px 30px; } .pr b { text-align: right; }
+#app[data-b="1"] #coinBox small { display: none; } #app[data-b="1"] #coin { font-size: 16px; }
+#app[data-b="1"] .hp .hv { width: 62px; } #app[data-b="1"] .hp .fc { width: 34px; height: 34px; } #app[data-b="1"] #hpBox { gap: 4px; } #app[data-b="1"] .hp .l b { font-size: 12px; } #app[data-b="1"] .hp { gap: 3px !important; min-width: 0; }
+#cgauge { top: auto; bottom: 82px; left: 6px; flex-direction: row; gap: 4px; } .cg small { width: auto; } .cg .b { width: 48px; }
+#hpBox { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+#app:not([data-b="1"]) .hp { min-width: 0; flex: 1 1 0; } #app:not([data-b="1"]) .hp .hv { width: 100%; } #app:not([data-b="1"]) .hp .l { gap: 2px; font-size: 10px; } #app:not([data-b="1"]) .hp .l b { font-size: 11px; }
+#app:not([data-b="1"]) #hpBox { gap: 5px; }
+.slotrow.cast .sbtn.cs { min-height: 78px; } .slotrow.cast.wrap { min-height: 0; } .pr { padding: 2px 6px; } .tend { margin: 2px 0; }
+.hp .l span { white-space: nowrap; overflow: hidden; text-overflow: clip; } #app:not([data-b="1"]) .hp .l span { max-width: 36px; }

@@ -13,6 +13,8 @@
     {"id": "sand_serpent", "name": "砂の大蛇", "from": "Boss/DragonGreen", "files": ["Head.png", "Body1.png", "Body2.png", "BodyEnd.png", "Faceset.png"],
      "map": {"56864c": "a3754e", "74a334": "d2b37d", "adbc3a": "eecf9b", "8d977f": "8e7c73", "5f7160": "695953"}},
     {"id": "osusume_god", "name": "オススメの神", "from": "Boss/DemonCyclop", "files": ["Sprite.png", "Idle.png", "Walk.png", "Hit.png", "Faceset.png"],
-     "map": {"e0394c": "f2eaf1", "e46d3a": "f1c471", "8f3e56": "d2b37d"}}
+     "map": {"e0394c": "f2eaf1", "e46d3a": "f1c471", "8f3e56": "d2b37d"}},
+    {"id": "luna", "name": "ルナ(夜の占い配信者。Princess の服の黄を紫に)", "from": "Character/Princess", "files": ["SpriteSheet.png", "Faceset.png"],
+     "map": {"f1c471": "a5608b", "d78b4a": "4a5270", "e0394c": "d3a2c0"}}
   ]
 }

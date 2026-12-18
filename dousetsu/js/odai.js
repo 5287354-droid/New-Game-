@@ -6,6 +6,7 @@ export function needsOk(def, ctx) {
   for (const n of def.needs || []) {
     if (n === 'boss') { if (!ctx.boss) return false; continue; }
     if (n === 'guest.on') { if (!ctx.guest) return false; continue; }
+    { const cm = n.match(/^crew:(\w+)$/); if (cm) { if (!(ctx.crew || []).includes(cm[1])) return false; continue; } }
     if (n === 'guest.atk') { if (!ctx.guest || !['strong', 'kosan'].includes(ctx.guest.kind)) return false; continue; }
     if ((n.match(/^enemy:(\w+)$/))) { if (!(ctx.enemyIds || []).includes(n.slice(6))) return false; continue; }
     let m;
@@ -23,7 +24,7 @@ export function pickOdai(rng, ctx, boredom, scope = 'battle') {
   const pool = catalog().filter(o => o.scope === scope && o.minCh <= (ctx.ch || 1) && !(o.maxCh && (ctx.ch || 1) > o.maxCh) && needsOk(o, ctx) && !(ctx.exclude || []).includes(o.id));
   if (!pool.length) return null;
   return rng.weighted(pool, o => {
-    let w = o.weight * (boredom[o.cat] >= 0.8 ? 0.3 : 1);
+    let w = o.weight * (boredom[o.cat] >= 0.8 ? 0.3 : 1) * ((ctx.catMul || {})[o.cat] || 1);   // 出ている仲間のファンが好むお題(§3.3)
     if (ctx.boss) { if (o.id === 'odai.boss6') w *= 1.0; }
     else if (o.star >= 4) w *= 0.35;                          // 第1章は ★1〜3 が 85% ほど
     return w;
@@ -90,6 +91,11 @@ export function judge(inst, ev, ctx) {
         if (ev.targetMaxHp < maxHp) return set('failed');
       }
       if (ev.type === 'end') return ev.result === 'win' ? set('cleared') : set('failed');
+      return null;
+    case 'predict':    // 予言(ルナの夜の住人):次のラウンドに「会心」「弱点」「敵が倒れる」が起きるかに賭ける
+      if (ev.type === 'dmg' && ev.toSide === 'enemy' && ((c.what === 'crit' && ev.crit) || (c.what === 'weak' && ev.weak))) inst.hit = true;
+      if (ev.type === 'kill' && c.what === 'kill') inst.hit = true;
+      if (ev.type === 'roundEnd' || ev.type === 'end') return set(inst.hit ? 'cleared' : 'failed');
       return null;
     default: return null;
   }

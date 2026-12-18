@@ -60,6 +60,7 @@ async function S() {
       liveKey: g.live ? g.live.key : null, V: g.live ? Math.floor(g.live.V) : null,
       spotIds: g.live ? g.spotsGot().slice() : [], flags: sv ? Object.keys(sv.flags).filter(k => sv.flags[k]) : [],
       bossDown: sv ? !!sv.bossDown : false, items: sv ? { ...sv.items } : {}, hp: sv ? sv.party.map(p => p.hp) : [],
+      frozen: !!($('freeze') && !$('freeze').hidden),
       blog: $('blog') ? $('blog').textContent.slice(-30) : '', note: note ? note.textContent : '',
       bgm: bgm ? { name: bgm.name, el: bgm.el } : null, audio: window.__snd && window.__snd.ctx ? window.__snd.ctx.state : null,
       hit: { dtext: top($('dtext')), choice: choices.length ? top(document.querySelector('#dchoices button')) : null, sBack: top(sb), sOk: top($('sOk')), tNew: top($('tNew')), bA: top(bA), padU: top(padU), row: rows.length ? top(document.querySelector('#screen [data-i]')) : null },
@@ -70,6 +71,7 @@ const idx = (rows, re) => rows.findIndex(r => re.test(r.t));
 
 // ---- 入力(タップと十字キーだけ) ----
 async function tapL(loc, label) {
+  await page.waitForFunction(() => { const f = document.getElementById('freeze'); return !f || f.hidden; }, null, { timeout: 6000 }).catch(() => {});   // 回線落ちの暗転(3 秒)は待つ
   try { await loc.tap({ timeout: 3000 }); return true; }
   catch (e) {
     const m = String(e.message).split('\n').slice(0, 3).join(' ').slice(0, 300);
@@ -165,7 +167,8 @@ async function drive(label, done, act, { timeout = 120, pol = {} } = {}) {
     // 操作のあいだ(モードが同じまま)に、同じ曲が頭から鳴り直したら不具合。モードの切り替えによる曲の頭出しは仕様なので除く
     // 見えているのに押せない・画面が残る・会話が隠れる
     const H = s.hit, names = { dtext: '会話の画面', choice: '会話の選択肢', sBack: 'もどるボタン', sOk: 'OKボタン', tNew: 'はじめからボタン', bA: '調べる/話すボタン', padU: '十字キー', row: '一覧の項目' };
-    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false, 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
+    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false && !s.frozen, 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
+    await persist('frozen', !!s.frozen, 6000, '回線落ちの暗転が明けない', '暗転は数秒で明ける', s, 'frozen');   // 回線落ち(ハプニング)の 3 秒は仕様
     await persist('residue', !s.screen && !s.dlg && s.scrVis && (s.mode === 'OFF' || s.mode === 'LIVE_FIELD'), 1500, '何も開いていないのに画面の表示が残っている', '閉じた画面は消える', s, 'residue');
     await persist('dlgHidden', !!s.dlg && !s.dlgVis && !s.anim && s.mode !== 'LIVE_BATTLE', 1500, '会話があるのに表示されていない', '会話が見える', s, 'dlghidden');
     if (s.battle) {

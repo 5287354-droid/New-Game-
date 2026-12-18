@@ -20,7 +20,7 @@ export const ENEMIES = {
   tanuki_m: { name: '大狸', hp: 500, atk: 43, mag: 32, def: 10, spd: 9, weak: { fire: 1.5 }, coins: 150, boss: true, mercy: true, fleeAt: 0.5, sprite: ['Boss/GiantRacoon', 'Idle.png', 60, 60, 6], scale: 3,
     hint: '化け比べ。本物はひとつだけ', toreko: '化け比べの1回目で本物を当てる' },
   leaf_t: { name: '大狸', hp: 500, atk: 0, mag: 0, def: 0, spd: 0, weak: {}, coins: 0, decoy: true, sprite: ['Boss/GiantRacoon', 'Idle.png', 60, 60, 6], scale: 3, hint: '', toreko: '' },
-  tanuki_b: { name: '凸待ちの主・大狸', hp: 1250, atk: 72, mag: 54, def: 13, spd: 10, weak: { fire: 1.5 }, coins: 300, boss: true, mercy: true, sprite: ['Boss/GiantRacoonGold', 'Idle.png', 60, 60, 6], scale: 3,
+  tanuki_b: { name: '凸待ちの主・大狸', hp: 1500, atk: 80, mag: 54, def: 13, spd: 10, weak: { fire: 1.5 }, coins: 300, boss: true, mercy: true, sprite: ['Boss/GiantRacoonGold', 'Idle.png', 60, 60, 6], scale: 3,
     hint: '火が効く。凸の人を見極めて', toreko: '最後に「凸する」で逆凸' },
 };
 // 絵の表(data/enemyart.js に足される)

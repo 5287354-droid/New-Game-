@@ -63,7 +63,7 @@ const v3 = (stage) => {
   return o;
 };
 t('v3(第2章クリア済み)→ v4: 常連・モデ・机・型が補われ、旧 regulars は残る', () => {
-  const m = migrate(v3(2)); assert.equal(m.v, 4); assert.equal(SAVE_V, 4);
+  const m = migrate(v3(2)); assert.equal(m.v, SAVE_V); assert.equal(SAVE_V, 5);
   assert.ok(m.regulars.haha.on && m.regulars.mayoi.on, '旧 regulars は消えない');
   assert.equal(m.listeners.haha.I, 10); assert.equal(m.listeners.mayoi.I, 50, '親密度は 50 で頭打ち'); assert.ok(m.listeners.nanashi.I >= 3 * 5 || m.listeners.nanashi.I === 24);
   assert.deepEqual(m.mods, []); assert.equal(m.desk.w, 4); assert.equal(m.desk.h, 2); assert.ok(m.devices.mic); assert.deepEqual(m.kikakuType, {});
@@ -73,9 +73,21 @@ t('v3(第2章クリア済み)→ v4: 常連・モデ・机・型が補われ、�
 });
 t('v3(第3章の途中)→ v4 → 保存 → 読み込みで遊べる', () => {
   const o = v3(2); o.sub = 300; o.flags.E36 = true; const st = spy(); st.setItem(keyOf(1), JSON.stringify(o));
-  const g = makeGame(2, st); const r = g.store.load(1); assert.ok(r.ok); assert.equal(r.data.v, 4); g.loadData(r.data); assert.equal(g.save.sub, 300);
+  const g = makeGame(2, st); const r = g.store.load(1); assert.ok(r.ok); assert.equal(r.data.v, SAVE_V); g.loadData(r.data); assert.equal(g.save.sub, 300);
   assert.ok(g.save.listeners.haha); assert.ok(g.persist(1)); const r2 = g.store.load(1); assert.ok(r2.ok); assert.equal(r2.data.listeners.haha.I, g.save.listeners.haha.I);
   for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞違反: ' + k);
 });
-t('v3(第1章の途中)→ v4: 机と道具は空のまま', () => { const m = migrate(v3(0)); assert.equal(m.desk.w, 0); assert.deepEqual(m.pair, {}); assert.deepEqual(m.devices, {}); });
+t('v3(第1章の途中)→ v4: 机と道具は空のまま', () => { const m = migrate(v3(0)); assert.equal(m.desk.w, 0); assert.ok(!m.pair['pico+yu'], '第1章まえはピコの仲は空'); assert.deepEqual(m.devices, {}); });
+t('v4 → v5: 出演・装備・ペアの仲・crew が補われる。二度かけても同じ。保存→読み込みで遊べる', () => {
+  const m4 = migrate(v3(2)); m4.v = 4; delete m4.crew; m4.pair = {}; m4.party = m4.party.map(p => { const q = { ...p }; delete q.bench; return q; });
+  m4.party.push({ id: 'mira', on: true, lv: 5, equip: { w: null, a: null, x: null } }); m4.party = [...new Map(m4.party.map(p => [p.id, p])).values()];
+  const m = migrate(JSON.parse(JSON.stringify(m4))); assert.equal(m.v, 5); assert.ok(m.crew && typeof m.crew.joined === 'object');
+  assert.ok((m.pair['pico+yu'] || 0) >= 10, '第1章クリア済みならユウとピコの仲が最初から');
+  assert.ok(m.party.filter(p => p.on).length <= 3 && m.party.find(p => p.id === 'yu').on, 'ユウは必ず出る');
+  assert.ok(m.party.every(p => typeof p.bench === 'boolean'));
+  assert.deepEqual(migrate(JSON.parse(JSON.stringify(m))), m, '二度かけても同じ');
+  const st = spy(); st.setItem(keyOf(1), JSON.stringify(m4)); const g = makeGame(2, st); const r = g.store.load(1); assert.ok(r.ok); assert.equal(r.data.v, 5); g.loadData(r.data);
+  assert.ok(g.persist(1)); const r2 = g.store.load(1); assert.ok(r2.ok); assert.deepEqual(r2.data.pair, g.save.pair);
+});
+t('新規セーブは v5・仲間は ユウだけ(ピコは第1章の仲間)', () => { const m = migrate({ ...v3(0) }); assert.equal(m.v, 5); assert.ok(m.party.every(p => ['yu', 'pico', 'mira'].includes(p.id))); });
 console.log(`save: ${n} tests PASS`);

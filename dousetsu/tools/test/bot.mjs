@@ -3,6 +3,7 @@ import { Game } from '../../js/core.js';
 import { Store } from '../../js/save.js';
 import { MAPS, DIRV, DIRS } from '../../js/maps.js';
 import { SKILLS } from '../../js/params.js';
+import * as CB from '../../js/crewbattle.js';
 import { solutionFromSeed, doorDest } from '../../js/data/ch2/lostdata.js';
 
 export function memStorage() { const m = new Map(); return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), _m: m, get length() { return m.size; }, key: i => [...m.keys()][i] }; }
@@ -76,7 +77,11 @@ export function fightBattle(g, { style = 'normal', maxRounds = 60 } = {}) {
       }
     }
     g.autoDialog();
-    for (const a of b.alive('ally')) g.battleSubmit(a.id, chooseAct(g, b, a, style));
+    for (const a of b.alive('ally')) {
+      if (b.inputs[a.id]) continue;
+      const tc = style === 'noTete' ? [] : CB.teteChoices(b, a); if (tc.length && b.boss) { g.battleSubmit(a.id, { cmd: 'tete', pair: tc[0].key, target: b.firstAlive() }); continue; }
+      g.battleSubmit(a.id, chooseAct(g, b, a, style));
+    }
     g.battleRun(); g.autoDialog();
     if (g.battle === b) { g.afterRound(); cardPolicy(g, style); g.autoDialog(); }
     if (style === 'good') { stat.cleared = b.odaiAll.filter(o => o.status === 'cleared').length; }
@@ -98,6 +103,18 @@ function chooseAct(g, b, a, style) {
   if (a.id === 'mira') { const ts = b.enemies.filter(e => e.alive && !e.decoy); const tg = ts.length ? ts[0].idx : b.firstAlive(); if (!b.enemies[tg].stolenFrom && !b.boss && !a.did) { a.did = true; return { cmd: 'skill', skill: 'nusumu', target: tg }; } if (a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: tg }; return { cmd: 'attack', target: tg }; }
   if (a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) return { cmd: 'totsuru' };
   const tgt = b.firstAlive();
+  // 段2の仲間(チップ・ルナ)。てぇてぇが撃てるなら撃つ(ルナは style 'kiss' で投げキッス連打=BAN の検証用)
+  if (a.id === 'chip') {
+    if (a.skills.includes('camera') && a.mp >= SKILLS.camera.mp && !b.setups.some(x => x.owner === 'chip' && x.kind === 'camera')) return { cmd: 'skill', skill: 'camera', target: tgt };
+    if (a.skills.includes('noise') && a.mp >= SKILLS.noise.mp && b.live.micOff) return { cmd: 'skill', skill: 'noise', target: tgt };
+    return { cmd: 'attack', target: tgt };
+  }
+  if (a.id === 'luna') {
+    if (style === 'kiss' && a.mp >= SKILLS.kiss.mp && !b.live.banStop) return { cmd: 'skill', skill: 'kiss', target: tgt };
+    if (a.skills.includes('tarot') && a.mp >= SKILLS.tarot.mp && b.round % 3 === 1) return { cmd: 'skill', skill: 'tarot', target: tgt };
+    if (a.skills.includes('kiss') && a.mp >= SKILLS.kiss.mp && b.boss && (b.live.ban || 0) < 40 && b.round % 2 === 0) return { cmd: 'skill', skill: 'kiss', target: tgt };
+    return { cmd: 'attack', target: tgt };
+  }
   const needHeal = b.alive('ally').filter(x => x.hp / x.maxHp < 0.5).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
   const hasFireTarget = b.alive('enemy').some(e => e.weak.fire);
   const odaiTypes = b.odai.filter(o => o.status === 'pending').map(o => o.id);

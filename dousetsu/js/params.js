@@ -1,6 +1,7 @@
 // 同接勇者 縦切り:数値と表をすべてここに置く。式は docs/dousetsu/SYSTEM_SPEC.md の § 番号に対応。
-export const SAVE_V = 4;   // v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニングの記録(EXPANSION §6) / v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
+export const SAVE_V = 5;   // v4 → v5: コラボ配信者(crew:留守番の記録・加入の記録・ペア会話)を足した / v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニングの記録(EXPANSION §6) / v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
 export const KEY_PREFIX = 'dousetsu:';
+import { CREW_STATS, CREW_SKILLS, CREW } from './data/crew.js';
 
 export const P = {
   // §2 同接
@@ -72,6 +73,7 @@ export const P = {
     yu: { init: [40, 12, 12, 8, 8, 10, 10], grow: [9, 2.5, 2.6, 1.8, 2.0, 1.5, 1.2] },   // hp mp atk mag def spd ei
     pico: { init: [28, 24, 6, 14, 6, 14, 12], grow: [6, 4.0, 1.0, 2.8, 1.5, 2.0, 1.5] },
     mira: { init: [34, 14, 13, 8, 7, 18, 9], grow: [7.5, 2.0, 2.4, 1.5, 1.6, 2.8, 1.4] },   // 第2章の終わりに加入(SYSTEM_SPEC §8.2)
+    ...CREW_STATS,                   // チップ・ルナ・キラ(枠だけ)(EXPANSION §3.4)
   },
   start: { S: 3, coins: 30, bond: { pico: 20, gard: 0, mira: 10, nemu: 10 } },
   legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180 },
@@ -112,6 +114,16 @@ export const P = {
     endure: { G: 1.1, dsMul: 1.4, giveup: 0.8, sleepEvery: 600, sleepAdd: 10, sleepLoss: 0.30, zako: 30 },
     vote: { G: 1.15, polls: 5, followU: 0.03, shijiMul: 2 },
     shoken: { G: 1.2, spoilMul: 0.5, firstScore: 15 },
+  },
+  // 拡張・段 2:コラボ配信者(EXPANSION §3・§5)
+  crew: {
+    maxOn: 3, maxBench: 2, benchFan: 0.5, fanSec: 5,
+    rusu: { per: 50, div: 10, letterP: 0.08, letterI: 3 },                       // お留守番のサブ配信:祈り銭 50 × 絆 / 10 銭、まれに常連の親密度
+    pair: { use: 30, strong: 60, win: 1, talk: 10, talkMax: 2, tete: 2, start: { 'pico+yu': 10 } },   // 仲 30 で連携技・60 で強く
+    tete: { consec: 15, cover: 20, focus: 10, max: 100, heat: 15, u: 0.06, score: 35, strongU: 0.10 },
+    charm: { p: 0.9, rounds: 2, pBoss: 0.4, roundsBoss: 1, hitOther: 0.3 },
+    ban: { gearStep: 0 },
+    omen: {},
   },
 };
 
@@ -199,7 +211,7 @@ export function statsAt(id, L) {
 // §8.3 装備:能力値は 基本値 + 装備の足し引き。member は save.party の 1 人({ id, equip:{w,a,x} })
 export const GEAR_STATS = ['hp', 'mp', 'atk', 'mag', 'def', 'spd', 'ei'];
 const STAT_JP = { hp: 'HP', mp: 'MP', atk: '攻', mag: '魔', def: '守', spd: '速', ei: '映え' };
-export const gearText = e => [...GEAR_STATS.filter(k => e.stat && e.stat[k]).map(k => `${STAT_JP[k]}${e.stat[k] > 0 ? '+' : ''}${e.stat[k]}`), ...(e.clip ? [`切り抜かれ×${e.clip}`] : [])].join(' ');
+export const gearText = e => [...GEAR_STATS.filter(k => e.stat && e.stat[k]).map(k => `${STAT_JP[k]}${e.stat[k] > 0 ? '+' : ''}${e.stat[k]}`), ...(e.clip ? [`切り抜かれ×${e.clip}`] : []), ...(e.startHeat ? [`開始熱量+${e.startHeat}`] : []), ...(e.teteStart ? [`てぇてぇ+${e.teteStart}`] : []), ...(e.setupLife ? [`設置+${e.setupLife}R`] : []), ...(e.charm ? [`魅了+${Math.round(e.charm * 100)}%`] : []), ...(e.banRed ? [`BAN-${e.banRed}`] : [])].join(' ');
 export function gearOf(member) { const e = (member && member.equip) || {}; return ['w', 'a', 'x'].map(k => EQUIP_[e[k]]).filter(Boolean); }
 export function statsFor(member, L) {
   const s = statsAt(member.id, L);
@@ -209,8 +221,6 @@ export function statsFor(member, L) {
 }
 // 切り抜かれる確率への装備の倍率(地味な外套など)。パーティ全員ぶんの掛け算
 export function gearClipMul(save) { let m = 1; for (const p of save.party) if (p.on !== false) for (const g of gearOf(p)) if (g.clip) m *= g.clip; return m; }
-export const CHARS = {
-  yu: { name: 'ユウ', sprite: 'Character/Boy', face: 'Character/Boy' },
-  pico: { name: 'ピコ', sprite: 'Character/Spirit', face: 'Character/Spirit' },
-};
+export const CHARS = Object.fromEntries(Object.entries(CREW).map(([id, c]) => [id, { name: c.name, sprite: c.sprite, face: c.face }]));
+Object.assign(SKILLS, CREW_SKILLS);
 export function skillsOf(id, L) { return Object.keys(SKILLS).filter(k => SKILLS[k].who === id && SKILLS[k].lv <= L); }

@@ -2,6 +2,7 @@
 import { SAVE_V, KEY_PREFIX, P } from './params.js';
 import { ensureListeners } from './listeners.js';
 import { ensureTrend } from './edit.js';
+import { ensureCrew } from './crew.js';
 
 export const SLOTS = [1, 2, 3];
 export const keyOf = n => KEY_PREFIX + 'slot' + n;
@@ -29,6 +30,8 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     seed, rngState: seed, play: { ms: 0 }, live: null, stream: null,
     // v4(EXPANSION §6):常連の親密度・モデ・企画の型・流行り・ハプニングの記録。B(仲間)・A(デスク)の枠も、空のまま先に入れておく
     listeners: {}, mods: [], kikakuType: {}, trend: null, happen: { seen: {} }, ingredients: {}, sponsor: {}, pair: {}, desk: { w: 0, h: 0, placed: [], presets: [] }, devices: {},
+    // v5(EXPANSION §3):コラボ配信者。加入の記録・ペア会話の聞いた数・仲間専用装備の入手・出た配信の数
+    crew: { joined: {}, talks: {}, innTalk: {}, granted: {}, streams: {} },
   };
   ensureListeners(sv); ensureTrend(sv);
   return sv;
@@ -77,6 +80,16 @@ export function migrate(o) {
     o.kikakuType = o.kikakuType || {}; o.ingredients = o.ingredients || {}; o.happen = o.happen || { seen: {} }; o.sponsor = o.sponsor || {};
     o.trend = o.trend || null; ensureTrend(o);
     o.v = 4;
+  }
+  if (o.v === 4) {   // v4 → v5: コラボ配信者(出る 3 人+控え 2 人・ペアの仲・加入の記録・仲間専用装備)。古い party / pair は残して、形をそろえる
+    o.party = o.party || [];
+    for (const p of o.party) { if (p.bench == null) p.bench = false; if (!p.equip) p.equip = { w: null, a: null, x: null }; }
+    o.pair = o.pair || {};
+    const cleared = (o.chapters && o.chapters.cleared) || [];
+    if (cleared.includes(1) && o.pair['pico+yu'] == null) o.pair['pico+yu'] = 10;
+    for (const p of o.party) if (p.id !== 'yu' && p.id !== 'pico' && o.pair[['yu', p.id].sort().join('+')] == null) o.pair[['yu', p.id].sort().join('+')] = 10;   // いる仲間は、ユウとの仲 10 から
+    o.crew = o.crew || {}; ensureCrew(o);
+    o.v = 5;
   }
   return o.v === SAVE_V ? o : null;     // 知らない新しい版は読まない(上書きもしない)
 }

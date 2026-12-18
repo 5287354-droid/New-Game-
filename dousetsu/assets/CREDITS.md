@@ -28,5 +28,6 @@
 | `assets/swap/romsen_king/Slime3.png` `Faceset.png`(ROM専キング) | `na/Actor/Monster/Slime3/` 同名 | パレットスワップ(青→金)。romsen_king |
 | `assets/swap/sand_serpent/Head.png` `Body1.png` `Body2.png` `BodyEnd.png` `Faceset.png`(砂の大蛇) | `na/Actor/Boss/DragonGreen/` 同名 | パレットスワップ(緑→砂色)。sand_serpent(Wing は使わないので作らない) |
 | `assets/swap/osusume_god/Sprite.png` `Idle.png` `Walk.png` `Hit.png` `Faceset.png`(オススメの神) | `na/Actor/Boss/DemonCyclop/` 同名 | パレットスワップ(赤→白金)。osusume_god(Hit.png のフラッシュ色 e3f1f5 は元のまま) |
+| `assets/swap/luna/SpriteSheet.png` `Faceset.png`(ルナ) | `na/Actor/Character/Princess/` 同名 | パレットスワップ(桃→紫)。swaps.json の luna |
 | `assets/swap/index.json` | 上のファイルから swap.py が生成 | 敵id→画像パスの一覧 |
 | `tools/swap/Palette.png` | Ninja Adventure 全パックの `Palette.png`(10×9) | なし(変換先がパレット内か検査するために使う) |
