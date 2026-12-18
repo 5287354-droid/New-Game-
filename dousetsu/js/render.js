@@ -2,7 +2,7 @@
 import { img, ready, eart } from './assets.js';
 import { ATLAS, TILE, AUTO, SHEETS } from './data/atlas.js';
 import { G, DIRV } from './maps.js';
-import { ENEMIES } from './params.js';
+import { ENEMIES, P } from './params.js';
 import { charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
 
@@ -127,6 +127,17 @@ export class Renderer {
       for (const [ax, ay, sx, sy] of [[x + o, y + o, 1, 1], [x + T - o, y + o, -1, 1], [x + o, y + T - o, 1, -1], [x + T - o, y + T - o, -1, -1]]) { ctx.fillRect(sx > 0 ? ax : ax - L, sy > 0 ? ay : ay - 1, L, 1); ctx.fillRect(sx > 0 ? ax : ax - 1, sy > 0 ? ay : ay - L, 1, L); }
       ctx.globalAlpha = 1; }
     ctx.restore();
+    // ドローン(机の機材):画面の外にある撮れ高スポットを、近づくと縁に点で出す。+360度カメラのシナジーで、珍しい魔物のシンボルも出す
+    if (g.live && g.dv('drone')) {
+      const R = P.desk.drone.r, got = g.spotsGot(), pts = []; const px = g.save.pos.x, py = g.save.pos.y;
+      for (const sp of M.spots) if (!got.includes(sp.id) && Math.abs(sp.x - px) + Math.abs(sp.y - py) <= R * 2) pts.push([sp.x, sp.y, sp.kind === 'hidden']);
+      if (g.sy(2)) for (const sy of syms) if (sy.rare && Math.abs(sy.x - px) + Math.abs(sy.y - py) <= R * 2) pts.push([sy.x, sy.y, false]);
+      ctx.save(); for (const [x, y, hid] of pts) {
+        const sx = x * T + 8 - cx, sy2 = y * T + 8 - cy; if (sx >= 4 && sx <= this.W - 4 && sy2 >= 4 && sy2 <= this.H - 4) continue;
+        const ex = Math.max(7, Math.min(this.W - 7, sx)), ey = Math.max(7, Math.min(this.H - 7, sy2));
+        ctx.fillStyle = '#000'; ctx.fillRect(ex - 4, ey - 4, 8, 8); ctx.fillStyle = hid ? '#ffffff' : '#adbc3a'; ctx.fillRect(ex - 3, ey - 3, 6, 6);
+      } ctx.restore();
+    }
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }
   }
   drawPrint(f, t) {

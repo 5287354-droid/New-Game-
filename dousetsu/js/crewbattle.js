@@ -5,6 +5,7 @@ import { TAROT, PAIRS, pairKey } from './data/crew.js';
 import { pairVal, pairAdd, pairsAmong, gearFx, crewName } from './crew.js';
 import { banAdd } from './happen.js';
 import { fxK } from './listeners.js';
+import { devOn } from './desk.js';
 
 const C = new Proxy({}, { get: (_, k) => P.crew[k] });
 const T = new Proxy({}, { get: (_, k) => P.crew.tete[k] });
@@ -14,7 +15,7 @@ export function crewInit(b) {
   const ids = b.allies.map(a => a.id);
   b.gearFx = { charm: b.noGear ? 0 : gearFx(b.save, ids, 'charm'), banRed: b.noGear ? 0 : gearFx(b.save, ids, 'banRed'), setupLife: b.noGear ? 0 : gearFx(b.save, ids, 'setupLife'),
     startHeat: b.noGear ? 0 : gearFx(b.save, ids, 'startHeat'), teteStart: b.noGear ? 0 : gearFx(b.save, ids, 'teteStart') };
-  b.setups = []; b.fate = null; b.godR = 0; b.noTrollR = 0; b.critActs = 0; b.critNow = false; b.omenOn = false; b.fixUsed = false; b.swapUsed = false;
+  b.setups = []; b.fate = null; b.godR = 0; b.live.godNow = false; b.noTrollR = 0; b.critActs = 0; b.critNow = false; b.omenOn = false; b.fixUsed = false; b.swapUsed = false;
   b.tete = { gauge: Math.min(T.max, b.gearFx.teteStart), used: false, ready: false };
   b.fieldIds = new Set(ids);     // この戦闘に出た人(勝ったときのペアの仲 +1 に使う)
   b.prevAlly = null; b.hitRound = {}; b.teteRound = {};
@@ -93,7 +94,7 @@ export function crewSkill(b, a, act, sk, mulFollow = 1) {
       if (b.fixUsed) { b.log.push({ k: 'text', s: '修理は 1 戦闘に 1 回' }); return; }
       b.fixUsed = true; const was = !!L.micOff; L.micOff = null; b.log.push({ k: 'text', s: was ? `${a.name}は 止まった機材を 直した!` : `${a.name}は 機材を 点検した。異常なし` }); return;
     }
-    case 'god': { b.godR = sk.rounds; b.log.push({ k: 'text', s: `${a.name}の 自作の神機材! 設置の物の効果が ${sk.rounds} ラウンド ×2` }); return; }
+    case 'god': { b.godR = sk.rounds; b.live.godNow = true; b.log.push({ k: 'text', s: `${a.name}の 自作の神機材! 設置の物の効果が ${sk.rounds} ラウンド ×2` }); return; }
     case 'kiss': {
       if (banStopped(b)) { a.mp += sk.mp; b.log.push({ k: 'text', s: '一時停止処分のあいだは 投げキッスが使えない…' }); return; }
       const es = sk.all ? b.alive('enemy') : [b.pickEnemy(act.target)].filter(Boolean);
@@ -101,7 +102,8 @@ export function crewSkill(b, a, act, sk, mulFollow = 1) {
       addBan(b, sk.ban); return;
     }
     case 'tarot': {
-      const c = b.rng.pick(TAROT); b.log.push({ k: 'text', s: `${a.name}は タロットを 1 枚 引いた…「${c.name}」` });
+      let pool = TAROT; if (devOn(L, 'crystal')) pool = TAROT.filter(x => x.id !== 'moon');   // 占いの水晶:「月(何も起きない)」が出ない
+      const c = b.rng.pick(pool); b.log.push({ k: 'text', s: `${a.name}は タロットを 1 枚 引いた…「${c.name}」` });
       const al = b.alive('ally');
       if (c.id === 'sun') for (const x of al) x.buffs.push({ stat: 'atk', mul: 1.15, r: sk.rounds }, { stat: 'mag', mul: 1.15, r: sk.rounds });
       else if (c.id === 'tower') for (const x of al) x.buffs.push({ stat: 'def', mul: 1.15, r: sk.rounds });
@@ -143,6 +145,7 @@ export function crewRoundEnd(b) {
   }
   b.setups = b.setups.filter(s => s.left > 0);
   if (b.godR > 0) b.godR--;
+  b.live.godNow = b.godR > 0;       // 自作の神機材:机のシナジーの数字も ×2(desk.js synK)
   if (b.noTrollR > 0) b.noTrollR--;
   for (const e of b.enemies) { if (e.st.charm > 0) e.st.charm--; if (e.st.blind > 0) e.st.blind--; if (e.omen) e.omen = null; }
   if (b.fate) { b.fate.r--; if (b.fate.r <= 0) b.fate = null; }
@@ -232,7 +235,7 @@ export function teteDo(b, a, act) {
     }
     case 'allthunder': {
       if (es()[0]) b.log.push({ k: 'fx', fx: 'light', to: es()[0].key }); for (const t of [...es()]) hit(t, d.pw[s], 'mag', 'thunder');
-      b.godR = Math.max(b.godR, d.god[s]); b.log.push({ k: 'text', s: `設置の物が ${d.god[s]} ラウンド ×2 になった` }); break;
+      b.godR = Math.max(b.godR, d.god[s]); b.live.godNow = true; b.log.push({ k: 'text', s: `設置の物が ${d.god[s]} ラウンド ×2 になった` }); break;
     }
     case 'multi': {
       let t = b.pickEnemy(act.target); for (let i = 0; i < d.hits[s] && t; i++) { if (!t.alive) t = b.pickEnemy(null); if (!t) break; b.log.push({ k: 'fx', fx: 'slash', to: t.key }); hit(t, d.pw[s], 'phys', 'phys'); }

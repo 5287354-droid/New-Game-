@@ -17,6 +17,7 @@ import { clipChance, updateFlaming, shopMul, apologyChoices, apologyDelta, apolo
 import { odaiById, OdaiInst, rewardOf } from './odai.js';
 import { newSave } from './save.js';
 import * as CR from './crew.js';
+import * as DK from './desk.js';
 
 export { KIKAKU };
 const L = (who, t) => ({ who, t }); const PICO = 'ピコ';
@@ -55,9 +56,22 @@ export class Game {
   clearChapter(n) {
     const c = this.save.chapters || (this.save.chapters = { unlocked: 1, cleared: [] });
     if (!c.cleared.includes(n)) c.cleared.push(n);
+    this.deskGrow(n);
     const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた`); hook(chapterOf(next), 'unlocked', this); }
     return c;
   }
+  // 配信デスク:章をクリアすると机が広がる。第1章の終わりに「定番マイク」(物語でもらう)
+  deskGrow(n) {
+    const sv = this.save, d0 = sv.desk ? sv.desk.w * sv.desk.h : 0, d = DK.ensureDesk(sv);
+    if (n === 1) this.getDevice('mic');
+    if (d.w * d.h > d0) this.toast(`配信デスクが ${d.w}×${d.h} に広がった`);
+  }
+  getDevice(id) { if (!DK.giveDevice(this.save, id)) return false; this.toast(`機材「${DK.DEVICES[id].name}」を手に入れた`); this.sfx('up'); return true; }
+  // 配信中の機材の効果(0/1)。機材トラブルで止まっているものは効かない
+  // 案件(スポンサー)の数え上げ:できごと ev が起きるたびに呼ぶ。そろったら機材がもらえる
+  sponsorEv(ev, n = 1) { for (const id of DK.sponsorEvent(this.save, ev, this.unlockedCh(), n)) this.getDevice(id); }
+  dv(id) { return DK.devOn(this.live, id) ? 1 : 0; }
+  sy(n) { return DK.synOn(this.live, n) ? 1 : 0; }
   get lv() { return levelFor(this.save.sub); }
   // 常連が加わる入口(regulars と listeners の両方に書く)。物語の場面もここを使う
   joinRegular(id, o) { return LS.joinRegular(this, id, o); }
@@ -69,13 +83,13 @@ export class Game {
   newGame(name = 'ユウ', seed = (Date.now() & 0x7fffffff) || 1) {
     this.save = newSave(name, seed); this.rng = new RNG(seed); this.feed = new Feed(new RNG(seed ^ 0x5bd1e995));
     this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null);
-    LS.ensureListeners(this.save); CR.ensureCrew(this.save); this.initParty(true); this.setMode('OFF'); this.emit('map', this.save.pos.map); hook(this.cur(), 'newGame', this);
+    LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); this.initParty(true); this.setMode('OFF'); this.emit('map', this.save.pos.map); hook(this.cur(), 'newGame', this);
   }
   initParty(full) { for (const p of this.save.party) { const s = statsFor(p, this.lv); if (full || p.hp == null) { p.hp = s.hp; p.mp = s.mp; } } }
   healAll() { for (const p of this.save.party) { const s = statsFor(p, this.lv); p.hp = s.hp; p.mp = s.mp; } }
   loadData(data) {
     this.save = data; this.rng = new RNG(data.rngState || data.seed); this.feed = new Feed(new RNG((data.seed ^ 0x5bd1e995) >>> 0));
-    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null); this.initParty(false); this.syncChapters(); LS.ensureListeners(this.save); CR.ensureCrew(this.save); CR.grantGear(this, true);
+    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null); this.initParty(false); this.syncChapters(); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); CR.grantGear(this, true);
     if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
     else { this.save.state = 'OFF'; this.setMode('OFF'); }
     this.emit('map', this.save.pos.map);
@@ -120,15 +134,17 @@ export class Game {
     if (!L0.warned40 && L0.clock >= P.longWarn) { L0.warned40 = true; this.feed.say({ name: 'ピコ', color: '#fff', text: 'そろそろ締めないと…(40分)', shown: 'そろそろ締めないと…', life: 8 }); }
     const after = Math.floor(L0.clock / 60);
     const endure = L0.type && L0.type.id === 'endure';
-    if (!endure) for (let m = before + 1; m <= after; m++) if (m * 60 >= P.longLoss) L0.lose(P.longLossRate, 'long');
+    const longAt = P.longLoss + (this.dv('chair') ? P.desk.chair.long : 0);        // ゲーミング椅子:長すぎる配信の減りが 50 分 → 65 分から
+    if (!endure) for (let m = before + 1; m <= after; m++) if (m * 60 >= longAt) L0.lose(P.longLossRate, 'long');
+    if (this.dv('notice')) for (let m = before + 1; m <= after; m++) if (m <= P.desk.notice.min) L0.gainU(P.desk.notice.u, 0, { why: 'dev.notice' });   // 告知スタンド:最初の 5 分、1 分ごとに +0.02u
     if (endure) this.tickSleep(L0);
   }
   // 耐久:眠気ゲージ(配信時計 10 分ごと +10。100 で「寝落ち」を 1 回だけ)
   tickSleep(L0) {
     const e = P.types.endure;
     while (L0.clock >= L0.sleepAt) {
-      L0.sleepAt += e.sleepEvery; L0.sleep = Math.min(100, (L0.sleep || 0) + e.sleepAdd);
-      if (L0.sleep >= 100 && !L0.sleepFell) { L0.sleepFell = true; L0.lose(e.sleepLoss, 'sleep'); L0.heat = 0; this.toast('寝落ちしてしまった…同接 −30%。でも、起きた!'); this.sfx('alert'); }
+      L0.sleepAt += e.sleepEvery; { let k = 1; if (this.dv('chair')) { k *= P.desk.chair.sleep; if (this.sy(10)) k *= DK.sm(L0, P.desk.chair.sleepSyn); } L0.sleep = Math.min(100, (L0.sleep || 0) + e.sleepAdd * k); }
+      if (L0.sleep >= 100 && !L0.sleepFell) { L0.sleepFell = true; L0.lose(this.sy(10) ? Math.max(0, e.sleepLoss - (e.sleepLoss - P.desk.chair.fall) * DK.synK(L0)) : e.sleepLoss, 'sleep'); L0.heat = 0; this.toast('寝落ちしてしまった…同接 −30%。でも、起きた!'); this.sfx('alert'); }
     }
   }
   gtag(k, sec = 8) { this.gtags.set(k, this.feed.t + sec); }
@@ -141,11 +157,16 @@ export class Game {
   hOf(key, type) { return (this.save.kikaku[hkeyOf(key, type)] || { H: 1 }).H; }
   estimate(key, type = this.planType) {
     const sv = this.save, H = this.hOf(key, type);
-    const Vmax = calcVmax({ S: sv.sub, ch: KIKAKU[key].ch, H, flaming: sv.flaming, gmul: (hook(chapterOfKikaku(key), 'gmul', this, key) || 1) * typeG(type) });
+    const dp = this.devPlan(key);   // 机に置いた機材:同接の上限・初期同接に効くもの(翻訳字幕機・予約投稿ボット・生活音マイク+防音パネル・予約投稿+告知スタンド)
+    let vm = 1; if (DK.devOn(dp, 'honyaku')) vm *= P.desk.honyaku.vmax; if (DK.synOn(dp, 11) && KIKAKU[key].night) vm *= DK.sm(dp, P.desk.ambient.vmax);
+    let v0m = 1; if (DK.devOn(dp, 'yoyaku')) { v0m *= P.desk.yoyaku.v0; if (DK.synOn(dp, 9)) v0m *= DK.sm(dp, P.desk.yoyaku.syn); }
+    const Vmax = Math.floor(calcVmax({ S: sv.sub, ch: KIKAKU[key].ch, H, flaming: sv.flaming, gmul: (hook(chapterOfKikaku(key), 'gmul', this, key) || 1) * typeG(type) }) * vm);
     const clipD = sv.clips.reduce((a, c) => a + c.D, 0);
-    const V0 = calcV0({ vfloor: this.vfloorNow(), S: sv.sub, H, clipD, thanks: sv.thanks, accident: sv.nextAccident, VmaxNext: Vmax });
+    const V0 = calcV0({ vfloor: this.vfloorNow(), S: sv.sub, H, clipD, thanks: sv.thanks, accident: sv.nextAccident, VmaxNext: Vmax, mul: v0m });
     return { Vmax, V0, H };
   }
+  // 配信前の机の効果を、配信中と同じ形(live.dev)で返す(上限・初期同接の見積り用)
+  devPlan(key) { const sv = this.save; return { dev: DK.effects(sv), fxBase: LS.fxMap(sv), clock: 0, night: !!(KIKAKU[key] && KIKAKU[key].night), godNow: false }; }
   validType(key, type) { const t = type || { id: 'normal' }; return typesFor(this, key).find(x => hkeyOf(key, x) === hkeyOf(key, t)) || { id: 'normal' }; }
   startStream(key, type = this.planType) {
     type = this.validType(key, type); this.planType = { id: 'normal' };
@@ -155,12 +176,13 @@ export class Game {
     this.persist(1);                                   // 配信開始の直前の状態を残す(途中で閉じたときはここから)
     this.live = new Live({ V0: est.V0, Vmax: est.Vmax, vfloor: this.vfloorNow(), key, dungeon: k.dungeon, ch: k.ch, night: !!k.night });
     this.live.dropCoins = 0; this.live.donors = {};
-    const L0 = this.live; L0.hkey = hkey; L0.type = newTypeState(type); L0.fxBase = LS.fxMap(sv);
+    const L0 = this.live; L0.hkey = hkey; L0.type = newTypeState(type); L0.fxBase = LS.fxMap(sv); L0.dev = DK.effects(sv); L0.devStop = null;
     L0.rain = k.ch >= 2 && hashStr(`${sv.seed}:${sv.streams.count}:rain`) % 3 === 0;
     if (type.id === 'shibari') L0.shibariOk = true;
     if (type.id === 'endure') { L0.sleep = 0; L0.sleepAt = P.types.endure.sleepEvery; }
     if (type.id === 'vote') { L0.voteLeft = P.types.vote.polls; L0.voteStep = 15; }
     if (L0.fxBase.kirin) L0.Vmax = Math.floor(L0.Vmax * 1.05);
+    if (L0.dev.honyaku) sv.flags['cond.kirin'] = true;          // 翻訳字幕機を机に置いて配信すると、きりん(海外勢)が来る条件
     this.hrng = new RNG(hashStr(`${sv.seed}:${sv.streams.count}:happen`) || 1);
     this.cleared = new Set(); this.fieldOdai = null; this.gtags = new Map(); this.vHist = []; this.calls = { active: null, done: new Set() }; this.nextSkip = 0; this.nextStun = 0;
     this.feed = new Feed(new RNG(((sv.seed ^ (sv.streams.count * 7919)) >>> 0) || 1));
@@ -209,6 +231,8 @@ export class Game {
       else if (T0.id === 'vote') { typeRes = 'vote'; }
       else if (T0.id === 'shoken') { if (L0.shokenSpoiled) L0.score *= P.types.shoken.spoilMul; if (this.fx('shoken30')) dsMul *= 1.3; typeRes = 'shoken'; }
     }
+    if (T0 && T0.id === 'shibari' && typeRes === 'ok') this.sponsorEv('shibari');
+    if (T0 && T0.id === 'vote') this.sponsorEv('vote');
     const res = settleStream(sv, L0, { closing, result, legend, dsMul, flameMul: this.fx('flame08') ? 1 - 0.2 * this.fx('flame08') : 1 });
     CR.rusuSettle(this, res); CR.countStreams(this);   // お留守番のサブ配信の精算(§3.1)
     const bossWin = result === 'win';
@@ -226,7 +250,7 @@ export class Game {
     this.tel('streamEnd', { key, peak: Math.floor(L0.peak), avg: +L0.avg().toFixed(1), reachedAt: L0.reachedAt, T: +L0.minutes().toFixed(1), dS: res.dS, graph: res.graph.map(v => +v.toFixed(0)), result, flat3min: flatSpan(L0.graph), type: typeLabel(T0), E: +res.E.toFixed(2) });
   }
   // 切り抜き編集を決める(精算の画面から)。plan = { slots:[候補の番号 x3], title }。「おまかせ」は何もしなくてよい
-  editClips(plan) { const res = this.settleRes; if (!res || !res.edit) return false; applyEdit(this.save, res, plan); this.emit('screen', this.screen); return true; }
+  editClips(plan) { const res = this.settleRes; if (!res || !res.edit) return false; applyEdit(this.save, res, plan); this.sponsorEv('edit'); this.emit('screen', this.screen); return true; }
   finishSettle() {
     const sv = this.save, res = this.settleRes; if (!res) return;
     this.settleRes = null; this.setScreen(null); this.live = null; this.feed.reset(); this.cleared = new Set(); this.fieldOdai = null; this.battle = null; CR.grantGear(this);
@@ -241,7 +265,7 @@ export class Game {
   maybeLetter() {
     if (this.dlg || this.screen || this.mode !== 'OFF' || !LS.letterPending(this.save)) return false;
     const l = LS.takeLetter(this); if (!l) return false;
-    this.say(l.lines, () => { this.toast('思い出カードを 1 枚もらった'); this.maybeLetter(); }); return true;
+    this.say(l.lines, () => { this.toast('思い出カードを 1 枚もらった'); if (l.dev) { this.toast(`機材「${DK.DEVICES[l.dev].name}」を手に入れた`); this.sfx('up'); } this.maybeLetter(); }); return true;
   }
   showEnding() { this.clearChapter(this.cur().id); this.setMode('END'); this.setScreen({ type: 'ending' }); this.tel('ch1clear', { sub: this.save.sub, streams: this.save.streams.count }); }
   // 配信中に町(配信の範囲外)へ出ようとしたとき
@@ -297,12 +321,12 @@ export class Game {
   stepLive() {
     const L0 = this.live; L0.steps++; L0.boredom++; this.advClock(1);
     if (L0.turnAway > 0) { L0.lose(P.turnAwayLoss, 'turnaway'); L0.turnAway--; }
-    const bl = P.boredomLimit + (this.fx('bore40') && WATER.includes(this.save.pos.map) ? 10 : 0);
-    if (L0.boredom > bl && !L0.kessoku && (L0.boredom - bl) % P.boredomEvery === 0) L0.lose(P.boredomLoss * (L0.night && this.fx('neochi') ? 0.5 : 1), 'bored');
+    const bl = P.boredomLimit + (this.fx('bore40') && WATER.includes(this.save.pos.map) ? 10 : 0) + (this.dv('alarm') ? P.desk.alarm.bore : 0);   // 寝落ち防止アラーム:30 → 45 歩
+    if (L0.boredom > bl && !L0.kessoku && !this.dv('cam360') && (L0.boredom - bl) % P.boredomEvery === 0) L0.lose(P.boredomLoss * (L0.night && this.fx('neochi') ? 0.5 : 1), 'bored');
     if (L0.boredom >= P.boredomForeshadow) this.gtag('explore.long', 10);
     if (L0.boredom === P.boredomHint) this.picoHint();
     if (L0.steps % 10 === 0) L0.addHeat(L0.sleepy && L0.clock < L0.sleepy.until ? -2 : -1);
-    if (L0.steps % 30 === 0) { if (L0.heat >= 50) L0.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L0.heat < 20 && !L0.kessoku) L0.lose(P.pullHeat, 'pull'); }
+    if (L0.steps % 30 === 0) { if (L0.heat >= (L0.night && this.dv('ambient') ? P.desk.ambient.pull : 50)) L0.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L0.heat < 20 && !L0.kessoku) L0.lose(P.pullHeat, 'pull'); }
     this.stepCalls(L0);
     hook(chapterOfKikaku(L0.key), 'step', this, L0);
     if (L0.steps % P.happen.stepEvery === 0) rollHappen(this, 'steps');
@@ -399,7 +423,7 @@ export class Game {
     L0.comboMax = Math.max(L0.comboMax, L0.combo);
     let mul = 1; const fo = this.fieldOdai;
     if (fo && fo.cond === 'reach' && (fo.spotKind === s.kind) && fo.left > 0) { mul = 1.5; this.clearFieldOdai(); }
-    const vmul = s.kind === 'view' && this.fx('view13') ? 1 + 0.3 * this.fx('view13') : 1;
+    const vmul = (s.kind === 'view' && this.fx('view13') ? 1 + 0.3 * this.fx('view13') : 1) * (this.dv('cam360') ? P.desk.cam360.spot : 1);
     const first = !Object.values(this.save.spots).some(a => a.includes(s.id) && a !== list) && L0.type && L0.type.id === 'shoken';
     L0.gainU((d.v[0] * mul + P.comboV * L0.combo) * vmul, d.v[1] * mul, { why: 'spot.' + s.kind });
     L0.addHeat(d.heat + P.comboHeat * L0.combo); L0.addClip('spot.' + s.kind, d.score + (first ? P.types.shoken.firstScore : 0), { kind: s.kind, name: s.name, V: Math.floor(L0.V) });
@@ -410,6 +434,7 @@ export class Game {
     this.sfx('bonus'); this.toast(`撮れ高「${s.name}」 ${list.length}/${this.spotTotal()}${L0.combo >= 1 ? '  寄り道コンボ ×' + L0.combo : ''}`);
     this.emit('spot', { s, n: list.length, combo: L0.combo });
     LS.checkJoins(this);
+    for (const dd of Object.values(DK.DEVICES)) if (dd.how.k === 'spot' && ((dd.how.spot && dd.how.spot === s.id) || (dd.how.combo && L0.combo >= dd.how.combo && L0.ch >= dd.ch))) this.getDevice(dd.id);   // 寄り道の置き場(隠し部屋・寄り道コンボ)
     rollHappen(this, 'spot', { trip: L0.combo >= 1 || s.kind === 'hidden' || s.kind === 'rare', spotDef: d });
     if (!this.save.flags.E08) { this.save.flags.E08 = true; this.say([L(PICO, '撮れ高スポットです! 寄り道するほど同接が伸びます。60歩以内に次のスポットを取ると「寄り道コンボ」。')]); }
     return true;
@@ -477,11 +502,34 @@ export class Game {
     const rows = ks.map(k => { const ty = this.validType(k.id, this.planType), e = this.estimate(k.id, ty); return { t: k.name, s: `${ty.id !== 'normal' ? '【' + typeLabel(ty) + '】 ' : ''}旬度 ${e.H.toFixed(2)}  同接の上限 ${e.Vmax}  はじまり ${e.V0}`, h: e.H, cb: () => go(k.id) }; });
     const types = this.typeChoices();
     if (types.length > 1) rows.push({ t: `企画の型:${typeLabel(this.planType)}`, s: 'ふつう・縛り・耐久・視聴者参加…(タップで変える)', cb: () => this.openTypePick() });
+    { const d = DK.ensureDesk(sv); if (d.w * d.h > 0) rows.push({ t: `デスク ${d.w}×${d.h}`, s: `使用 ${DK.usedCells(sv)}/${DK.deskCells(sv)} マス  置いた機材 ${d.placed.length}  シナジー ${DK.synergies(sv).length}  (持っている機材 ${DK.ownedIds(sv).length}/26)`, cb: () => this.openDesk() });
+      const sp = DK.sponsorList(sv, this.unlockedCh()); if (sp.length) rows.push({ t: `スポンサーの案件(${sp.filter(x => x.done).length}/${sp.length})`, s: sp.filter(x => !x.done).map(x => `${x.name.replace(/の案件$/, '')} ${x.step}/${x.need}`).join('  ') || 'ぜんぶ達成した', cb: () => this.openSponsors() }); }
     rows.push({ t: `出演(${CR.onIds(sv).map(i => CR.crewName(i, sv)).join('・')})`, s: `控え ${CR.benchIds(sv).length}/${P.crew.maxBench}  お留守番 ${CR.restIds(sv).length}  ${CR.tendencyText(sv)}`, cb: () => this.openCast() });
     if (LS.modSlots(sv) > 0) rows.push({ t: `モデレーター(${LS.validMods(sv).length}/${LS.modSlots(sv)} 枠)`, s: LS.validMods(sv).map(LS.nameOf).join('・') || 'まだだれも任命していない', cb: () => this.openMods() });
     const tr = ensureTrend(sv); rows.push({ t: `今週の流行り:${tr.tags.join('・')}`, s: '切り抜き編集で、この札に合う場面を並べると伸びやすい', ok: false, cb: () => {} });
     rows.push({ t: 'やめる', cb: () => { this.closeScreen(); this.setMode('OFF'); } });
     this.setScreen({ type: 'plan', title: '企画会議', rows, back: () => { this.closeScreen(); this.setMode('OFF'); } });
+  }
+  // ---------- 配信デスク(EXPANSION §4) ----------
+  openDesk() { if (this.live || this.battle) return; DK.ensureDesk(this.save); this.setScreen({ type: 'desk', back: () => this.openPlan() }); }
+  deskCtx() { const t = this.planType || { id: 'normal' }; return { vote: t.id === 'vote', endure: t.id === 'endure', night: false }; }
+  // 机の操作(UI もテストも同じ入口)。変えたら画面を描きなおす。置けないときは理由の文を返す
+  deskPlace(id, x, y, rot = 0) { if (this.live) return { ok: false, why: '配信中は動かせない' }; const why = DK.whyNot(this.save, id, x, y, rot); if (why) return { ok: false, why }; DK.place(this.save, id, x, y, rot); this.emit('screen', this.screen); return { ok: true }; }
+  deskRemove(id) { if (this.live) return false; const ok = DK.remove(this.save, id); this.emit('screen', this.screen); return ok; }
+  deskRotate(id) { if (this.live) return false; const ok = DK.rotatePlaced(this.save, id); this.emit('screen', this.screen); return ok; }
+  deskAuto(ctx = this.deskCtx()) { if (this.live) return []; const r = DK.applyAuto(this.save, ctx); this.emit('screen', this.screen); return r; }
+  deskSave(i) { const ok = DK.savePreset(this.save, i); this.emit('screen', this.screen); return ok; }
+  deskLoad(i) { if (this.live) return false; const ok = DK.loadPreset(this.save, i); this.emit('screen', this.screen); return ok; }
+  openSponsors() {
+    const sv = this.save, rows = DK.sponsorList(sv, this.unlockedCh()).map(x => ({ t: `${x.done ? '◆ ' : ''}${x.name}`, s: `${x.who}「${x.ask}」 ${x.done ? '達成ずみ' : `${x.step}/${x.need}`}  →  ${DK.DEVICES[x.dev].name}`, ok: !x.done }));
+    this.openList('スポンサーの案件', rows.length ? rows : [{ t: '(まだ案件はない)', ok: false }], { back: () => this.openPlan(), sub: '案件の中身は、まだやっていない遊び。そろうと機材がもらえる' });
+  }
+  // 機材屋。shop: 'inn'(宿の雑貨)/ 'kshop'(宿場の雑貨屋)/ 'chip'(チップの機材屋・第3章から)
+  openDeviceShop(shop, back) {
+    const sv = this.save, mul = shopMul(sv), ids = DK.shopList(sv, shop, this.unlockedCh());
+    const rows = ids.map(id => { const d = DK.DEVICES[id], price = DK.priceOf(id, mul), have = DK.owned(sv, id);
+      return { t: d.name, s: have ? 'もっている' : `${price}銭  ${d.text}`, ok: !have && sv.coins >= price, cb: () => { if (sv.coins >= price && !have) { sv.coins -= price; this.getDevice(id); this.sfx('coin'); } this.openDeviceShop(shop, back); } }; });
+    this.openList(`配信機材(所持金 ${sv.coins}銭)`, rows.length ? rows : [{ t: '(いまは並んでいない)', ok: false }], { back: back || (() => this.setScreen(null)) });
   }
   // 企画の型の候補(全企画の和集合。企画に使えない型は「ふつう」になる)
   typeChoices() {
@@ -533,7 +581,7 @@ export class Game {
       if (t.type === 'chest') { if (this.live) this.live.boredom = 0; if (this.fieldOdai && this.fieldOdai.cond === 'nochest') this.failFieldOdai(); return; }
       if (!this.live) { sv.rep = Math.max(-100, sv.rep - 0); return; }
       const L0 = this.live;
-      const p = clipChance(P.ransack.base, { turned: opt.turned, picoWatch: opt.pico, ...this.camState() });
+      const p = Math.min(1, clipChance(P.ransack.base, { turned: opt.turned, picoWatch: opt.pico, ...this.camState() }) * this.ransackMul());
       if (opt.turned) L0.turnAway = P.turnAwaySteps;
       this.gtag('ransack', 12);
       if (this.rng.next() < p) {
@@ -548,11 +596,17 @@ export class Game {
     if (!this.live) return take();
     const opts = [
       { t: 'ふつうにあける', cb: () => take({}) },
-      { t: 'カメラに背を向けてあける(同接 -1%/歩 5歩)', cb: () => take({ turned: true }) },
+      ...(this.dv('cam360') ? [] : [{ t: 'カメラに背を向けてあける(同接 -1%/歩 5歩)', cb: () => take({ turned: true }) }]),
       { t: sv.bond.pico >= 20 ? 'ピコに見張ってもらう' : '(ピコの見張りは 絆 20 から)', cb: () => take(sv.bond.pico >= 20 ? { pico: true } : {}) },
       { t: 'やめる', cb: () => {} },
     ];
     this.ask(t.type === 'chest' ? '宝箱をあける?' : 'タンスを あける?', t.type === 'chest' ? [{ t: 'あける', cb: () => take({}) }, { t: 'やめる', cb: () => {} }] : opts);
+  }
+  // 漁る行動(タンス・壺)の切り抜かれ率への機材の倍率:360度カメラ ×1.3(背を向けても映る)/ 遅延配信モジュール ×0.6(+ボイスチェンジャーで ×0.8)
+  ransackMul() {
+    let m = 1; if (this.dv('cam360')) m *= P.desk.cam360.clip;
+    if (this.dv('delay')) { m *= P.desk.delay.clip; if (this.sy(13)) m *= DK.sm(this.live, P.desk.delay.clipSyn); }
+    return m;
   }
   e06() {
     if (this.save.flags.E06) return []; this.save.flags.E06 = true;
@@ -565,7 +619,7 @@ export class Game {
     const c = 10 + this.rng.int(41); sv.coins += c; this.toast(`壺から ${c}銭`); this.sfx('coin'); this.emit('fx', { fx: 'vase', x: t.x, y: t.y });
     if (!this.live) { sv.rep = Math.max(-100, sv.rep - 1); return; }
     const L0 = this.live; this.gtag('pot', 12);
-    const p = clipChance(P.pot.base, this.camState());
+    const p = Math.min(1, clipChance(P.pot.base, this.camState()) * this.ransackMul());
     if (this.rng.next() < p) {
       this.flameUp(P.pot.B); sv.rep = Math.max(-100, sv.rep + P.pot.R);
       L0.addClip('pot', 40, { bad: true, kind: 'pot', name: '壺割り勇者' });
@@ -642,6 +696,8 @@ export class Game {
     ];
     if (sv.pos.map === 'kinn') rows.splice(1, 0, { t: '企画会議(配信の準備)', cb: () => this.openPlan() });   // 第2章は宿で企画会議(E22)
     if (sv.flame >= 30) rows.push({ t: `謝罪配信をする(炎上度 ${Math.floor(sv.flame)})`, cb: () => this.startApology() });
+    if (DK.shopList(sv, 'inn', this.unlockedCh()).length) rows.push({ t: '雑貨(配信機材)を見る', s: 'リングライト・寝落ち防止アラーム・HP モニター', cb: () => this.openDeviceShop('inn', () => this.innMenu()) });
+    if (DK.shopList(sv, 'chip', this.unlockedCh()).length) rows.push({ t: 'チップの機材屋', cb: () => this.openDeviceShop('chip', () => this.innMenu()) });
     { const tk = CR.innTalkRows(this); if (tk.length) rows.push({ t: '仲間の会話を聞く', s: `${tk.length} 件`, cb: () => this.openList('仲間の会話', tk, { back: () => this.innMenu() }) }); }
     rows.push({ t: 'セーブする', cb: () => { this.persist(1); this.toast('セーブした'); this.closeScreen(); } });
     this.openList(sv.pos.map === 'kinn' ? '宿「たぬき寝入り」' : '宿屋「ひとやすみ」', rows);
@@ -668,6 +724,7 @@ export class Game {
       const price = Math.ceil(e.price * mul), have = this.gearOwned(id) >= 1;
       rows.push({ t: `${SLOT_NAME[e.slot]}:${e.name}`, s: have ? `もっている(${gearText(e)})` : `${price}銭  ${gearText(e)}`, ok: !have && sv.coins >= price, cb: () => { if (this.buyGear(id)) this.openShop(); } });
     }
+    if (sv.pos.map === 'kshop' && DK.shopList(sv, 'kshop', this.unlockedCh()).length) rows.unshift({ t: '雑貨(配信機材)を見る', s: '2窓モニター・防音パネル・読み上げスピーカー・投票ボタン', cb: () => this.openDeviceShop('kshop', () => this.openShop()) });
     this.openList(`行商人(所持金 ${sv.coins}銭${sv.flaming ? ' / 炎上値上げ中' : ''})`, rows);
   }
   // ---------- 休憩(セーフハウス) ----------
@@ -747,7 +804,7 @@ export class Game {
       V: L0.V, heat: L0.heat, kessoku: L0.kessoku, flaming: sv.flaming, boss: !!(b && b.boss), mode: b ? 'battle' : 'field', tags, rows: this.rows || P.rowsPhone,
       slow: !!this.slow, regulars: regs, enemies, spotName: '', odaiOk: !!b && b.odai.length < P.odaiMax, odaiAccepted: b ? b.odaiAccepted : 0,
       makeOdai: b ? () => b.makeOdai({}) : null, paused: !!this.dlg && this.mode !== 'LIVE_BATTLE',
-      mods, modPending, fx: L0.fxBase || {}, noTroll: !!(L0.audit && L0.clock < L0.audit.until) || !!(b && b.noTrollR > 0), fanShare: CR.fanShare(sv, b ? { on: b.allies.map(a => a.id), bench: b.bench.map(a => a.id) } : undefined), reform: LS.reformable(sv), reformV: ((sv.listeners || {}).kuromaru || {}).reform || 0, netaWeak: enemies[0] ? enemies[0].weakText : null,
+      dev: DK.devCtx(L0), mods, modPending, fx: L0.fxBase || {}, noTroll: !!(L0.audit && L0.clock < L0.audit.until) || !!(b && b.noTrollR > 0), fanShare: CR.fanShare(sv, b ? { on: b.allies.map(a => a.id), bench: b.bench.map(a => a.id) } : undefined), reform: LS.reformable(sv), reformV: ((sv.listeners || {}).kuromaru || {}).reform || 0, netaWeak: enemies[0] ? enemies[0].weakText : null,
     };
   }
   tickFeed(dt) {
@@ -774,9 +831,16 @@ export class Game {
     // 探索中
     if (it.kind === 'regular') { const r = LS.tapEffect({ g: this, b: null, it }); if (it.regId === 'haha') { this.healFrac(0.05); this.toast('ははの「読む」:みんなの HP が回復'); } this.feed.remove(id, 'read'); this.affinity(it.regId, P.listen.tapI, 'tap'); return { k: 'regtap', r }; }
     if (it.kind === 'ouen') { this.live.addHeat(3); this.feed.remove(id, 'read'); if (it.tutorial) this.toast('熱量 +3'); return { k: 'read' }; }
+    if (it.kind === 'arashi' && !it.owner && this.dv('voice')) return this.voiceRead(it);
     if (it.kind === 'arashi') { this.feed.remove(id, 'block'); this.live.blocks++; if (this.live.blocks > P.blockFree) { this.save.rep = Math.max(-100, this.save.rep - P.blockCostR); this.flameUp(P.blockCostB); this.toast('器が小さい… 評判 -2 / 炎上度 +3'); this.afterFlame(); return { k: 'block.cost' }; } return { k: 'block' }; }
     if (it.kind === 'odai' && it.odai.field) { const fo = this.acceptFieldOdai(it); return { k: 'odai', field: fo }; }
     return { k: 'none' };
+  }
+  // ボイスチェンジャー:荒らしを「声を変えて読む」。ブロックに数えず、荒らしは祈り銭になって消える
+  voiceRead(it) {
+    const L0 = this.live, c = DK.voiceAmount(L0, it); this.feed.remove(it.id, 'read'); L0.coinsIn += c;
+    L0.donors = L0.donors || {}; L0.donors['声を変えた荒らし'] = (L0.donors['声を変えた荒らし'] || 0) + c;
+    this.toast(`声を変えて読んだ ${c}銭`); this.sfx('coin'); return { k: 'voice', coins: c };
   }
   // 名札つきの荒らし(黒丸)。「ブロック」か「読み返す」(§1.5)。会話の選択肢で選ぶ(どちらも選ばなければ、そのまま流れる)
   tapReform(it) {

@@ -17,9 +17,11 @@ import { happenPick } from './happen.js';
 import { REG_DEF } from './data/regulars.js';
 import { typeLabel } from './types.js';
 import { TITLES, kindName, evalPlan, autoPlan } from './edit.js';
+import * as DK from './desk.js';
 import { P as PP } from './params.js';
 
 const $ = id => document.getElementById(id);
+const SYNERGIES_OF = id => DK.SYNERGIES.filter(s => s.a === id || s.b === id).map(s => DK.DEVICES[s.a === id ? s.b : s.a].name).join('・');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // 通知の種類(文面から見分けて、ラベルと色の線をつける)
@@ -247,20 +249,79 @@ export class UI {
     const rz = el.querySelector('[data-rest]'); if (rz) rz.onclick = e => { if (e.target !== rz || !sel) return; g.placeCrew(sel, 'rest'); this.castSel = null; this.snd.sfx('accept'); this.renderScreen(); };
     $('sBack').onclick = () => { this.castSel = null; s.back(); this.renderAll(); };
   }
+  // 配信デスク:「機材をタップ → マスをタップ」で置く(ドラッグはなくてもよい)。置いた機材をタップで選んで、回す・外す。
+  // 下の 60% に押せる物を集める(片手)。置けないマスは赤い斜線、シナジーの組は路線色の直線で結ぶ
+  renderDesk(s) {
+    const g = this.g, sv = g.save, el = $('screen'), d = DK.ensureDesk(sv); const D = DK.DEVICES;
+    const st = this.deskSt = this.deskSt || { sel: null, rot: 0, slot: 0 };
+    if (st.sel && !DK.owned(sv, st.sel)) st.sel = null;
+    const placed = d.placed, selP = st.sel ? placed.find(p => p.id === st.sel) : null;
+    const rot = selP ? selP.rot : st.rot;
+    const avail = Math.min(el.clientWidth || 400, 520) - 28, cw = Math.max(40, Math.min(72, Math.floor(avail / Math.max(1, d.w)))), occ = DK.occupied(placed);
+    const syn = DK.synergies(sv);
+    const cell = (x, y) => {
+      const id = occ.get(x + ',' + y), p = id ? placed.find(q => q.id === id) : null; let cls = 'dc', inner = '', sty = '';
+      if (p) {
+        const cs = DK.cellsOf(p), has = (dx, dy) => cs.some(c => c[0] === x + dx && c[1] === y + dy), dd = D[id];
+        cls += ' fill' + (has(-1, 0) ? ' jl' : '') + (has(1, 0) ? ' jr' : '') + (has(0, -1) ? ' ju' : '') + (has(0, 1) ? ' jd' : '') + (st.sel === id ? ' sel' : '');
+        sty = `--dc:${dd.color}`; if (cs[0][0] === x && cs[0][1] === y) inner = `<img alt="${esc(dd.name)}" src="${urlOf(dd.icon)}">`;
+      }
+      if (st.sel) { const ok = DK.canPlace(sv, st.sel, x, y, rot); if (!ok) { if (!p) cls += ' ng'; } else if (!p) cls += ' ok'; }
+      return `<button class="${cls}" data-x="${x}" data-y="${y}" style="${sty}" aria-label="${x + 1}列${y + 1}行">${inner}</button>`;
+    };
+    let cells = ''; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) cells += cell(x, y);
+    // シナジーの線(路線色)。隣り合っているマスの中心どうしを結ぶ
+    const lines = syn.map(sy => { const A = DK.cellsOf(sy.pa), B = DK.cellsOf(sy.pb); let pr = null; for (const a of A) for (const b of B) if (!pr && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1) pr = [a, b];
+      const c = q => [(q[0] + 0.5) * cw + (q[0]) * 3, (q[1] + 0.5) * cw + (q[1]) * 3]; const a = c(pr[0]), b = c(pr[1]);
+      return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><rect x="${a[0] - 5}" y="${a[1] - 5}" width="10" height="10"/><rect x="${b[0] - 5}" y="${b[1] - 5}" width="10" height="10"/>`; }).join('');
+    const gw = d.w * cw + (d.w - 1) * 3, gh = d.h * cw + (d.h - 1) * 3;
+    const shapeMini = (id, r) => { const sh = DK.shapeOf(id, r), [w, h] = DK.sizeOfShape(sh); let h2 = ''; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) h2 += `<i${sh.some(c => c[0] === x && c[1] === y) ? ' class="on"' : ''}></i>`; return `<span class="shp" style="grid-template-columns:repeat(${w},8px)">${h2}</span>`; };
+    const inv = DK.ownedIds(sv).map(id => { const dd = D[id], used = placed.some(p => p.id === id); return `<button class="dchip${st.sel === id ? ' on' : ''}${used ? ' used' : ''}" data-d="${id}" style="--dc:${dd.color}"><img alt="" src="${urlOf(dd.icon)}"><span class="nm">${esc(dd.name)}</span>${shapeMini(id, st.sel === id ? rot : 0)}<small>${used ? '置いてある' : dd.shape.length + 'マス'}</small></button>`; }).join('') || '<div class="dim">まだ機材を持っていない(宿の雑貨・案件・寄り道で手に入る)</div>';
+    const synH = syn.map(sy => `<div class="dsy"><span class="ln"></span><b>${esc(D[sy.a].name)} + ${esc(D[sy.b].name)}</b><span>${esc(sy.text)}</span></div>`).join('') || '<div class="dim">シナジーなし(機材どうしを辺で隣り合わせに置くと足される)</div>';
+    const sd = st.sel ? D[st.sel] : null;
+    const info = sd ? `<b style="color:${sd.color}">${esc(sd.name)}</b> <small>${sd.shape.length}マス${selP ? '・置いてある' : '・マスをタップで置く'}</small><br>${esc(sd.text)}${(() => { const m = SYNERGIES_OF(sd.id); return m ? `<br><small>相手:${esc(m)}</small>` : ''; })()}` : '<span class="dim">持ち物の機材をタップ → 机のマスをタップ。置いた機材をタップすると、回す・外すができる。</span>';
+    const pre = d.presets.map((pr, i) => `<button class="dpre${st.slot === i ? ' on' : ''}" data-p="${i}"><span>${esc(DK.PRESET_NAMES[i])}</span><small>${pr ? pr.placed.length + '個' : '空'}</small></button>`).join('');
+    el.innerHTML = `<div class="deskwrap"><h2>デスク <span class="num">${d.w}×${d.h}</span></h2>
+      <div class="dhead"><span>使用 <b class="num">${DK.usedCells(sv)}/${DK.deskCells(sv)}</b> マス</span><span>シナジー <b class="num">${syn.length}</b></span><span>機材 <b class="num">${placed.length}</b></span></div>
+      <div class="dgw" style="width:${gw}px;height:${gh}px"><div class="dgrid" style="grid-template-columns:repeat(${d.w},${cw}px);grid-auto-rows:${cw}px">${cells}</div><svg class="dlines" width="${gw}" height="${gh}" viewBox="0 0 ${gw} ${gh}">${lines}</svg></div>
+      <div class="dsyns">${synH}</div><div class="dinfo">${info}</div>
+      <div class="dinv">${inv}</div><div class="dpres">${pre}</div>
+      <div class="dbtns"><button class="sbtn${sd ? '' : ' dis'}" id="dRot">回す</button><button class="sbtn${selP ? '' : ' dis'}" id="dDel">外す</button><button class="sbtn" id="dAuto">おまかせ</button></div>
+      <div class="dbtns"><button class="sbtn${d.presets[st.slot] ? '' : ' dis'}" id="dLoad">呼ぶ</button><button class="sbtn" id="dSave">保存</button><button class="sbtn" id="dOk">決定</button></div></div>`;
+    const toast = t => { this.toast(t); this.snd.sfx('cancel'); };
+    el.querySelectorAll('.dchip').forEach(b => b.onclick = () => { const id = b.dataset.d; this.snd.sfx('accept'); st.sel = st.sel === id ? null : id; if (st.sel) { const p = placed.find(q => q.id === id); st.rot = p ? p.rot : 0; } this.renderScreen(); });
+    el.querySelectorAll('.dc').forEach(b => b.onclick = () => {
+      const x = +b.dataset.x, y = +b.dataset.y, oid = occ.get(x + ',' + y);
+      if (st.sel) {
+        const r = g.deskPlace(st.sel, x, y, rot);
+        if (r.ok) { this.snd.sfx('accept'); return; }
+        if (oid && oid !== st.sel) { st.sel = oid; st.rot = placed.find(q => q.id === oid).rot; this.snd.sfx('accept'); this.renderScreen(); return; }
+        toast(r.why); return;
+      }
+      if (oid) { st.sel = oid; st.rot = placed.find(q => q.id === oid).rot; this.snd.sfx('accept'); this.renderScreen(); }
+    });
+    $('dRot').onclick = () => { if (!st.sel) return toast('機材を選んでください'); if (selP) { if (!g.deskRotate(st.sel)) toast('回せる場所がない'); else this.snd.sfx('accept'); } else { st.rot = (st.rot + 1) % 4; this.snd.sfx('accept'); this.renderScreen(); } };
+    $('dDel').onclick = () => { if (!selP) return toast('置いてある機材を選んでください'); g.deskRemove(st.sel); this.snd.sfx('accept'); };
+    $('dAuto').onclick = () => { st.sel = null; g.deskAuto(); this.snd.sfx('accept'); this.toast('おまかせで置いた'); };
+    el.querySelectorAll('.dpre').forEach(b => b.onclick = () => { st.slot = +b.dataset.p; this.snd.sfx('accept'); this.renderScreen(); });
+    $('dLoad').onclick = () => { if (!d.presets[st.slot]) return toast('この枠は空です'); st.sel = null; g.deskLoad(st.slot); this.snd.sfx('accept'); this.toast(`「${DK.PRESET_NAMES[st.slot]}」を呼んだ`); };
+    $('dSave').onclick = () => { g.deskSave(st.slot); this.snd.sfx('accept'); this.toast(`「${DK.PRESET_NAMES[st.slot]}」に保存した`); };
+    $('dOk').onclick = () => { this.deskSt = null; this.snd.sfx('accept'); s.back(); this.renderAll(); };
+  }
   renderEdit(s) {
     const g = this.g, el = $('screen'), r = g.settleRes, ed = r && r.edit; if (!ed) { g.closeScreen(); return; }
     const st = this.editSt = this.editSt || { slots: [...(ed.plan ? ed.plan.slots : [])], title: ed.plan ? ed.plan.title : 'shoujiki', pick: 0 };
     clearTimeout(this.editT); this.editT = setTimeout(() => { if (g.screen && g.screen.type === 'edit') { this.editSt = null; g.screen.back(); this.renderAll(); } }, 30000);   // 30 秒で、おまかせの結果のまま閉じる
-    const plan = { slots: st.slots.filter(i => i != null), title: st.title }; const ev = evalPlan(ed.good, plan, ed.trend);
+    const plan = { slots: st.slots.filter(i => i != null), title: st.title }; const ev = evalPlan(ed.good, plan, ed.trend, ed.rec);
     const cc = ed.good.map((c, i) => { const used = st.slots.includes(i); const tg = ed.trend.tags.some(t => (c.tags || []).includes(t)); return `<button class="sbtn cc${used ? ' used' : ''}${tg ? ' tg' : ''}" data-c="${i}"><em>${esc(kindName(c))}</em><b>${Math.round(c.score)}</b></button>`; }).join('');
-    const sl = Array.from({ length: PP.edit.slots }, (_, i) => { const ci = st.slots[i]; const c = ci != null ? ed.good[ci] : null; return `<button class="sbtn${st.pick === i ? ' on' : ''}" data-s="${i}">${i === 0 ? 'サムネ ' : ''}${c ? `${esc(kindName(c))}<b>${Math.round(c.score)}</b>` : '(空き)'}</button>`; }).join('');
+    const sl = Array.from({ length: ed.nslots || PP.edit.slots }, (_, i) => { const ci = st.slots[i]; const c = ci != null ? ed.good[ci] : null; return `<button class="sbtn${st.pick === i ? ' on' : ''}" data-s="${i}">${i === 0 ? 'サムネ ' : ''}${c ? `${esc(kindName(c))}<b>${Math.round(c.score)}</b>` : '(空き)'}</button>`; }).join('');
     const ti = Object.entries(TITLES).map(([id, t]) => `<button class="sbtn${st.title === id ? ' on' : ''}" data-t="${id}">${esc(t.name)}<small>${esc(t.ex)}</small></button>`).join('');
     const bad = ed.bad.map(c => `<span class="dim">必ず入る:${esc(kindName(c))}</span>`).join('');
     el.innerHTML = `<h2>切り抜き編集</h2><div><span class="trend">今週の流行り ${esc(ed.trend.tags.join('・'))}</span></div><div class="dim">候補を選んで 3 つの枠へ。1 つ目がサムネ。</div><div class="cgrid">${cc}</div><div class="tslot">${sl}</div><div class="dim">タイトル</div><div class="etitle">${ti}</div>${bad}<div class="eres"><small>評価 E(0.85〜1.40)</small><b>×${ev.E.toFixed(2)}</b></div><div class="dock"><button class="sbtn" id="eAuto" style="justify-content:center">おまかせ</button><button class="sbtn" id="eOk" style="justify-content:center">この内容で決める</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button></div>`;
     el.querySelectorAll('.cgrid [data-c]').forEach(b => b.onclick = () => { const i = +b.dataset.c; this.snd.sfx('accept'); const at = st.slots.indexOf(i); if (at >= 0) st.slots[at] = null; st.slots[st.pick] = i; this.renderScreen(); });
     el.querySelectorAll('.tslot [data-s]').forEach(b => b.onclick = () => { st.pick = +b.dataset.s; this.snd.sfx('accept'); this.renderScreen(); });
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { st.title = b.dataset.t; this.snd.sfx('accept'); this.renderScreen(); });
-    $('eAuto').onclick = () => { const a = autoPlan(ed.good); st.slots = [...a.slots]; st.title = a.title; this.snd.sfx('accept'); this.renderScreen(); };
+    $('eAuto').onclick = () => { const a = autoPlan(ed.good, ed.nslots || PP.edit.slots); st.slots = [...a.slots]; st.title = a.title; this.snd.sfx('accept'); this.renderScreen(); };
     $('eOk').onclick = () => { clearTimeout(this.editT); this.snd.sfx('accept'); g.editClips({ slots: plan.slots, title: plan.title }); this.editSt = null; s.back(); this.renderAll(); };
     $('sBack').onclick = () => { clearTimeout(this.editT); this.editSt = null; s.back(); this.renderAll(); };
   }
@@ -447,6 +508,7 @@ export class UI {
     for (const e of b.enemies) {
       if (e.__cx == null) continue; let el = this.ebm.get(e.key);
       if (!el) { el = document.createElement('div'); el.className = 'eb'; el.innerHTML = '<span class="en"></span><span class="eh"><i></i></span>'; el.firstChild.textContent = e.name; box.appendChild(el); this.ebm.set(e.key, el); }
+      { const nm = el.firstChild, want = g.dv('hpmon') ? `${e.name} ${Math.max(0, this.vw(e).hp)}/${e.maxHp}` : e.name; if (nm.textContent !== want) nm.textContent = want; }   // HP モニター:敵の HP を数字で常に表示
       el.style.left = Math.round(e.__cx * s) + 'px'; el.style.top = Math.round((e.__base + 3) * s) + 'px'; const ev = this.vw(e); el.style.display = ev.alive ? '' : 'none';
       const r = Math.max(0, ev.hp / e.maxHp), hi = el.querySelector('i'); hi.style.width = Math.max(r > 0 ? 3 : 0, r * 100) + '%'; hi.style.background = r > 0.5 ? '#adbc3a' : r > 0.25 ? '#f1c471' : '#e0394c';
       const st = e.asleep ? 'ねむり中' : (b.boss && b.absorbed > 0 && e === b.enemies[0]) ? `とりこみ中 ${Math.floor(b.absorbed)}` : e.split ? 'ぶんれつ中' : e.shy ? 'てれている' : e.stolen ? 'めいばめんを くわえている' : e.omen ? '星詠み:' + e.omen : (e.id === 'samune' && !e.toreko) ? '見た目ほど大きくない?' : '';
@@ -747,6 +809,7 @@ export class UI {
     else if (s.type === 'mods') this.renderMods(s);
     else if (s.type === 'cast') this.renderCast(s);
     else if (s.type === 'edit') this.renderEdit(s);
+    else if (s.type === 'desk') this.renderDesk(s);
     else if (s.type === 'totsu') this.renderTotsu(s);
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
   }

@@ -3,6 +3,7 @@
 import { P } from './params.js';
 import { REG_DEF, REG_IDS } from './data/regulars.js';
 import { hashStr } from './rng.js';
+import { DEVICES } from './data/devices.js';
 
 export const STAGE_NAME = ['まだ知らない', '顔見知り', '常連', '古参', '身内'];
 export const stageOf = I => (I >= 100 ? 4 : I >= 60 ? 3 : I >= 25 ? 2 : 1);   // 1 顔見知り / 2 常連 / 3 古参 / 4 身内
@@ -121,6 +122,10 @@ export function modFire(g, fxName, text) {
 export function tapEffect({ g, b, it }) {
   const d = REG_DEF[it.regId]; if (!d) return { k: 'none' };
   const L0 = g.live, t = d.tap || { k: 'info' }; let text = null;
+  if (it.regId === 'giata') {     // ぎあ太:机の機材の効果を 1 つ表示
+    const on = Object.keys(L0.dev || {}).filter(k => !/^s\d+$/.test(k) && DEVICES[k]); const dd = on.length ? DEVICES[on[(L0.clock | 0) % on.length]] : null;
+    const tx = dd ? `${dd.name}:${dd.text}` : '机に機材が置かれていない'; if (g.toast) g.toast(`ぎあ太「${tx}」`); return { k: 'regtap', text: tx };
+  }
   switch (t.k) {
     case 'heat': L0.addHeat(t.n); text = `${d.name}:熱量 +${t.n}`; break;
     case 'calm': L0.addHeat(1); break;
@@ -163,7 +168,9 @@ export function takeLetter(g) {
   if (!sv.memories.includes(m)) sv.memories.push(m);
   const lines = [{ who: '手紙', t: `${d.name}から 手紙が届いた。` }, { who: d.name, t: d.letter }];
   if (id !== 'nanashi') lines.push({ who: d.name, t: '(追伸:あの人、いつも一番に来てるよね)' });
-  return { id, lines };
+  let dev = null;
+  if (d.dev) { dev = d.dev; if (!(sv.devices || {})[dev]) { (sv.devices || (sv.devices = {}))[dev] = true; lines.push({ who: d.name, t: `(同封:配信の机で使う「${DEVICES[dev].name}」)` }); } else dev = null; }   // 手紙に機材が同封されている
+  return { id, lines, dev };
 }
 export const letterPending = sv => REG_IDS.some(i => ((sv.listeners || {})[i] || {}).letter === 1);
 

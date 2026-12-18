@@ -1,5 +1,5 @@
 // 同接勇者 縦切り:数値と表をすべてここに置く。式は docs/dousetsu/SYSTEM_SPEC.md の § 番号に対応。
-export const SAVE_V = 5;   // v4 → v5: コラボ配信者(crew:留守番の記録・加入の記録・ペア会話)を足した / v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニングの記録(EXPANSION §6) / v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
+export const SAVE_V = 6;   // v5 → v6: 配信デスク(机の大きさ・置いた機材・保存 3 つ・機材の入手・案件の進み)/ v4 → v5: コラボ配信者(crew:留守番の記録・加入の記録・ペア会話)を足した / v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニングの記録(EXPANSION §6) / v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
 export const KEY_PREFIX = 'dousetsu:';
 import { CREW_STATS, CREW_SKILLS, CREW } from './data/crew.js';
 
@@ -124,6 +124,21 @@ export const P = {
     charm: { p: 0.9, rounds: 2, pBoss: 0.4, roundsBoss: 1, hitOther: 0.3 },
     ban: { gearStep: 0 },
     omen: {},
+  },
+  // 拡張・段 3:配信デスク(EXPANSION §4・§5)。机は育つ(第1章クリア 3×2 → 第2章 4×2 → 第3章 4×3)。数字はここだけ(balancer が動かしてよい)
+  desk: {
+    size: [[1, 3, 2], [2, 4, 2], [3, 4, 3]],          // [その章をクリアすると, 幅, 高さ]
+    presets: 3, autoNodes: 30000,
+    mic: { per: 0.025, perBase: 0.02, capSyn: 0.05 },
+    ring: { ei: 6 }, win2: { cand: 1, life: 2 }, voice: { min: 10, max: 30 },
+    facecam: { heat: 1.5, hit: 0.3, flame: 3, flameSyn: 1, heatLoss: -10 },
+    recsrv: { cands: 2, slots: 1, E: 0.05, compose: 20 },
+    soundproof: { arashi: 0.6, zatsu: 0.6 }, sampler: { heat: 5 }, yoyaku: { v0: 1.08, syn: 1.05 },
+    speaker: { life: 3, read: 3 }, tray: { p: 1.2, gold: 1.2 }, alarm: { bore: 15 }, ambient: { guard: 2, pull: 40, vmax: 1.1 },
+    notice: { min: 5, u: 0.02 }, vote: { w: 2, win: 1.3, sec: 8, heat: 5 }, notifoff: { bad: 0.5, good: 0.7 },
+    cam360: { clip: 1.3, spot: 1.3 }, green: { D: 1.10 }, honyaku: { vmax: 1.1, foreign: 0.2, rw: 1.2, rwSyn: 1.4 },
+    delay: { clip: 0.6, life: 1, clipSyn: 0.8 }, crt: { dm: 1.3 }, chair: { long: 15 * 60, sleep: 0.8, sleepSyn: 0.8, fall: 0.15 },
+    regSyn: 1.5, syn20: 0.2, stopSec: 120, drone: { r: 9 }, shopSell: 1,
   },
 };
 

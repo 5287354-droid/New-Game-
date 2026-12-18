@@ -1,6 +1,7 @@
 // 配信状態(§1,§2):同接・熱量・配信時計・グラフ・名場面。DOM を知らない。
 import { P } from './params.js';
 import { fxK } from './listeners.js';
+import { devOn } from './desk.js';
 
 export const mvOf = V => 1 + P.mvK * Math.log10(V + 1);
 
@@ -15,7 +16,7 @@ export class Live {
     this.fleeCount = 0; this.blocks = 0; this.combo = 0; this.comboMax = 0; this.lastSpotStep = -9999; this.afterSpotUntil = -1;
     this.spots = []; this.log = []; this.flameClip = 0; this.killsBySpecies = {}; this.reachedAt = null; this.breakMs = 0;
     this.stolen = null; this.full = false; this.longWarned = false; this.turnAway = 0;
-    this.fxBase = {}; this.heatMax = 0; this.type = null; this.kills = 0; this.nextClipMul = 1; this.affGain = {}; this.kessokuSeen = {};
+    this.fxBase = {}; this.dev = null; this.devStop = null; this.godNow = false; this.heatMax = 0; this.type = null; this.kills = 0; this.nextClipMul = 1; this.affGain = {}; this.kessokuSeen = {};
     this.updateKessoku();
   }
   u() { return Math.max(this.V, 0.1 * this.Vmax, 5); }
@@ -46,6 +47,7 @@ export class Live {
   gainRaw(amt, why = '') { const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
   lose(frac, why = '') { const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
   addHeat(d) {
+    if (d > 0 && this.dev && devOn(this, 'facecam')) d *= P.desk.facecam.heat;   // 顔出しカメラ:熱量の上がり ×1.5
     const h0 = this.heat; this.heat = Math.max(0, Math.min(100, this.heat + d)); if (this.heat > this.heatMax) this.heatMax = this.heat;
     if (d > 0 && fxK(this, 'heat3x')) { const got = this.tierGot || (this.tierGot = {}); for (const t of [30, 60, 90]) if (h0 < t && this.heat >= t && !got[t]) { got[t] = 1; this.heat = Math.min(100, this.heat + 3); } }   // けんばん(モデ):段をこえるたび熱量 +3
   }
@@ -81,9 +83,10 @@ export function calcVmax({ S, ch = 1, H = 1, flaming = false, hot = false, gmul 
   return Math.max(cap, Math.floor(S * F));
 }
 // 次回の初期同接 V0(§5.5)
-export function calcV0({ vfloor, S, H, clipD = 0, thanks = false, accident = false, VmaxNext }) {
+export function calcV0({ vfloor, S, H, clipD = 0, thanks = false, accident = false, VmaxNext, mul = 1 }) {
   let v = vfloor + Math.floor(S * 0.08 * H) + Math.floor(clipD * P.settle.v0K);
   if (thanks) v = Math.floor(v * 1.05) + (v < 20 ? 1 : 0);
+  if (mul !== 1) v = Math.floor(v * mul) + (v < 20 ? 1 : 0);        // 予約投稿ボット(机の機材)。小さい数でも 1 は増える
   if (accident) v = Math.max(vfloor, Math.floor(v * 0.5));
   return Math.max(vfloor, Math.min(v, Math.floor(0.5 * VmaxNext)));
 }

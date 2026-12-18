@@ -3,6 +3,7 @@ import { BASE, SHEETS } from './data/atlas.js';
 import { ENEMY_ART, enemyArt, setSwapIndex, isSwapPath, charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
 import { ENEMIES } from './params.js';
+import { DEVICES } from './data/devices.js';
 const cache = new Map();
 export const urlOf = path => isSwapPath(path) ? path : BASE + path;
 export function img(path) {
@@ -25,5 +26,6 @@ export function allPaths() {
   const fx = ['FX/Attack/Cut/SpriteSheet.png', 'FX/Elemental/Flam/SpriteSheet.png', 'FX/Magic/Spark/SpriteSheet.png'];
   const emotes = [21, 22, 23].map(n => `Ui/Emote/emote${n}.png`);
   const ui = ['Ui/Arrow.png', 'Ui/Font/font24x30.png', 'Ui/Dialog/DialogBox.png', 'Ui/Dialog/FacesetBox.png'];
-  return [...new Set([...Object.values(SHEETS), ...chars, ...faces, ...crew, ...ea, ...fx, ...emotes, ...ui])];
+  const dev = Object.values(DEVICES).map(d => d.icon);   // 配信デスクの機材のアイコン(Ninja Adventure の既存の絵)
+  return [...new Set([...Object.values(SHEETS), ...chars, ...faces, ...crew, ...ea, ...fx, ...emotes, ...ui, ...dev])];
 }

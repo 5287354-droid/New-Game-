@@ -1,6 +1,7 @@
 // 配信後の精算(§5)。式だけ。状態の更新は core.js が呼ぶ。
 import { P } from './params.js';
-import { candidates, autoPlan, evalPlan, ensureTrend, tickTrend } from './edit.js';
+import { candidates, autoPlan, evalPlan, ensureTrend, tickTrend, slotsFor } from './edit.js';
+import { devHas } from './desk.js';
 
 export function archiveViews({ Vavg, Vpeak, Tmin, score }) {
   return Math.round(Vavg * P.settle.avgK * Math.pow(Math.max(Tmin, 0.1) / 10, P.settle.tPow) + Vpeak * P.settle.peakK + score * P.settle.scoreK);
@@ -23,13 +24,13 @@ export function pickClips(clips) {
 export function buildClips(save, edit, plan, E) {
   const chosen = plan.slots.map(i => edit.good[i]).filter(Boolean), picked = [...chosen, ...edit.bad];
   return picked.map((cl, i) => {
-    const D = clipSpread(cl.score, { mira: edit.mira, R: edit.R, comboMax: edit.comboMax }) * (cl.bad ? 1 : E);
+    const D = clipSpread(cl.score, { mira: edit.mira, R: edit.R, comboMax: edit.comboMax }) * (cl.bad ? 1 : E) * (edit.green ? P.desk.green.D : 1);   // グリーンバック:切り抜きの拡散 ×1.10
     return { id: 's' + save.streams.count + 'c' + i, stream: save.streams.count + 1, kind: cl.kind, score: cl.score, D, left: 2, bad: !!cl.bad, seed: (save.seed + i * 977) >>> 0, frame: cl.frame || {}, title: cl.bad ? null : plan.title, E: cl.bad ? 1 : +E.toFixed(3) };
   });
 }
 // 精算のあとに編集を決める:今回の切り抜きだけ作りなおす(拡散は次の配信から効くので、登録者の数字は動かさない)
 export function applyEdit(save, res, plan) {
-  const ed = res.edit, ev = evalPlan(ed.good, plan, ed.trend);
+  const ed = res.edit, ev = evalPlan(ed.good, plan, ed.trend, ed.rec);
   const mine = c => c.stream === save.streams.count && /^s\d+c\d+$/.test(c.id);
   save.clips = save.clips.filter(c => !mine(c));
   const base = save.streams.count - 1;      // buildClips は count+1 を stream に使う(精算前の値)
@@ -63,8 +64,8 @@ export function settleStream(save, live, opts = {}) {
   if (legend) { legendGain = Math.round(Math.min(dS * 1.5, legend.legendBase * 0.3)); dS = Math.min(dS, legendGain); }   // 仕様:負けて入る登録者は、勝ったときの上限まで(max だとわざと負けたほうが得になっていた)
   // 切り抜き編集(§2.3):いったん「おまかせ」(上位 3 つ・タイトルは正直)で作る。精算の画面で編集すると applyEdit が作りなおす
   const minarai = !!(save.regulars && save.regulars.minarai && save.regulars.minarai.on && (save.mods || []).includes('minarai'));
-  const cand = candidates(live, minarai ? 1 : 0), trend = ensureTrend(save), plan = autoPlan(cand.good), ev = evalPlan(cand.good, plan, trend);
-  const edit = { good: cand.good, bad: cand.bad, plan, E: ev.E, parts: ev.parts, trend: { tags: [...trend.tags] }, mira, R: save.rep, comboMax: live.comboMax, extra: minarai ? 1 : 0 };
+  const cand = candidates(live, minarai ? 1 : 0), trend = ensureTrend(save), nslots = slotsFor(live), plan = autoPlan(cand.good, nslots), rec = devHas(live, 'recsrv'), ev = evalPlan(cand.good, plan, trend, rec);
+  const edit = { good: cand.good, bad: cand.bad, plan, E: ev.E, parts: ev.parts, trend: { tags: [...trend.tags] }, mira, R: save.rep, comboMax: live.comboMax, extra: minarai ? 1 : 0, nslots, rec, green: devHas(live, 'green') };
   const newClips = buildClips(save, edit, plan, ev.E);
   const S0 = save.sub; save.sub += dS;
   const coinsTake = takeHome(live.coinsIn, live.coinsSpent, live.dropCoins || 0);

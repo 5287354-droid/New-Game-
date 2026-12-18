@@ -53,6 +53,38 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await ev(() => { const g = window.__g; for (let j = 0; j < 30 && g.dlg; j++) g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg(); });
     const s = await state(); ok(!s.screen && !s.dlg, `${name}の画面から抜けられる ${JSON.stringify(s)}`);
   }
+  // 3.5) 配信デスク(Pixel 7 の本物のタップ):機材をタップ → マスをタップで置く / 回す / 外す / 保存 / 呼ぶ / おまかせ / 決定
+  await ev(() => { const g = window.__g; if (g.screen) g.closeScreen(); g.save.chapters = { unlocked: 3, cleared: [1, 2] }; g.save.flags.E02 = true; g.save.devices = { mic: true, ring: true, alarm: true, hpmon: true, soundproof: true }; g.save.desk = { w: 4, h: 2, placed: [], presets: [null, null, null] }; g.openPlan(); });
+  const deskRow = await ev(() => { const g = window.__g, i = g.screen.rows.findIndex(r => /^デスク/.test(r.t)); const bs = document.querySelectorAll('#screen [data-i]'); return { i, n: bs.length }; });
+  ok(deskRow.i >= 0, '企画会議に「デスク」の行がある');
+  await page.tap(`#screen [data-i="${deskRow.i}"]`); await wait(250);
+  ok(await ev(() => window.__g.screen && window.__g.screen.type === 'desk'), '机の画面が開く');
+  const dy = sel => ev(s2 => { const r = document.querySelector(s2).getBoundingClientRect(); return (r.y + r.height / 2) / window.innerHeight; }, sel);
+  for (const sel of ['#dRot', '#dDel', '#dAuto', '#dLoad', '#dSave', '#dOk']) ok(await dy(sel) > 0.55, `机の ${sel} は画面の下側にある`);
+  const cellBox = await ev(() => { const r = document.querySelector('.dc').getBoundingClientRect(); return [r.width, r.height]; }); ok(cellBox[0] >= 40 && cellBox[1] >= 40, `マスは 40px 以上: ${cellBox}`);
+  const dsv = () => ev(() => JSON.parse(JSON.stringify(window.__g.save.desk.placed)));
+  await page.tap('.dchip[data-d="mic"]'); await wait(100); await page.tap('.dc[data-x="0"][data-y="0"]'); await wait(150);
+  let pl = await dsv(); ok(pl.length === 1 && pl[0].id === 'mic' && pl[0].x === 0 && pl[0].y === 0, '機材 → マスのタップで置ける ' + JSON.stringify(pl));
+  await page.tap('.dchip[data-d="soundproof"]'); await wait(100); await page.tap('.dc[data-x="0"][data-y="0"]'); await wait(150);
+  pl = await dsv(); ok(pl.length === 1, '置けないマス(重なり)には置かれない');
+  ok(await ev(() => window.__ui.deskSt.sel === 'mic'), '重なる所をタップすると、そこの機材を選びなおす');
+  await page.tap('.dchip[data-d="soundproof"]'); await wait(100); await page.tap('.dc[data-x="0"][data-y="1"]'); await wait(150); pl = await dsv(); ok(pl.length === 2, '防音パネルを置いた');
+  ok(await ev(() => window.__g.save.desk.placed.find(p => p.id === 'soundproof') && document.querySelectorAll('.dsy').length >= 1 && /定番マイク/.test(document.querySelector('.dsyns').textContent)), '隣り合わせでシナジーが表示される');
+  await page.tap('#dRot'); await wait(150); const rot0 = (await dsv()).find(p => p.id === 'soundproof').rot; ok(rot0 !== undefined, '回す(置いた機材)');
+  await page.tap('.dchip[data-d="ring"]'); await wait(100); await page.tap('#dRot'); await wait(100); await page.tap('#dRot'); await wait(100);
+  await page.tap('.dc[data-x="3"][data-y="0"]'); await wait(150); pl = await dsv(); ok(pl.some(p => p.id === 'ring'), 'リングライトを置いた');
+  ok(await ev(() => !document.querySelector('#dDel').classList.contains('dis')), '置いた機材を選ぶと「外す」が効く');
+  await page.tap('#dDel'); await wait(150); pl = await dsv(); ok(!pl.some(p => p.id === 'ring'), '外す');
+  await page.tap('.dpre[data-p="1"]'); await wait(100); await page.tap('#dSave'); await wait(150);
+  ok(await ev(() => !!window.__g.save.desk.presets[1] && window.__g.save.desk.presets[1].placed.length === 2), '保存(枠 2)');
+  await page.tap('.dchip[data-d="soundproof"]'); await wait(100); await page.tap('#dDel'); await wait(150); ok((await dsv()).length === 1, '外した');
+  await page.tap('.dpre[data-p="1"]'); await wait(100); await page.tap('#dLoad'); await wait(150); ok((await dsv()).length === 2, '呼ぶ(保存した並びに戻る)');
+  await page.tap('#dAuto'); await wait(250); pl = await dsv(); ok(pl.length >= 3, 'おまかせで機材が置かれる ' + pl.length);
+  ok(await ev(() => { const d = window.__g.save.desk, seen = new Set(); for (const p of d.placed) for (const c of window.__ui.constructor ? [] : []) void c; return d.placed.every(p => p.x >= 0 && p.y >= 0 && p.x < d.w && p.y < d.h); }), 'おまかせの結果は机の内側');
+  await page.tap('#dOk'); await wait(250); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'plan'), '決定で企画会議に戻る');
+  await page.tap(`#screen [data-i="${deskRow.i}"]`); await wait(250); await page.tap('#dOk'); await wait(250); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'plan'), '開きなおしても、決定で戻れる');
+  await ev(() => { const g = window.__g; g.closeScreen(); g.setMode('OFF'); g.save.desk = { w: 0, h: 0, placed: [], presets: [null, null, null] }; });
+  await ev(() => { const g = window.__g; g.setMode && g.setMode('OFF'); window.__ui.renderAll(); });
   // 4) 戦闘の「道具」: 配信を始めて、ゲートのスライムと戦う(shots.cjs と同じ手順)
   await ev(async () => { const b = window.__bot, g = window.__g; g.__tick = () => {}; g.save.items = { yakusou: 2, kitsuke: 1 }; if (g.screen) g.closeScreen(); const onBusy = () => { g.autoDialog(); return !g.busy(); };
     b.goAdjacent(g, 'office', 5, 3, onBusy); g.save.pos.dir = 'up'; g.interact(); g.autoDialog();

@@ -72,6 +72,10 @@ export class Feed {
   spawn(ctx) {
     let W = this.weights(ctx); const joined = ctx.regulars || [];
     { const km = fanKindMul(this.fanMix); W = { ...W }; for (const k of Object.keys(km)) if (W[k] !== undefined) W[k] *= km[k]; }   // ファン流入(§3.3)
+    if (ctx.dev) {   // 机の機材(desk.js):防音パネル=荒らし・雑談 ×0.6 / 2窓モニター+読み上げスピーカー=常連の重み ×1.5
+      W = { ...W }; if (ctx.dev.soundproof) { W.arashi *= P.desk.soundproof.arashi; W.zatsu *= P.desk.soundproof.zatsu; }
+      if (ctx.dev.s5) W.regular *= 1 + (P.desk.regSyn - 1) * (ctx.dev.k || 1);
+    }
     if (ctx.modPending && ctx.modPending.length) W = { ...W, regular: W.regular * 3 };   // モデは配信に必ず来る(まだ来ていないモデがいるあいだは、常連の出る率を上げる)
     const kinds = Object.keys(W).filter(k => {
       if (k === 'odai') return false;                       // お題は別の保証ロジック
@@ -116,7 +120,7 @@ export class Feed {
     const pick = (pri.length && this.rng.next() < 0.7 ? pri : lines);
     const [, text] = this.rng.pick(pick);
     const R = REGULARS[id];
-    const it = { id: this.nextId++, kind: 'regular', regId: id, name: R.name, color: R.color, text, shown: text, born: this.t, life: P.life.odai + (ctx.fx && ctx.fx.life9 ? 2 : 0), hold: true, mod: mods.includes(id), act: id === 'migihidari' ? (this.rng.next() < 0.5 ? 'attack' : 'guard') : null };
+    const it = { id: this.nextId++, kind: 'regular', regId: id, name: R.name, color: R.color, text, shown: text, born: this.t, life: P.life.odai + (ctx.fx && ctx.fx.life9 ? 2 : 0) + (ctx.dev && ctx.dev.speaker ? P.desk.speaker.life : 0), hold: true, mod: mods.includes(id), act: id === 'migihidari' ? (this.rng.next() < 0.5 ? 'attack' : 'guard') : null };
     if (id === 'nanashi' && ctx.mode === 'battle' && (ctx.kessoku || this.rng.next() < 0.3)) { it.hint = true; }
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
     return it;
@@ -127,7 +131,12 @@ export class Feed {
     let name, color = null;
     if (regular) { const id = this.rng.pick(ctx.regulars); name = REGULARS[id].name; color = REGULARS[id].color; od.regular = true; od.regId = id; }
     else name = this.viewer('genki', ctx).name;
-    const it = { id: this.nextId++, kind: 'odai', name, color, text: od.text, shown: od.text, born: this.t, life: P.life.odai, hold: true, odai: od, regular };
+    const dv = ctx.dev || {};
+    if (dv.honyaku && !od.foreign && !od.field && this.rng.next() < P.desk.honyaku.foreign) {   // 翻訳字幕機:お題の 2 割が外国語の札(読みにくいかわりに報酬が増える)
+      od.foreign = true; const k = dv.s14 ? 1 + (P.desk.honyaku.rwSyn - 1) * (dv.k || 1) : P.desk.honyaku.rw; od.text = '[EN] ' + od.text;
+      if (od.reward) od.reward = { ...od.reward, dV: od.reward.dV * k, coins: Math.round(od.reward.coins * k) };
+    }
+    const it = { id: this.nextId++, kind: 'odai', name, color, text: od.text, shown: od.text, born: this.t, life: P.life.odai + (dv.win2 ? P.desk.win2.life : 0) - (dv.delay ? P.desk.delay.life : 0), hold: true, odai: od, regular };
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
     return it;
   }
@@ -152,10 +161,10 @@ export class Feed {
       while (this.acc >= 1) { this.acc -= 1; this.spawn(ctx); }
       // お題候補:戦闘開始 3 秒以内に必ず 1 本。1 本消えたら次まで 4 秒あける。同時 2 本まで
       if (ctx.mode === 'battle' && this.battleT !== null && ctx.odaiOk) {
-        const n = this.active('odai');
+        const n = this.active('odai'), xc = ctx.dev && ctx.dev.win2 ? P.desk.win2.cand : 0;   // 2窓モニター:候補は同時に 3 本まで
         const gapOk = this.t - this.lastOdaiGone >= P.odaiGap;
         const wantFirst = !this.guaranteed && this.battleT >= 1.0;
-        const wantMore = this.guaranteed && gapOk && n < P.odaiMax && ctx.odaiAccepted + n < P.odaiPerBattle && this.battleT > 6 &&
+        const wantMore = this.guaranteed && gapOk && n < P.odaiMax + xc && ctx.odaiAccepted + n < P.odaiPerBattle + xc && this.battleT > 6 &&
           this.rng.next() < d * (this.weights(ctx).odai / 100) * this.rate(ctx);
         if ((wantFirst && n === 0) || wantMore) { const it = this.spawnOdai(ctx); if (it) this.guaranteed = true; }
         else if (wantFirst && n > 0) this.guaranteed = true;

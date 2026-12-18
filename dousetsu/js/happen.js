@@ -2,6 +2,7 @@
 // 判定の場: start(配信開始)/ battle(戦闘開始)/ steps(探索 60 歩ごと)/ spot(撮れ高スポットの直後)。
 import { P } from './params.js';
 import { fxK, isJoined, affinity, modFire, shortName } from './listeners.js';
+import { devOn, synOn, sm, sa, DEVICES } from './desk.js';
 
 const H = new Proxy({}, { get: (_, k) => P.happen[k] });   // params.js の読みこみ順に左右されないよう、使うときに引く
 // kind: good 良い / bad 悪い / choose 選ぶ。w は「ふつう」の重み。ch はそのハプニングの解禁の章。night=夜だけ、spot=スポットの直後だけ
@@ -68,6 +69,8 @@ export function happenWeights(g, place = 'start') {
     if (id === 'ban' && sv.party.some(p => p.id === 'luna' && p.on)) w = 6;
     if (id === 'mic' && L0.micOff) continue;
     if (id === 'doji' && place === 'spot') w *= 0.5;
+    if (devOn(L0, 'notifoff')) { if (d.kind === 'bad') w *= P.desk.notifoff.bad; else if (d.kind === 'good') w *= P.desk.notifoff.good; }   // 通知オフスイッチ
+    if (id === 'poll' && devOn(L0, 'vote')) w *= P.desk.vote.w;                                                                          // 投票ボタン:多数決の重み ×2
     out.push({ id, w });
   }
   return out;
@@ -94,6 +97,7 @@ export function fireHappen(g, id, o = {}) {
   const L0 = g.live, d = HAPPEN[id], h = hstate(L0); if (!d) return null;
   if (!o.forced) { h.n++; h.last = L0.clock; }
   h.seen[id] = (h.seen[id] || 0) + 1; saveSeen(g, id);
+  if (id === 'raid' && g.sponsorEv) g.sponsorEv('raid');
   g.emit('happen', { id, name: d.name, kind: d.kind, news: d.news });
   g.tel && g.tel('happen', { id, place: o.place });
   const fn = FX[id]; if (fn) fn(g, L0, o);
@@ -144,7 +148,11 @@ const FX = {
     L0.hp.mamaMod = mod;
   },
   poll(g, L0, o) { startPoll(g, L0, o); },
-  mic(g, L0) { L0.micOff = { rounds: 1, until: g.feed.t + 12 }; say(g, { name: 'ピコ', text: 'マイク入ってない…!' }); },
+  mic(g, L0) {
+    L0.micOff = { rounds: 1, until: g.feed.t + 12 }; say(g, { name: 'ピコ', text: 'マイク入ってない…!' });
+    const on = Object.keys(L0.dev || {}).filter(k => !/^s\d+$/.test(k) && devOn(L0, k));   // 機材トラブル:机の機材が 1 つ、2 分だけ止まる(配信が終われば、必ず元に戻る)
+    if (on.length) { const id = g.hrng.pick(on); L0.devStop = { id, until: L0.clock + P.desk.stopSec }; g.toast(`機材トラブル:${DEVICES[id].name}が止まった(2 分)`); }
+  },
   neko(g, L0) {
     const r = H.neko, b = g.battle;
     if (b) { const e = b.alive('enemy').find(x => !x.boss) || b.alive('enemy')[0]; if (e) { e.skipNext = true; b.log.push({ k: 'text', s: `${e.name}は 猫に気を取られている!` }); } }
@@ -225,20 +233,22 @@ const RESOLVE = {
 
 // ---- 多数決 ----
 function startPoll(g, L0, o = {}) {
-  const set = POLLS[g.battle ? 'battle' : 'field'], pr = g.hrng.pick(set);
+  const set = POLLS[g.battle ? 'battle' : 'field']; let pr = g.hrng.pick(set);
+  if (devOn(L0, 'vote')) pr = { ...pr, o: [...pr.o, { t: 'ボタンで決選投票する', fx: 'heat' }] };   // 投票ボタン:選択肢 +1
   const n = pr.o.length, safeIdx = pr.o.findIndex(x => x.safe);
   // 賛成の割合:乱数で決める。安全な選択肢はやや多め
   const raw = pr.o.map((x, i) => (i === safeIdx ? 1.3 : 0.7) * (0.6 + g.hrng.next()));
   const sum = raw.reduce((p, q) => p + q, 0), shares = raw.map(v => v / sum);
   const maj = shares.indexOf(Math.max(...shares));
   const vote = !!(L0.type && L0.type.id === 'vote');
-  const sec = H.pollSec;
+  const sec = devOn(L0, 'vote') && synOn(L0, 7) ? Math.round(H.pollSec + (P.desk.vote.sec - H.pollSec) * sa(L0, 1)) : H.pollSec;   // 投票ボタン+2窓モニター:5 秒 → 8 秒
   sheet(g, { id: 'poll', q: pr.q, options: pr.o.map((x, i) => ({ t: x.t, s: x.safe ? '安全' : '', fx: x.fx, safe: !!x.safe, i })), deflt: vote ? safeIdx : maj, poll: { shares, maj, safeIdx, timeoutIdx: vote ? safeIdx : maj, vote }, sec, backLabel: 'もどる(民意にまかせる)' });
 }
 function resolvePoll(g, L0, opt, i, a) {
   const p = a.poll, follow = i === p.maj, W = H.pollWin, Lo = H.pollLose, vt = P.types.vote;
   if (follow) {
-    L0.gainU(W.u, 0, { why: 'happen.poll' }); L0.addHeat(W.heat);
+    const vk = devOn(L0, 'vote') ? P.desk.vote.win : 1;   // 投票ボタン:民意に従ったときの報酬 ×1.3(+2窓モニターで熱量 +5)
+    L0.gainU(W.u * vk, 0, { why: 'happen.poll' }); L0.addHeat(W.heat * vk + (devOn(L0, 'vote') && synOn(L0, 7) ? sa(L0, P.desk.vote.heat) : 0));
     if (L0.type && L0.type.id === 'vote') { L0.gainU(vt.followU, 0, { why: 'vote.follow' }); L0.voteFollow = (L0.voteFollow || 0) + 1; }
   } else { L0.lose(Lo.v, 'happen.poll.lose'); L0.addClip('happen', Lo.score, { kind: 'minishu', name: '民意無視', V: Math.floor(L0.V) }); say(g, { name: 'みんな', text: '民意むし〜', kind: 'zatsu' }); }
   const fx = opt.fx;

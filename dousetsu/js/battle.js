@@ -9,6 +9,7 @@ import { mvOf } from './live.js';
 import { CREW_KINDS } from './data/crew.js';
 import { crewName, fanShare, fanCatMul } from './crew.js';
 import * as CB from './crewbattle.js';
+import { devOn, synOn, sm, sa, voiceAmount } from './desk.js';
 
 const ELEM_NAME = { fire: '火', ice: '氷', thunder: '雷', wind: '風', light: '光', dark: '闇', phys: '物理' };
 export const elemName = e => ELEM_NAME[e] || e;
@@ -54,6 +55,7 @@ export class Battle {
     } }
     if (exposed) for (const e of this.enemies) if (e.id === 'bake') { e.hp = Math.floor(e.maxHp * 0.7); e.skipNext = true; e.exposedStart = true; }
     for (const e of this.enemies) { const X = BATTLE_EXT[e.id]; if (X && X.init) X.init(e, this); }
+    if (devOn(live, 'ring')) for (const a of [...this.allies, ...this.bench]) a.ei += P.desk.ring.ei;      // リングライト:全員の映え +6
     this.round = 0; this.phase = 'input'; this.result = null; this.inputs = {}; this.lastInputs = {};
     this.odai = []; this.odaiAccepted = 0; this.odaiAll = []; this.skipRun = 0; this.spoiled = false; this.spoilClip = false;
     this.evlog = []; this.log = []; this.tagT = new Map(); this.t0 = feed.t;
@@ -81,6 +83,7 @@ export class Battle {
     if (this.enemies.some(e => e.id === 'tanuki_m' || e.id === 'tanuki_b')) this.tag('boss:tanuki', 999);
     for (const e of this.enemies) { this.tag('enemy:' + e.id, 999); for (const w of Object.keys(e.weak)) this.tag('enemy.weak:' + w, 999); }
     if (this.boss) this.say('boss');
+    if (devOn(L, 'drone')) { const e = this.enemies.find(x => x.data && x.data.hint); if (e) { this.hintText = `ドローン:${e.name}は「${e.data.hint}」`; this.droneHint = true; } }   // ドローン:撮れ高行動のヒント 1 行
   }
   // ハプニング「同時配信」:次の 1 ラウンド、味方は行動できない(入力は「見ている」で埋める)
   stun(n = 1) { this.stunRounds += n; this.applyStun(); }
@@ -91,7 +94,9 @@ export class Battle {
   commentBuff() {
     // 応援コメント1つごとに攻魔 +2%(最大+10%)、指示を無視して流れたら次のラウンド -5%
     const n = this.feed.items.filter(i => i.kind === 'ouen' || (i.kind === 'regular' && i.regId === 'mayoi')).reduce((a, i) => a + (i.regId === 'mayoi' ? 2 : 1), 0);
-    return 1 + Math.min(0.10 + 0.03 * (fxK(this.live, 'mayoi13') ? 1 : 0), n * 0.02);
+    const L = this.live, mic = devOn(L, 'mic');      // 定番マイク:1 つごとのバフ +2% → +2.5%。防音パネルが隣なら上限 +10% → +15%
+    const cap = 0.10 + 0.03 * (fxK(L, 'mayoi13') ? 1 : 0) + (mic && synOn(L, 1) ? sa(L, P.desk.mic.capSyn) : 0);
+    return 1 + Math.min(cap, n * (mic ? P.desk.mic.per : P.desk.mic.perBase));
   }
   trollCount() { return this.feed.items.filter(i => i.kind === 'arashi').length; }
 
@@ -116,7 +121,7 @@ export class Battle {
     if (this.odai.length >= P.odaiMax || this.odaiAccepted >= P.odaiPerBattle) return null;
     const od = item.odai, def = od.def;
     const inst = new OdaiInst(def, od.star, od.text, { regular: od.regular, born: this.feed.t }); inst.regId = od.regId || null;
-    inst.reward = od.reward; inst.__bored = od.bored || 0; this.odai.push(inst); this.odaiAll.push(inst); this.odaiAccepted++; this.stats.accepted++;
+    inst.reward = od.reward; inst.__bored = od.bored || 0; inst.foreign = !!od.foreign; this.odai.push(inst); this.odaiAll.push(inst); this.odaiAccepted++; this.stats.accepted++;
     this.stats.acceptDelays.push(+(this.feed.t - item.born).toFixed(2));
     this.save.boredom[def.cat] = Math.min(1, (this.save.boredom[def.cat] || 0) + P.boredomAdd);
     this.live.addHeat(5); this.skipRun = 0; this.live.boredom = 0; this.tag('odai.accept', 8);
@@ -134,7 +139,7 @@ export class Battle {
     if (this.save.flags && !this.save.flags.odaiFirst && !this.boss && !used.includes('odai.guard')) { this.save.flags.odaiFirst = true; def = odaiById('odai.guard'); }
     if (!def) def = pickOdai(this.rng, ctx, bored, 'battle'); if (!def) return null;
     // 同じ cat は同時に出さない
-    const star = Math.min(5, starOf(def, this.boss) + (this.live.raidUntil && this.live.raidUntil > this.live.clock ? 1 : 0));
+    const star = Math.min(5, starOf(def, this.boss) + (this.live.raidUntil && this.live.raidUntil > this.live.clock ? 1 : 0) + (def.cat === 'predict' && devOn(this.live, 'crystal') ? 1 : 0));
     const text = this.rng.pick(def.text);
     const rw = rewardOf(def, star, { live: this.live, bored: bored[def.cat] || 0, regular: false, ei: this.allies[0] ? this.allies[0].ei : 10 });
     this.stats.candidates++;
@@ -146,6 +151,8 @@ export class Battle {
     if (r === 'cleared') {
       const rw = rewardOf(o.def, o.star, { live: L, bored: Math.max(0, bored), regular: o.regular, spoil: this.spoiled, ei: this.allies[0].ei });
       if (o.star <= 2 && fxK(L, 'odai12')) { rw.dV *= 1.15; rw.coins = Math.round(rw.coins * 1.15); }
+      if (o.foreign) { const k = synOn(L, 14) ? 1 + (P.desk.honyaku.rwSyn - 1) * sa(L, 1) : P.desk.honyaku.rw; rw.dV *= k; rw.coins = Math.round(rw.coins * k); }   // 翻訳字幕機:外国語の札は報酬が増える
+      if (o.def.cat === 'predict' && synOn(L, 16)) L.addHeat(sa(L, 10));      // 占いの水晶+生活音マイク:予言が当たると熱量 +10
       L.gainU(0, rw.dV, { why: 'odai.clear', ignoreCap: false });
       L.coinsIn += rw.coins; L.addHeat(rw.heat); L.boredom = 0; L.odaiDone++; L.odaiFailStreak = 0; this.stats.cleared++; o.got = rw;
       this.tag('odai.clear', 8);
@@ -168,7 +175,7 @@ export class Battle {
     const it = this.feed.get(id); if (!it) return null; this.stats.taps++;
     switch (it.kind) {
       case 'odai': { const inst = this.acceptOdai(it); return inst ? { k: 'odai', inst } : { k: 'odai.full' }; }
-      case 'ouen': { this.readCount = this.readCount || {}; const r = this.readCount[this.round] || 0; if (r >= 2) return { k: 'none' }; this.readCount[this.round] = r + 1; this.live.addHeat(3); this.feed.remove(id, 'read'); return { k: 'read' }; }
+      case 'ouen': { this.readCount = this.readCount || {}; const r = this.readCount[this.round] || 0; if (r >= (devOn(this.live, 'speaker') ? P.desk.speaker.read : 2)) return { k: 'none' }; this.readCount[this.round] = r + 1; this.live.addHeat(3); this.feed.remove(id, 'read'); return { k: 'read' }; }
       case 'shiji': {
         this.feed.remove(id, 'follow'); this.unfollowedShiji = 0;
         if (it.owner !== 'shiji') { this.followAct = it.act; this.followMul = it.real ? 1.25 : (this.live.type && this.live.type.id === 'vote' ? 1.3 : 1.15); if (it.real) modFire(this.g, 'shiji30', '本当の指示:' + (it.act === 'guard' ? 'ガード' : 'こうげき')); }
@@ -177,6 +184,7 @@ export class Battle {
       }
       case 'arashi': {
         if (it.owner === 'troll') { const t = this.enemies.find(e => e.id === 'troll' && e.alive); this.feed.remove(id, 'read'); if (t) { t.read = (t.read || 0) + 1; const X = BATTLE_EXT.troll; if (X && X.onRead) X.onRead(t, this); } return { k: 'read' }; }
+        if (!it.owner && devOn(this.live, 'voice')) { const c = voiceAmount(this.live, it); this.feed.remove(id, 'read'); this.live.coinsIn += c; this.live.donors = this.live.donors || {}; this.live.donors['声を変えた荒らし'] = (this.live.donors['声を変えた荒らし'] || 0) + c; return { k: 'voice', coins: c, text: `声を変えて読んだ ${c}銭` }; }
         this.feed.remove(id, 'block'); this.live.blocks++;
         let r = { k: 'block' };
         if (this.live.blocks > P.blockFree) { this.save.rep = Math.max(-100, this.save.rep - P.blockCostR); this.save.flame = Math.min(100, this.save.flame + P.blockCostB); r = { k: 'block.cost' }; }
@@ -307,22 +315,22 @@ export class Battle {
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
       const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
-      let dm = Math.floor(d.len * (1 + Math.log10(L.V + 1)));
+      let dm = Math.floor(d.len * (1 + Math.log10(L.V + 1)) * (devOn(L, 'crt') ? P.desk.crt.dm : 1));   // 古いブラウン管:弾幕の文字 ×1.3
       for (const e of this.alive('enemy')) { let x = dm; if (e.boss) x = Math.min(x, Math.floor(e.maxHp * 0.03)); this.hurt(e, x, { silent: true, from: 'danmaku' }); }
       this.log.push({ k: 'danmaku', text: d.text, dmg: dm });
     }
     // 祈り銭
-    if (this.rng.next() < 0.03 + L.heat / 300) this.donate();
+    if (this.rng.next() < (0.03 + L.heat / 300) * (devOn(L, 'tray') ? P.desk.tray.p : 1)) this.donate();   // 祈り銭の受け皿:来る率 +20%
     // 金の祈り
     if (L.heat >= P.goldAt && !this.goldUsed) {
-      this.goldUsed = true; const w = Math.ceil(Math.log10(L.V + 1)); const c = Math.floor(100 * w * w * (1 + 0.5 * (fxK(L, 'gold15') ? 1 : 0)));
+      this.goldUsed = true; const w = Math.ceil(Math.log10(L.V + 1)); const c = Math.floor(100 * w * w * (1 + 0.5 * (fxK(L, 'gold15') ? 1 : 0)) * (devOn(L, 'tray') && synOn(L, 8) ? sm(L, P.desk.tray.gold) : 1));
       L.coinsIn += c; L.gainU(P.goldV, 0, { why: 'gold' }); L.heat = P.goldBack; L.addClip('gold', 25, this.frame('gold'));
       this.log.push({ k: 'gold', coins: c }); this.tag('heat.high', 8);
     }
     // 同接のいろいろ
     for (const a of this.alive('ally')) { if (a.last.length >= 3 && a.last.every(x => x === a.last[0])) { L.lose(P.repeatLoss, 'repeat'); L.addHeat(-5); this.tag('act.repeat', 8); a.last = []; break; } }
     if (this.trollCount() >= 3) L.lose(P.trollIdle, 'troll');
-    if (L.heat >= 50) L.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L.heat < 20) L.lose(P.pullHeat, 'pull');
+    if (L.heat >= (L.night && devOn(L, 'ambient') ? P.desk.ambient.pull : 50)) L.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L.heat < 20) L.lose(P.pullHeat, 'pull');
     { let nat = L.kessoku ? P.heatNaturalK : P.heatNatural; if (L.night && fxK(L, 'night3')) nat = Math.max(0, nat - 1); if (L.sleepy && L.clock < L.sleepy.until) nat *= 2; if (this.calmRound) { nat = 0; this.calmRound = false; } L.addHeat(-nat); }
     if (fxK(L, 'gold15') && L.heat >= 90 && !L.sekiyuDone) { L.sekiyuDone = true; L.coinsIn += 3000; L.donors = L.donors || {}; L.donors['石油王'] = (L.donors['石油王'] || 0) + 3000; this.log.push({ k: 'donate', amt: 3000, name: '石油王' }); modFire(this.g, 'gold15', '……(3,000 銭)'); }
     if (L.micOff && L.micOff.rounds > 0) L.micOff.rounds--;
@@ -335,6 +343,13 @@ export class Battle {
     L.advance(8);
     for (const e of this.alive('enemy')) if (e.shown) { /* noop */ }
     this.appealThisRound = 0;
+  }
+  // 熱量に関係なく弾幕を 1 発(ボスの上限 3% はそのまま)
+  deviceDanmaku() {
+    const L = this.live, d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
+    const dm = Math.floor(d.len * (1 + Math.log10(L.V + 1)) * (devOn(L, 'crt') ? P.desk.crt.dm : 1));
+    for (const e of this.alive('enemy')) { let x = dm; if (e.boss) x = Math.min(x, Math.floor(e.maxHp * 0.03)); this.hurt(e, x, { silent: true, from: 'danmaku' }); }
+    this.log.push({ k: 'danmaku', text: d.text, dmg: dm });
   }
   donate() {
     const L = this.live, w = Math.log10(L.V + 1);
@@ -362,6 +377,7 @@ export class Battle {
     if (crit) this.live.addHeat(8);
     if (t.side === 'ally') {
       if (dmg >= t.maxHp * 0.3) this.live.addHeat(6);
+      if (dmg >= t.maxHp * P.desk.facecam.hit && devOn(this.live, 'facecam') && this.faceRound !== this.round) { this.faceRound = this.round; this.faceAccident(); }   // 顔出しカメラ:顔が映った事故
       if (!this.pinched && t.hp > 0 && t.hp <= t.maxHp * 0.25) { this.pinched = true; this.live.gainU(P.pinch, 0, { why: 'pinch' }); this.tag('hero.hpLow', 10); }
     }
     if (t.hp <= 0) {
@@ -370,6 +386,11 @@ export class Battle {
       else { this.log.push({ k: 'down', who: t.id }); this.tag('ally.down', 8); }
     }
     return before - t.hp;
+  }
+  faceAccident() {
+    const L = this.live, F = P.desk.facecam, k = synOn(L, 4) ? Math.max(0, F.flame - (F.flame - F.flameSyn) * (sa(L, 1))) : F.flame;
+    if (this.g) this.g.flameUp(k); else this.save.flame = Math.min(100, this.save.flame + k);
+    L.addHeat(F.heatLoss); this.log.push({ k: 'text', s: `顔が映った事故! 炎上度 +${+k.toFixed(1)} / 熱量 ${F.heatLoss}` }); this.reactions.push({ k: 'flame', d: k });
   }
   onEnemyDown(e, { by, elem, crit, cmd }) {
     this.kills++;
@@ -432,7 +453,7 @@ export class Battle {
       case 'attack': { const t = this.pickEnemy(act.target); if (!t) break; this.log.push({ k: 'act', who: a.id, s: `${a.name}の こうげき!`, fx: 'slash', to: t.key }); this.strike(a, t, { pw: 100, kind: 'phys', cmd, mulFollow }); break; }
       case 'skill': this.doSkill(a, act, mulFollow); break;
       case 'appeal': this.doAppeal(a); break;
-      case 'guard': a.st.guard = true; L.addHeat(fxK(L, 'guardheat') ? 2 : -3); this.log.push({ k: 'act', who: a.id, s: `${a.name}は 身をまもっている` }); break;
+      case 'guard': a.st.guard = true; L.addHeat(fxK(L, 'guardheat') || devOn(L, 'ambient') ? 2 : -3); this.log.push({ k: 'act', who: a.id, s: `${a.name}は 身をまもっている` }); break;
       case 'item': this.doItem(a, act); break;
       case 'prayer': this.doPrayer(a, act); break;
       case 'flee': this.doFlee(a); break;
@@ -494,8 +515,9 @@ export class Battle {
   doAppeal(a) {
     const L = this.live; this.appealCount++; this.appealedRound = this.round;
     const n = this.appealCount;
-    const inc = n === 1 ? 15 : n === 2 ? 8 : 3;
+    const inc = devOn(L, 'sampler') ? 15 + P.desk.sampler.heat : n === 1 ? 15 : n === 2 ? 8 : 3;   // サンプラー:+5。2 回目以降の減りがなくなる
     L.addHeat(inc + (a.ei >= 30 ? 5 : 0));
+    if (devOn(L, 'sampler') && synOn(L, 12) && this.alive('enemy').length) this.deviceDanmaku();   // サンプラー+ブラウン管:アピールのたびに弾幕 1 発
     L.gainU(n === 1 ? P.appeal : n === 2 ? P.appeal / 2 : 0, 0, { why: 'appeal' });
     a.st.appealed = true; this.tag('act.appeal', 8);
     this.log.push({ k: 'act', who: a.id, s: `${a.name}は 決めポーズ!` });

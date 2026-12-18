@@ -3,6 +3,7 @@ import { SAVE_V, KEY_PREFIX, P } from './params.js';
 import { ensureListeners } from './listeners.js';
 import { ensureTrend } from './edit.js';
 import { ensureCrew } from './crew.js';
+import { ensureDesk } from './desk.js';
 
 export const SLOTS = [1, 2, 3];
 export const keyOf = n => KEY_PREFIX + 'slot' + n;
@@ -29,7 +30,7 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     bossLoss: {}, bossesDown: {}, guestLog: [], totsu: { met: 0, good: 0, bad: 0, exposed: 0, refusedGood: 0 }, trust: {}, lantern: { fuel: 100, on: true }, lost: { loops: 0, cleared: false }, rail: {},
     seed, rngState: seed, play: { ms: 0 }, live: null, stream: null,
     // v4(EXPANSION §6):常連の親密度・モデ・企画の型・流行り・ハプニングの記録。B(仲間)・A(デスク)の枠も、空のまま先に入れておく
-    listeners: {}, mods: [], kikakuType: {}, trend: null, happen: { seen: {} }, ingredients: {}, sponsor: {}, pair: {}, desk: { w: 0, h: 0, placed: [], presets: [] }, devices: {},
+    listeners: {}, mods: [], kikakuType: {}, trend: null, happen: { seen: {} }, ingredients: {}, sponsor: {}, pair: {}, desk: { w: 0, h: 0, placed: [], presets: [null, null, null] }, devices: {},
     // v5(EXPANSION §3):コラボ配信者。加入の記録・ペア会話の聞いた数・仲間専用装備の入手・出た配信の数
     crew: { joined: {}, talks: {}, innTalk: {}, granted: {}, streams: {} },
   };
@@ -90,6 +91,15 @@ export function migrate(o) {
     for (const p of o.party) if (p.id !== 'yu' && p.id !== 'pico' && o.pair[['yu', p.id].sort().join('+')] == null) o.pair[['yu', p.id].sort().join('+')] = 10;   // いる仲間は、ユウとの仲 10 から
     o.crew = o.crew || {}; ensureCrew(o);
     o.v = 5;
+  }
+  if (o.v === 5) {   // v5 → v6: 配信デスク(机の大きさ・置いた機材・保存 3 つ・機材の入手・案件の進み)。持ち物と進み具合は全部残し、形をそろえるだけ
+    const cleared = (o.chapters && o.chapters.cleared) || [];
+    o.devices = (o.devices && typeof o.devices === 'object') ? o.devices : {};
+    if (cleared.includes(1) && !o.devices.mic) o.devices.mic = true;       // 第1章の終わりの「定番マイク」(物語でもらう)。v5 でクリア済みの人にも渡す
+    o.sponsor = (o.sponsor && typeof o.sponsor === 'object') ? o.sponsor : {};
+    o.desk = (o.desk && typeof o.desk === 'object') ? o.desk : { w: 0, h: 0, placed: [], presets: [] };
+    ensureDesk(o);                                                         // 大きさ(1章クリア 3×2 / 2章 4×2)・保存枠 3 つ・置き場所の検査
+    o.v = 6;
   }
   return o.v === SAVE_V ? o : null;     // 知らない新しい版は読まない(上書きもしない)
 }

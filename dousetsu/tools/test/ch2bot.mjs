@@ -16,12 +16,20 @@ export function ch1Cleared(seed, { S0 = 108 } = {}) {
 export const mkBusy = (g, style) => () => { if (g.battle) { fightBattle(g, { style, maxRounds: 80 }); } cardPolicy(g, style); g.autoDialog(boardPolicy); if (g.screen && g.screen.type === 'break') return true; return !g.busy(); };
 const boardPolicy = d => (d.lines[0] && /募集文/.test(d.lines[0].t)) ? 1 : 0;
 
+// 計測用(SIM_DESK):机に機材を置いて配信する。未設定なら何もしない(ゴールデンは動かない)。
+//   shop = 第 2 章で買える宿の機材だけ / all = 第 2 章までに手に入る機材をぜんぶ(上限)
+import * as DKM from '../../js/desk.js';
+function deskFor(g) {
+  const m = process.env.SIM_DESK; if (!m || g.live) return; const sv = g.save; DKM.ensureDesk(sv);
+  const ids = m === 'all' ? ['mic', 'ring', 'alarm', 'hpmon', 'drone', 'win2', 'soundproof', 'speaker', 'vote', 'voice', 'yoyaku', 'green'] : ['mic', 'ring', 'alarm', 'hpmon'];
+  for (const id of ids) sv.devices[id] = true; g.deskAuto({ vote: false, endure: false, night: false });
+}
 export function startPlan(g, key, onBusy) {
   if (g.save.pos.map !== 'kinn') goTo(g, 'kinn', 5, 6, onBusy, () => true);
   if (!goAdjacent(g, 'kinn', 4, 3, onBusy)) throw new Error('宿の受付へ行けない');
   g.save.pos.dir = 'up'; g.interact(); const rows = g.screen.rows; rows.find(r => /企画会議/.test(r.t)).cb();
   const row = g.screen.rows.find(r => r.t === require_name(key)); if (!row) throw new Error('企画がない ' + key);
-  row.cb(); g.autoDialog(boardPolicy);
+  deskFor(g); row.cb(); g.autoDialog(boardPolicy);
   if (g.mode !== 'LIVE_FIELD') throw new Error('配信が始まらない ' + g.mode);
 }
 const NAMES = { 'kitsunezaka:street': '宿場の街ブラ配信', 'mayoi:mid': '迷いの森で凸待ち', 'mayoi:boss': '迷いの森・奥の大狸' };
