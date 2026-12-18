@@ -1,0 +1,56 @@
+// 企画の型(EXPANSION §2.1):ふつう・縛り・耐久・視聴者参加(多数決)・初見。型を変えると旬度 H の鍵が変わるので、同じダンジョンを遊び直せる。DOM を知らない。
+import { P } from './params.js';
+import { MAPS } from './maps.js';
+import { KIKAKU } from './registry.js';
+import { ENEMIES } from './registry.js';
+
+export const RULES = {
+  noheal: { name: '回復禁止', text: '回復の技・薬が使えない' },
+  solo: { name: 'ユウ 1 人', text: '戦うのはユウだけ' },
+  noflee: { name: '逃走禁止', text: 'にげられない' },
+  nogear: { name: '装備なし', text: '装備の効果が 0' },
+};
+export const GOALS = { spots: '撮れ高ぜんぶ', zako: '雑魚 30 体', boss: 'ボスを倒すまで' };   // (zako は P.types.endure.zako と同じ値)
+export const TYPE_NAME = { normal: 'ふつう', shibari: '縛り', endure: '耐久', vote: '視聴者参加', shoken: '初見プレイ' };
+// 縛りと同じ cat のお題は出さない(ただで達成になるので)
+export const RULE_CATS = { noheal: ['forbid_heal'], solo: ['only'], noflee: [], nogear: [] };
+
+export const typeLabel = t => !t || t.id === 'normal' ? 'ふつう' : t.id === 'shibari' ? `縛り:${RULES[t.rule].name}` : t.id === 'endure' ? `耐久:${GOALS[t.goal]}` : TYPE_NAME[t.id];
+export const typeKeySuffix = t => (!t || t.id === 'normal' ? '' : '#' + t.id + (t.rule ? '.' + t.rule : t.goal ? '.' + t.goal : ''));
+export const hkeyOf = (key, t) => key + typeKeySuffix(t);
+
+const spotsAll = k => k.maps.reduce((a, m) => a + MAPS[m].spots.length, 0);
+export const hasEventSpots = k => k.maps.some(m => MAPS[m].spots.some(s => s.mode === 'event'));
+export function zakoTotal(k) {
+  let n = 0; for (const m of k.maps) for (const s of MAPS[m].symbols) { if (s.story || s.anti) continue; n += s.enemies.filter(e => ENEMIES[e] && !ENEMIES[e].boss).length; } return n;
+}
+// 耐久の目標のうち、その企画で出してよいもの。「撮れ高ぜんぶ」は、ソルバーで全部に届き、運まかせのイベントが無いマップだけ
+export function enduranceGoals(k) {
+  const out = [];
+  if (!k.boss && !hasEventSpots(k) && spotsAll(k) > 0) out.push('spots');
+  if (!k.boss && zakoTotal(k) >= P.types.endure.zako) out.push('zako');
+  if (k.boss) out.push('boss');
+  return out;
+}
+// いま選べる型の一覧(企画 key ごと)
+export function typesFor(g, key) {
+  const k = KIKAKU[key], sv = g.save, un = g.unlockedCh(), cleared = (sv.chapters && sv.chapters.cleared) || [], out = [{ id: 'normal' }];
+  if (cleared.includes(1)) for (const r of P.types.shibari.rules) out.push({ id: 'shibari', rule: r });
+  if (un >= 2) for (const goal of enduranceGoals(k)) out.push({ id: 'endure', goal });
+  if (un >= 2) out.push({ id: 'vote' });
+  if (un >= 3) out.push({ id: 'shoken' });
+  return out;
+}
+export const typeG = t => (t && P.types[t.id] ? P.types[t.id].G : 1);
+export function newTypeState(t) { return t && t.id !== 'normal' ? { ...t } : null; }
+
+// ---- 縛りの検査(戦闘の入力で使う) ----
+export function ruleBlocks(rule, act, { SKILLS, ITEMS }) {
+  if (!rule) return false;
+  if (rule === 'noheal') {
+    if (act.cmd === 'skill' && SKILLS[act.skill] && SKILLS[act.skill].kind === 'heal') return true;
+    if (act.cmd === 'item' && ITEMS[act.item] && (ITEMS[act.item].hp || ITEMS[act.item].hpAll || ITEMS[act.item].rev)) return true;
+  }
+  if (rule === 'noflee' && act.cmd === 'flee') return true;
+  return false;
+}

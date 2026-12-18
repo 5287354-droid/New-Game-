@@ -2,10 +2,9 @@
 村のスポット 10 / 10 V= 120 heat 100
 森の入口 V= 120
 BREAK V= 120
-精算1: ΔS 69 S 3 → 72 ピーク 120 切り抜き 3 Lv 1 → 5
-2回目 V0= 49 Vmax 288 Lv 5
-ボスに負けた 1 回目 → 再挑戦
-ボスへの挑戦 2 回
-ボス戦後 mode SETTLE bossDown true V 136
-精算2: ΔS 32 S 98 → 130 Lv 6 → 7 ピーク 136
-OK autoplay(good, seed 7): S=130 Lv7 戦闘 9
+精算1: ΔS 55 S 3 → 58 ピーク 120 切り抜き 3 Lv 1 → 5
+2回目 V0= 45 Vmax 232 Lv 5
+ボスへの挑戦 1 回
+ボス戦後 mode SETTLE bossDown true V 217
+精算2: ΔS 64 S 58 → 122 Lv 5 → 7 ピーク 217
+OK autoplay(good, seed 7): S=122 Lv7 戦闘 6

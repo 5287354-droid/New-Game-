@@ -58,8 +58,8 @@ export function eventE34(g, cb) {
     L('大狸', '凸待ち、たまにはやるか。…ときどきは、コメントだけ送るぞい。'), L('', kept ? '宿の掲示板に、1 行。「おかえり」' : '宿の掲示板には、何も書いていない。')];
   g.say(lines, () => {
     if (!sv.party.some(p => p.id === 'mira')) joinMira(g);
-    for (const r of ['kaeru', 'sanpo']) if (!sv.regulars[r] && REGULARS[r]) sv.regulars[r] = { on: true };
-    g.syncFloor(); g.bondUp('mira', 10); sv.flags.E34 = true; g.toast('常連に かえる亭・さんぽ が加わった'); cb && cb();
+    for (const r of ['kaeru', 'sanpo', 'ponta']) g.joinRegular(r, { quiet: true });
+     g.bondUp('mira', 10); sv.flags.E34 = true; g.toast('常連に かえる亭・さんぽ・ぽんた翁 が加わった'); cb && cb();
   });
 }
 

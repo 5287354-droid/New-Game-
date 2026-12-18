@@ -1,17 +1,19 @@
 // セーブ(§10):キーは必ず `dousetsu:` で始める。版番号つき。知らない新しい版は読まない・上書きしない。壊れたものは .broken に退避。
 import { SAVE_V, KEY_PREFIX, P } from './params.js';
+import { ensureListeners } from './listeners.js';
+import { ensureTrend } from './edit.js';
 
 export const SLOTS = [1, 2, 3];
 export const keyOf = n => KEY_PREFIX + 'slot' + n;
 
 export function newSave(name = 'ユウ', seed = 123456789) {
-  return {
+  const sv = {
     v: SAVE_V, savedAt: 0, name, ch: 1, state: 'OFF',
     pos: { map: 'yuhome', x: 5, y: 6, dir: 'up' },
     sub: P.start.S, coins: P.start.coins,
     party: [
-      { id: 'yu', hp: null, mp: null, equip: { w: null, a: null, x: null }, on: true },
-      { id: 'pico', hp: null, mp: null, equip: { w: null, a: null, x: null }, on: true },
+      { id: 'yu', hp: null, mp: null, equip: { w: null, a: null, x: null }, on: true, bench: false },
+      { id: 'pico', hp: null, mp: null, equip: { w: null, a: null, x: null }, on: true, bench: false },
     ],
     items: { yakusou: 2 },
     bond: { ...P.start.bond }, memories: [],
@@ -25,7 +27,11 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     flags: {}, quests: {}, bossDown: false,
     bossLoss: {}, bossesDown: {}, guestLog: [], totsu: { met: 0, good: 0, bad: 0, exposed: 0, refusedGood: 0 }, trust: {}, lantern: { fuel: 100, on: true }, lost: { loops: 0, cleared: false }, rail: {},
     seed, rngState: seed, play: { ms: 0 }, live: null, stream: null,
+    // v4(EXPANSION §6):常連の親密度・モデ・企画の型・流行り・ハプニングの記録。B(仲間)・A(デスク)の枠も、空のまま先に入れておく
+    listeners: {}, mods: [], kikakuType: {}, trend: null, happen: { seen: {} }, ingredients: {}, sponsor: {}, pair: {}, desk: { w: 0, h: 0, placed: [], presets: [] }, devices: {},
   };
+  ensureListeners(sv); ensureTrend(sv);
+  return sv;
 }
 
 // 版の移行:旧版 → 新版を 1 段ずつ。版を上げるときは段を足し、tools/test に「旧版を読んで遊べる」テストを足す
@@ -51,6 +57,26 @@ export function migrate(o) {
     o.totsu = o.totsu || { met: 0, good: 0, bad: 0, exposed: 0, refusedGood: 0 };
     o.trust = o.trust || {}; o.lantern = o.lantern || { fuel: 100, on: true }; o.lost = o.lost || { loops: 0, cleared: false }; o.rail = o.rail || {};
     o.v = 3;
+  }
+  if (o.v === 3) {   // v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニング(EXPANSION §6)。古い regulars は消さずに残す
+    o.regulars = o.regulars || {};
+    o.listeners = o.listeners || {};
+    for (const [id, r] of Object.entries(o.regulars)) {
+      if (!r || !r.on || o.listeners[id]) continue;
+      let I = Math.min(50, Math.max(0, (r.lines || 0) * 2));
+      if (id === 'nanashi' && r.promise > 0) I = Math.max(I, r.promise * P.listen.promiseI);
+      o.listeners[id] = { I, joined: true, reform: 0, letter: 0 };
+    }
+    o.mods = o.mods || [];
+    const cleared = (o.chapters && o.chapters.cleared) || [];
+    o.party = o.party || [];
+    let on = 0; for (const p of o.party) { if (p.bench == null) p.bench = false; if (p.on) { on++; if (on > 3 && p.id !== 'yu') { p.on = false; p.bench = true; } } }
+    o.pair = o.pair || (cleared.includes(1) ? { 'pico+yu': 10 } : {});
+    o.desk = o.desk || { w: cleared.includes(2) ? 4 : cleared.includes(1) ? 3 : 0, h: cleared.includes(1) ? 2 : 0, placed: [], presets: [] };
+    o.devices = o.devices || (cleared.includes(1) ? { mic: true } : {});
+    o.kikakuType = o.kikakuType || {}; o.ingredients = o.ingredients || {}; o.happen = o.happen || { seen: {} }; o.sponsor = o.sponsor || {};
+    o.trend = o.trend || null; ensureTrend(o);
+    o.v = 4;
   }
   return o.v === SAVE_V ? o : null;     // 知らない新しい版は読まない(上書きもしない)
 }

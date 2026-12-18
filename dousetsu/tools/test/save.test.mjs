@@ -51,4 +51,31 @@ t('ゲーム一周(自動)でも dousetsu: 以外を触らない', () => {
   const st = spy(); const g = makeGame(5, st); g.persist(1); g.store.addTelemetry({ a: 1 }); g.tel && g.tel('x', {});
   for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), k);
 });
+
+// ---- v3 → v4(EXPANSION §6) ----
+const v3 = (stage) => {
+  const o = JSON.parse(JSON.stringify(newSave('ユウ', 77)));
+  for (const k of ['listeners', 'mods', 'pair', 'desk', 'devices', 'kikakuType', 'ingredients', 'happen', 'sponsor', 'trend']) delete o[k];
+  for (const p of o.party) delete p.bench; o.v = 3;
+  o.regulars = { nanashi: { on: true, lines: 12, promise: 3 }, haha: { on: true, lines: 5 }, mayoi: { on: true, lines: 40 } };
+  if (stage >= 1) o.chapters = { unlocked: 2, cleared: [1] }; if (stage >= 2) o.chapters = { unlocked: 3, cleared: [1, 2] };
+  o.party.push({ id: 'mira', on: true, lv: 5, equip: { w: null, a: null, x: null } }); if (!o.party.some(p => p.id === 'yu')) o.party.unshift({ id: 'yu', on: true, lv: 1 });
+  return o;
+};
+t('v3(第2章クリア済み)→ v4: 常連・モデ・机・型が補われ、旧 regulars は残る', () => {
+  const m = migrate(v3(2)); assert.equal(m.v, 4); assert.equal(SAVE_V, 4);
+  assert.ok(m.regulars.haha.on && m.regulars.mayoi.on, '旧 regulars は消えない');
+  assert.equal(m.listeners.haha.I, 10); assert.equal(m.listeners.mayoi.I, 50, '親密度は 50 で頭打ち'); assert.ok(m.listeners.nanashi.I >= 3 * 5 || m.listeners.nanashi.I === 24);
+  assert.deepEqual(m.mods, []); assert.equal(m.desk.w, 4); assert.equal(m.desk.h, 2); assert.ok(m.devices.mic); assert.deepEqual(m.kikakuType, {});
+  assert.ok(m.trend && m.trend.tags.length === 2 && m.trend.left > 0);
+  assert.ok(m.party.filter(p => p.on).length <= 3); assert.ok(m.party.every(p => typeof p.bench === 'boolean'));
+  const again = migrate(JSON.parse(JSON.stringify(m))); assert.deepEqual(again, m, '二度かけても同じ');
+});
+t('v3(第3章の途中)→ v4 → 保存 → 読み込みで遊べる', () => {
+  const o = v3(2); o.sub = 300; o.flags.E36 = true; const st = spy(); st.setItem(keyOf(1), JSON.stringify(o));
+  const g = makeGame(2, st); const r = g.store.load(1); assert.ok(r.ok); assert.equal(r.data.v, 4); g.loadData(r.data); assert.equal(g.save.sub, 300);
+  assert.ok(g.save.listeners.haha); assert.ok(g.persist(1)); const r2 = g.store.load(1); assert.ok(r2.ok); assert.equal(r2.data.listeners.haha.I, g.save.listeners.haha.I);
+  for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞違反: ' + k);
+});
+t('v3(第1章の途中)→ v4: 机と道具は空のまま', () => { const m = migrate(v3(0)); assert.equal(m.desk.w, 0); assert.deepEqual(m.pair, {}); assert.deepEqual(m.devices, {}); });
 console.log(`save: ${n} tests PASS`);

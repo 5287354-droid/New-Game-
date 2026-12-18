@@ -92,7 +92,7 @@ export function eventE05(g) {
 export function eventE06(g) { g.say([L(PICO, 'ユウさん、それ、映ってますよ。タンスを開けるときは「背を向けて」カメラに映らないように、という手もあります。'), L(PICO, 'ただし背を向けると 画面が後頭部になって、同接がちょっと減ります。')]); }
 export function eventE09(g) {
   if (g.save.flags.E09) return; g.save.flags.E09 = true;
-  g.save.regulars.migihidari = { on: true }; g.syncFloor();
+  g.joinRegular('migihidari', { quiet: true });
   g.say([
     L('(コメント)', 'みぎひだり: みぎ'),
     L(PICO, '新しい常連さん「みぎひだり」さんです。指示厨の人は「→」のコメント。タップして従うと、その行動が強くなります。'),
@@ -135,7 +135,7 @@ export function eventE14(g, then) {
   ], then);
 }
 export function eventE15(g) {
-  g.save.regulars.yakin = { on: true }; g.syncFloor();
+  g.joinRegular('yakin', { quiet: true });
   g.feed.say({ kind: 'regular', regId: 'yakin', name: 'ふくろう夜勤', color: '#8fb4ff', text: '夜勤あけです。休憩中に見てる', shown: '夜勤あけです。休憩中に見てる', life: 14, hold: true });
   g.say([L(PICO, 'ゲーム内の時間は夜。夜勤のお仕事の人が 常連に加わりました。'), L(PICO, '「■■■」と伏せ字のコメントは ネタバレです。見ると弱点が分かりますが、お題の報酬と撮れ高が減ります。')]);
 }

@@ -275,10 +275,11 @@ export function stumpWait(g, t) {
 }
 function doWait(g, t) {
   const e = ext(g), L0 = g.live; e.uses[t.id] = (e.uses[t.id] || 0) + 1; e.wild.cool = T.wild.cooldown;
+  g.save.flags.stumpN = (g.save.flags.stumpN || 0) + 1;   // 常連「よみあげ」の加入(切り株で待った回数)
   const place = placeOf(g);
   for (let i = 0; i < T.stump.tries; i++) {
     g.advClock(T.stump.wait); g.tickFeed(T.stump.wait); L0.boredom = 0;
-    const p = Math.min(T.stump.pMax, (T.stump.pBase + T.stump.pK * Math.log10(L0.V + 1)) * board(g).n * (gearHas(g, 'totsuMul') ? 1.2 : 1));
+    const p = Math.min(T.stump.pMax, (T.stump.pBase + 0.2 * g.fx('stump20') + T.stump.pK * Math.log10(L0.V + 1)) * board(g).n * (gearHas(g, 'totsuMul') ? 1.2 : 1));
     g.fieldEvent('stump.wait');
     let forced = null;
     if (!g.save.flags.E25 && L0.key === 'mayoi:mid' && (t.id === 'm.s2' || t.id === 'm.s3') && e.uses[t.id] === 2) { g.save.flags.E25 = true; forced = makeCard(g, 'ouen', { name: 'かえる亭', face: 'MaskFrog' }); forced.line = 'げこ。森は地元です。手伝います'; }
@@ -358,3 +359,6 @@ function resolveBoss(g, card, id, after) {
   }
   void hashStr;
 }
+
+// ハプニング「逆凸の電話」(EXPANSION §2.2 #14):出ると、凸のカードが開く(化け狸のことも)
+export function phoneCard(g) { const e = ext(g); if (!e) return false; const card = pickCard(g, placeOf(g) === 'village' ? 'omote' : placeOf(g)); meet(g, card); return true; }

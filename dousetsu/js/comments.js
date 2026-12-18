@@ -1,6 +1,9 @@
 // コメント欄(§4):流れ方・種類・寿命・生成。時間は tick(dt 秒) で進める(テストでは仮想時間を渡す)
 import { P, REGULARS } from './params.js';
 import { T, REG_LINES, SYL, NETA_FALLBACK } from './data/templates.js';
+import { REG_DEF } from './data/regulars.js';
+
+const KUROMARU = ['つまんな', '見て損した', 'またそれ?', 'へたくそ', 'やめちまえ配信', '…(ため息)'];
 
 export const KIND_MARK = { ouen: '▲', zatsu: '', shiji: '→', arashi: '×', neta: '!', regular: '', odai: '' };
 
@@ -66,9 +69,11 @@ export class Feed {
     return this.rng.weighted(pool, x => (1 + x.tags.length) ** 2);
   }
   spawn(ctx) {
-    const W = this.weights(ctx), joined = ctx.regulars || [];
+    let W = this.weights(ctx); const joined = ctx.regulars || [];
+    if (ctx.modPending && ctx.modPending.length) W = { ...W, regular: W.regular * 3 };   // モデは配信に必ず来る(まだ来ていないモデがいるあいだは、常連の出る率を上げる)
     const kinds = Object.keys(W).filter(k => {
       if (k === 'odai') return false;                       // お題は別の保証ロジック
+      if (k === 'arashi' && ctx.noTroll) return false;       // 抜き打ち監査のあいだは荒らしが出ない
       if (k === 'regular' && !joined.length) return false;
       if (k === 'neta' && ctx.mode !== 'battle') return false;
       if (k === 'shiji' && ctx.mode === 'field' && false) return false;
@@ -76,6 +81,8 @@ export class Feed {
     });
     let kind = this.rng.weighted(kinds, k => W[k]);
     if (kind === 'regular') return this.spawnRegular(ctx);
+    if (kind === 'arashi' && ctx.reform && !this.items.some(i => i.reg) && this.rng.next() < 0.45) return this.spawnReform(ctx);
+    if (kind === 'arashi' && ctx.fx && ctx.fx.troll50 && this.rng.next() < 0.5 * ctx.fx.troll50) { this.events.push({ type: 'mod', fx: 'troll50' }); return this.say({ kind: 'zatsu', name: '◆MOD 黒丸', color: REG_DEF.kuromaru.color, text: 'おまえが言うな', shown: 'おまえが言うな', life: 5 }); }
     let t = this.pickTemplate(kind, ctx); if (!t) return null;
     // 画面にある/直近6件と同じ文は出さない(3回までえらびなおし、だめなら今回は見送り)
     const dup = tt => { const x = this.fill(tt.t, ctx); return this.items.some(i => i.text === x) || (this.lastTexts || []).includes(x); };
@@ -86,19 +93,27 @@ export class Feed {
     const text = this.fill(t.t, ctx);
     (this.lastTexts = this.lastTexts || []).push(text); if (this.lastTexts.length > 6) this.lastTexts.shift();
     const it = { id: this.nextId++, kind, name: v.name, pers: t.p, color: null, text, shown: text, born: this.t, life: P.life.normal, hold: false, act: t.act || null };
-    if (kind === 'neta') { it.shown = '■'.repeat(Math.min(text.length, 14)); it.spoiler = true; }
-    if (kind === 'shiji') it.act = t.act || 'attack';
+    if (kind === 'neta') { it.shown = '■'.repeat(Math.min(text.length, 14)); it.spoiler = true; if (ctx.fx && ctx.fx.neta && ctx.netaWeak) it.shown += `〔${ctx.netaWeak}〕`; }
+    if (kind === 'shiji') { it.act = t.act || 'attack'; if (ctx.fx && ctx.fx.shiji30 && this.rng.next() < 0.3 * ctx.fx.shiji30) { it.real = true; it.name = 'みぎひだり'; it.act = this.rng.next() < 0.5 ? 'attack' : 'guard'; } }
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
     return it;
   }
+  // 荒らし型の常連(黒丸):名札つきの荒らし。タップで「ブロック」か「読み返す」を選ぶ(§1.5)
+  spawnReform(ctx) {
+    const d = REG_DEF.kuromaru, text = this.rng.pick(KUROMARU);
+    const it = { id: this.nextId++, kind: 'arashi', reg: 'kuromaru', name: d.name.split(/[(（]/)[0], color: d.color, text, shown: text, born: this.t, life: P.life.normal + 2, hold: false };
+    this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it }); return it;
+  }
   spawnRegular(ctx) {
-    const joined = ctx.regulars; const id = this.rng.weighted(joined, r => (r === 'nanashi' && ctx.kessoku ? 3 : 1));
-    const lines = REG_LINES[id].filter(([g]) => !g || ctx.tags.has(g));
+    const joined = ctx.regulars; const mods = ctx.mods || [];
+    const pend = (ctx.modPending || []).filter(m => joined.includes(m));
+    const id = pend.length ? this.rng.pick(pend) : this.rng.weighted(joined, r => (r === 'nanashi' && ctx.kessoku ? 3 : 1) * (mods.includes(r) ? 2 : 1));
+    let lines = (REG_LINES[id] || [['', 'みてる']]).filter(([g]) => !g || ctx.tags.has(g)); if (!lines.length) lines = [['', 'みてる']];
     const pri = lines.filter(([g]) => g);
     const pick = (pri.length && this.rng.next() < 0.7 ? pri : lines);
     const [, text] = this.rng.pick(pick);
     const R = REGULARS[id];
-    const it = { id: this.nextId++, kind: 'regular', regId: id, name: R.name, color: R.color, text, shown: text, born: this.t, life: P.life.odai, hold: true, act: id === 'migihidari' ? (this.rng.next() < 0.5 ? 'attack' : 'guard') : null };
+    const it = { id: this.nextId++, kind: 'regular', regId: id, name: R.name, color: R.color, text, shown: text, born: this.t, life: P.life.odai + (ctx.fx && ctx.fx.life9 ? 2 : 0), hold: true, mod: mods.includes(id), act: id === 'migihidari' ? (this.rng.next() < 0.5 ? 'attack' : 'guard') : null };
     if (id === 'nanashi' && ctx.mode === 'battle' && (ctx.kessoku || this.rng.next() < 0.3)) { it.hint = true; }
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
     return it;
@@ -107,7 +122,7 @@ export class Feed {
     const od = ctx.makeOdai ? ctx.makeOdai() : null; if (!od) return null;
     const regular = !!ctx.kessoku && (ctx.regulars || []).length > 0;
     let name, color = null;
-    if (regular) { const id = this.rng.pick(ctx.regulars); name = REGULARS[id].name; color = REGULARS[id].color; od.regular = true; }
+    if (regular) { const id = this.rng.pick(ctx.regulars); name = REGULARS[id].name; color = REGULARS[id].color; od.regular = true; od.regId = id; }
     else name = this.viewer('genki', ctx).name;
     const it = { id: this.nextId++, kind: 'odai', name, color, text: od.text, shown: od.text, born: this.t, life: P.life.odai, hold: true, odai: od, regular };
     this.items.push(it); this._push(it); this.events.push({ type: 'spawn', item: it });
@@ -145,5 +160,5 @@ export class Feed {
   }
   drainEvents() { const e = this.events; this.events = []; return e; }
   // 弾幕用:画面にあるコメントの文字をちぎる
-  danmakuText() { const pool = this.items.filter(i => i.kind !== 'neta').map(i => i.text); const s = pool.length ? this.rng.pick(pool) : 'がんばれ'; const n = Math.min(12, Math.max(4, s.length)); return { text: s.slice(0, n), len: n }; }
+  danmakuText() { if (this.meme) { const m = this.meme; return { text: m.slice(0, 12), len: Math.min(12, Math.max(4, m.length)) }; } const pool = this.items.filter(i => i.kind !== 'neta').map(i => i.text); const s = pool.length ? this.rng.pick(pool) : 'がんばれ'; const n = Math.min(12, Math.max(4, s.length)); return { text: s.slice(0, n), len: n }; }
 }

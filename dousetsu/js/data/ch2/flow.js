@@ -1,7 +1,7 @@
 // 第2章の「できごとの差しこみ口」。core.js は場面ごとに hook(章, 名前, …) を呼ぶだけで、筋(E19〜E34)・凸・迷いの区画はここと totsu.js / lost.js に集めた。
 import * as S from './story.js';
 import { P, MUSIC } from '../../params.js';
-import { ext, tickTotsu, meet, bossCard, stumpWait, villagerTalk, placeOf } from './totsu.js';
+import { ext, tickTotsu, meet, bossCard, stumpWait, villagerTalk, placeOf, phoneCard } from './totsu.js';
 import { resolveWarp, stepLost, useShortcut, roomAt, footprints } from './lost.js';
 import { hashStr } from '../../rng.js';
 
@@ -109,11 +109,12 @@ export const hooks = {
   home: () => ({ map: 'kinn', x: 5, y: 6, dir: 'up' }),
   settled(g, res) {
     const sv = g.save;
-    if (res.key === 'kitsunezaka:street' && !sv.regulars.sanpo) { sv.regulars.sanpo = { on: true }; g.syncFloor(); g.toast('常連に「さんぽ」が加わった'); }
+    if (res.key === 'kitsunezaka:street' && !sv.regulars.sanpo) { g.joinRegular('sanpo'); }
     if (res.key === 'mayoi:mid' && sv.flags.E27 && !sv.flags.E29) { S.eventE29(g, () => g.persist(1)); return; }
     if (res.key === 'mayoi:boss' && sv.bossesDown && sv.bossesDown.tanuki_b && !sv.flags.E34) S.eventE34(g, () => { g.clearChapter(2); g.persist(1); });
   },
   previewTarget: (g, key) => key,
+  happenCall: g => phoneCard(g),
   fieldOdai(g) {
     const e = ext(g), M = g.M(), p = g.save.pos, out = [];
     if (!e || e.tt) return out;

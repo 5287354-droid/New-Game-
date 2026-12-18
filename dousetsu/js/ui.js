@@ -8,6 +8,12 @@ import { apologyDelta } from './flame.js';
 import { elemName } from './battle.js';
 import { T as TEMPLATES, REG_LINES } from './data/templates.js';
 import { img, ready, eart, urlOf } from './assets.js';
+import * as LS from './listeners.js';
+import { happenPick } from './happen.js';
+import { REG_DEF } from './data/regulars.js';
+import { typeLabel } from './types.js';
+import { TITLES, kindName, evalPlan, autoPlan } from './edit.js';
+import { P as PP } from './params.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -42,7 +48,7 @@ export class UI {
   init() {
     const g = this.g;
     g.slow = this.settings.speed === 'slow'; this.snd.setMute(!!this.settings.mute); $('app').classList.toggle('onehand', !!this.settings.oneHand);
-    g.onEvent = (t, d) => this.onEvent(t, d);
+    g.settings = this.settings; g.onEvent = (t, d) => this.onEvent(t, d);
     window.addEventListener('resize', () => this.resize()); this.resize();
     if (window.ResizeObserver) { let lw = 0, lh = 0; new ResizeObserver(() => { const st = $('stage'); if (st.clientWidth !== lw || st.clientHeight !== lh) { lw = st.clientWidth; lh = st.clientHeight; this.resize(); } }).observe($('stage')); }   // 舞台の大きさが変わったら(戦闘の欄、アドレスバー等)描画も合わせる
     $('feed').addEventListener('pointerdown', e => { const li = e.target.closest('li'); this.snd.unlock(); if (li && (li.classList.contains('gh') || li.dataset.id == null)) return; this.tapFeed(li ? +li.dataset.id : null, e); });   // うすい過去ログは触っても何も起きない(押し間違いにも数えない)
@@ -78,10 +84,102 @@ export class UI {
       case 'battle': this.onBattleStart(d); break;
       case 'battleEnd': this.pendingEnd = d; break;
       case 'flame': this.banner('炎上中', '店の値段が上がり、アンチが出る'); break;
+      case 'happen': this.showTicker(d); break;
+      case 'freeze': this.freezeScreen(d.ms); break;
+      case 'modfire': this.modFlash(d); break;
+      case 'listener': this.renderModbar(true); break;
       case 'spot': break;
       case 'bond': break;
       case 'live': break;
     }
+  }
+  // ----- 拡張段 1:運行情報の帯・回線落ち・モデの帯・型の帯 -----
+  showTicker(d) {
+    const el = $('ticker'); if (!el) return; $('tkText').textContent = d.news || d.name; el.className = d.kind || ''; el.hidden = false;
+    clearTimeout(this.tkT); this.tkT = setTimeout(() => { el.hidden = true; }, 2600);
+  }
+  freezeScreen(ms) {
+    const el = $('freeze'); if (!el) return; el.hidden = false; this.releaseInput(); this.frozen = true;
+    clearTimeout(this.frT); this.frT = setTimeout(() => { el.hidden = true; this.frozen = false; }, Math.min(3000, ms || 3000));
+  }
+  modFlash(d) { this.modFire = this.modFire || {}; this.modFire[d.id] = performance.now(); this.renderModbar(true); if (d.text) this.toast(`${LS.shortName(d.id)}「${d.text}」`); }
+  renderModbar(force) {
+    const g = this.g, sv = g.save, el = $('modbar'), tb = $('tybar'); if (!el || !sv) return;
+    const L = g.live, slots = LS.modSlots(sv), mods = LS.validMods(sv), now = performance.now();
+    const live = !!L && $('app').dataset.v === 'live';
+    const hs = live && slots > 0 ? mods.map(id => { const d = REG_DEF[id], st = LS.stageNow(sv, id), fire = this.modFire && now - (this.modFire[id] || -1e9) < 1200; return `<span class="mc st${st}${fire ? ' fire' : ''}" style="--rc:${d.color}"><i style="background:${d.color}"></i>${esc(LS.shortName(id))}</span>`; }).join('') + Array.from({ length: slots - mods.length }, () => '<span class="mc empty">空き</span>').join('') : '';
+    const mh = hs ? `<small>モデ</small>${hs}` : ''; if (force || mh !== this._mh) { this._mh = mh; el.innerHTML = mh; el.hidden = !mh; }
+    let th = ''; const T = live && L.type && L.type.id !== 'normal' ? L.type : null;
+    if (T) {
+      th = `<b>${esc(typeLabel(T))}</b>`;
+      if (T.id === 'endure') th += `<span class="g"><i style="width:${Math.min(100, L.sleep || 0)}%"></i></span><span class="${(L.sleep || 0) >= 70 ? 'bad' : ''}">眠気 ${Math.floor(L.sleep || 0)}</span>`;
+      else if (T.id === 'shibari') th += `<span class="${L.shibariOk === false ? 'bad' : ''}">${L.shibariOk === false ? '縛りが破れた' : '縛り中'}</span>`;
+      else if (T.id === 'shoken') th += '<span>先の展開は まだ知らない</span>';
+    }
+    if (th !== this._th) { this._th = th; tb.innerHTML = th; tb.hidden = !th; }
+  }
+  // ハプニングのシート(画面の下半分。上は配信が見える)
+  renderHappen(s) {
+    const g = this.g, el = $('hsheet'), sc = $('screen'); sc.hidden = true; el.hidden = false;
+    const po = s.poll; const pct = i => po ? Math.round(po.shares[i] * 100) : 0;
+    const opts = s.options.map((o, i) => `<button class="sbtn ho${po && i === po.maj ? ' maj' : ''}" data-h="${i}" data-sh="${po ? po.shares[i] : 0}"><span>${esc(o.t)}</span>${o.s ? `<small>${esc(o.s)}</small>` : ''}${po ? `<span class="pc">0%</span><i class="bar" style="width:0"></i>` : ''}</button>`).join('');
+    el.innerHTML = `<div class="hh"><b>${s.kind === 'bad' ? '▼ ハプニング' : s.kind === 'good' ? '▲ ハプニング' : '◆ ハプニング'}</b><span>${esc(s.name)}</span></div><div class="hq">${esc(s.q)}</div>${po ? '<div class="tm"><i id="hTm" style="width:100%"></i></div>' : ''}${opts}<button class="sbtn skip" id="hSkip" style="justify-content:center">${esc(s.backLabel)}</button>`;
+    el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { this.snd.sfx('accept'); happenPick(g, +b.dataset.h); this.renderAll(); });
+    $('hSkip').onclick = () => { this.snd.sfx('cancel'); s.back(); this.renderAll(); };
+    this.tickHappenSheet();
+  }
+  tickHappenSheet() {
+    const s = this.g.screen; if (!s || s.type !== 'happen' || !s.poll) return;
+    const k = s.total ? 1 - Math.max(0, s.left) / s.total : 1;
+    $('hsheet').querySelectorAll('[data-sh]').forEach(b => { const sh = +b.dataset.sh, w = Math.round(sh * 100 * Math.min(1, k * 1.4)); b.querySelector('.bar').style.width = w + '%'; b.querySelector('.pc').textContent = w + '%'; });
+    const tm = $('hTm'); if (tm) tm.style.width = Math.max(0, 100 * s.left / (s.total || 1)) + '%';
+  }
+  // 名簿・モデ任命・切り抜き編集
+  rosterScreen(sel) {
+    const g = this.g, sv = g.save; LS.ensureListeners(sv);
+    const ids = Object.keys(REG_DEF);
+    const rows = ids.map(id => LS.rosterRow(sv, id));
+    const have = rows.filter(r => r.on).length;
+    const tag = r => r.on ? `<button class="rtag st${r.stage}${r.mod ? ' mod' : ''}${sel === r.id ? ' sel' : ''}" data-r="${r.id}" style="--rc:${r.d.color}"><i></i>${esc(LS.shortName(r.id))}<small>${['', '顔見知り', '常連', '古参', '身内'][r.stage]} ${r.I}</small></button>`
+      : `<button class="rtag off" data-r="${r.id}" style="--rc:#333"><i></i>？？？<small>未登場</small></button>`;
+    let det = '';
+    if (sel) {
+      const r = rows.find(x => x.id === sel);
+      if (r && r.on) { const d = r.d; det = `<div class="rsheet" style="--rc:${d.color}"><h3>${esc(d.name)}</h3><div class="ib"><i style="width:${Math.min(100, r.I)}%"></i></div><div class="q">${esc((d.quip) || '')}</div><div class="e">モデの効果 ${r.stage >= 2 || sel === 'nanashi' ? `<b>${esc(d.mod && d.mod.text || '')}</b>` : '(「常連」から任命できる)'}</div></div>`; }
+      else if (r) det = `<div class="rsheet"><h3>？？？</h3><div class="q">まだ会っていない。${esc((r.d.join && r.d.join.hint) || 'いろいろな場所で配信してみよう')}</div></div>`;
+    }
+    this.setCustom(`<h2>名簿 ${have}/${rows.length}</h2><div class="rgrid">${rows.map(tag).join('')}</div><div class="dock">${det}<button class="sbtn" id="sBack" style="justify-content:center">もどる</button></div>`, () => {
+      document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { this.snd.sfx('accept'); this.rosterScreen(b.dataset.r); this.renderScreen(); });
+      $('sBack').onclick = () => this.openMenu();
+    });
+  }
+  renderMods(s) {
+    const g = this.g, sv = g.save, el = $('screen'); const n = LS.modSlots(sv); const cur = [...LS.validMods(sv)]; while (cur.length < n) cur.push(null);
+    const sl = this.modSel == null || this.modSel >= n ? 0 : this.modSel;
+    const slots = cur.map((id, i) => `<button class="sbtn${i === sl ? ' on' : ''}" data-slot="${i}">${id ? esc(LS.shortName(id)) : '空き'}<small>枠 ${i + 1}</small></button>`).join('');
+    const cand = Object.keys(REG_DEF).filter(id => LS.modEligible(sv, id)).map(id => { const d = REG_DEF[id], st = LS.stageNow(sv, id); return `<button class="rtag st${st}${cur.includes(id) ? ' mod' : ''}" data-m="${id}" style="--rc:${d.color}"><i></i>${esc(LS.shortName(id))}<small>${esc(d.mod && d.mod.text || '')}</small></button>`; }).join('') || '<div class="dim">まだ任命できる人がいない(常連になると任命できる)</div>';
+    el.innerHTML = `<h2>モデレーター(${n}枠)</h2><div class="dim">配信のあいだ、この人たちの効果が働く。配信前にしか変えられない。</div><div class="slotrow">${slots}</div><div class="rgrid one">${cand}</div><div class="dock"><button class="sbtn" id="mDel" style="justify-content:center">この枠を空ける</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button></div>`;
+    el.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { this.modSel = +b.dataset.slot; this.snd.sfx('accept'); this.renderScreen(); });
+    el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { this.snd.sfx('accept'); g.setMod(sl, b.dataset.m); });
+    $('mDel').onclick = () => { g.setMod(sl, null); };
+    $('sBack').onclick = () => { s.back(); this.renderAll(); };
+  }
+  renderEdit(s) {
+    const g = this.g, el = $('screen'), r = g.settleRes, ed = r && r.edit; if (!ed) { g.closeScreen(); return; }
+    const st = this.editSt = this.editSt || { slots: [...(ed.plan ? ed.plan.slots : [])], title: ed.plan ? ed.plan.title : 'shoujiki', pick: 0 };
+    clearTimeout(this.editT); this.editT = setTimeout(() => { if (g.screen && g.screen.type === 'edit') { this.editSt = null; g.screen.back(); this.renderAll(); } }, 30000);   // 30 秒で、おまかせの結果のまま閉じる
+    const plan = { slots: st.slots.filter(i => i != null), title: st.title }; const ev = evalPlan(ed.good, plan, ed.trend);
+    const cc = ed.good.map((c, i) => { const used = st.slots.includes(i); const tg = ed.trend.tags.some(t => (c.tags || []).includes(t)); return `<button class="sbtn cc${used ? ' used' : ''}${tg ? ' tg' : ''}" data-c="${i}"><em>${esc(kindName(c))}</em><b>${Math.round(c.score)}</b></button>`; }).join('');
+    const sl = Array.from({ length: PP.edit.slots }, (_, i) => { const ci = st.slots[i]; const c = ci != null ? ed.good[ci] : null; return `<button class="sbtn${st.pick === i ? ' on' : ''}" data-s="${i}">${i === 0 ? 'サムネ ' : ''}${c ? `${esc(kindName(c))}<b>${Math.round(c.score)}</b>` : '(空き)'}</button>`; }).join('');
+    const ti = Object.entries(TITLES).map(([id, t]) => `<button class="sbtn${st.title === id ? ' on' : ''}" data-t="${id}">${esc(t.name)}<small>${esc(t.ex)}</small></button>`).join('');
+    const bad = ed.bad.map(c => `<span class="dim">必ず入る:${esc(kindName(c))}</span>`).join('');
+    el.innerHTML = `<h2>切り抜き編集</h2><div><span class="trend">今週の流行り ${esc(ed.trend.tags.join('・'))}</span></div><div class="dim">候補を選んで 3 つの枠へ。1 つ目がサムネ。</div><div class="cgrid">${cc}</div><div class="tslot">${sl}</div><div class="dim">タイトル</div><div class="etitle">${ti}</div>${bad}<div class="eres"><small>評価 E(0.85〜1.40)</small><b>×${ev.E.toFixed(2)}</b></div><div class="dock"><button class="sbtn" id="eAuto" style="justify-content:center">おまかせ</button><button class="sbtn" id="eOk" style="justify-content:center">この内容で決める</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button></div>`;
+    el.querySelectorAll('.cgrid [data-c]').forEach(b => b.onclick = () => { const i = +b.dataset.c; this.snd.sfx('accept'); const at = st.slots.indexOf(i); if (at >= 0) st.slots[at] = null; st.slots[st.pick] = i; this.renderScreen(); });
+    el.querySelectorAll('.tslot [data-s]').forEach(b => b.onclick = () => { st.pick = +b.dataset.s; this.snd.sfx('accept'); this.renderScreen(); });
+    el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { st.title = b.dataset.t; this.snd.sfx('accept'); this.renderScreen(); });
+    $('eAuto').onclick = () => { const a = autoPlan(ed.good); st.slots = [...a.slots]; st.title = a.title; this.snd.sfx('accept'); this.renderScreen(); };
+    $('eOk').onclick = () => { clearTimeout(this.editT); this.snd.sfx('accept'); g.editClips({ slots: plan.slots, title: plan.title }); this.editSt = null; s.back(); this.renderAll(); };
+    $('sBack').onclick = () => { clearTimeout(this.editT); this.editSt = null; s.back(); this.renderAll(); };
   }
   syncMode() {
     const g = this.g, m = g.mode; const live = m === 'LIVE_FIELD' || m === 'LIVE_BATTLE' || m === 'LIVE_SCENE' || m === 'ACCIDENT';
@@ -196,7 +294,7 @@ export class UI {
       $('feed').style.setProperty('--rows', this.g.rows || P.rowsPhone);
       this.renderFeed(); this.renderCards();
     }
-    this.renderHp();
+    this.renderHp(); this.renderModbar(); this.tickHappenSheet();
     if (!L) this.pv = null;
     if (!L || $('app').dataset.v === 'off') { const b = sv.bond.pico || 0; const seg = Array.from({ length: 10 }, (_, i) => `<i class="${i < Math.round(b / 10) ? 'on' : ''}"></i>`).join(''); $('bondBox').innerHTML = `絆 ピコ <span class="seg">${seg}</span><b class="num">${b}</b>`; }
   }
@@ -387,12 +485,12 @@ export class UI {
     if (this.menu === 'main') {
       const tiers = b.prayerTiers(); const anyP = tiers.some(t => t.ok);
       body = `<div class="grid">${btn('たたかう', 'attack')}${btn('スキル', 'skill')}${btn('アピール', 'appeal')}${btn('道具', 'item')}${btn('防御', 'guard')}${btn('祈り銭技', 'prayer', anyP ? '' : 'dis', b.prayerUsed ? '使用済み' : `${Math.floor(b.prayerBelt())}銭`)}</div>
-      <div class="sub"><button data-c="repeat">いつもの</button>${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss ? 'class="dis"' : ''}>にげる</button></div>`;
+      <div class="sub"><button data-c="repeat">いつもの</button>${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss || b.blocked({ cmd: 'flee' }) ? 'class="dis"' : ''}>にげる</button></div>`;
     } else if (this.menu === 'skill') {
-      body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp; return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
+      body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp && !b.blocked({ cmd: 'skill', skill: s }); return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
     } else if (this.menu === 'item') {
       const its = Object.entries(g.save.items).filter(([, n]) => n > 0);
-      body = `<div class="list">${its.length ? its.map(([id, n]) => `<button data-c="it:${id}"><span>${ITEMS[id].name}</span><span class="num">× ${n}</span></button>`).join('') : '<div class="dim">道具がない</div>'}</div>${back}`;
+      body = `<div class="list">${its.length ? its.map(([id, n]) => `<button data-c="it:${id}" class="${b.blocked({ cmd: 'item', item: id }) ? 'dis' : ''}"><span>${ITEMS[id].name}</span><span class="num">× ${n}</span></button>`).join('') : '<div class="dim">道具がない</div>'}</div>${back}`;
     } else if (this.menu === 'prayer') {
       const nm = b.topDonor();
       body = `<div class="dim">${esc(nm)}さんの祈りが技名に入ります</div><div class="list">${b.prayerTiers().map(t => `<button data-c="pr:${t.k}" class="${t.ok ? '' : 'dis'}"><span>${{ s: '小:単体 物理', m: '中:全体 光', l: '大:単体 光(全部のせ)' }[t.k]}</span><span class="num">${t.cost}銭</span></button>`).join('')}</div>${back}`;
@@ -492,7 +590,7 @@ export class UI {
     const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
     if (!g.canAct() && !inMenu) return;
     const rows = [
-      { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: 'そうび', cb: () => this.equipScreen() }, { t: '図鑑', cb: () => this.dexScreen() },
+      { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: 'そうび', cb: () => this.equipScreen() }, { t: '図鑑', cb: () => this.dexScreen() }, { t: '名簿', cb: () => { this.rosterScreen(); } },
       { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
     ];
     if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.persist(1); this.toast('セーブした'); g.closeScreen(); } });
@@ -504,7 +602,9 @@ export class UI {
   renderScreen() {
     const g = this.g, s = g.screen, el = $('screen');
     if (!s && this.titleOn) return;   // タイトルは同じ要素を使う
-    if (!s) { el.hidden = true; el.innerHTML = ''; this.renderCtl(); return; }
+    if (!s) { el.hidden = true; el.innerHTML = ''; const hs = $('hsheet'); if (hs) hs.hidden = true; this.renderCtl(); return; }
+    if (s.type !== 'happen') { const hs = $('hsheet'); if (hs) hs.hidden = true; }
+    if (s.type === 'happen') { this.renderHappen(s); return; }
     el.hidden = false;
     const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">${esc(s.backLabel || 'もどる')}</button>` : '';
     const note = this.screenNote && performance.now() - this.screenNote.at < 6000 ? `<div class="say note">${esc(this.screenNote.t)}</div>` : '';
@@ -516,6 +616,8 @@ export class UI {
     } else if (s.type === 'settle') this.renderSettle(s.res);
     else if (s.type === 'apology') this.renderApology(s.apo);
     else if (s.type === 'ending') this.renderEnding();
+    else if (s.type === 'mods') this.renderMods(s);
+    else if (s.type === 'edit') this.renderEdit(s);
     else if (s.type === 'totsu') this.renderTotsu(s);
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
   }
@@ -588,9 +690,10 @@ export class UI {
       <button class="sbtn" data-s="mute">音を ミュート<small>${st.mute ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" data-s="bspeed">戦闘の速さ<small>${st.bspeed === 'fast' ? 'はやい' : 'ふつう'}</small></button>
       <button class="sbtn" data-s="flow">流れるコメント<small>${FLOWNAME[st.flow || 'normal']}</small></button>
+      <button class="sbtn" data-s="happen">ハプニングの頻度<small>${st.happen === 'few' ? '少なめ' : 'ふつう'}</small></button>
       <button class="sbtn" data-s="one">片手持ちの配置(十字キーを右へ)<small>${st.oneHand ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`;
-    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'bspeed') st.bspeed = st.bspeed === 'fast' ? 'normal' : 'fast'; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
+    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'happen') st.happen = st.happen === 'few' ? 'normal' : 'few'; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'bspeed') st.bspeed = st.bspeed === 'fast' ? 'normal' : 'fast'; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
     this.setCustom(html(), bind);
   }
   exportScreen() {
@@ -673,9 +776,13 @@ export class UI {
       <div class="row"><span>持ち帰り</span><b>+ ${r.coinsTake.toLocaleString()} 銭</b></div>
       <div class="row"><span>撮れ高スポット / 撮れ高行動</span><b>${r.spotsGot} / ${r.toreko}</b></div>
       <div class="row"><span>炎上度 / 評判</span><b>${Math.floor(sv.flame)} / ${sv.rep}${sv.flaming ? '(炎上中)' : ''}</b></div>
-      <h2>切り抜きカード</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>
+      ${r.typeName && r.type && r.type.id !== 'normal' ? `<div class="row"><span>企画の型:${esc(r.typeName)}</span><b>${{ ok: '達成', fail: '失敗', giveup: 'ギブアップ', none: '未達', vote: '民意', shoken: '初見' }[r.typeRes] || ''}</b></div>` : ''}
+      ${r.joined && r.joined.length ? `<div class="row"><span>新しい常連</span><b>${r.joined.map(i => esc(LS.shortName(i))).join('・')}</b></div>` : ''}${r.mods && r.mods.length ? `<div class="row"><span>モデの親密度</span><b>${r.mods.map(i => esc(LS.shortName(i))).join('・')} +</b></div>` : ''}
+      <h2>切り抜きカード${r.E ? ` <small class="num">評価 ×${r.E.toFixed(2)}</small>` : ''}</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>
       <h2>アンケート(縦切りの確認)</h2><div class="dim">お題は楽しかった?</div>${star('odai')}<div class="dim">同接の伸びは気持ちよかった?</div>${star('growth')}
+      ${r.edit && r.edit.good.length ? '<button class="sbtn" id="sEdit" style="justify-content:center">切り抜きを編集する</button>' : ''}
       <button class="sbtn" id="sOk" style="justify-content:center;margin-top:6px">OK(町にもどる)</button>`;
+    if ($('sEdit')) $('sEdit').onclick = () => { this.snd.sfx('accept'); this.editSt = null; const back = () => { g.setScreen({ type: 'settle', res: g.settleRes }); }; g.setScreen({ type: 'edit', back }); this.renderScreen(); };
     this.drawGraph($('graph'), r.graph, r.peak);
     el.querySelectorAll('canvas[data-c]').forEach(cv => this.drawClip(cv, r.clips[+cv.dataset.c], r.graph));
     const ans = {}; el.querySelectorAll('.stars').forEach(s => s.querySelectorAll('button').forEach(b => b.onclick = () => { s.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); ans[s.dataset.q] = +b.dataset.n; }));

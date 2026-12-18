@@ -16,6 +16,8 @@
     <div id="heatBox"><small>熱量</small><span class="bar"><i id="heatbar"></i></span><b id="heatnum" class="num">0</b></div>
     <div id="offBox"><span id="place">—</span><span id="bondBox"></span></div>
   </header>
+  <div id="ticker" hidden><b class="tg">配信運行情報</b><span id="tkText"></span></div>
+  <div id="tybar" hidden></div>
   <main id="stage">
     <canvas id="cv"></canvas>
     <div id="ebars"></div>
@@ -27,6 +29,7 @@
     <div id="dlg" hidden><div id="dface"><img alt=""></div><div id="dwho"></div><div id="dtext"></div><div id="dchoices"></div><i id="dnext">▼</i></div>
   </main>
   <section id="feedwrap">
+    <div id="modbar" hidden></div>
     <div id="kessoku" hidden>いつものメンバー</div>
     <ol id="feed"></ol>
   </section>
@@ -34,6 +37,8 @@
   <div id="btut" hidden></div>
   <section id="ctl"></section>
   <div id="screen" hidden></div>
+  <div id="hsheet" hidden></div>
+  <div id="freeze" hidden><b>再接続中…</b><small>配信時計は止まっています</small></div>
   <div id="cut"></div>
 </div>
 <aside id="sideR" class="side"><h3>常連</h3><div id="sRegs"></div><h3>祈り銭ログ</h3><div id="sCoin"></div></aside>

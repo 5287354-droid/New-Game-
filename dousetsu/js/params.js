@@ -1,5 +1,5 @@
 // 同接勇者 縦切り:数値と表をすべてここに置く。式は docs/dousetsu/SYSTEM_SPEC.md の § 番号に対応。
-export const SAVE_V = 3;   // v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
+export const SAVE_V = 4;   // v3 → v4: 常連の親密度(listeners)・モデ(mods)・企画の型・流行り・ハプニングの記録(EXPANSION §6) / v1 → v2: 章の進行(chapters)と装備の持ち物(gear)を足した / v2 → v3: 第2章(情けの補正 bossLoss・凸の記録・迷いの区画・ボスの討伐記録)
 export const KEY_PREFIX = 'dousetsu:';
 
 export const P = {
@@ -96,6 +96,23 @@ export const P = {
     streetG: 0.6,                    // 街ブラ配信の企画の格 ×0.6
   },
   lost: { liePct: 0.30, hintAt: [2, 3, 4], loopBoredReset: true },
+  // 拡張・段 1(EXPANSION §1・§2・§5)
+  listen: { tapI: 2, tapCap: 10, odaiI: 6, modI: 3, thanksI: 5, kessokuI: 1, promiseI: 5, stage: [0, 25, 60, 100], modK: 1.5, kessokuModK: 1.2, reformStep: 10, reformNeed: 100, reformHeat: -2 },
+  modSlots: [[1, 1], [2, 2], [4, 3], [6, 4]],     // [章, 枠数]:その章をクリアすると枠が増える
+  happen: {
+    max: 3, gap: 180, p: { start: 0.10, battle: 0.05, steps: 0.03, spot: 0.07 }, spotTrip: 3, stepEvery: 60, few: 0.5, kessokuBad: 0.5,
+    freezeMs: 3000, pollSec: 5, pollSecVote: 5, ch1Ids: ['raid', 'kaisen', 'mama', 'poll', 'neko', 'kirinuki', 'ogiri', 'meme'],
+    raid: { u: 0.15, vmax: 1.1, sec: 120 }, kaisen: { v: 0.08, heat: -10, back: 12 }, mama: { heat: 20, u: 0.04, score: 30 },
+    pollWin: { u: 0.03, heat: 10 }, pollLose: { v: 0.03, score: 25 }, neko: { u: 0.05, score: 25 }, taimono: { coins: 1000 }, doji: { v: 0.10, heat: 15 },
+    audit: { sec: 180, clip: 2 }, sleepy: { sec: 120 }, kirinuki: { mul: 2, mira: 2.5 }, ogiri: { I: 5, heat: 8 }, meme: { heat: 10 }, miracle: { },
+  },
+  edit: { cands: 8, slots: 3, sec: 30, eMin: 0.85, eMax: 1.40, eKinds: 0.15, eThumb: 0.10, eTrend: 0.10, eTrendMax: 0.20, eTitle: 0.10, eSame: -0.15, miraBad: 0.5, trendEvery: 3 },
+  types: {
+    shibari: { G: 1.25, P: 40, fail: 0.10, rules: ['noheal', 'solo', 'noflee', 'nogear'] },
+    endure: { G: 1.1, dsMul: 1.4, giveup: 0.8, sleepEvery: 600, sleepAdd: 10, sleepLoss: 0.30, zako: 30 },
+    vote: { G: 1.15, polls: 5, followU: 0.03, shijiMul: 2 },
+    shoken: { G: 1.2, spoilMul: 0.5, firstScore: 15 },
+  },
 };
 
 export const MUSIC = {                // 曲は名前で引く。魔王魂に差し替えるときはここだけ直す

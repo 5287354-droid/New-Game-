@@ -175,6 +175,39 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   { const up = page.locator('.pad [data-d="up"]'); await up.dispatchEvent('pointerdown', { pointerId: 7 }); await wait(350); await up.dispatchEvent('pointerup', { pointerId: 7 }); await wait(250); } for (let k = 0; k < 6 && (await ev(() => !!window.__g.dlg)); k++) { await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); }); }
   ok(await ev(p => { const q = window.__g.save.pos; return q.map === 'mayoi_oku' && !(q.x === p.x && q.y === p.y + 1) && window.__g.canAct(); }, lp), '迷いの区画のドアを、十字キーのタップで抜けて別の部屋に出る');
   await ev(() => { const g = window.__g; g.autoDialog(); if (g.mode === 'LIVE_FIELD') { g.closeMenu(); } g.autoDialog(); });
+  // 10b) 拡張・段 1 の新しい画面(ハプニングのシート・名簿・モデ任命・切り抜き編集)を、本物のタップで
+  await ev(async () => { const g = window.__g; g.live = null; g.battle = null; g.dlg = null; g.setScreen(null); g.newGame('ユウ', 91); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.save.flags.E02 = true; g.save.chapters = { unlocked: 2, cleared: [1] }; window.__ui.renderAll(); });
+  // 名簿: メニュー → 名簿 → タグをタップ → 詳細 → もどる → メニュー
+  await ev(() => { window.__ui.openMenu(); const g = window.__g; const i = g.screen.rows.findIndex(r => r.t === '名簿'); document.querySelectorAll('#screen [data-i]')[i].click(); });
+  ok(await ev(() => document.querySelectorAll('#screen .rtag').length >= 30), '名簿に常連のタグが並ぶ(39 人)');
+  await page.tap('#screen .rtag:not(.off)'); await wait(100); ok(await ev(() => !!document.querySelector('#screen .rsheet')), '名簿のタグをタップすると詳細が出る');
+  const bb = await ev(() => { const r = document.getElementById('sBack').getBoundingClientRect(); return { y: r.y + r.height, h: window.innerHeight }; }); ok(bb.y > bb.h * 0.8 && bb.y <= bb.h + 1, '名簿の「もどる」は画面の下にある(片手で届く)');
+  await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen && window.__g.screen.title === 'メニュー'), '名簿の「もどる」でメニューに戻る');
+  await ev(() => window.__g.closeScreen());
+  // モデ任命: 企画会議 → モデレーター → 任命 → もどる → 企画会議
+  await ev(() => { const g = window.__g, LS = null; g.save.regulars.haha = { on: true }; g.save.listeners.haha = { I: 40, joined: true, reform: 0, letter: 0 }; g.openPlan(); window.__ui.renderAll(); });
+  await ev(() => { const g = window.__g; const i = g.screen.rows.findIndex(r => /モデレーター/.test(r.t)); document.querySelectorAll('#screen [data-i]')[i].click(); });
+  ok(await ev(() => window.__g.screen.type === 'mods'), 'モデ任命の画面が開く');
+  await page.tap('#screen [data-m="haha"]'); await wait(100); ok(await ev(() => window.__g.save.mods.includes('haha')), 'モデに任命できる');
+  await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen.type === 'plan'), 'モデ任命の「もどる」で企画会議に戻る');
+  await ev(() => { const g = window.__g; g.closeScreen(); g.setMode('OFF'); });
+  // ハプニングのシート: 本物のタップで選ぶ。ボタンは画面の下半分。「そのまま流す」でも閉じられる
+  await ev(() => { const g = window.__g; g.startStream('hajimari:none'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); window.__ui.renderAll(); });
+  for (const mode of ['pick', 'skip']) {
+    await ev(async () => { const g = window.__g, H = await import('/js/happen.js'); g.live.hp = null; H.fireHappen(g, 'mama', { forced: true }); window.__ui.renderAll(); });
+    ok(await ev(() => window.__g.screen && window.__g.screen.type === 'happen' && !document.getElementById('hsheet').hidden), 'ハプニングのシートが出る');
+    const box = await ev(() => { const r = document.querySelector('#hsheet .ho').getBoundingClientRect(); return { y: r.y, h: window.innerHeight }; }); ok(box.y > box.h * 0.4, 'ハプニングの選択肢は画面の下側にある');
+    await page.tap(mode === 'pick' ? '#hsheet .ho' : '#hSkip'); await wait(150);
+    ok(await ev(() => !window.__g.screen && document.getElementById('hsheet').hidden), `ハプニングのシートが閉じる(${mode})`);
+  }
+  // 切り抜き編集: 配信を閉じる → 精算 → 編集する → おまかせ → もどる → 精算
+  await ev(() => { const g = window.__g, L0 = g.live; for (let i = 0; i < 5; i++) L0.addClip('crit', 30 + i * 9, { kind: 'crit', name: 'c' + i, V: 20 }); g.settleRes = null; g.closeMenu(); for (let i = 0; i < 40 && !(g.screen && g.screen.type === 'settle'); i++) { g.autoDialog(); } window.__ui.renderAll(); });
+  ok(await ev(() => !!document.getElementById('sEdit')), '精算に「切り抜きを編集する」がある'); await page.tap('#sEdit'); await wait(150);
+  ok(await ev(() => window.__g.screen.type === 'edit' && document.querySelectorAll('#screen .cc').length >= 3), '切り抜き編集の画面(候補)が開く');
+  await page.tap('#screen .cc'); await wait(80); await page.tap('#eAuto'); await wait(80); await page.tap('#eOk'); await wait(150);
+  ok(await ev(() => window.__g.screen.type === 'settle' && window.__g.settleRes.clips.length >= 1), '「決める」で精算に戻り、切り抜きが作りなおされる');
+  await page.tap('#sEdit'); await wait(100); await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen.type === 'settle'), '編集の「もどる」で精算に戻れる');
+  await ev(() => { const g = window.__g; g.finishSettle(); for (let i = 0; i < 10 && g.dlg; i++) g.autoDialog(); window.__ui.renderAll(); });
   // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
   const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
   for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }

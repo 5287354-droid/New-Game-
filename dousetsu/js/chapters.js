@@ -12,10 +12,13 @@ import { ENEMY_ART } from './data/enemyart.js';
 import ch1 from './data/ch1/index.js';
 import ch2 from './data/ch2/index.js';
 import { REG_LINES } from './data/templates.js';
+import { REG_DEF, MORE_LINES } from './data/regulars.js';
 
 export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamStart', 'step', 'warpBlocked', 'warpEnter', 'trigger', 'settled', 'breakEnter', 'bossBump', 'bossIntro', 'previewTarget', 'home',
   // 第2章で足した口
-  'thing', 'warpResolve', 'afterBoss', 'unlocked', 'fieldOdai', 'streamEnd', 'actorBump', 'battleStart', 'bossLossInfo', 'stepBlocked', 'footprints', 'gmul', 'battlePending', 'e19'];
+  'thing', 'warpResolve', 'afterBoss', 'unlocked', 'fieldOdai', 'streamEnd', 'actorBump', 'battleStart', 'bossLossInfo', 'stepBlocked', 'footprints', 'gmul', 'battlePending', 'e19',
+  // 拡張・段 1で足した口
+  'happenCall'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
@@ -43,4 +46,10 @@ export const chapterOfMap = id => CHAPTERS[MAP_CH[id]] || null;
 export const hook = (ch, name, ...a) => { const f = ch && ch.hooks && ch.hooks[name]; return f ? f(...a) : undefined; };
 
 [ch1, ch2].forEach(registerChapter);
+// 常連 39 人(EXPANSION §1.3)を、名札の表と口ぐせの表に足す。章の登録(上)のあとに、追記する形で入れる
+for (const d of Object.values(REG_DEF)) {
+  REGULARS[d.id] = { ...(REGULARS[d.id] || {}), name: d.name, color: d.color, join: d.join.auto };
+  const have = REG_LINES[d.id] || (REG_LINES[d.id] = []);
+  for (const l of [...(MORE_LINES[d.id] || []), ...d.lines, ['', d.quip]]) if (!have.some(h => h[1] === l[1])) have.push(l);
+}
 export { KIKAKU, CHAPTERS };

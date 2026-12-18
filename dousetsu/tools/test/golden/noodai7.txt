@@ -1,10 +1,10 @@
 配信開始 V= 3 Vmax= 120
-村のスポット 10 / 10 V= 120 heat 100
-森の入口 V= 118
+村のスポット 10 / 10 V= 114 heat 100
+森の入口 V= 120
 BREAK V= 120
-精算1: ΔS 55 S 3 → 58 ピーク 120 切り抜き 3 Lv 1 → 5
-2回目 V0= 36 Vmax 232 Lv 5
+精算1: ΔS 66 S 3 → 69 ピーク 120 切り抜き 4 Lv 1 → 5
+2回目 V0= 66 Vmax 276 Lv 5
 ボスへの挑戦 1 回
-ボス戦後 mode SETTLE bossDown true V 94
-精算2: ΔS 26 S 58 → 84 Lv 5 → 5 ピーク 94
-OK autoplay(noodai, seed 7): S=84 Lv5 戦闘 6
+ボス戦後 mode SETTLE bossDown true V 154
+精算2: ΔS 43 S 69 → 112 Lv 5 → 6 ピーク 154
+OK autoplay(noodai, seed 7): S=112 Lv6 戦闘 6

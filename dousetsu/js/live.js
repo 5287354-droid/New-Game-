@@ -1,5 +1,6 @@
 // 配信状態(§1,§2):同接・熱量・配信時計・グラフ・名場面。DOM を知らない。
 import { P } from './params.js';
+import { fxK } from './listeners.js';
 
 export const mvOf = V => 1 + P.mvK * Math.log10(V + 1);
 
@@ -14,6 +15,7 @@ export class Live {
     this.fleeCount = 0; this.blocks = 0; this.combo = 0; this.comboMax = 0; this.lastSpotStep = -9999; this.afterSpotUntil = -1;
     this.spots = []; this.log = []; this.flameClip = 0; this.killsBySpecies = {}; this.reachedAt = null; this.breakMs = 0;
     this.stolen = null; this.full = false; this.longWarned = false; this.turnAway = 0;
+    this.fxBase = {}; this.heatMax = 0; this.type = null; this.kills = 0; this.nextClipMul = 1; this.affGain = {}; this.kessokuSeen = {};
     this.updateKessoku();
   }
   u() { return Math.max(this.V, 0.1 * this.Vmax, 5); }
@@ -31,7 +33,8 @@ export class Live {
   }
   // 増える:基準量 u に掛ける。上限を超えた分は熱量へ
   gainU(coef, flat = 0, { ignoreCap = false, why = '' } = {}) {
-    const amt = coef * this.u() + flat; if (amt <= 0) return 0;
+    let amt = coef * this.u() + flat; if (amt <= 0) return 0;
+    if (fxK(this, 'osusume')) amt *= 1.15;   // おすすめさんをモデにすると、同接の伸び ×1.15(第9章の迷宮の学習は章の側で)
     let nv = this.V + amt;
     if (!ignoreCap && nv > this.Vmax) {
       const over = nv - Math.max(this.V, this.Vmax); nv = Math.max(this.V, this.Vmax);
@@ -42,7 +45,10 @@ export class Live {
   }
   gainRaw(amt, why = '') { const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
   lose(frac, why = '') { const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
-  addHeat(d) { this.heat = Math.max(0, Math.min(100, this.heat + d)); }
+  addHeat(d) {
+    const h0 = this.heat; this.heat = Math.max(0, Math.min(100, this.heat + d)); if (this.heat > this.heatMax) this.heatMax = this.heat;
+    if (d > 0 && fxK(this, 'heat3x')) { const got = this.tierGot || (this.tierGot = {}); for (const t of [30, 60, 90]) if (h0 < t && this.heat >= t && !got[t]) { got[t] = 1; this.heat = Math.min(100, this.heat + 3); } }   // けんばん(モデ):段をこえるたび熱量 +3
+  }
   // 配信時計を進める(秒)。10 秒ごとにグラフへ
   advance(sec) {
     let left = sec;
@@ -57,6 +63,8 @@ export class Live {
   avg() { return this.clock > 0 ? this.area / this.clock : this.V; }
   minutes() { return this.clock / 60; }
   addClip(kind, score, frame = {}) {
+    if (this.nextClipMul > 1 && score >= P.clipMin && !frame.bad) { score *= this.nextClipMul; this.nextClipMul = 1; }   // 切り抜き師の生視聴
+    if (this.type && this.type.id === 'shibari' && !frame.bad) frame = { ...frame, shibari: 1 };
     this.score += score;
     if (score >= P.clipMin || frame.bad) this.clips.push({ kind, score, t: this.clock, frame, bad: !!frame.bad });
   }
