@@ -148,3 +148,81 @@ export function odaiCheck(levels = [1, 2, 3, 4, 5, 6]) {
   }
   return out;
 }
+
+// ---- 第3章:廃坑(穴・はしご・トロッコ・切りかえ・炎上の詰所) ----
+// 縦穴は「落ちる辺」だけ(穴のマスを通りぬけて歩くことはできない)。はしごは辺。トロッコは切りかえ 8 通りぶんの辺。
+import { CART_STOPS, railDest } from './data/ch3/rail.js';
+export function ch3Check() {
+  const problems = [], report = {};
+  const U = MAPS.haikou_ue, D = MAPS.haikou_shita, T = MAPS.kurogane;
+  if (!U || !D || !T) return { problems: ['第3章の地図が無い'], report };
+  const ids = ['kitsunezaka', 'kurogane', 'haikou_ue', 'haikou_shita', 'gA', 'ginn', 'gshop', 'glamp', 'goffice'];
+  const nodes = [], idx = new Map();
+  const walk = (m, x, y) => { const M = MAPS[m]; return M.inb(x, y) && !M.b[M.i(x, y)]; };
+  for (const id of ids) { const M = MAPS[id]; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (walk(id, x, y) || M.symbols.some(s => s.x === x && s.y === y)) { idx.set(key(id, x, y), nodes.length); nodes.push([id, x, y]); } }
+  report.cells = nodes.length;
+  const carts = [];   // 乗り場の辺は組み合わせごとに作る
+  for (const id of ids) for (const t of Object.values(MAPS[id].things)) if (t.type === 'cart') carts.push([id, t]);
+  const adjOf = (rail, flaming) => {
+    const adj = nodes.map(() => []), radj = nodes.map(() => []);
+    const add = (a, b) => { if (a == null || b == null) return; adj[a].push(b); radj[b].push(a); };
+    const gate = new Set(flaming && T.flameGate ? T.flameGate.cells.map(c => c.join(',')) : []);
+    nodes.forEach(([m, x, y], i) => {
+      const M = MAPS[m], w = M.warps[x + ',' + y];
+      if (w && w.pit) { add(i, idx.get(key(w.to, w.tx, w.ty))); return; }   // 穴は落ちるだけ
+      if (gate.has(m === 'kurogane' ? x + ',' + y : '')) return;
+      if (w) { if (!ids.includes(w.to)) return; const j = idx.get(key(w.to, w.tx, w.ty)); if (j == null) problems.push(`warp ${m}(${x},${y}) の行き先が歩けない`); add(i, j); }
+      for (const d of DIRS) { const nx = x + DIRV[d][0], ny = y + DIRV[d][1]; if (gate.has(m === 'kurogane' ? nx + ',' + ny : '')) continue; add(i, idx.get(key(m, nx, ny))); }
+    });
+    // トロッコ:乗り場の脇(上下左右)のマス → 降りるマス
+    for (const [m, t] of carts) {
+      const M = MAPS[m]; let to;
+      if (t.loop) to = M.loopLand[t.loop]; else to = CART_STOPS[t.stop === 'P0' ? railDest(rail) : 'P0'].land;
+      const j = idx.get(key(m, to[0], to[1])); if (j == null) { problems.push(`トロッコ ${t.id} の降り口(${to}) が歩けない`); continue; }
+      for (const d of DIRS) add(idx.get(key(m, t.x + DIRV[d][0], t.y + DIRV[d][1])), j);
+    }
+    return { adj, radj };
+  };
+  const bfs = (from, g) => { const seen = new Uint8Array(nodes.length), q = []; for (const f of from) if (f != null && !seen[f]) { seen[f] = 1; q.push(f); } while (q.length) { const a = q.pop(); for (const b of g[a]) if (!seen[b]) { seen[b] = 1; q.push(b); } } return seen; };
+  const start = idx.get(key('kitsunezaka', 23, 33)), refuge = idx.get(key('haikou_shita', 6, 40)), plaza = idx.get(key('haikou_ue', 26, 47));
+  const nm = i => nodes[i].join(',');
+  for (const flaming of [false, true]) for (let c = 0; c < 8; c++) {
+    const rail = { S1: c & 1, S2: (c >> 1) & 1, S3: (c >> 2) & 1 }, lab = `切りかえ${c}${flaming ? '/炎上' : ''}`;
+    const { adj, radj } = adjOf(rail, flaming);
+    const exits = nodes.map(([m, x, y], i) => { const w = MAPS[m].warps[x + ',' + y]; return w && !ids.includes(w.to) ? i : null; }).filter(i => i != null);
+    const fwd = bfs([start], adj), back = bfs([start, ...exits], radj);
+    // 村・上層・下層の歩けるマスは全部来られて、来たあと村(出口)へ戻れる(室内も)
+    for (let i = 0; i < nodes.length; i++) {
+      const [m, x, y] = nodes[i], M = MAPS[m];
+      if (M.symbols.some(s => s.x === x && s.y === y && s.boss)) continue;
+      if (flaming && m === 'kurogane' && T.flameGate.cells.some(q => q[0] === x && q[1] === y)) continue;
+      if (!fwd[i]) problems.push(`${lab}: ${nm(i)} に来られない`); else if (!back[i]) problems.push(`${lab}: ${nm(i)} から村へ戻れない(詰み)`);
+      if (problems.length > 30) return { problems, report };
+    }
+    // どの縦穴の着地点からも、はしごか避難所へ歩いて行ける(穴を通らずに)
+    for (const [m, M] of [['haikou_ue', U]]) for (const [k, w] of Object.entries(M.warps)) if (w.pit) {
+      const land = idx.get(key(w.to, w.tx, w.ty)), g2 = bfs([land], adj);
+      const ok = Object.values(D.warps).some(l => l.ladder && g2[idx.get(key('haikou_shita', ...Object.keys(D.warps).find(q => D.warps[q] === l).split(',').map(Number)))]) || g2[refuge];
+      if (!ok) problems.push(`${lab}: 縦穴 ${k} の着地点から はしごにも避難所にも行けない`);
+    }
+    // 出口(ボスの部屋の手前)まで: 大空洞の前
+    if (!fwd[idx.get(key('haikou_shita', ...CART_STOPS.D.land))]) problems.push(`${lab}: 大空洞の前に行けない`);
+    if (!fwd[idx.get(key('haikou_shita', D.bossRoom.x, D.bossRoom.y))]) problems.push(`${lab}: ボスの部屋に歩けない`);
+    // 下層から上層へ(はしご)、上層から下層(穴)、上層から村(坑口)
+    if (!fwd[plaza]) problems.push(`${lab}: 坑口の広場に行けない`);
+    if (!fwd[refuge]) problems.push(`${lab}: 避難所に行けない`);
+  }
+  // 炎上中:詰所が閉まっても、旧風穴から上層へ入れる
+  const rf = reach([['kitsunezaka', 23, 33]], { flaming: true });
+  if (!has(rf, 'haikou_ue', 2, 23)) problems.push('炎上中に旧風穴から上層へ入れない');
+  // 穴は避けられる:2 マス幅の坑道で、穴の隣(同じ列)が歩ける
+  for (const [k, w] of Object.entries(U.warps)) if (w.pit) { const [x, y] = k.split(',').map(Number); if (![[1, 0], [-1, 0]].some(([a, b]) => walk('haikou_ue', x + a, y + b) && !U.warps[(x + a) + ',' + (y + b)])) problems.push(`縦穴 ${k} がよけられない`); }
+  // 縦穴 4・はしご 3・灯り台 6/5・小屋 2/2
+  const cnt = (M, f) => Object.values(M.warps).filter(f).length;
+  if (cnt(U, w => w.pit) !== 4) problems.push('縦穴が 4 つではない'); if (cnt(D, w => w.ladder) !== 3) problems.push('はしごが 3 本ではない');
+  const lamps = M => Object.values(M.things).filter(t => t.type === 'lamp').length;
+  if (lamps(U) !== 6 || lamps(D) !== 5) problems.push('灯り台の数が違う');
+  if (U.safehouses.length !== 2 || D.safehouses.length !== 2) problems.push('小屋の数が違う');
+  report.spots = { kurogane: T.spots.length, haikou_ue: U.spots.length, haikou_shita: D.spots.length };
+  return { problems, report };
+}

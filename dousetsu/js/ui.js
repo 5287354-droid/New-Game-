@@ -37,7 +37,7 @@ function toastKind(t) {
   return { c: 'info', l: 'お知らせ' };
 }
 const TITLE_CHAT = [['名無しの村人', '待機'], ['まよい人', '初見です'], ['はは', 'ユウくん ケガしないでね', 'reg'], ['名無しの村人', 'ピコちゃん待ち'], ['まよい人', 'wktk'], ['名無しの村人', '今日は3人から始まるのか'], ['はは', 'お弁当たべた?', 'reg'], ['名無しの村人', '魔王てほんとに倒すんか']];
-const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee', kitsunezaka: '#e8a33d', mayoi_mae: '#5aa17d', mayoi_oku: '#9a86e0' };
+const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee', kitsunezaka: '#e8a33d', mayoi_mae: '#5aa17d', mayoi_oku: '#9a86e0', kurogane: '#a5608b', haikou_ue: '#a5608b', haikou_shita: '#a5608b' };
 // 顔(Faceset)の引き方:話し手の名前 → キャラ素材
 const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager', 'ミラ': 'Cavegirl', 'かえる亭': 'MaskFrog', '看板娘': 'Village6', '関所の役人': 'Samurai', '水車守': 'OldMan3', '旅人': 'Villager5', '宿の人': 'Villager4', 'ミナモ': 'Villager3', '通りすがりの編集者': 'Cavegirl', 'まよい人': 'Villager3', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child' };
 const FACE_ID = { yu: 'Boy', pico: 'Spirit', mira: 'Cavegirl' };
@@ -502,6 +502,7 @@ export class UI {
   clearEnemyBars() { if ($('btut')) $('btut').hidden = true; const e = $('ebars'); if (e) { e.innerHTML = ''; this.ebm = null; } }
   renderEnemyBars() {
     const g = this.g, b = g.battle || this.vs.last, box = $('ebars'); if (!box) return;
+    if (b && b.dirs && (g.battle || this.vs.showing)) this.renderDirCards(b, box);
     if (!b || !(g.battle || this.vs.showing)) { if (box.firstChild) this.clearEnemyBars(); return; }
     const cv = $('cv'), s = this.rd.s; box.style.left = cv.offsetLeft + 'px'; box.style.top = cv.offsetTop + 'px'; box.style.width = cv.width * s + 'px'; box.style.height = cv.height * s + 'px';
     this.ebm = this.ebm || new Map();
@@ -515,6 +516,15 @@ export class UI {
       let es = el.querySelector('.es'); if (!es) { es = document.createElement('span'); es.className = 'es'; el.appendChild(es); } es.textContent = st; es.style.display = st ? '' : 'none';
       const ac = this.vs.acting && this.vs.acting.key === e.key; el.classList.toggle('act', !!ac); el.classList.toggle('zz', !!e.asleep);
     }
+  }
+  // 第3章のボス:方角の札(前・左・右・うしろ)。駅のサイン調の小さな札。照らした札・手が光った札・姿の見える札だけ明るい
+  renderDirCards(b, box) {
+    const e = b.enemies.find(x => x.id === 'utsuranai'); if (!e) return; const POS = [[50, 12], [14, 33], [86, 33], [50, 57]];
+    let wrap = box.querySelector('.dirs'); if (!wrap) { wrap = document.createElement('div'); wrap.className = 'dirs'; wrap.innerHTML = b.dirs.map((n, i) => `<span class="dcard" style="left:${POS[i][0]}%;top:${POS[i][1]}%"><b>${n}</b><i></i></span>`).join(''); box.appendChild(wrap); }
+    [...wrap.children].forEach((c, i) => {
+      const on = (e.fixed && e.dirIdx === i) || (e.lit && e.dirIdx === i), glow = e.glow === i, no = b.checked && b.checked.has(i) && e.dirIdx !== i;
+      c.classList.toggle('on', !!on); c.classList.toggle('glow', glow && !on); c.classList.toggle('no', !!no); c.querySelector('i').textContent = on ? '姿' : no ? '×' : glow ? '手' : '';
+    });
   }
   renderFeed() {
     const g = this.g, f = g.feed, t = f.t; const rows = this.g.rows || P.rowsPhone;
@@ -532,7 +542,7 @@ export class UI {
         case 'neta': return `<li class="k-neta" data-id="${it.id}"><span class="mk">!</span><span class="tag">ネタバレ</span><span class="tx">${esc(it.shown)}</span></li>`;
         case 'regular': return `<li class="k-regular" data-id="${it.id}" style="--rc:${it.color}"><i class="chip" style="background:${it.color}"></i><span class="nm">${esc(it.name)}</span><span class="tx">${esc(it.text)}</span>${it.hint ? '<span class="hint">ヒント</span>' : ''}<span class="ring" style="--p:${p}"></span></li>`;
         case 'odai': { const od = it.odai, rw = od.reward; const mata = od.bored >= 0.5 ? '<span class="mata">またそれ</span>' : ''; return `<li class="k-odai" data-id="${it.id}"><span class="star">★${od.star}</span><span class="tx">${esc(od.text)}</span>${mata}<span class="rw">同接 +${Math.max(1, Math.round(rw.dV))}<br>${rw.coins}銭</span><span class="ring" style="--p:${p}"></span></li>`; }
-        default: return `<li class="k-zatsu" data-id="${it.id}"><span class="mk"></span>${nm}<span class="tx">${esc(it.text)}</span></li>`;
+        default: return `<li class="k-zatsu" data-id="${it.id}"><span class="mk"></span>${nm}${it.mark ? `<span class="vf ${it.mark === '✓' ? 'ok' : 'ng'}">${it.mark}</span>` : ''}<span class="tx">${esc(it.text)}</span></li>`;
       }
     };
     // 消えたコメントは、うすい過去ログとして残す(空きを埋める。タップはできない)
@@ -626,15 +636,16 @@ export class UI {
     if (g.mode === 'LIVE_BATTLE' && g.battle && !this.animating) return this.renderBattleCtl();
     if (this.animating) { c.innerHTML = '<div class="who"><span>…</span></div>'; return; }
     if (g.mode === 'OFF' || g.mode === 'LIVE_FIELD') {
-      c.innerHTML = `<div class="pad"><button class="u" data-d="up">▲</button><button class="l" data-d="left">◀</button><button class="r" data-d="right">▶</button><button class="d" data-d="down">▼</button></div>
+      c.innerHTML = `<div class="pad"><button class="u" data-d="up">▲</button><button class="l" data-d="left">◀</button><button class="r" data-d="right">▶</button><button class="d" data-d="down">▼</button>${g.M().dim ? '<button class="lt" id="bL">灯り</button>' : ''}</div>
       <div class="acts"><button class="a" id="bA">調べる / 話す</button><button class="m" id="bM">メニュー</button></div>`;
-      c.querySelectorAll('.pad button').forEach(b => {
+      c.querySelectorAll('.pad button[data-d]').forEach(b => {
         const d = b.dataset.d;
         b.addEventListener('pointerdown', e => { e.preventDefault(); this.snd.unlock(); this.stopPath(); this.hold = d; this.holdPtr = e.pointerId; this.moveAt = 0; });
         const up = () => { if (this.hold === d) this.hold = null; };
         b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
       });
       $('bA').onpointerdown = e => { e.preventDefault(); this.pressA(); }; $('bM').onpointerdown = e => { e.preventDefault(); this.openMenu(); };
+      if ($('bL')) $('bL').onpointerdown = e => { e.preventDefault(); g.toggleLantern(); this.renderAll(); };
     } else c.innerHTML = '';
   }
   // ----- 戦闘 -----
@@ -659,7 +670,7 @@ export class UI {
     if (this.menu === 'main') {
       const tiers = b.prayerTiers(); const anyP = tiers.some(t => t.ok);
       body = `<div class="grid">${btn('たたかう', 'attack')}${btn('スキル', 'skill')}${btn('アピール', 'appeal')}${btn('道具', 'item')}${btn('防御', 'guard')}${btn('祈り銭技', 'prayer', anyP ? '' : 'dis', b.prayerUsed ? '使用済み' : `${Math.floor(b.prayerBelt())}銭`)}</div>
-      <div class="sub"><button data-c="repeat">いつもの</button>${CB.teteChoices(b, a).length ? '<button data-c="tete" class="tt">てぇてぇ</button>' : ''}${CB.canSwap(b) ? '<button data-c="swap">交代</button>' : ''}${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}<button data-c="flee" ${b.boss || b.blocked({ cmd: 'flee' }) ? 'class="dis"' : ''}>にげる</button></div>`;
+      <div class="sub"><button data-c="repeat">いつもの</button>${CB.teteChoices(b, a).length ? '<button data-c="tete" class="tt">てぇてぇ</button>' : ''}${CB.canSwap(b) ? '<button data-c="swap">交代</button>' : ''}${(a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) ? '<button data-c="totsuru">凸する</button>' : ''}${b.dirs ? `<button data-c="sweep">なぎ払い</button><button data-c="flash" class="${b.canFlash() ? '' : 'dis'}">照らす</button>` : ''}<button data-c="flee" ${b.boss || b.blocked({ cmd: 'flee' }) ? 'class="dis"' : ''}>にげる</button></div>`;
     } else if (this.menu === 'skill') {
       body = `<div class="list">${a.skills.map(s => { const d = SKILLS[s]; const ok = a.mp >= d.mp && !b.blocked({ cmd: 'skill', skill: s }); return `<button data-c="sk:${s}" class="${ok ? '' : 'dis'}"><span>${d.name}</span><span class="num">MP ${d.mp}</span></button>`; }).join('')}</div>${back}`;
     } else if (this.menu === 'item') {
@@ -676,7 +687,7 @@ export class UI {
       for (const o of outs) for (const n of ins) if (!this.swapOut || this.swapOut === o.id) rows.push(`<button data-c="sw:${o.id}:${n.id}"><span>${esc(o.name)} → ${esc(n.name)}</span><span class="num">HP ${n.hp}/${n.maxHp}</span></button>`);
       body = `<div class="dim">交代(行動は消費しない・1 ラウンド 1 回・ユウは代われない)</div><div class="list">${rows.join('') || '<div class="dim">代われる人がいない</div>'}</div>${back}`;
     } else if (this.menu === 'target') {
-      const list = this.pend.side === 'ally' ? b.allies.filter(x => x.alive || this.pend.rev).map(x => ({ id: x.id, t: `${x.name}  ${x.hp}/${x.maxHp}` })) : b.alive('enemy').map(e => ({ id: e.idx, t: `${e.name}  HP ${e.data.fake && e.id === 'samune' ? e.data.fake : e.hp}` }));
+      const list = this.pend.side === 'ally' ? b.allies.filter(x => x.alive || this.pend.rev).map(x => ({ id: x.id, t: `${x.name}  ${x.hp}/${x.maxHp}` })) : b.dirs ? b.dirs.map((n, i) => ({ id: i, t: `【${n}】の札${(b.checked && b.checked.has(i)) ? '(照らした:いない)' : ''}` })) : b.alive('enemy').map(e => ({ id: e.idx, t: `${e.name}  HP ${e.data.fake && e.id === 'samune' ? e.data.fake : e.hp}` }));
       body = `<div class="dim">対象をえらぶ</div><div class="list">${list.map(x => `<button data-c="tg:${x.id}">${esc(x.t)}</button>`).join('')}</div>${back}`;
     }
     c.innerHTML = head + body; this.renderHp();
@@ -685,7 +696,7 @@ export class UI {
   onCmd(id, a) {
     const g = this.g, b = g.battle; this.snd.sfx('accept'); if ($('btut')) $('btut').hidden = true;
     const submit = act => { g.battleSubmit(a.id, act); this.menu = 'main'; this.pend = null; this.renderCtl(); };
-    const needTarget = (act, side = 'enemy', rev = false) => { if (side === 'enemy' && b.alive('enemy').length === 1) return submit({ ...act, target: b.firstAlive() }); this.pend = { act, side, rev }; this.menu = 'target'; this.renderCtl(); };
+    const needTarget = (act, side = 'enemy', rev = false) => { if (side === 'enemy' && !b.dirs && b.alive('enemy').length === 1) return submit({ ...act, target: b.firstAlive() }); this.pend = { act, side, rev }; this.menu = 'target'; this.renderCtl(); };
     if (id === 'back') { this.menu = 'main'; this.pend = null; return this.renderCtl(); }
     if (id === 'tete') { const ch = CB.teteChoices(b, a); if (ch.length === 1) return needTarget({ cmd: 'tete', pair: ch[0].key }); this.menu = 'tete'; return this.renderCtl(); }
     if (id.startsWith('te:')) return needTarget({ cmd: 'tete', pair: id.slice(3) });
@@ -698,12 +709,14 @@ export class UI {
     if (id === 'appeal') return submit({ cmd: 'appeal' });
     if (id === 'guard') return submit({ cmd: 'guard' });
     if (id === 'flee') return submit({ cmd: 'flee' });
+    if (id === 'sweep') return submit({ cmd: 'sweep', target: 0 });
+    if (id === 'flash') { this.pend = { act: { cmd: 'flash' }, side: 'enemy' }; this.menu = 'target'; return this.renderCtl(); }
     if (id === 'totsuru') return submit({ cmd: 'totsuru' });
     if (id === 'repeat') { b.repeat(); for (const x of b.alive('ally')) if (!b.inputs[x.id]) b.inputs[x.id] = { cmd: 'guard' }; this.renderCtl(); return; }
     if (id.startsWith('sk:')) { const s = id.slice(3), d = SKILLS[s]; if (d.tgt === 'ally') return needTarget({ cmd: 'skill', skill: s }, 'ally'); if (d.tgt === 'one') return needTarget({ cmd: 'skill', skill: s }); return submit({ cmd: 'skill', skill: s, target: b.firstAlive() }); }
     if (id.startsWith('it:')) { const it = id.slice(3); const d = ITEMS[it]; if (d.atk) return needTarget({ cmd: 'item', item: it }); if (d.hp || d.mp || d.rev || d.cure) return needTarget({ cmd: 'item', item: it }, 'ally', !!d.rev); return submit({ cmd: 'item', item: it, target: a.id }); }
     if (id.startsWith('pr:')) { const t = id.slice(3); if (t === 'm') return submit({ cmd: 'prayer', tier: t }); return needTarget({ cmd: 'prayer', tier: t }); }
-    if (id.startsWith('tg:')) { const v = id.slice(3); const act = { ...this.pend.act }; act.target = this.pend.side === 'ally' ? v : +v; return submit(act); }
+    if (id.startsWith('tg:')) { const v = id.slice(3); const act = { ...this.pend.act }; if (act.cmd === 'flash') { const m = b.flash(+v); if (m) { this.toast(m); } else this.toast('燃料が足りない'); this.menu = 'main'; this.pend = null; return this.renderAll(); } act.target = this.pend.side === 'ally' ? v : +v; return submit(act); }
   }
   async runRound() {
     const g = this.g, b = g.battle; if (this.animating || !b) return;
@@ -836,7 +849,7 @@ export class UI {
   }
   itemTarget(id) {
     const g = this.g, sv = g.save, d = ITEMS[id];
-    if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure)) { this.toast('いまは使えない'); return; }
+    if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure || d.fuel)) { this.toast('いまは使えない'); return; }
     g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: CR.crewName(p.id, sv), s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
   }
   // ----- 装備(武器・防具・飾りが 1 枠ずつ) -----

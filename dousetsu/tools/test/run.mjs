@@ -8,7 +8,10 @@ const jobs = [
   ...['good', 'normal', 'turtle', 'lazy', 'noodai'].flatMap(s => [1, 2, 3].map(seed => [`自動プレイ ${s} seed${seed}`, 'autoplay.test.mjs', s, String(seed)])),
 ];
 jobs.push(['第2章ソルバー(81通り)','solver2.test.mjs']);
+jobs.push(['第3章ソルバー(穴・はしご・トロッコ8通り・炎上)','solver3.test.mjs']);
+jobs.push(['第3章の動き(燃料・穴・灯り台・トロッコ・セーブ)','ch3play.test.mjs']);
 for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.push([`第2章 自動プレイ ${st} seed${sd}`,'autoplay2.test.mjs',st,String(sd)]);
+for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.push([`第3章 自動プレイ ${st} seed${sd}`,'autoplay3.test.mjs',st,String(sd)]);
 const FULL = process.argv.includes('--full');   // 本物のタップで通す E2E(約 3 分)は --full のときだけ
 if (FULL) { jobs.push(['UI E2E(本物のタップ・Playwright)', 'ui_e2e.pw.cjs']); jobs.push(['メニュー・机の本物のタップ(Playwright)', 'menu.pw.cjs']); }
 let fail = 0; const out = {};

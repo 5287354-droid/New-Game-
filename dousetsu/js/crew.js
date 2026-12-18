@@ -98,7 +98,7 @@ export function tendencyText(sv) {
 // ---- ペアの仲(0〜100) ----
 export const pairVal = (sv, a, b) => ((sv.pair || {})[pairKey(a, b)]) || 0;
 export function pairAdd(sv, a, b, d) { sv.pair = sv.pair || {}; const k = pairKey(a, b); sv.pair[k] = Math.max(0, Math.min(100, (sv.pair[k] || 0) + d)); return sv.pair[k]; }
-export const pairUsable = (sv, key) => { const d = PAIRS[key]; return !!d && !d.slot && d.ids.every(i => hasCrew(sv, i)); };
+export const pairUsable = (sv, key) => { const d = PAIRS[key]; return !!d && !d.slot && d.ids.every(i => hasCrew(sv, i)) && (!d.ch || ((sv.chapters && sv.chapters.unlocked) || 1) >= d.ch); };
 // 仲 30 以上で連携技が使えるペア(sv 全体。出ている 3 人の中のものは pairsAmong)
 export function pairsAmong(sv, ids) {
   const out = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = pairKey(ids[i], ids[j]); if (pairUsable(sv, k) && pairVal(sv, ids[i], ids[j]) >= C.pair.use) out.push(k); }
@@ -130,7 +130,7 @@ export function joinCrew(g, id, { quiet = false } = {}) {
 // 加入の場面:ちょうどよい場所(宿)でだけ出す。出したら true。会話が終わるたびに呼ばれる
 export function checkCrewJoins(g) {
   const sv = g.save; if (!sv || g.dlg || g.screen || g.live || g.battle || g.mode !== 'OFF') return false;
-  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn';
+  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn';
   const cleared = (sv.chapters && sv.chapters.cleared) || [];
   const scene = id => {
     sv.flags['crew.' + id] = true;

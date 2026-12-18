@@ -312,3 +312,12 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 .shp { display: grid; gap: 1px; margin: 1px 0; } .shp i { width: 8px; height: 8px; display: block; } .shp i.on { background: #ddd; }
 .dpres { display: flex; gap: 5px; } .dpre { flex: 1 1 0; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; font-size: 12px; min-height: 44px; } .dpre small { color: var(--dim); font-size: 10px; } .dpre.on { border-color: var(--yel); outline: 2px solid var(--yel); outline-offset: -2px; }
 .dbtns { display: flex; gap: 6px; } .dbtns .sbtn { flex: 1 1 0; justify-content: center; text-align: center; min-height: 48px; }
+.pad .lt { left: 50px; top: 50px; font-size: 12px; font-weight: 700; }
+/* 第3章のボス:方角の札(前・左・右・うしろ)。照らすと姿の札が明るく、手の札・空の札も出る */
+.dirs { position: absolute; inset: 0; pointer-events: none; }
+.dcard { position: absolute; transform: translateX(-50%); min-width: 54px; padding: 2px 6px; background: #141b1b; border: 2px solid #5c6b6b; color: #cfd8d8; font: 900 12px/1.2 var(--jp); text-align: center; display: flex; gap: 4px; justify-content: center; }
+.dcard i { font-style: normal; color: #f1c471; min-width: 1em; }
+.dcard.on { background: #f1c471; border-color: #fff; color: #141b1b; } .dcard.on i { color: #141b1b; }
+.dcard.glow { border-color: #e0394c; color: #fff; }
+.dcard.no { opacity: 0.5; }
+.vf { font-weight: 900; margin: 0 2px; } .vf.ok { color: #adbc3a; } .vf.ng { color: #e0394c; }

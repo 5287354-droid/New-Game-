@@ -35,7 +35,7 @@ export const DEVICES = {
   green: D('green', 20, 'グリーンバック', 'line3', { k: 'spot', where: '第2章 寄り道コンボを 5 まで伸ばす', combo: 5 }, 2, 'Resource/Grass.png', '#5fe08a', '切り抜きの拡散 D ×1.10', { v: 3 }),
   honyaku: D('honyaku', 21, '翻訳字幕機', 'L4', { k: 'sponsor', sid: 'honyaku' }, 6, 'Object/Paper.png', '#ffe9a8', '同接の上限 Vmax ×1.1。お題候補の 2 割が外国語の札(読みにくいかわりに報酬 ×1.2)', { v: 3 }),
   delay: D('delay', 22, '遅延配信モジュール', 'two', { k: 'shop', shop: 'chip', price: 1400 }, 4, 'Object/Water.png', '#8aa6d6', '漁る行動の切り抜き率 ×0.6。そのかわりお題候補の寿命 −1 秒', { v: 1 }),
-  crt: D('crt', 23, '古いブラウン管', 'dot', { k: 'spot', where: '第3章 廃坑の珍しい魔物' }, 3, 'Equipment/Book/BookThunder.png', '#b0b0ff', '弾幕の文字のダメージ ×1.3(ボスの上限 3% はそのまま)', { v: 4 }),
+  crt: D('crt', 23, '古いブラウン管', 'dot', { k: 'spot', where: '第3章 廃坑の珍しい魔物', spot: 'u.eye' }, 3, 'Equipment/Book/BookThunder.png', '#b0b0ff', '弾幕の文字のダメージ ×1.3(ボスの上限 3% はそのまま)', { v: 4 }),
   chair: D('chair', 24, 'ゲーミング椅子', 'L', { k: 'shop', shop: 'chip', price: 2000 }, 4, 'Equipment/Tool/Anvil.png', '#ff6a8a', '長すぎる配信の減りが 50 分 → 65 分から。耐久企画の眠気 ×0.8', { v: 2, endure: 6 }),
   cookcam: D('cookcam', 25, '料理用カメラ', 'two', { k: 'sponsor', sid: 'ryouri' }, 4, 'Food/Cook.png', '#ffb08a', '料理配信で料理の出来 +1 段、料理の名場面 +10(料理配信はまだ無い)', { v: 0 }),
   crystal: D('crystal', 26, '占いの水晶', 'dot', { k: 'letter', reg: 'hoshiyomi' }, 5, 'Resource/GemPurple.png', '#c9a0ff', '予言のお題の★ +1(報酬が上がる)。ルナのタロットで「月」が出ない', { v: 2 }),

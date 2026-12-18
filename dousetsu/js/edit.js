@@ -7,7 +7,7 @@ export const TRENDS = ['動物', '負け', 'てぇてぇ', '料理', '絶景', '
 export const TITLES = {
   aoru: { name: 'あおる', ex: '「勇者、まさかの…」', kinds: ['closewin', 'lose', 'minishu', 'ransack', 'pot'] },
   shoujiki: { name: '正直', ex: '「スライムに負けかけました」', kinds: ['crit', 'gold', 'simul', 'odai3', 'odai4', 'odai5', 'odai.field', 'spot.view', 'spot.rare', 'spot.odai'] },
-  nazo: { name: 'なぞ', ex: '「この3秒を見てほしい」', kinds: ['toreko', 'gyakuten', 'compose', 'happen', 'spot.hidden', 'spot.happen', 'neko', 'mama', 'miracle'] },
+  nazo: { name: 'なぞ', ex: '「この3秒を見てほしい」', kinds: ['toreko', 'gyakuten', 'compose', 'happen', 'spot.hidden', 'spot.happen', 'spot.ghost', 'neko', 'mama', 'miracle'] },
 };
 const KIND_JP = { tete: 'てぇてぇ技', crit: '会心でとどめ', closewin: 'ギリギリ勝利', toreko: '撮れ高行動', simul: '同時達成', gold: '金の祈り', gyakuten: '同接逆転', ransack: '民家に不法侵入', pot: '壺割り勇者', neko: '野良猫', mama: 'ママ乱入', miracle: '二重の虹', compose: '合成', minishu: '民意無視', happen: 'ハプニング' };
 export const kindName = c => (c.frame && c.frame.name) || KIND_JP[c.kind] || (c.kind.startsWith('spot') ? '撮れ高スポット' : c.kind.startsWith('odai') ? 'お題達成' : c.kind);
@@ -18,6 +18,7 @@ export function tagsOf(c) {
   if (k === 'neko' || (f.enemies || []).some(e => ANIMALS.includes(e) && c.kind === 'toreko') || /猫|タヌキ|鯉|カラス|カブ/.test(f.name || '')) t.add('動物');
   if (k === 'closewin' || k === 'lose') t.add('負け');
   if (k === 'happen' || k === 'neko' || k === 'mama' || k === 'miracle' || k === 'minishu' || k === 'spot.happen' || f.kind === 'happen') t.add('ハプニング');
+  if (k === 'spot.ghost' || f.kind === 'ghost') t.add('心霊');
   if (k === 'tete') t.add('てぇてぇ');
   if (f.shibari) t.add('縛り');
   for (const x of f.tags || []) t.add(x);      // 合成カードは、元の 2 枚の札を両方持つ

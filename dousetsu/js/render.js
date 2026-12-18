@@ -1,10 +1,11 @@
 // 描画(ブラウザ専用)。タイルは 16px、整数倍で拡大、補間なし。コードで描くのは HP 帯・数字など配信画面の UI だけ。
 import { img, ready, eart } from './assets.js';
 import { ATLAS, TILE, AUTO, SHEETS } from './data/atlas.js';
-import { G, DIRV } from './maps.js';
+import { G, DIRV, MAPS } from './maps.js';
 import { ENEMIES, P } from './params.js';
 import { charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
+import { darkStep, lightsOf, visionR } from './light.js';
 
 const T = 16;
 const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
@@ -66,10 +67,61 @@ export class Renderer {
         case G.LOG: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); const [s0, pa, pb] = TILE.plank2; put(s0, pa, pb, x, y); break; }
         case G.IFLOOR: case G.MAT: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); break; }   // 出口(MAT)も床と同じ柄
         case G.IWALL: { const [s0, a, b] = wallPick(M, x, y); put(s0, a, b, x, y); break; }
+        // 第3章:坑道の床と壁・線路・踏切・涸れ川・浅い水(手続き描画。暗さは drawWorld が重ねる)
+        case G.CFLOOR: case G.RAIL: case G.CROSS: case G.SHALLOW: case G.DRY: this.bakeMine(x2, M, t, x, y, put, isWater); break;
+        case G.WALL: this.bakeWall(x2, M, x, y); break;
       }
     }
     for (const d of M.decals) { const [sn, sx, sy, w, h] = ATLAS[d.n]; put(sn, sx, sy, d.x, d.y - h + 1, w, h); }
     this.baked[key] = { c, ok }; return c;
+  }
+  // 坑道の床:土の床に細かい石。線路は枕木と 2 本のレール。踏切は板。涸れ川は白っぽい砂利。浅い水は水に砂を透かす
+  bakeMine(c, M, t, x, y, put, isWater) {
+    const X = x * T, Y = y * T, r = hash(x, y), q = hash(y + 7, x + 3);
+    if (t === G.SHALLOW) { const [a, b] = autoPick(M, x, y, k => k === G.SHALLOW || k === G.WATER, AUTO.water); put('water', a, b, x, y); c.fillStyle = 'rgba(160,140,100,0.45)'; c.fillRect(X, Y, T, T); return; }
+    if (t === G.DRY) { c.fillStyle = r < 0.5 ? '#9c8d70' : '#a79879'; c.fillRect(X, Y, T, T); c.fillStyle = '#7d705a'; for (let i = 0; i < 4; i++) c.fillRect(X + Math.floor(hash(x * 5 + i, y) * 14), Y + Math.floor(hash(x, y * 5 + i) * 14), 2, 1); c.fillStyle = '#c6b896'; c.fillRect(X + Math.floor(q * 13), Y + Math.floor(r * 13), 2, 2); return; }
+    const [s0, a0, b0] = TILE.dirt; put(s0, a0, b0, x, y);
+    if (M.theme === 'mine') { c.fillStyle = 'rgba(40,32,28,0.28)'; c.fillRect(X, Y, T, T); }
+    c.fillStyle = r < 0.5 ? '#5d4d3c' : '#7a6650'; c.fillRect(X + Math.floor(r * 12), Y + Math.floor(q * 12), 2, 1); c.fillRect(X + Math.floor(q * 12) + 1, Y + Math.floor(r * 11) + 2, 1, 1);
+    if (t !== G.RAIL && t !== G.CROSS) return;
+    const rail = k => k === G.RAIL || k === G.CROSS, vert = rail(M.gt(x, y - 1)) || rail(M.gt(x, y + 1)), hor = rail(M.gt(x - 1, y)) || rail(M.gt(x + 1, y));
+    const sleep = (v) => { c.fillStyle = '#4a3523'; if (v) for (const o of [2, 7, 12]) c.fillRect(X + 2, Y + o, 12, 2); else for (const o of [2, 7, 12]) c.fillRect(X + o, Y + 2, 2, 12); };
+    const bars = (v) => { c.fillStyle = '#9aa3ab'; if (v) { c.fillRect(X + 4, Y, 2, T); c.fillRect(X + 10, Y, 2, T); } else { c.fillRect(X, Y + 4, T, 2); c.fillRect(X, Y + 10, T, 2); } c.fillStyle = '#5b636b'; if (v) { c.fillRect(X + 5, Y, 1, T); c.fillRect(X + 11, Y, 1, T); } else { c.fillRect(X, Y + 5, T, 1); c.fillRect(X, Y + 11, T, 1); } };
+    if (t === G.CROSS) { c.fillStyle = '#8a6a43'; c.fillRect(X, Y, T, T); c.fillStyle = '#6a4f2f'; for (const o of [0, 5, 10, 15]) { if (hor && !vert) c.fillRect(X + o, Y, 1, T); else c.fillRect(X, Y + o, T, 1); } }
+    else sleep(vert || !hor);
+    bars(vert || !hor);
+  }
+  // 坑道の壁:暗い岩。南側が床なら岩肌の面(明るい帯)、北側が床なら上辺のふち。水晶のある壁は青く光る点
+  bakeWall(c, M, x, y) {
+    const X = x * T, Y = y * T, r = hash(x, y), isW = (a, b) => !M.inb(a, b) || M.g[M.i(a, b)] === G.WALL;
+    c.fillStyle = r < 0.5 ? '#1c2127' : '#20262c'; c.fillRect(X, Y, T, T);
+    c.fillStyle = '#2a3138'; c.fillRect(X + Math.floor(r * 10), Y + 3 + Math.floor(hash(y, x) * 8), 4, 2); c.fillRect(X + Math.floor(hash(x + 9, y) * 11), Y + 1, 3, 1);
+    if (!isW(x, y + 1)) { c.fillStyle = '#39414a'; c.fillRect(X, Y + 9, T, 7); c.fillStyle = '#4b535d'; c.fillRect(X, Y + 9, T, 1); c.fillStyle = '#2a3036'; c.fillRect(X + 3, Y + 12, 4, 1); c.fillRect(X + 9, Y + 14, 4, 1); }
+    if (!isW(x, y - 1)) { c.fillStyle = '#3d454e'; c.fillRect(X, Y, T, 1); }
+    if (M.crystal && M.crystal.has(x + ',' + y)) { c.fillStyle = '#58b8d8'; c.fillRect(X + 5, Y + 5, 3, 5); c.fillRect(X + 9, Y + 7, 2, 4); c.fillStyle = '#b9f0ff'; c.fillRect(X + 6, Y + 5, 1, 3); c.fillRect(X + 9, Y + 7, 1, 2); }
+  }
+  // 暗闇:タイルごとの階段状の黒(ぼかさない)。明るい 0 / ふち 0.4 / 覚えた地形 0.82 / まだ見ていない 1.0。水晶の壁はうっすら見える
+  drawDark(M, lights, R, a, cx, cy) {
+    const ctx = this.ctx, seen = (this.seen || (this.seen = {}))[M.id] || (this.seen[M.id] = new Uint8Array(M.w * M.h));
+    const x0 = Math.max(0, Math.floor(cx / T)), x1 = Math.min(M.w - 1, Math.floor((cx + this.W) / T)), y0 = Math.max(0, Math.floor(cy / T)), y1 = Math.min(M.h - 1, Math.floor((cy + this.H) / T));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const st = darkStep(M, lights, R, a.px, a.py, x, y), k = M.i(x, y); let al;
+      if (st === 0) { seen[k] = 1; continue; } else if (st === 1) { seen[k] = 1; al = 0.4; } else al = seen[k] ? 0.82 : 1;
+      if (st === 2 && M.crystal && M.crystal.has(x + ',' + y)) al = Math.min(al, 0.55);
+      ctx.fillStyle = `rgba(4,6,12,${al})`; ctx.fillRect(x * T, y * T, T, T);
+    }
+  }
+  drawLamp(x, y, lit, t) {
+    const c = this.ctx, X = x * T, Y = y * T;
+    c.fillStyle = '#4a3a28'; c.fillRect(X + 7, Y + 7, 2, 8); c.fillRect(X + 4, Y + 14, 8, 2);
+    c.fillStyle = '#26282c'; c.fillRect(X + 4, Y + 1, 8, 7); c.fillStyle = lit ? '#ffd35c' : '#55585e'; c.fillRect(X + 6, Y + 3, 4, 4);
+    if (lit && Math.floor(t * 6) % 2) { c.fillStyle = '#fff2b0'; c.fillRect(X + 7, Y + 4, 2, 2); }
+  }
+  drawMark(mk, t) {
+    const c = this.ctx, X = mk.x * T, Y = mk.y * T;
+    if (mk.k === 'pit') { c.fillStyle = '#4a3f33'; c.fillRect(X + 1, Y + 2, 14, 13); c.fillStyle = '#06080b'; c.fillRect(X + 2, Y + 3, 12, 11); c.fillStyle = '#12161b'; c.fillRect(X + 4, Y + 5, 5, 3); }
+    else if (mk.k === 'ladder') { c.fillStyle = '#8a6a43'; c.fillRect(X + 4, Y, 2, T); c.fillRect(X + 10, Y, 2, T); c.fillStyle = '#b08a58'; for (const o of [2, 6, 10, 14]) c.fillRect(X + 4, Y + o, 8, 1); }
+    else if (mk.k === 'well') { c.fillStyle = 'rgba(255,246,200,0.32)'; c.fillRect(X + 3, Y - 20, 10, 36); c.fillStyle = 'rgba(255,255,230,0.5)'; c.fillRect(X + 6, Y - 20, 4, 36); if (Math.floor(t * 3) % 2) { c.fillStyle = '#ffffff'; c.fillRect(X + 7, Y + 6, 2, 2); } }
   }
   frame(g, now) {
     const sv = g.save, M = g.M();
@@ -93,11 +145,16 @@ export class Renderer {
     const ground = this.bake(M); ctx.drawImage(ground, 0, 0);
     const list = [];
     const t = now / 1000;
+    // 第3章の暗闇:見える(明るい・ふち)マスだけ物・敵・目じるしを出す。地形は覚えて、暗い色で残す
+    const dimOn = !!M.dim, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M) : 99;
+    const vis = (x, y) => !dimOn || darkStep(M, lights, R, a.px, a.py, x, y) < 2;
     for (const o of M.objs) list.push({ y: o.y * T + T, draw: () => this.blit(ATLAS[o.n][0], ATLAS[o.n][1], ATLAS[o.n][2], o.w, o.h, o.x * T, (o.y - o.h + 1) * T) });
     for (const an of M.anim) if (an.kind === 'fall') list.push({ y: (an.y + an.h) * T + 1, draw: () => this.drawFall(an, t) });
     for (const th of Object.values(M.things)) {
       if (g.isGone(M, th.x, th.y)) continue;
       if (th.partOf) continue;
+      if (!vis(th.x, th.y)) continue;
+      if (th.type === 'lamp') { const lit = !!(sv0.lantern && sv0.lantern.lit && sv0.lantern.lit[M.id + ':' + th.id]); list.push({ y: th.y * T + T, draw: () => this.drawLamp(th.x, th.y, lit, t) }); continue; }
       const spr = th.spr, d = th.decal;
       if (d) { const [sn, sx, sy] = ATLAS[d]; list.push({ y: th.y * T, draw: () => this.blit(sn, sx, sy, 1, 1, th.x * T, th.y * T) }); }
       if (!spr) continue;
@@ -106,18 +163,19 @@ export class Renderer {
       if (g.save.ransacked[M.id] && g.save.ransacked[M.id].includes(th.id) && (th.type === 'tansu')) { list.push({ y: th.y * T + T, draw: () => { ctx.globalAlpha = 0.65; this.blit(sn, sx, sy, w, h, ox * T, (th.y - h + 1) * T); ctx.globalAlpha = 1; } }); continue; }
       list.push({ y: th.y * T + T, draw: () => this.blit(sn, sx, sy, w, h, ox * T, (th.y - h + 1) * T) });
     }
-    for (const n of M.npcs) if (!g.npcGone(n)) list.push({ y: n.y * T + T, draw: () => this.drawChar(n.sprite, n.dir, n.x * T, n.y * T, 0) });
+    for (const mk of M.marks || []) if (vis(mk.x, mk.y)) list.push({ y: mk.y * T + (mk.k === 'well' ? 0 : 1), draw: () => this.drawMark(mk, t) });
+    for (const n of M.npcs) if (!g.npcGone(n) && vis(n.x, n.y)) list.push({ y: n.y * T + T, draw: () => this.drawChar(n.sprite, n.dir, n.x * T, n.y * T, 0) });
     for (const ac of g.actors || []) if (ac.map === M.id) list.push({ y: ac.y * T + T, draw: () => { this.drawChar(ac.sprite, ac.dir, ac.x * T, ac.y * T, Math.floor(t * 4) % 2); if (ready('Ui/Emote/emote22.png')) ctx.drawImage(img('Ui/Emote/emote22.png'), ac.x * T + 1, ac.y * T - 12 + Math.round(Math.sin(t * 6) * 1.5)); } });
     // 迷いの区画の足あと(第2章):ミラの靴=細い長円、狸の足=丸に点 4 つ。4 回迷うと正解の足あとが点滅する
     { const h = g.cur() && g.cur().hooks && g.cur().hooks.footprints, fp = h ? h(g) : null; if (fp) for (const f of fp) this.drawPrint(f, t); }
     const syms = g.activeSymbols(M.id);
-    for (const s of syms) list.push({ y: s.y * T + T, draw: () => this.drawSymbol(s, t) });
+    for (const s of syms) if (vis(s.x, s.y)) list.push({ y: s.y * T + T, draw: () => this.drawSymbol(s, t) });
     list.push({ y: a.py * T + T + 0.5, draw: () => this.drawChar('Character/Boy', g.save.pos.dir, a.px * T, a.py * T, a.moving ? (a.step % 4) : 0) });
     list.sort((p, q) => p.y - q.y); for (const it of list) it.draw();
     // 撮れ高スポットの目じるし
     if (g.live) {
       const got = g.spotsGot(); const em = img('Ui/Emote/emote21.png');
-      for (const sp of M.spots) if (!got.includes(sp.id) && sp.mode !== 'symbol') { const bob = Math.round(Math.sin(t * 4 + sp.x) * 1.5); if (ready('Ui/Emote/emote21.png')) ctx.drawImage(em, sp.x * T + 1, sp.y * T - 14 + bob); }
+      for (const sp of M.spots) if (!got.includes(sp.id) && sp.mode !== 'symbol' && vis(sp.x, sp.y)) { const bob = Math.round(Math.sin(t * 4 + sp.x) * 1.5); if (ready('Ui/Emote/emote21.png')) ctx.drawImage(em, sp.x * T + 1, sp.y * T - 14 + bob); }
     }
     // 出口: 床と同じ柄のマスの足もとに、下向き矢印をゆっくり点滅(? は「調べられる物」だけ)
     { const go = g.goal(); if (go && go.map === M.id && ready('Ui/Arrow.png') && Math.floor(t * 3) % 2 === 0) ctx.drawImage(img('Ui/Arrow.png'), go.x * T + 1, go.y * T - 2); }   // 行き先の目印
@@ -126,6 +184,7 @@ export class Renderer {
     if (this.tapMark && this.tapMark.map === M.id) { const m = this.tapMark, x = m.x * T, y = m.y * T, k = Math.floor(t * 4) % 2; ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.85; const L = 4, o = k;
       for (const [ax, ay, sx, sy] of [[x + o, y + o, 1, 1], [x + T - o, y + o, -1, 1], [x + o, y + T - o, 1, -1], [x + T - o, y + T - o, -1, -1]]) { ctx.fillRect(sx > 0 ? ax : ax - L, sy > 0 ? ay : ay - 1, L, 1); ctx.fillRect(sx > 0 ? ax : ax - 1, sy > 0 ? ay : ay - L, 1, L); }
       ctx.globalAlpha = 1; }
+    if (dimOn) this.drawDark(M, lights, R, a, cx, cy);
     ctx.restore();
     // ドローン(机の機材):画面の外にある撮れ高スポットを、近づくと縁に点で出す。+360度カメラのシナジーで、珍しい魔物のシンボルも出す
     if (g.live && g.dv('drone')) {
@@ -163,7 +222,8 @@ export class Renderer {
   drawSymbol(s, t) {
     const d = ENEMIES[s.enemies[0]]; if (!d) return;
     const A = eart(s.enemies[0]); if (!ready(A.path)) return; const im = img(A.path);
-    if (A.boss) { const k = Math.floor(t * 4) % A.n; this.ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, Math.round(s.x * T + 8 - A.fw / 2), Math.round(s.y * T + T - A.fh), A.fw, A.fh); return; }
+    if (A.boss) { const k = Math.floor(t * 4) % A.n; if (s.enemies[0] === 'utsuranai') this.ctx.globalAlpha = 0.10 + 0.07 * Math.sin(t * 3);   // 映らない女:フィールドでは、ほとんど絵を出さない(気配だけ)
+      this.ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, Math.round(s.x * T + 8 - A.fw / 2), Math.round(s.y * T + T - A.fh), A.fw, A.fh); this.ctx.globalAlpha = 1; return; }
     const col = Math.floor(t * 3 + s.x) % 2; this.ctx.drawImage(im, A.vert ? 0 : col * T, A.vert ? col * T : 0, T, T, s.x * T, s.y * T, T, T);
     if (s.rare && ready('Ui/Emote/emote22.png')) this.ctx.drawImage(img('Ui/Emote/emote22.png'), s.x * T + 1, s.y * T - 11);
   }
@@ -220,12 +280,22 @@ export class Renderer {
     const ctx = this.ctx, b = g.battle || vs.last; if (!b) return;
     const W = this.W, H = this.H; ctx.imageSmoothingEnabled = false;
     // 背景: 草地 + 木の帯。×1 のまま「遠くの景色」として、1 色の暗幕で暗くして彩度を落とす
-    const gi = img(SHEETS.floor);
-    if (ready(SHEETS.floor)) { for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { const r = hash(x / T, y / T); const n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T); } }
+    const gi = img(SHEETS.floor); const mine = (MAPS[g.save.pos.map] || {}).theme === 'mine';
+    if (mine) {   // 廃坑:暗い土の床と、ぎざぎざの岩の壁(地図の坑道と同じ色味)
+      ctx.fillStyle = '#2e2724'; ctx.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const r = hash(x / 4, y / 4); if (r < 0.08) { ctx.fillStyle = r < 0.03 ? '#4a3e37' : '#3a312c'; ctx.fillRect(x, y, 2, 1); } }
+      const top = Math.floor(H * 0.22); ctx.fillStyle = '#171a20'; ctx.fillRect(0, 0, W, top);
+      for (let x = 0; x < W; x += 6) { const d = Math.floor(hash(x, 7) * 9); ctx.fillStyle = '#171a20'; ctx.fillRect(x, top, 6, d); ctx.fillStyle = '#2b313b'; ctx.fillRect(x, top + d, 6, 1); }
+      for (let i = 0; i < 14; i++) { const x = Math.floor(hash(i, 3) * W), y = Math.floor(hash(i, 5) * (top - 6)); ctx.fillStyle = '#262b34'; ctx.fillRect(x, y, 5, 2); }
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 0, W, H);
+    }
+    if (!mine && ready(SHEETS.floor)) { for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { const r = hash(x / T, y / T); const n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T); } }
+    if (!mine) {
     const map = g.save.pos.map; const trees = map === 'uramori' ? ['pine', 'pine', 'tree'] : ['tree', 'tree', 'pine'];
     ctx.fillStyle = map === 'uramori' ? '#345a52' : '#56864c'; ctx.fillRect(0, 0, W, Math.floor(H * 0.2));
     for (let x = -8, i = 0; x < W; x += 28, i++) { const [sn, sx, sy, w, h] = ATLAS[trees[i % 3]]; this.blit(sn, sx, sy, w, h, x, Math.floor(H * 0.2) - 28); }
     ctx.fillStyle = 'rgba(43,54,49,0.35)'; ctx.fillRect(0, 0, W, H);
+    }
     const alive = b.enemies, n = alive.length, t = now / 1000;
     const isAlive = u => { const v = vs.view && vs.view.get(u.side === 'enemy' ? u.key : u.id); return v ? v.alive : u.alive; };   // ログの再生に合わせた生死
     if (!b.__bs || b.__bsH !== H || b.__bsW !== W) { b.__bs = this.battleScale(b); b.__bsH = H; b.__bsW = W; }   // 倍率は戦闘中ずっと同じ(画面の大きさが変わったときだけ計算しなおす)
@@ -243,6 +313,7 @@ export class Renderer {
       const fade = !isAlive(e) ? Math.max(0, 1 - (now - (vs.dying.get(e.key) || now)) / 500) : 1;
       const blink = vs.shake[e.key] && now < vs.shake[e.key] && Math.floor(now / 60) % 2 ? 0.4 : 1;
       ctx.globalAlpha = (e.asleep ? fade * 0.8 : fade) * blink;
+      if (e.id === 'utsuranai') ctx.globalAlpha *= e.fixed ? 0.8 + 0.2 * Math.sin(t * 5) : 0;   // 映らない女:第 1・2 段階は絵を出さない。第 3 段階で 0.6〜1.0 の点滅
       if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc + lunge, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
       else if (e.id === 'mugon' && e.split) {
         const vstep = Math.max(2, Math.min(8, Math.floor((base - 6 - T - this.reserve) / 8))), top0 = base - T - vstep * 8;   // 小さい画面でも上にはみ出さない

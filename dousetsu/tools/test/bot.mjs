@@ -77,6 +77,7 @@ export function fightBattle(g, { style = 'normal', maxRounds = 60 } = {}) {
       }
     }
     g.autoDialog();
+    if (b.dirs) bossPre(g, b, style);
     for (const a of b.alive('ally')) {
       if (b.inputs[a.id]) continue;
       const tc = style === 'noTete' ? [] : CB.teteChoices(b, a); if (tc.length && b.boss) { g.battleSubmit(a.id, { cmd: 'tete', pair: tc[0].key, target: b.firstAlive() }); continue; }
@@ -99,7 +100,42 @@ export function cardPolicy(g, style = 'normal') {
     if (g.battle && g.mode === 'LIVE_BATTLE' && !g.battle.__seen) { g.battle.__seen = true; return; }
   }
 }
+// ---- 第3章のボス「映らない女」(方角の札)の打ち方。見える情報だけを使う:コメントの向き(e.calls の d だけ)、照らした結果、自分の信用度 ----
+const bossOf = b => b.enemies.find(e => e.id === 'utsuranai' && e.alive);
+const majority = calls => { const n = [0, 0, 0, 0]; for (const c of calls) n[c.d]++; const m = Math.max(...n); return m ? n.indexOf(m) : null; };
+export function bossPre(g, b, style) {
+  const e = bossOf(b); if (!e) return;
+  if (e.ph === 3 && style === 'good') { const it = g.feed.items.find(i => i.owner === 'mie'); if (it) g.tapComment(it.id); }
+  if (style === 'good' && e.ph < 3 && !e.lit && !e.fixed && e.scanFor !== b.round) {
+    const calls = e.calls || [];
+    if (!calls.some(c => c.who !== 'gen')) { const g1 = majority(calls), order = g1 == null ? [0, 1, 2, 3] : [g1, ...[0, 1, 2, 3].filter(d => d !== g1)]; for (const d of order.slice(0, 2)) { if (e.lit || !b.canFlash()) break; if (!(b.checked && b.checked.has(d))) b.flash(d); } }
+  }
+}
+export function bossDir(b, e, hedge = 0) {
+  if (e.fixed || e.lit) return e.dirIdx;
+  if (e.scanFor === b.round) return e.scanDir;
+  const calls = e.calls || [], reg = calls.filter(c => c.who !== 'gen'), left = [0, 1, 2, 3].filter(d => !(b.checked && b.checked.has(d)));
+  let first = reg.length ? reg[0].d : majority(calls); if (first == null || !left.includes(first)) first = left[0];
+  if (!hedge) return first; const rest = left.filter(d => d !== first); return rest[(hedge - 1) % Math.max(1, rest.length)] ?? first;
+}
+function dirAct(g, b, a, style) {
+  const e = bossOf(b); if (!e) return { cmd: 'attack', target: 0 };
+  if (style === 'lazy') { const nh = b.alive('ally').filter(x => x.hp / x.maxHp < 0.5).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0]; if (a.id === 'pico' && nh && a.mp >= 3) return { cmd: 'skill', skill: 'choi', target: nh.id }; return { cmd: 'sweep', target: 0 }; }
+  const hedge = style === 'good' && a.id === 'mira' ? 1 : 0, d = bossDir(b, e, hedge);
+  const needHeal = b.alive('ally').filter(x => x.hp / x.maxHp < 0.45).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
+  if (a.id === 'pico') {
+    if (needHeal && a.mp >= 3) return { cmd: 'skill', skill: 'choi', target: needHeal.id };
+    if (style === 'good' && b.round % 2 === 1 && e.ph < 3 && e.lastScan !== b.round - 1 && !e.fixed) return { cmd: 'skill', skill: 'kaku', target: d };
+    if (b.live.heat < 40 && b.appealCount < 2) return { cmd: 'appeal' };
+    return { cmd: 'attack', target: d };
+  }
+  if (a.id === 'yu' && e.lit && a.skills.includes('fire') && a.mp >= SKILLS.fire.mp) return { cmd: 'skill', skill: 'fire', target: d };
+  if (a.id === 'yu' && needHeal && needHeal.id === 'yu' && g.save.items.yakusou && a.hp / a.maxHp < 0.35) return { cmd: 'item', item: 'yakusou', target: 'yu' };
+  if (a.id === 'mira' && a.skills.includes('haya') && a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: d };
+  return { cmd: 'attack', target: d };
+}
 function chooseAct(g, b, a, style) {
+  if (b.dirs) return dirAct(g, b, a, style);
   if (a.id === 'mira') { const ts = b.enemies.filter(e => e.alive && !e.decoy); const tg = ts.length ? ts[0].idx : b.firstAlive(); if (!b.enemies[tg].stolenFrom && !b.boss && !a.did) { a.did = true; return { cmd: 'skill', skill: 'nusumu', target: tg }; } if (a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: tg }; return { cmd: 'attack', target: tg }; }
   if (a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) return { cmd: 'totsuru' };
   const tgt = b.firstAlive();

@@ -271,6 +271,24 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(await ev(() => window.__tb.tete.used && window.__tb.tete.gauge === 0), 'てぇてぇ技が撃たれる(1 戦闘 1 回・ゲージは 0)');
   for (let i = 0; i < 80 && await ev(() => window.__ui.animating); i++) await wait(250);
   await ev(() => { const g = window.__g; if (g.battle) { g.battle = null; g.setMode('LIVE_FIELD'); } window.__ui.vs.showing = false; window.__ui.vs.last = null; document.getElementById('app').dataset.b = '0'; window.__ui.pendingEnd = null; window.__ui.animating = false; window.__ui.menu = 'main'; g.closeScreen(); window.__ui.renderAll(); });
+  // 10b) 第3章のボス「映らない女」:方角の札・照らす・なぎ払いを本物のタップで(412px 縦)
+  await ev(() => { const g = window.__g; g.live = null; g.setScreen(null); g.setMode('OFF'); const sv = g.save; sv.chapters = { unlocked: 3, cleared: [1, 2] }; sv.lantern = { fuel: 100, on: true, lit: {} }; sv.pos = { map: 'haikou_shita', x: 33, y: 6, dir: 'up' }; g.startStream('haikou:shita'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.startBattle({ id: 'd.boss', enemies: ['utsuranai'], x: 33, y: 4, name: 'b', boss: true }); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); window.__tb = g.battle; window.__ui.renderAll(); });
+  ok(await ev(() => !!window.__tb && !!window.__tb.dirs && document.querySelectorAll('.dirs .dcard').length === 4), '方角の札が 4 枚出る');
+  ok(await ev(() => !!document.querySelector('#ctl [data-c="sweep"]') && !!document.querySelector('#ctl [data-c="flash"]')), '「なぎ払い」「照らす」ボタンが出る');
+  await page.tap('#ctl [data-c="flash"]'); await wait(120);
+  ok(await ev(() => document.querySelectorAll('#ctl [data-c^="tg:"]').length === 4), '照らす → 方角が 4 つ選べる');
+  const f0 = await ev(() => window.__g.save.lantern.fuel); await page.tap('#ctl [data-c="tg:1"]'); await wait(200);
+  ok(await ev(f => window.__g.save.lantern.fuel === f - 10, f0), '照らすと燃料 -10(フリー行動:コマンドは消費しない)');
+  ok(await ev(() => !!window.__g.battle.curAlly || !!document.querySelector('#ctl [data-c="attack"]')), '照らしたあとも、行動を選べる');
+  await page.tap('#ctl [data-c="attack"]'); await wait(120);
+  ok(await ev(() => document.querySelectorAll('#ctl [data-c^="tg:"]').length === 4), 'たたかう → 方角を選ぶ(敵は 1 体でも自動で決まらない)');
+  await page.tap('#ctl [data-c="tg:2"]'); await wait(150);
+  for (let k = 0; k < 4 && await ev(() => window.__g.battle && window.__g.battle.round === 0 && !!window.__ui.curAlly()); k++) { await page.tap('#ctl [data-c="sweep"]'); await wait(150); }
+  for (let i = 0; i < 60 && await ev(() => window.__g.battle && window.__g.battle.round === 0); i++) await wait(250);
+  if (process.env.DBG) console.log(JSON.stringify(await ev(() => { const b = window.__g.battle; return b && { r: b.round, inp: b.inputs, ph: b.phase, who: (window.__ui.curAlly() || {}).id, menu: window.__ui.menu }; })));
+  ok(await ev(() => !window.__g.battle || window.__g.battle.round >= 1), '方角を選んで、1 ラウンド進む');
+  for (let i = 0; i < 80 && await ev(() => window.__ui.animating); i++) await wait(250);
+  await ev(() => { const g = window.__g; if (g.battle) { g.battle = null; g.setMode('LIVE_FIELD'); } window.__ui.vs.showing = false; window.__ui.vs.last = null; document.getElementById('app').dataset.b = '0'; window.__ui.clearEnemyBars(); window.__ui.renderAll(); });
   // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
   const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
   for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }

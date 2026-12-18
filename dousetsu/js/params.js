@@ -32,6 +32,7 @@ export const P = {
     hidden: { v: [0.12, 4], heat: 10, score: 25 },
     happen: { v: [0.08, 3], heat: 8, score: 15 },
     odai: { v: [0.10, 3], heat: 10, score: 25 },
+    ghost: { v: [0.12, 4], heat: 15, score: 30 },   // 第3章の心霊(暗闇で見える白い手・影)
   },
   comboSteps: 60, comboV: 0.02, comboHeat: 5,
   // §3 戦闘
@@ -76,7 +77,7 @@ export const P = {
     ...CREW_STATS,                   // チップ・ルナ・キラ(枠だけ)(EXPANSION §3.4)
   },
   start: { S: 3, coins: 30, bond: { pico: 20, gard: 0, mira: 10, nemu: 10 } },
-  legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180 },
+  legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180, utsuranai: 310 },
   clipTop: 3, clipMin: 15,
   // 情け(CH2_3 §1.2):ボスに負けるたびに次から弱くなる。n = 負けた回数(上限 max)。第2章からのボスはこの表。
   // 第1章のボス(doutou)は従来どおり 攻・魔 −10%/回(上限 −30%)のまま(下の legacy)。判断の理由は dousetsu/tools/sim の結果を参照。
@@ -158,6 +159,11 @@ export const MUSIC = {                // 曲は名前で引く。魔王魂に差
   mori2: '37 - Dark Forest',       // 迷いの森(配信中のフィールド)
   lost: '13 - Mystical',        // 迷いの区画
   boss2: '28 - Tension',           // 大狸(中ボス・ボス)
+  // 第3章(廃坑)
+  town3: '26 - Lost Village',      // くろがね村(オフ)
+  cave: '2 - The Cave',            // 廃坑・上層(配信中のフィールド)
+  crypt: '40 - Crypt',             // 廃坑・下層(完全な暗闇)
+  boss3: '14 - Curse',             // 第3章のボス
 };
 export const SFX = {
   accept: 'Menu/Accept', cancel: 'Menu/Cancel', move: 'Menu/Move1',
