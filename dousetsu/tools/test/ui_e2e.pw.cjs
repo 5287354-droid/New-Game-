@@ -131,9 +131,17 @@ async function battleAct(s) {
   const st = fightState;
   if (st.comments && s.battle && Date.now() - st.lastC > 900) {
     st.lastC = Date.now();
-    const idx2 = await page.evaluate(() => { const lis = [...document.querySelectorAll('#feed li')]; for (const c of ['k-odai', 'k-ouen', 'k-arashi', 'k-shiji', 'k-regular']) { const i = lis.findIndex(li => li.classList.contains(c)); if (i >= 0) return i; } return -1; });
-    if (idx2 >= 0 && await tapL(page.locator('#feed li').nth(idx2).first(), 'コメント(流れてきたものを拾う)')) return true;
+    // 押せるコメント = data-id を持つ生きた li(うすい過去ログ .gh は押せない)。流れて入れ替わるので、位置(nth)ではなく data-id で指す
+    const id = await page.evaluate(() => { const lis = [...document.querySelectorAll('#feed li[data-id]:not(.gh)')]; for (const c of ['k-odai', 'k-ouen', 'k-arashi', 'k-shiji', 'k-regular']) { const li = lis.find(x => x.classList.contains(c)); if (li) return li.dataset.id; } return null; });
+    if (id !== null) {
+      const loc = page.locator(`#feed li[data-id="${id}"]:not(.gh)`);
+      if (await loc.waitFor({ state: 'visible', timeout: 800 }).then(() => true, () => false)) {
+        try { await loc.tap({ timeout: 1200 }); return true; } catch (e) { fightState.miss = (fightState.miss || 0) + 1; }   // 流れて消えた。次の周回で別のものを拾う
+      }
+    }
   }
+  // コマンドが出ていない間(演出の途中)は、画面をタップして演出を飛ばす(プレイヤーの普通の操作)
+  if (s.battle && !s.ctl.length) { await page.locator('#stage').tap({ timeout: 400 }).catch(() => {}); return false; }
   if (!s.battle || !s.ctl.length) return false;
   const live = s.ctl.filter(c => !c.endsWith('(dis)'));
   while (st.script.length) {
@@ -176,20 +184,31 @@ async function drive(label, done, act, { timeout = 120, pol = {} } = {}) {
     }
     if (await handleUi(s, pol)) { await sleep(40); continue; }
     if (act && await act(s)) continue;
-    await sleep(120);
+    await sleep(60);
   }
 }
 // 目的地まで歩く → (interact なら)向きを合わせて「調べる」 / (bump なら)ぶつかって戦闘へ
 async function goTo(label, T, { mode = 'walk', pol = {}, done, timeout = 150 } = {}) {
-  let phase = 'walk', tAct = 0;
-  return drive(label, done, async s => {
+  let phase = 'walk', tAct = 0, tFace = 0, tDbg = 0, noRoute = 0, gone = false;
+  // ぶつかる相手(敵)が、戦う前に消えていたら(話の進みで消える等)、もう歩かない。以前は同じ所を行き来して止まった
+  const enemyGone = () => page.evaluate(T => { const g = window.__g; return !g.symbolAt(T.map, T.x, T.y); }, T);
+  return drive(label, async s => (await done(s)) || (gone && !s.battle && !s.dlg && !s.screen), async s => {
     if (s.battle) return battleAct(s);
+    if (mode === 'bump' && !gone && phase === 'walk' && await enemyGone()) { gone = true; log('  (相手が見当たらない: 歩くのをやめる)', label); return false; }
     if (phase === 'walk') {
-      const r = await routeTo(T); if (!r) return false;
+      const r = await routeTo(T);
+      if (process.env.UI_E2E_DEBUG && Date.now() - tDbg > 3000) { tDbg = Date.now(); log('  [dbg]', label, 'P', s.P && `${s.P.x},${s.P.y}`, 'T', `${T.x},${T.y}`, 'route', r && r.length, 'mode', s.mode); }
+      if (!r) { if (!noRoute) noRoute = Date.now(); if (Date.now() - noRoute > 4000) { await bug(`${label}: 目的地への道が見つからない`, '目的地まで歩ける', `P ${s.P && s.P.x},${s.P && s.P.y} / T ${T.x},${T.y}`, s, 'noroute'); noRoute = 0; phase = 'arrived'; } return false; }
+      noRoute = 0;
       if (r.length) return press(r[0]);
       phase = mode === 'walk' ? 'arrived' : 'face'; return false;
     }
-    if (phase === 'face') { const d = dirToward(s.P, T.x, T.y); if (d) await press(d); phase = mode === 'bump' ? 'arrived' : 'act'; return true; }
+    // ぶつかる(bump): 隣から向きを合わせて押す。押しても戦闘にならない・隣でなくなったら、歩き直す(以前は何もせず止まっていた)
+    if (phase === 'face' && mode === 'bump') {
+      if (s.P && s.P.map === T.map && Math.abs(s.P.x - T.x) + Math.abs(s.P.y - T.y) === 1) { const d = dirToward(s.P, T.x, T.y); if (d && await press(d)) return true; tFace = tFace || Date.now(); if (Date.now() - tFace > 1500) { phase = 'walk'; tFace = 0; } return false; }
+      phase = 'walk'; return false;
+    }
+    if (phase === 'face') { const d = dirToward(s.P, T.x, T.y); if (d) await press(d); phase = 'act'; return true; }
     if (phase === 'act') { phase = 'wait'; tAct = Date.now(); return tapAt('#bA', 0, `${label}: 調べる`); }
     if (phase === 'wait' && Date.now() - tAct > 1500 && !s.dlg && !s.screen) phase = 'walk';
     return false;
@@ -229,8 +248,15 @@ async function run() {
   // 5 村の撮れ高スポット(歩く・調べる)
   cur = '5 村の撮れ高スポット';
   const spots = await page.evaluate(async () => { const { MAPS } = await import('/js/maps.js'); return MAPS.hajimari.spots.map(q => ({ id: q.id, x: q.x, y: q.y, mode: q.mode })); });
-  for (const sp of spots) {
-    if ((await S()).spotIds.includes(sp.id)) continue;
+  // 近いものから順に回る(歩く距離を縮める)。取れていないものだけ。同じものへの試みは 2 回まで
+  const tries = new Map();
+  for (;;) {
+    const c = await S();
+    const todo = spots.filter(q => !c.spotIds.includes(q.id) && (tries.get(q.id) || 0) < 2);
+    if (!todo.length || c.liveKey === null) break;
+    const P0 = c.P || { x: 0, y: 0 };
+    todo.sort((a, b) => (Math.abs(a.x - P0.x) + Math.abs(a.y - P0.y)) - (Math.abs(b.x - P0.x) + Math.abs(b.y - P0.y)));
+    const sp = todo[0]; tries.set(sp.id, (tries.get(sp.id) || 0) + 1);
     const T = sp.mode === 'step' ? { map: 'hajimari', x: sp.x, y: sp.y } : { map: 'hajimari', x: sp.x, y: sp.y, adj: true };
     await goTo(`撮れ高 ${sp.id}`, T, { mode: sp.mode === 'step' ? 'walk' : 'interact', done: async s => s.spotIds.includes(sp.id) || s.liveKey === null, timeout: 90 });
   }
@@ -271,8 +297,11 @@ async function run() {
   if (en) {
     await goTo('森の敵', { map: 'uramori', x: en.x, y: en.y, adj: true }, { mode: 'bump', done: async s => s.battle, timeout: 120 });
     const before = (await S()).P;
-    await fightOver('森の戦闘(にげる)', ['flee']);
-    const after = await S(); if (after.mode === 'LIVE_FIELD') ok(`にげる → フィールドに戻った(${before && before.x},${before && before.y} → ${after.P.x},${after.P.y})`);
+    // にげるは 7 割で成功(失敗すると戦闘は続く)。何度か選び、本当に逃げられたかを戦闘の結果で確かめる
+    await fightOver('森の戦闘(にげる)', ['flee', 'flee', 'flee', 'flee']);
+    const after = await S(); const res = await page.evaluate(() => window.__g.battleEnd && window.__g.battleEnd.res);
+    if (after.mode === 'LIVE_FIELD' && res === 'flee') ok(`にげる → フィールドに戻った(${before && before.x},${before && before.y} → ${after.P.x},${after.P.y})`);
+    else log('   (にげきれず、戦闘の結果:', res, ')');
     await goTo('森の敵(再戦)', { map: 'uramori', x: en.x, y: en.y, adj: true }, { mode: 'bump', done: async s => s.battle || s.mode === 'ACCIDENT', timeout: 120 });
     await fightOver('森の戦闘(たたかう)', []);
   } else bug('森に戦える敵がいない', '敵がいる', '見つからない', null, 'nodata');
@@ -303,23 +332,30 @@ async function run() {
     await goTo('机(2回目)', { map: 'yuhome', x: 4, y: 2, adj: true }, { mode: 'interact', pol: { row: plan(/ボス|森の奥/) }, done: async s => s.mode === 'LIVE_FIELD' && s.liveKey === 'uramori:boss' && !s.dlg && !s.screen && !s.anim, timeout: 150 });
     ok('2回目の配信(ボス)を開始');
     await goTo('ボス', { map: 'uramori', x: boss.x, y: boss.y, adj: true }, { mode: 'bump', done: async s => s.battle || s.mode === 'SETTLE' || s.mode === 'END', timeout: 150 });
-    await fightOver('ボス戦', ['item', 'it:yakusou', 'tg:*', 'back', 'skill', 'back', 'appeal', 'attack'], 200);
+    await fightOver('ボス戦', ['sk:fire', 'tg:*', 'sk:ki', 'tg:*', 'it:yakusou', 'tg:*', 'sk:fire', 'tg:*', 'sk:ki', 'tg:*'], 200);
     cur = `11b ボス後の精算 #${att}`;
     const end = await drive('ボス後の精算→町', async s => s.mode === 'END' || (s.mode === 'OFF' && !s.screen && !s.dlg), null, { pol: { choice: c => c.findIndex(t => /ありがとう/.test(t)) }, timeout: 120 });
-    s = await S(); log('   ボス結果: bossDown=', s.bossDown, 'mode=', s.mode);
+    s = await S(); const bres = await page.evaluate(() => window.__g.battleEnd && window.__g.battleEnd.res); log('   ボス結果: bossDown=', s.bossDown, 'mode=', s.mode, '戦闘の結果=', bres);
     if (s.mode === 'END' || s.bossDown) break;
     if (!end) break;
   }
-  // 12 エンディング
+  // 12 エンディング(第1章のおわり)。会話(第2章の予告まで)を読み進め、「村にもどる」が出たら押す。第2章の画面が出たら、ここで終わり
   cur = '12 エンディング';
   await drive('エンディング', async s => s.mode === 'END', null, { timeout: 60 });
   s = await S();
   if (s.mode === 'END' && s.scrVis && s.scrText.length > 10) { ok(`エンディングの画面が出た: ${s.scrText.slice(0, 40)}`); }
-  if (await tapL(page.locator('#screen button', { hasText: '村にもどる' }).first(), 'エンディング: 村にもどる')) {
-    await drive('村にもどる', async s => s.mode === 'OFF' && !s.screen && !s.dlg && s.pad, null, { timeout: 60 });
-    ok('エンディングの「村にもどる」で自由に歩ける状態に戻れた');
+  const backBtn = () => page.locator('#screen button', { hasText: '村にもどる' }).first().isVisible().catch(() => false);
+  await drive('エンディングの会話を読み進める', async s => !s.dlg && (await backBtn()), null, { timeout: 60 }).catch(() => false);
+  if (await backBtn()) {
+    if (await tapL(page.locator('#screen button', { hasText: '村にもどる' }).first(), 'エンディング: 村にもどる')) {
+      await drive('村にもどる', async s => s.mode === 'OFF' && !s.screen && !s.dlg && s.pad, null, { timeout: 60 });
+      ok('エンディングの「村にもどる」で自由に歩ける状態に戻れた');
+    }
+  } else {
+    s = await S();
+    if (s.mode === 'END') ok('エンディング(第1章のおわり)まで到達。第2章の画面はここで終了');
+    else bug('エンディングに届かない', 'エンディング画面が出る', JSON.stringify(brief(s)), s, 'ending');
   }
-  else bug('エンディングに届かない', 'エンディング画面が出る', JSON.stringify(brief(s)), s, 'ending');
   await snap('ending');
 }
 
