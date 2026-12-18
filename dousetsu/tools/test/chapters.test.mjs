@@ -142,5 +142,13 @@ t('探索お題「宝箱」:素通りで達成・開けると失敗・期限切�
   mkOdai(); g.fieldOdai.left = 1; g.save.pos = { map: 'uramori', x: 3, y: 24, dir: 'up' }; const f0 = g.live.odaiFail; g.stepLive(); assert.equal(g.fieldOdai, null); assert.equal(g.live.odaiFail, f0 + 1, '期限切れで失敗');
 });
 t('ending 後の章の進行:showEnding で第1章がクリア済みになる', () => { const g = makeGame(61); g.autoDialog(); g.showEnding(); assert.deepEqual(g.save.chapters.cleared, [1]); assert.equal(g.mode, 'END'); assert.equal(g.screen.type, 'ending'); });
+t('第1章のボスを倒したあと、ボス配信を受け直すと再戦できる(話しかけても何も起きない、をなくす)', () => {
+  const g = makeGame(71); g.autoDialog(); g.save.bossDown = true; g.save.flags.E16 = true; g.save.flags.E18 = true; g.save.flags.E13 = true; (g.save.bossesDown = g.save.bossesDown || {}).doutou = true;
+  g.startStream('uramori:boss'); g.autoDialog(); assert.equal(g.live.key, 'uramori:boss');
+  const boss = MAPS.uramori.symbols.find(s => s.id === 'f.boss'); g.save.pos = { map: 'uramori', x: boss.x - 1, y: boss.y, dir: 'right' };
+  assert.ok(g.symbolAt('uramori', boss.x, boss.y), 'ボスがいる'); g.interact();
+  assert.ok(g.dlg && g.dlg.choices, '再戦するか聞かれる'); g.advance(0); g.autoDialog();
+  assert.ok(g.battle && g.battle.boss, '再戦が始まる');
+});
 void levelFor; void CHAPTERS; void Battle;
 console.log(`chapters: ${n} tests PASS`);

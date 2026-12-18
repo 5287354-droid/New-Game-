@@ -50,7 +50,11 @@ export const hooks = {
   },
   bossBump(g, sym, L0) {
     if (sym.id === 'f.boss' && L0.key !== 'uramori:boss') { g.say([L('ピコ', '奥から ただならぬ気配です。でも今日の企画は「村のおさんぽ」。出直しましょう。')]); return true; }
-    return sym.id === 'f.boss' && g.save.bossDown;
+    if (sym.id === 'f.boss' && g.save.bossDown && !L0.rematchOk) {   // 倒したあとに受け直した配信:再戦するか聞く(黙って何も起きない、をなくす)
+      g.ask('同接泥棒スライムが、また視聴者を吸っている。もう一度戦う?', [{ t: '再戦する(リベンジ配信)', cb: () => { L0.rematchOk = true; g.bump(sym); } }, { t: 'やめておく', cb: () => {} }], 'ピコ');
+      return true;
+    }
+    return false;
   },
   bossIntro: g => S.eventE16(g),
 };

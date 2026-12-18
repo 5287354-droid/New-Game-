@@ -84,7 +84,7 @@ export const hooks = {
   breakEnter() { return false; },
   bossBump(g, sym, L0) {
     if (sym.id === 'm.boss' && L0.key !== 'mayoi:mid') { g.say([L('ピコ', '化け比べの広場です。今日の企画は「迷いの森で凸待ち」。出直しましょう。')]); return true; }
-    if (sym.id === 'o.boss' && L0.key !== 'mayoi:boss') return true;
+    if (sym.id === 'o.boss' && L0.key !== 'mayoi:boss') { g.say([L('ピコ', '凸待ちの主の気配です。今日の企画では挑めません。「凸待ちの主・大狸」の企画で来ましょう。')]); return true; }
     return false;
   },
   bossIntro(g, b) { if (b.enemies.some(e => e.id === 'tanuki_m')) S.eventE27intro(g); else if (b.enemies.some(e => e.id === 'tanuki_b')) S.eventE33intro(g, b); },
