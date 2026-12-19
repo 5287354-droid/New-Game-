@@ -347,7 +347,7 @@ export class Renderer {
     // 味方(全員同じ倍率。だれの番かは HP の欄の顔で示す)
     const party = [...b.allies, ...(b.guests || [])], np = party.length, as = np >= 3 ? Math.min(bs, 2) : bs, ah2 = T * as;
     party.forEach((a, i) => {
-      const pth = spritePath(ALLY_SPRITE[a.id] || (a.guest ? GUEST_SPRITE[a.kind] || 'Character/Villager3' : 'Character/Spirit')); if (!ready(pth)) return;
+      const pth = spritePath(ALLY_SPRITE[a.id] || (a.guest ? GUEST_SPRITE[a.kind] || 'Character/Villager3' : 'Character/Spirit')); img(pth); if (!ready(pth)) return;
       const ax = Math.round(np === 2 ? W * (i === 0 ? 0.3 : 0.7) : W * (i + 1) / (np + 1)); const hit = vs.shake[a.id] && now < vs.shake[a.id];
       const acting = vs.acting && vs.acting.key === a.id;
       ctx.globalAlpha = (isAlive(a) ? 1 : 0.35) * (hit && Math.floor(now / 60) % 2 ? 0.4 : 1);

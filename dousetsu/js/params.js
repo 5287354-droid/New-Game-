@@ -8,7 +8,7 @@ export const P = {
   mvK: 0.25,                       // Mv = 1 + 0.25 log10(V+1)
   vfloorCap1: 120,                 // 第1章の初配信ご祝儀
   dsMul: { 1: 1, 2: 0.76 },        // 章ごとの登録者の伸び(第2章は調整で下げた)
-  G: { 1: 4.0, 2: 3.0, 4: 6.0 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
+  G: { 1: 4.0, 2: 3.0, 4: 4.3 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
   flameF: 1.2,
   battleStart: 0.03, win: 0.05, winFlat: 2, closeWin: 0.12, toreko: 0.15, torekoFlat: 5,
   odaiV: { 1: [0.08, 3], 2: [0.15, 6], 3: [0.25, 9], 4: [0.40, 12], 5: [0.60, 15] },
@@ -250,7 +250,7 @@ export function skillsOf(id, L) { return Object.keys(SKILLS).filter(k => SKILLS[
 
 // ---- 第4章(CH4 §2.9・§7.5)。同時攻略(シェア σ・陣・キラ歩・砂嵐・鉢合わせ・妨害・裏切り)と料理配信の数値 ----
 export const P_RACE = { s0: 0.30, min: 0.15, max: 0.85, mK: [0.70, 0.60], back: 0.01,
-  main: 0.06, mainLost: -0.04, side: 0.03, clash: 0.08, clashGap: 15,
+  main: 0.055, mainLost: -0.01, side: 0.05, clash: 0.08, clashGap: 15,
   battleSteps: 8, puzzleDelay: 25, sabo: { detour: 40, seen: 0.5, seen360: 0.8, sigma: -0.05, B: 8 },
   fair: { P: 20, bond: 5 }, raid: 0.04,
   storm: { every: 120, dur: 20, warn: 5, r: 3, sigma: 0.01, sigmaMax: 0.03 },

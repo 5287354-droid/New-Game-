@@ -24,10 +24,10 @@ t('キラ歩:歩数 + 戦闘 1 回ごとに +8。砂嵐のあいだ(steps=0)は�
   const r = raceInit(mkG(1), U); kiraAdvance(r, 10, 0); assert.equal(r.kira, 10); kiraAdvance(r, 0, 1); assert.equal(r.kira, 18); kiraAdvance(r, 0, 0); assert.equal(r.kira, 18);
   const r2 = raceInit(mkG(1), U); kiraAdvance(r2, 5, 2); assert.equal(r2.kira, 5 + 2 * P.race.battleSteps);
 });
-t('陣:本道+0.06/−0.04、寄り道+0.03、蜃気楼 0、取られた陣は取れない', () => {
+t('陣:本道+0.055/−0.01、寄り道+0.05、蜃気楼 0、取られた陣は取れない', () => {
   const r = raceInit(mkG(2), U); const real = D.jin.filter(j => j.kind === 'side' && !r.mirage.includes(j.id))[0].id, mir = r.mirage[0];
-  const s0 = r.sigma; claim(r, 'm1', 'yu'); assert.ok(Math.abs(r.sigma - s0 - 0.06) < 1e-9); claim(r, 'm4', 'kira'); assert.ok(Math.abs(r.sigma - s0 - 0.02) < 1e-9);
-  const s1 = r.sigma; claim(r, real, 'yu'); assert.ok(Math.abs(r.sigma - s1 - 0.03) < 1e-9); const s2 = r.sigma; assert.equal(claim(r, mir, 'yu').mirage, true); assert.equal(r.sigma, s2); assert.equal(claim(r, 'm1', 'kira'), null);
+  const s0 = r.sigma; claim(r, 'm1', 'yu'); assert.ok(Math.abs(r.sigma - s0 - 0.055) < 1e-9); claim(r, 'm4', 'kira'); assert.ok(Math.abs(r.sigma - s0 - 0.045) < 1e-9);
+  const s1 = r.sigma; claim(r, real, 'yu'); assert.ok(Math.abs(r.sigma - s1 - 0.05) < 1e-9); const s2 = r.sigma; assert.equal(claim(r, mir, 'yu').mirage, true); assert.equal(r.sigma, s2); assert.equal(claim(r, 'm1', 'kira'), null);
   assert.equal(r.mirage.length, 2); assert.ok(r.mirage.every(i => J[i].cand));
 });
 t('蜃気楼の選び方は同じ種で同じ・種で変わる。σ は 0.15〜0.85', () => {
@@ -56,9 +56,9 @@ t('調整の目安(1 万回):本道だけ bot(最短順)は本道 6 のうち 3.
   console.log(JSON.stringify(out));
   assert.ok(out.main.main >= 3.5 && out.main.ge4 >= 0.6, '本道だけ bot:本道の平均 ' + out.main.main + ' / 4 以上 ' + out.main.ge4);
   assert.ok(out.side.ge1 >= 0.6, '寄り道を先に回る bot:本道 1 以上 ' + out.side.ge1);
-  assert.ok(out.main.sigma >= 0.40 && out.main.sigma <= 0.65, 'main の最終 σ ' + out.main.sigma);
-  assert.ok(out.side.sigma >= 0.28 && out.side.sigma <= 0.65, 'side の最終 σ ' + out.side.sigma);
-  assert.ok(out.mix.sigma >= 0.52 && out.mix.sigma <= 0.75, 'mix の最終 σ ' + out.mix.sigma);
+  assert.ok(out.main.sigma >= 0.45 && out.main.sigma <= 0.65, 'main の最終 σ ' + out.main.sigma);
+  assert.ok(out.side.sigma >= 0.45 && out.side.sigma <= 0.65, 'side の最終 σ ' + out.side.sigma);
+  assert.ok(out.mix.sigma >= 0.60 && out.mix.sigma <= 0.75, 'mix の最終 σ ' + out.mix.sigma);
   assert.ok(out.mix.sigma > out.main.sigma && out.mix.sigma > out.side.sigma, '混ぜる bot がいちばん高い(どちらか一方が正解にならない)');
   assert.ok(out.side.side >= 3, '寄り道の陣も取れる');
 });

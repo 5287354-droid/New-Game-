@@ -36,7 +36,7 @@ t('遺跡・上層:陣・キラ歩・シェアの帯・鉢合わせ・妨害・�
   // 歩く:キラ歩が歩数で進む。会話中は進まない
   sv.pos = { map: 'iseki_ue', x: 5, y: 21, dir: 'right' }; g.walk('right'); assert.equal(r.kira, 1); g.walk('right'); assert.equal(r.kira, 2);
   // 本道の陣 m1 を取る(キラが遠いので鉢合わせにならない)
-  sv.pos = { map: 'iseki_ue', x: 7, y: 13, dir: 'up' }; g.walk('up'); pass(g); assert.equal(r.jin.m1, 'yu'); assert.ok(Math.abs(r.sigma - 0.36) < 1e-9); assert.ok(g.live.Vmax > V0, 'σ が上がると Vmax も上がる');
+  sv.pos = { map: 'iseki_ue', x: 7, y: 13, dir: 'up' }; g.walk('up'); pass(g); assert.equal(r.jin.m1, 'yu'); assert.ok(Math.abs(r.sigma - 0.355) < 1e-9); assert.ok(g.live.Vmax > V0, 'σ が上がると Vmax も上がる');
   assert.equal(g.cur().hooks.hud(g).left, 'ユウ 36%');
   // 寄り道の陣 s1
   sv.pos = { map: 'iseki_ue', x: 8, y: 4, dir: 'up' }; g.walk('up'); pass(g); assert.ok(r.jin.s1 === 'yu' || r.jin.s1 === 'mirage');
