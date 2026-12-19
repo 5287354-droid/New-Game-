@@ -5,7 +5,7 @@ import { MAPS, DIRV } from './maps.js';
 import { KIKAKU } from './core.js';
 import { Renderer } from './render.js';
 import { apologyDelta } from './flame.js';
-import { elemName } from './battle.js';
+import { elemName, isOffline } from './battle.js';
 import { T as TEMPLATES, REG_LINES } from './data/templates.js';
 import { img, ready, eart, urlOf } from './assets.js';
 import { CREW, PAIRS } from './data/crew.js';
@@ -19,6 +19,7 @@ import { typeLabel } from './types.js';
 import { TITLES, kindName, evalPlan, autoPlan } from './edit.js';
 import * as DK from './desk.js';
 import { P as PP } from './params.js';
+import { INGR, TASTES } from './data/ch4/cook.js';
 
 const $ = id => document.getElementById(id);
 const SYNERGIES_OF = id => DK.SYNERGIES.filter(s => s.a === id || s.b === id).map(s => DK.DEVICES[s.a === id ? s.b : s.a].name).join('・');
@@ -37,7 +38,7 @@ function toastKind(t) {
   return { c: 'info', l: 'お知らせ' };
 }
 const TITLE_CHAT = [['名無しの村人', '待機'], ['まよい人', '初見です'], ['はは', 'ユウくん ケガしないでね', 'reg'], ['名無しの村人', 'ピコちゃん待ち'], ['まよい人', 'wktk'], ['名無しの村人', '今日は3人から始まるのか'], ['はは', 'お弁当たべた?', 'reg'], ['名無しの村人', '魔王てほんとに倒すんか']];
-const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee', kitsunezaka: '#e8a33d', mayoi_mae: '#5aa17d', mayoi_oku: '#9a86e0', kurogane: '#a5608b', haikou_ue: '#a5608b', haikou_shita: '#a5608b' };
+const TLC = { hajimari: '#adbc3a', uramori: '#56864c', boss: '#e0394c', interior: '#71ddee', kitsunezaka: '#e8a33d', mayoi_mae: '#5aa17d', mayoi_oku: '#9a86e0', kurogane: '#a5608b', haikou_ue: '#a5608b', haikou_shita: '#a5608b', sunadokei: '#f1c471', sunaumi: '#f1c471', iseki_ue: '#f1c471', iseki_oku: '#f1c471' };
 // 顔(Faceset)の引き方:話し手の名前 → キャラ素材
 const FACE_OF = { 'ユウ': 'Boy', 'ピコ': 'Spirit', '村長': 'OldMan2', '神官見習い': 'Monk', '係員': 'Inspector', '宿の人': 'Villager4', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child', 'パン屋': 'Villager3', '農夫': 'Villager2', '名無しの村人': 'Villager', '村人': 'Villager', 'ミラ': 'Cavegirl', 'かえる亭': 'MaskFrog', '看板娘': 'Village6', '関所の役人': 'Samurai', '水車守': 'OldMan3', '旅人': 'Villager5', '宿の人': 'Villager4', 'ミナモ': 'Villager3', '通りすがりの編集者': 'Cavegirl', 'まよい人': 'Villager3', 'おばあさん': 'OldWoman', '男の子': 'Child', '子ども': 'Child' };
 const FACE_ID = { yu: 'Boy', pico: 'Spirit', mira: 'Cavegirl' };
@@ -409,9 +410,43 @@ export class UI {
     requestAnimationFrame(t => this.loop(t));
   }
   draw(ts) {
-    const g = this.g;
+    const g = this.g; this.renderShare();
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
     if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
+  }
+  // ----- 第4章:シェアの帯(上の帯のすぐ下。1 行 18px)・鉢合わせの 2 択・料理台。どれも画面の下 60% に出す(片手) -----
+  renderShare() {
+    const os = $('offsign'); if (os) os.hidden = !(this.g.battle && isOffline(this.g.battle));
+    const el = $('sharebar'); if (!el) return; const g = this.g;
+    const c = g.save && g.live && g.cur && g.cur(), f = c && c.hooks && c.hooks.hud, h = f && $('app').dataset.v === 'live' ? f(g) : null;
+    const key = h ? `${h.left}|${h.right}|${h.ratio.toFixed(3)}` : ''; if (key === this._sh) return; this._sh = key;
+    if (!h) { el.hidden = true; return; }
+    el.hidden = false; el.innerHTML = `<b class="l">${esc(h.left)}</b><span class="bar"><i style="width:${(h.ratio * 100).toFixed(1)}%"></i></span><b class="r">${esc(h.right)}</b>`;
+  }
+  renderClash(s) {
+    const el = $('screen');
+    el.innerHTML = `<h2>鉢合わせ:${esc(s.name)}の陣</h2><div class="say">キラと同時に着いた。陣はひとつ。どうする?</div>
+      <button class="sbtn" id="cYield"><span>譲る<br><small>${esc(s.yieldNote)}</small></span></button>
+      <button class="sbtn" id="cFight"><span>競る<br><small>${esc(s.fightNote)}</small></span></button>`;
+    $('cYield').onclick = () => { this.snd.sfx('accept'); s.onYield(); this.renderAll(); };
+    $('cFight').onclick = () => { this.snd.sfx('accept'); s.onFight(); this.renderAll(); };
+  }
+  renderCook(s) {
+    const g = this.g, el = $('screen'), have = (g.save.ch4 && g.save.ch4.ingr) || {}, ids = Object.keys(have).filter(k => INGR[k]);
+    const tag = t => `<span class="tt tt-${t}"><i></i>${TASTES[t]}</span>`;
+    const pot = [0, 1, 2].map(i => { const id = s.pot[i]; return id ? `<button class="slot full" data-p="${i}"><img src="${urlOf(INGR[id].icon)}" alt="">${esc(INGR[id].name)}${tag(INGR[id].t)}</button>` : `<div class="slot"><span class="dim">からっぽ</span></div>`; }).join('');
+    const grid = ids.map(id => { const left = have[id] - s.pot.filter(x => x === id).length; return `<button class="ing ${left <= 0 ? 'dis' : ''}" data-i="${id}"><img src="${urlOf(INGR[id].icon)}" alt=""><b>${esc(INGR[id].name)}</b><small>×${left}</small>${tag(INGR[id].t)}</button>`; }).join('') || '<div class="dim">食材がない。塩むすびなら、何も入れなくても作れる。</div>';
+    if (s.dish) {
+      const d = s.dish, fx = Object.entries(d.fx || {}).map(([k, v]) => `${({ atk: '攻', def: '守', hpMax: '最大HP', ailGuard: '状態異常ガード', heatDecay: '熱量の自然減', hpAllNow: '全体HP', battleHpMp: '戦闘ごとHP/MP' })[k] || k} ${typeof v === 'number' && Math.abs(v) < 1 ? '+' + Math.round(v * 100) + '%' : v}`).join(' / ') || '効果なし';
+      el.innerHTML = `<h2>できた:${esc(d.name)}</h2><div class="say">${esc(fx)}${d.tier > 1 ? '(出来が 1 段上がった)' : ''}</div><button class="sbtn" id="kOk" style="justify-content:center">配信にもどる</button>`;
+      $('kOk').onclick = () => { this.snd.sfx('accept'); g.closeScreen(); this.renderAll(); }; return;
+    }
+    el.innerHTML = `<h2>料理台:鍋に食材を 3 つ</h2><div class="pot">${pot}</div><div class="dim">${esc(s.pot.length === 3 ? '予想:' + (s.guess() || '?') : '食材をタップで鍋へ。鍋の食材をタップで戻す。')}</div><div class="ings">${grid}</div>
+      <button class="sbtn" id="kGo" style="justify-content:center">${s.pot.length === 0 ? '塩むすびを作る' : '決める'}</button><button class="sbtn" id="sBack" style="justify-content:center">あとで作る</button>`;
+    el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { if (s.add(b.dataset.i)) this.snd.sfx('accept'); else this.snd.sfx('cancel'); this.renderCook(s); });
+    el.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { s.remove(+b.dataset.p); this.snd.sfx('cancel'); this.renderCook(s); });
+    $('kGo').onclick = () => { if (s.pot.length !== 0 && s.pot.length !== 3) { this.toast('食材は 3 つ(0 なら塩むすび)'); return; } s.decide(); this.snd.sfx('accept'); this.renderCook(s); };
+    $('sBack').onclick = () => { s.back(); this.renderAll(); };
   }
   // タイトル:配信の待機画面(まもなく配信開始)
   titleTick(ts) {
@@ -808,7 +843,7 @@ export class UI {
     if (!s) { el.hidden = true; el.innerHTML = ''; const hs = $('hsheet'); if (hs) hs.hidden = true; this.renderCtl(); return; }
     if (s.type !== 'happen') { const hs = $('hsheet'); if (hs) hs.hidden = true; }
     if (s.type === 'happen') { this.renderHappen(s); return; }
-    el.hidden = false;
+    el.hidden = false; el.classList.toggle('low', !!s.low);   // 下 60% の高さのシート(片手で届く。第4章の鉢合わせ・料理台)
     const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">${esc(s.backLabel || 'もどる')}</button>` : '';
     const note = this.screenNote && performance.now() - this.screenNote.at < 6000 ? `<div class="say note">${esc(this.screenNote.t)}</div>` : '';
     if (s.type === 'list' || s.type === 'plan' || s.type === 'break') {
@@ -824,6 +859,8 @@ export class UI {
     else if (s.type === 'edit') this.renderEdit(s);
     else if (s.type === 'desk') this.renderDesk(s);
     else if (s.type === 'totsu') this.renderTotsu(s);
+    else if (s.type === 'clash') this.renderClash(s);
+    else if (s.type === 'cook') this.renderCook(s);
     else if (s.type === 'custom') { el.innerHTML = s.html; s.bind && s.bind(el); }
   }
   // 凸カード(CH2_3 §5.4):判断の材料は全部カードの上。時間制限なし。ボタンは [迎える][断る][見破る]([戦う])
@@ -849,6 +886,7 @@ export class UI {
   }
   itemTarget(id) {
     const g = this.g, sv = g.save, d = ITEMS[id];
+    if (d.reveal) { g.useItemField(id, 'yu'); this.itemScreen(); return; }
     if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure || d.fuel)) { this.toast('いまは使えない'); return; }
     g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: CR.crewName(p.id, sv), s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
   }

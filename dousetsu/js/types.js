@@ -11,7 +11,7 @@ export const RULES = {
   nogear: { name: '装備なし', text: '装備の効果が 0' },
 };
 export const GOALS = { spots: '撮れ高ぜんぶ', zako: '雑魚 30 体', boss: 'ボスを倒すまで' };   // (zako は P.types.endure.zako と同じ値)
-export const TYPE_NAME = { normal: 'ふつう', shibari: '縛り', endure: '耐久', vote: '視聴者参加', shoken: '初見プレイ' };
+export const TYPE_NAME = { normal: 'ふつう', shibari: '縛り', endure: '耐久', vote: '視聴者参加', shoken: '初見プレイ', cook: '料理配信' };
 // 縛りと同じ cat のお題は出さない(ただで達成になるので)
 export const RULE_CATS = { noheal: ['forbid_heal'], solo: ['only'], noflee: [], nogear: [] };
 
@@ -39,6 +39,7 @@ export function typesFor(g, key) {
   if (un >= 2) for (const goal of enduranceGoals(k)) out.push({ id: 'endure', goal });
   if (un >= 2) out.push({ id: 'vote' });
   if (un >= 3) out.push({ id: 'shoken' });
+  if (un >= 4 && sv.flags && sv.flags.E58 && k && k.ch === 4 && !k.boss) out.push({ id: 'cook' });   // 第4章:料理配信(ガルドの案内のあと。ボスの配信は除く)
   return out;
 }
 export const typeG = t => (t && P.types[t.id] ? P.types[t.id].G : 1);

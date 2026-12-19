@@ -10,8 +10,15 @@ const jobs = [
 jobs.push(['第2章ソルバー(81通り)','solver2.test.mjs']);
 jobs.push(['第3章ソルバー(穴・はしご・トロッコ8通り・炎上)','solver3.test.mjs']);
 jobs.push(['第3章の動き(燃料・穴・灯り台・トロッコ・セーブ)','ch3play.test.mjs']);
+jobs.push(['第4章ソルバー(流砂・砂の水位 8 通り・橋・扉・陣・蜃気楼・撮れ高・食材)','solver4.test.mjs']);
+jobs.push(['第4章 同時攻略(σ・陣・キラ歩・砂嵐・鉢合わせ・妨害・1 万回 bot)','race.test.mjs']);
+jobs.push(['第4章 料理(56 通り → 24 品)','cook.test.mjs']);
+jobs.push(['第4章の画面(シェアの帯 1 行・鉢合わせ/料理台が下 60%・Playwright)','ch4ui.pw.cjs']);
+jobs.push(['第4章の動き(流砂・陣・鉢合わせ・橋・扉・水位・料理台・セーブ)','ch4play.test.mjs']);
 for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.push([`第2章 自動プレイ ${st} seed${sd}`,'autoplay2.test.mjs',st,String(sd)]);
 for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.push([`第3章 自動プレイ ${st} seed${sd}`,'autoplay3.test.mjs',st,String(sd)]);
+jobs.push(['第4章の戦闘(ガルド・師弟・大蛇の裏切りと回線落ち・再戦・常連・料理の効果)','ch4battle.test.mjs']);
+for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.push([`第4章 自動プレイ ${st} seed${sd}`,'autoplay4.test.mjs',st,String(sd)]);
 const FULL = process.argv.includes('--full');   // 本物のタップで通す E2E(約 3 分)は --full のときだけ
 if (FULL) { jobs.push(['UI E2E(本物のタップ・Playwright)', 'ui_e2e.pw.cjs']); jobs.push(['メニュー・机の本物のタップ(Playwright)', 'menu.pw.cjs']); }
 let fail = 0; const out = {};

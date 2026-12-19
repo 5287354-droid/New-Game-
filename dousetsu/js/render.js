@@ -6,12 +6,13 @@ import { ENEMIES, P } from './params.js';
 import { charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
 import { darkStep, lightsOf, visionR } from './light.js';
+import { bakeDesert, paintCh4 } from './data/ch4/paint.js';
 
 const T = 16;
 const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
 const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const spritePath = s => charPath(s);
-const ALLY_SPRITE = Object.fromEntries(Object.entries(CREW).map(([id, c]) => [id, c.sprite])), GUEST_SPRITE = { ouen: 'Character/Villager3', strong: 'Character/FighterRed', kosan: 'Character/OldMan2' };
+const ALLY_SPRITE = Object.fromEntries(Object.entries(CREW).map(([id, c]) => [id, c.sprite])), GUEST_SPRITE = { ouen: 'Character/Villager3', strong: 'Character/FighterRed', kosan: 'Character/OldMan2', kira: 'Character/Vampire' };
 
 // 屋内の壁: WallSimple の枠(クリーム色の 1 マス幅)。四隅・上下・左右
 function wallPick(M, x, y) {
@@ -70,6 +71,8 @@ export class Renderer {
         // 第3章:坑道の床と壁・線路・踏切・涸れ川・浅い水(手続き描画。暗さは drawWorld が重ねる)
         case G.CFLOOR: case G.RAIL: case G.CROSS: case G.SHALLOW: case G.DRY: this.bakeMine(x2, M, t, x, y, put, isWater); break;
         case G.WALL: this.bakeWall(x2, M, x, y); break;
+        // 第4章:砂・遺跡(手続き描画。状態で変わるマスは paintCh4 が上から重ねる)
+        case G.SAND: case G.DUNE: case G.QSAND: case G.RFLOOR: case G.RWALL: case G.JIN: case G.SGATE: case G.SBRIDGE: case G.MIRAGE: case G.SANDLV: bakeDesert(x2, M, t, x, y, put); break;
       }
     }
     for (const d of M.decals) { const [sn, sx, sy, w, h] = ATLAS[d.n]; put(sn, sx, sy, d.x, d.y - h + 1, w, h); }
@@ -120,6 +123,8 @@ export class Renderer {
   drawMark(mk, t) {
     const c = this.ctx, X = mk.x * T, Y = mk.y * T;
     if (mk.k === 'pit') { c.fillStyle = '#4a3f33'; c.fillRect(X + 1, Y + 2, 14, 13); c.fillStyle = '#06080b'; c.fillRect(X + 2, Y + 3, 12, 11); c.fillStyle = '#12161b'; c.fillRect(X + 4, Y + 5, 5, 3); }
+    else if (mk.k === 'lever4') { c.fillStyle = '#3c3a33'; c.fillRect(X + 3, Y + 10, 10, 5); c.fillStyle = '#8c8777'; c.fillRect(X + 3, Y + 10, 10, 1); c.fillStyle = '#c8b27a'; c.fillRect(X + 7, Y + 3, 2, 8); c.fillRect(X + 5, Y + 2, 6, 3); }
+    else if (mk.k === 'pillar4') { c.fillStyle = '#5b574c'; c.fillRect(X + 3, Y + 12, 10, 4); c.fillRect(X + 5, Y - 6, 6, 20); c.fillStyle = '#7a7567'; c.fillRect(X + 5, Y - 6, 1, 20); c.fillStyle = '#d9bb7b'; c.fillRect(X + 6, Y - 2, 4, 7); c.fillStyle = '#c8b27a'; c.fillRect(X + 4, Y - 8, 8, 2); }
     else if (mk.k === 'ladder') { c.fillStyle = '#8a6a43'; c.fillRect(X + 4, Y, 2, T); c.fillRect(X + 10, Y, 2, T); c.fillStyle = '#b08a58'; for (const o of [2, 6, 10, 14]) c.fillRect(X + 4, Y + o, 8, 1); }
     else if (mk.k === 'well') { c.fillStyle = 'rgba(255,246,200,0.32)'; c.fillRect(X + 3, Y - 20, 10, 36); c.fillStyle = 'rgba(255,255,230,0.5)'; c.fillRect(X + 6, Y - 20, 4, 36); if (Math.floor(t * 3) % 2) { c.fillStyle = '#ffffff'; c.fillRect(X + 7, Y + 6, 2, 2); } }
   }
@@ -143,10 +148,11 @@ export class Renderer {
     this.camX = cx; this.camY = cy;   // タップ移動で、画面の位置からマスを出すのに使う
     ctx.save(); ctx.translate(-cx, -cy);
     const ground = this.bake(M); ctx.drawImage(ground, 0, 0);
+    if (M.ch4) paintCh4(ctx, g, M, a.px, a.py, now / 1000);   // 第4章:流砂の矢印・扉・橋・陣の縁・蜃気楼・キラの点
     const list = [];
     const t = now / 1000;
     // 第3章の暗闇:見える(明るい・ふち)マスだけ物・敵・目じるしを出す。地形は覚えて、暗い色で残す
-    const dimOn = !!M.dim, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M) : 99;
+    const dimOn = !!M.dim || !!M.stormNow, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M, { storm: !!M.stormNow }) : 99;
     const vis = (x, y) => !dimOn || darkStep(M, lights, R, a.px, a.py, x, y) < 2;
     for (const o of M.objs) list.push({ y: o.y * T + T, draw: () => this.blit(ATLAS[o.n][0], ATLAS[o.n][1], ATLAS[o.n][2], o.w, o.h, o.x * T, (o.y - o.h + 1) * T) });
     for (const an of M.anim) if (an.kind === 'fall') list.push({ y: (an.y + an.h) * T + 1, draw: () => this.drawFall(an, t) });
@@ -271,7 +277,7 @@ export class Renderer {
   battleScale(b) {
     const W = this.W, H = this.H, n = b.enemies.length; let bs = n >= 3 ? 2 : 3;
     const eh = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fh : T), T);
-    const ew = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).boss ? eart(e.id).fw : T), T);
+    const ew = b.enemies.reduce((m, e) => Math.max(m, eart(e.id).pw || (eart(e.id).boss ? eart(e.id).fw : T)), T);
     const fit = k => eh * k + T * k + 34 + Math.max(0, (this.reserve || 0) - 8) <= H && ew * k * Math.max(1, n) <= W + 14 * k;
     while (bs > 1 && !fit(bs)) bs--;
     return bs;
@@ -289,8 +295,19 @@ export class Renderer {
       for (let i = 0; i < 14; i++) { const x = Math.floor(hash(i, 3) * W), y = Math.floor(hash(i, 5) * (top - 6)); ctx.fillStyle = '#262b34'; ctx.fillRect(x, y, 5, 2); }
       ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, 0, W, H);
     }
-    if (!mine && ready(SHEETS.floor)) { for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { const r = hash(x / T, y / T); const n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T); } }
-    if (!mine) {
+    const th = (MAPS[g.save.pos.map] || {}).theme, desert = th === 'desert', ruins = th === 'ruins';
+    if (desert || ruins) {   // 第4章:砂の海は砂地と砂丘の帯、遺跡は石畳と柱の帯(手続き描画)
+      const top = Math.floor(H * 0.22);
+      ctx.fillStyle = desert ? '#d8b878' : '#6e6a5e'; ctx.fillRect(0, 0, W, H);
+      for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const r = hash(x / 4, y / 4); if (r < 0.1) { ctx.fillStyle = desert ? (r < 0.05 ? '#c4a062' : '#e6cd96') : (r < 0.05 ? '#57534a' : '#827d70'); ctx.fillRect(x, y, 3, 1); } }
+      if (ruins) { ctx.fillStyle = '#4d4a42'; for (let y = top; y < H; y += 16) ctx.fillRect(0, y, W, 1); for (let x = 0; x < W; x += 16) ctx.fillRect(x, top, 1, H - top); }
+      ctx.fillStyle = desert ? '#b8935a' : '#34322c'; ctx.fillRect(0, 0, W, top);
+      for (let x = 0; x < W; x += 8) { const d = Math.floor(hash(x, 11) * (desert ? 10 : 4)); ctx.fillStyle = desert ? '#b8935a' : '#34322c'; ctx.fillRect(x, top, 8, d); ctx.fillStyle = desert ? '#e8d3a0' : '#8c8777'; ctx.fillRect(x, top + d, 8, 1); }
+      if (ruins) for (let x = 6; x < W; x += 40) { ctx.fillStyle = '#5a574d'; ctx.fillRect(x, 0, 8, top); ctx.fillStyle = '#8c8777'; ctx.fillRect(x, 0, 1, top); }
+      ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(0, 0, W, H);
+    }
+    if (!mine && !desert && !ruins && ready(SHEETS.floor)) { for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) { const r = hash(x / T, y / T); const n = r < 0.8 ? [0, 12] : r < 0.9 ? [1, 12] : [2, 12]; ctx.drawImage(gi, n[0] * T, n[1] * T, T, T, x, y, T, T); } }
+    if (!mine && !desert && !ruins) {
     const map = g.save.pos.map; const trees = map === 'uramori' ? ['pine', 'pine', 'tree'] : ['tree', 'tree', 'pine'];
     ctx.fillStyle = map === 'uramori' ? '#345a52' : '#56864c'; ctx.fillRect(0, 0, W, Math.floor(H * 0.2));
     for (let x = -8, i = 0; x < W; x += 28, i++) { const [sn, sx, sy, w, h] = ATLAS[trees[i % 3]]; this.blit(sn, sx, sy, w, h, x, Math.floor(H * 0.2) - 28); }
@@ -314,7 +331,10 @@ export class Renderer {
       const blink = vs.shake[e.key] && now < vs.shake[e.key] && Math.floor(now / 60) % 2 ? 0.4 : 1;
       ctx.globalAlpha = (e.asleep ? fade * 0.8 : fade) * blink;
       if (e.id === 'utsuranai') ctx.globalAlpha *= e.fixed ? 0.8 + 0.2 * Math.sin(t * 5) : 0;   // 映らない女:第 1・2 段階は絵を出さない。第 3 段階で 0.6〜1.0 の点滅
-      if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc + lunge, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
+      if (A.parts) {   // 大蛇:頭・胴・胴・尾を横につなぐ。胴はゆっくり波うつ
+        const PW = [44, 31, 31, 29], PH = [46, 27, 27, 40]; let x0 = cx - Math.round(A.pw * sc / 2) + shake; topMin = Math.min(topMin, base - A.fh * sc);
+        A.parts.forEach((pp, j) => { if (!ready(pp)) return; const wob = Math.round(Math.sin(t * 2 + j * 1.3) * sc); ctx.drawImage(img(pp), 0, 0, PW[j], PH[j], x0, base - PH[j] * sc + wob + lunge, PW[j] * sc, PH[j] * sc); x0 += PW[j] * sc - 2 * sc; });
+      } else if (A.boss) { const k = Math.floor(t * 4) % A.n; ctx.drawImage(im, k * A.fw, 0, A.fw, A.fh, cx - Math.round(A.fw * sc / 2) + shake, base - A.fh * sc + lunge, A.fw * sc, A.fh * sc); topMin = Math.min(topMin, base - A.fh * sc); }
       else if (e.id === 'mugon' && e.split) {
         const vstep = Math.max(2, Math.min(8, Math.floor((base - 6 - T - this.reserve) / 8))), top0 = base - T - vstep * 8;   // 小さい画面でも上にはみ出さない
         for (let j = 0; j < 99; j++) { const gx = (j % 11) * 12, gy = Math.floor(j / 11) * vstep; ctx.drawImage(im, (Math.floor(t * 3 + j) % 2) * T, 0, T, T, cx - 66 + gx + shake, top0 + gy, T, T); } topMin = Math.min(topMin, top0);

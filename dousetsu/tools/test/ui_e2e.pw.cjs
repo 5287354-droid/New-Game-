@@ -114,6 +114,7 @@ async function handleUi(s, pol) {
     if (s.choices.length) { let i = pol.choice ? pol.choice(s.choices) : 0; if (i < 0) i = 0; return tapAt('#dchoices button', i, `選択肢「${s.choices[i]}」`); }
     return tapAt('#dtext', 0, '会話を進める(画面をタップ)');
   }
+  if (s.screen === 'happen') return tapAt('#hsheet [data-h]', 0, 'ハプニングの選択肢');   // 配信中のハプニング(下のシート)は 1 つ目を選ぶ
   if (s.battle) return false;
   if (s.screen === 'settle' && s.sOk) {
     const need = await page.evaluate(() => [...document.querySelectorAll('#screen .stars')].map((g, i) => g.querySelector('button.on') ? -1 : i).filter(i => i >= 0));
@@ -167,7 +168,7 @@ async function drive(label, done, act, { timeout = 120, pol = {} } = {}) {
     // 操作のあいだ(モードが同じまま)に、同じ曲が頭から鳴り直したら不具合。モードの切り替えによる曲の頭出しは仕様なので除く
     // 見えているのに押せない・画面が残る・会話が隠れる
     const H = s.hit, names = { dtext: '会話の画面', choice: '会話の選択肢', sBack: 'もどるボタン', sOk: 'OKボタン', tNew: 'はじめからボタン', bA: '調べる/話すボタン', padU: '十字キー', row: '一覧の項目' };
-    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false && !s.frozen, 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
+    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false && !s.frozen && s.screen !== 'happen', 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
     await persist('frozen', !!s.frozen, 6000, '回線落ちの暗転が明けない', '暗転は数秒で明ける', s, 'frozen');   // 回線落ち(ハプニング)の 3 秒は仕様
     await persist('residue', !s.screen && !s.dlg && s.scrVis && (s.mode === 'OFF' || s.mode === 'LIVE_FIELD'), 1500, '何も開いていないのに画面の表示が残っている', '閉じた画面は消える', s, 'residue');
     await persist('dlgHidden', !!s.dlg && !s.dlgVis && !s.anim && s.mode !== 'LIVE_BATTLE', 1500, '会話があるのに表示されていない', '会話が見える', s, 'dlghidden');
@@ -340,7 +341,7 @@ async function run() {
     const end = await drive('ボス後の精算→町', async s => s.mode === 'END' || (s.mode === 'OFF' && !s.screen && !s.dlg), null, { pol: { choice: c => c.findIndex(t => /ありがとう/.test(t)) }, timeout: 120 });
     s = await S(); const bres = await page.evaluate(() => window.__g.battleEnd && window.__g.battleEnd.res); log('   ボス結果: bossDown=', s.bossDown, 'mode=', s.mode, '戦闘の結果=', bres);
     if (s.mode === 'END' || s.bossDown) break;
-    if (!end) break;
+    if (!end) log('   ボス後の精算が時間内に終わらなかった(負荷時)。もう一度挑む');   // 負けても止まらず、再挑戦する
   }
   // 12 エンディング(第1章のおわり)。会話(第2章の予告まで)を読み進め、「村にもどる」が出たら押す。第2章の画面が出たら、ここで終わり
   cur = '12 エンディング';

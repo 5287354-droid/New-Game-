@@ -123,6 +123,23 @@ export function crewSkill(b, a, act, sk, mulFollow = 1) {
       for (const e of es) { const r = b.damage(a, e, { pw: sk.pw, kind: 'mag', elem: sk.elem }); b.hurt(e, Math.floor(r.dmg * mulFollow * mul), { crit: r.crit, weak: r.weak, by: a.id, elem: sk.elem, cmd: 'skill' }); }
       L.ban = 0; b.log.push({ k: 'ban', v: 0 }); b.log.push({ k: 'text', s: `${a.name}「今日はここまで、いい子たち」` }); return;
     }
+    // ---- ガルド(第4章。CH4 §5.1) ----
+    case 'seiron': {   // 正論:荒らし・アンチ系の敵には ×2
+      const t = b.pickEnemy(act.target); if (!t) return; b.log.push({ k: 'fx', fx: 'slash', to: t.key });
+      const anti = ['arashi', 'anti', 'troll', 'shiji', 'sutema', 'pakuri', 'hyena'].includes(t.id); const r = b.damage(a, t, { pw: sk.pw * (anti ? 2 : 1), kind: 'phys' });
+      if (anti) b.log.push({ k: 'text', s: `ガルド「……筋が通っていない」(${t.name}に 正論が刺さった ×2)` });
+      b.hurt(t, Math.floor(r.dmg * mulFollow), { crit: r.crit, weak: r.weak, by: a.id, cmd: 'skill' }); return;
+    }
+    case 'cover': { b.cover = { id: a.id, left: sk.rounds + 1 }; b.log.push({ k: 'text', s: `${a.name}は 仲間の前に 立った!(${sk.rounds} ラウンド かばう)` }); return; }
+    case 'counter': { a.buffs.push({ stat: 'def', mul: 1.4, r: sk.rounds }); a.counter = { left: sk.rounds + 1, pw: sk.pw }; b.log.push({ k: 'text', s: `${a.name}は 黙って 構えた。受けた分だけ 返す` }); return; }
+    case 'scar': { const c = Math.min(a.hp - 1, Math.ceil(a.maxHp * sk.frac)); a.hp -= c; a.buffs.push({ stat: 'atk', mul: 1.4, r: sk.rounds }); b.log.push({ k: 'dmg', to: a.id, side: 'ally', amount: c, crit: false, weak: false }); b.log.push({ k: 'text', s: `${a.name}の 古傷が うずく。攻が 上がった(${sk.rounds} ラウンド)` }); return; }
+    case 'heavy': {
+      const t = b.pickEnemy(act.target); if (!t) return; b.log.push({ k: 'fx', fx: 'slash', to: t.key });
+      const r = b.damage(a, t, { pw: sk.pw, kind: 'phys' }); b.hurt(t, Math.floor(r.dmg * mulFollow), { crit: r.crit, weak: r.weak, by: a.id, cmd: 'skill' });
+      a.stunNext = true; b.log.push({ k: 'text', s: `${a.name}は 反動で 次のラウンドは 動けない` }); return;
+    }
+    case 'back': { for (const x of b.alive('ally')) x.buffs.push({ stat: 'def', mul: 1.25, r: sk.rounds }, { stat: 'atk', mul: 1.1, r: sk.rounds }); L.addHeat(10); b.log.push({ k: 'text', s: `${a.name}は 何も言わず 背中を向けた。味方全体の守・攻が 上がった` }); return; }
+    case 'second': { for (const x of b.alive('ally')) { const h = Math.floor(x.maxHp * sk.frac); x.hp = Math.min(x.maxHp, x.hp + h); b.log.push({ k: 'heal', to: x.id, amount: h }); x.buffs.push({ stat: 'atk', mul: 1.15, r: sk.rounds }); } b.log.push({ k: 'text', s: `${a.name}「……もう一度だけ、英雄をやる」` }); return; }
     default: b.log.push({ k: 'text', s: 'まだ使えない(枠だけのスキル)' });
   }
   void g;
@@ -226,7 +243,7 @@ export function teteDo(b, a, act) {
       break;
     }
     case 'onephys': {
-      const t = b.pickEnemy(act.target); if (!t) break; b.log.push({ k: 'fx', fx: 'slash', to: t.key }); hit(t, d.pw[s], 'phys', 'phys');
+      const t = b.pickEnemy(act.target); if (!t) break; b.log.push({ k: 'fx', fx: 'slash', to: t.key }); { const yu = b.allies.find(x => x.id === 'yu'); const hp = d.half && yu && yu.hp <= yu.maxHp / 2 ? d.half : 1; if (hp > 1) b.log.push({ k: 'text', s: '傷ついた弟子を、師が支える。威力 ×1.3' }); hit(t, Math.floor(d.pw[s] * hp), 'phys', 'phys'); }
       if (d.clipX2 && !t.alive) { L.addClip('tete', T.score, b.frame('tete')); b.log.push({ k: 'text', s: 'とどめ! 名場面が 2 倍で切り抜かれる' }); }
       break;
     }

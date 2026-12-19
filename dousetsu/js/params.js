@@ -8,7 +8,7 @@ export const P = {
   mvK: 0.25,                       // Mv = 1 + 0.25 log10(V+1)
   vfloorCap1: 120,                 // 第1章の初配信ご祝儀
   dsMul: { 1: 1, 2: 0.76 },        // 章ごとの登録者の伸び(第2章は調整で下げた)
-  G: { 1: 4.0, 2: 3.0 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
+  G: { 1: 4.0, 2: 3.0, 4: 6.0 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
   flameF: 1.2,
   battleStart: 0.03, win: 0.05, winFlat: 2, closeWin: 0.12, toreko: 0.15, torekoFlat: 5,
   odaiV: { 1: [0.08, 3], 2: [0.15, 6], 3: [0.25, 9], 4: [0.40, 12], 5: [0.60, 15] },
@@ -164,6 +164,8 @@ export const MUSIC = {                // 曲は名前で引く。魔王魂に差
   cave: '2 - The Cave',            // 廃坑・上層(配信中のフィールド)
   crypt: '40 - Crypt',             // 廃坑・下層(完全な暗闇)
   boss3: '14 - Curse',             // 第3章のボス
+  // 第4章(砂漠の遺跡)。音響班が聞いて合わなければ入れかえてよい(名前だけ直す)
+  town4: '20 - Good Time', desert: '23 - Road', ruins: '30 - Ruins', temple: '12 - Temple', battle4: '34  - Fight', boss4: '35 - Adventure', betray: '3 - Revelation', cook: '11 - Clearing', gard: '16 - Melancholia',
 };
 export const SFX = {
   accept: 'Menu/Accept', cancel: 'Menu/Cancel', move: 'Menu/Move1',
@@ -245,3 +247,16 @@ export function gearClipMul(save) { let m = 1; for (const p of save.party) if (p
 export const CHARS = Object.fromEntries(Object.entries(CREW).map(([id, c]) => [id, { name: c.name, sprite: c.sprite, face: c.face }]));
 Object.assign(SKILLS, CREW_SKILLS);
 export function skillsOf(id, L) { return Object.keys(SKILLS).filter(k => SKILLS[k].who === id && SKILLS[k].lv <= L); }
+
+// ---- 第4章(CH4 §2.9・§7.5)。同時攻略(シェア σ・陣・キラ歩・砂嵐・鉢合わせ・妨害・裏切り)と料理配信の数値 ----
+export const P_RACE = { s0: 0.30, min: 0.15, max: 0.85, mK: [0.70, 0.60], back: 0.01,
+  main: 0.06, mainLost: -0.04, side: 0.03, clash: 0.08, clashGap: 15,
+  battleSteps: 8, puzzleDelay: 25, sabo: { detour: 40, seen: 0.5, seen360: 0.8, sigma: -0.05, B: 8 },
+  fair: { P: 20, bond: 5 }, raid: 0.04,
+  storm: { every: 120, dur: 20, warn: 5, r: 3, sigma: 0.01, sigmaMax: 0.03 },
+  betray: { at: 0.40, take: 0.30, mercy: 0.05, rounds: 2, tete: 40, gardAtk: 0.20, bossAtk: 0.85, back: 0.90, heat: 30 } };
+export const P_COOK = { G: 1.1, hutHeal: 0.30, onePerStream: 1, ingrMax: 9, stepUp: 1.25,
+  spot: { fail: 40, hirameki: 30, gotta: 35, togari: 20, yose: 25, balance: 25, hiden: 35, onigiri: 10 },
+  yose: [0.7, 0.3], hiden: 0.7, afterBond: [3, 5] };
+P.race = P_RACE; P.cook = P_COOK;
+P.types.cook = { G: P_COOK.G };

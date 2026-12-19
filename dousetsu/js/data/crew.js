@@ -9,10 +9,11 @@ export const CREW = {
   mira: { name: 'ミラ', role: '切り抜き職人の盗賊', sprite: 'Character/Cavegirl', face: 'Cavegirl', color: '#74a334', fanName: '切り抜き勢', fan: { kind: { zatsu: 1.2 }, cats: ['finish_by', 'finish_elem', 'finish_crit'] } },
   chip: { name: 'チップ', role: '機材職人の実況者', sprite: 'Character/EggGirl', face: 'EggGirl', color: '#ffe18d', fanName: 'やりこみ勢', fan: { kind: { neta: 1.5 }, cats: ['sequence', 'forbid_item'] } },
   luna: { name: 'ルナ', role: '夜の占い配信者', sprite: 'swap:luna', face: 'swap:luna', color: '#9a86e0', fanName: '夜の住人', fan: { kind: { ouen: 1.2, arashi: 1.2 }, cats: ['predict'] } },
+  gard: { name: 'ガルド', role: '元英雄の剣士', sprite: 'Character/SamuraiBlue', face: 'SamuraiBlue', color: '#3a4a7a', fanName: '硬派勢', fan: { kind: { ouen: 0.8, arashi: 0.7 }, cats: ['forbid_dmg', 'count_guard'] } },
   kira: { name: 'キラ', role: '大手のトップ勇者', sprite: 'Character/Vampire', face: 'Vampire', color: '#e8dcb0', fanName: '大手勢', fan: { kind: { arashi: 1.3 }, cats: [], star: 1 }, slot: true },
 };
 export const CREW_IDS = Object.keys(CREW);
-export const JOINABLE = ['pico', 'mira', 'chip', 'luna'];   // いま遊べる範囲で加入する仲間(キラは第8章。枠だけ)
+export const JOINABLE = ['pico', 'mira', 'chip', 'luna', 'gard'];   // いま遊べる範囲で加入する仲間(キラは第8章。枠だけ)
 // お題 cat の読み(出演タブの「この 3 人で増えるお題の傾向」)
 export const CAT_JP = { within: '◯ターン以内', count_appeal: '回数指定', count_guard: '防御', finish_by: 'とどめ指定', finish_elem: 'とどめ指定', finish_crit: '会心', sequence: '順番に倒す', forbid_item: '道具なし', forbid_dmg: 'ノーダメ', predict: '予言' };
 
@@ -20,6 +21,7 @@ export const CAT_JP = { within: '◯ターン以内', count_appeal: '回数指�
 export const CREW_STATS = {
   chip: { init: [30, 20, 9, 12, 8, 12, 8], grow: [6.5, 3.2, 1.8, 2.4, 1.8, 1.8, 1.2] },
   luna: { init: [32, 26, 6, 16, 7, 13, 16], grow: [6.0, 4.2, 1.0, 3.0, 1.5, 1.8, 2.0] },
+  gard: { init: [60, 6, 18, 4, 14, 7, 4], grow: [12, 1.0, 3.3, 0.8, 2.8, 1.1, 0.6] },   // 第4章:元英雄の剣士(CH4 §5.1)。映えは絆 60 から伸びる(crew.js)
   kira: { init: [44, 18, 14, 12, 10, 14, 18], grow: [8.5, 2.6, 2.7, 2.2, 2.0, 1.8, 2.2] },   // 枠だけ(第8章)
 };
 
@@ -45,7 +47,18 @@ export const CREW_SKILLS = {
   cold: { name: '笑わない目', who: 'kira', lv: 56, mp: 0, tgt: 'self', kind: 'coldeye', slot: true },
   zero: { name: '同接ゼロの剣', who: 'kira', lv: 60, mp: 30, tgt: 'one', kind: 'phys', pw: 420, slot: true },
 };
-export const CREW_KINDS = new Set(['camera', 'noise', 'mpheal', 'flare', 'fix', 'drone', 'god', 'kiss', 'tarot', 'omen', 'veil', 'thread', 'moon', 'perfect', 'smile', 'coldeye']);
+// ガルドのスキル 8 つ(CH4 §5.1。S§8.4)。seiron=荒らし・アンチ系に ×2 / cover=かばう / counter=受けて反撃 / scar=HP を払って攻を上げる / heavy=強い一撃(次のラウンド動けない)
+Object.assign(CREW_SKILLS, {
+  seiron: { name: '正論', who: 'gard', lv: 1, mp: 5, tgt: 'one', kind: 'seiron', pw: 170 },
+  shield: { name: '不器用な盾', who: 'gard', lv: 1, mp: 7, tgt: 'self', kind: 'cover', rounds: 2 },
+  endure: { name: '黙って受ける', who: 'gard', lv: 18, mp: 6, tgt: 'self', kind: 'counter', rounds: 2, pw: 130 },
+  scar: { name: '古傷', who: 'gard', lv: 24, mp: 0, tgt: 'self', kind: 'scar', rounds: 3, frac: 0.15 },
+  jiwari: { name: '地割り', who: 'gard', lv: 30, mp: 10, tgt: 'alle', kind: 'phys', pw: 120, elem: 'phys' },
+  oneshot: { name: '元英雄の一撃', who: 'gard', lv: 38, mp: 14, tgt: 'one', kind: 'heavy', pw: 520 },
+  back: { name: '背中で語る', who: 'gard', lv: 44, mp: 12, tgt: 'allies', kind: 'back', rounds: 3 },
+  second: { name: '二度目の英雄', who: 'gard', lv: 52, mp: 24, tgt: 'allies', kind: 'second', frac: 0.4, rounds: 3 },
+});
+export const CREW_KINDS = new Set(['seiron', 'cover', 'counter', 'scar', 'heavy', 'back', 'second', 'camera', 'noise', 'mpheal', 'flare', 'fix', 'drone', 'god', 'kiss', 'tarot', 'omen', 'veil', 'thread', 'moon', 'perfect', 'smile', 'coldeye']);
 
 // タロット 6 枚
 export const TAROT = [
@@ -62,7 +75,7 @@ export const PAIRS = {
   'chip+yu': { n: 4, name: '配信開始ボタン', ids: ['yu', 'chip'], ch: 3, lead: 'yu', fx: 'allthunder', pw: [220, 220], god: [3, 3], text: '全体に雷 P220 + 設置の物が 3 ラウンド ×2' },
   'chip+mira': { n: 5, name: '編集部屋', ids: ['mira', 'chip'], ch: 3, lead: 'mira', fx: 'multi', pw: [80, 80], hits: [4, 6], text: '単体に P80 × 4 + 切り抜き候補 +1' },
   'chip+pico': { n: 6, name: '管理と機材', ids: ['pico', 'chip'], ch: 3, lead: 'pico', fx: 'mpall', frac: [0.2, 0.3], text: '味方全体の MP を回復 + 機材トラブルを直す' },
-  'gard+yu': { n: 7, name: '師弟', ids: ['yu', 'gard'], lead: 'yu', fx: 'onephys', pw: [360, 420], slot: true, text: '(ガルドが仲間になったら)' },
+  'gard+yu': { n: 7, name: '師弟', ids: ['yu', 'gard'], lead: 'yu', fx: 'onephys', pw: [360, 420], half: 1.3, text: '単体に物理 P360(仲 60 で P420)。ユウの HP が半分以下なら ×1.3' },
   'gard+luna': { n: 8, name: '大人組', ids: ['gard', 'luna'], lead: 'luna', fx: 'guardup', slot: true, text: '(ガルドが仲間になったら)' },
   'luna+mira': { n: 9, name: '占いと編集', ids: ['luna', 'mira'], lead: 'luna', fx: 'charmall', p: [0.5, 0.65], text: '敵全体を魅了(BAN は上がらない)' },
   'luna+nemu': { n: 10, name: '夜ふかし同盟', ids: ['luna', 'nemu'], lead: 'luna', fx: 'sleepall', slot: true, text: '(ネムが仲間になったら)' },
@@ -106,10 +119,20 @@ export const PAIR_TALKS = {
   ],
 };
 
+// ガルド(第4章。CH4 §5.3):ペア会話 3 本。3 本目は料理配信のあとだけ。1 本 +5
+PAIR_TALKS['gard+yu'] = [
+  [['ガルド', '剣の持ち方が違う。……手を見せてみろ。'], ['ユウ', 'えっ、こう?'], ['ガルド', '力を入れるのは握る時じゃない。振りぬく時だ。'], ['ユウ', '……あ、軽い。']],
+  [['ユウ', 'ガルドは、どうして配信をやめたの?'], ['ガルド', '……見られていると、正しいことが言えなくなる時がある。'], ['ユウ', '今は?'], ['ガルド', 'お前は、見られていても、逃げないだろう。']],
+  [['ガルド', '鍋は、使ったら洗え。'], ['ユウ', 'さっきの料理、おいしかったのに。'], ['ガルド', '……うまかった。それとこれとは別だ。']],
+];
+PAIR_TALKS['gard+yu'].cap = 3; PAIR_TALKS['gard+yu'].add = 5; PAIR_TALKS['gard+yu'].need = (sv, n) => n < 2 || !!(sv.ch4 && sv.ch4.cooked && sv.ch4.cooked.n > 0);
+
 // ---- 仲間専用の装備(§3.7)。who = その人だけ着けられる。grant = 手に入る条件(crew.js の grantGear が毎回見る)
 //   grant.kind: 'join'(その人が加入したとき)/ 'bond'(絆 n 以上)/ 'pair'(ペアの仲 n 以上)/ 'chapter'(その章をクリア)
 // 効果の語(stat のほか): charm = 魅了の率 +/ banRed = BAN の上がりを −(ぶん)/ setupLife = 設置の物が残るラウンド +/ startHeat = 戦闘のはじめの熱量 + / teteStart = てぇてぇゲージのはじまり +
 export const CREW_EQUIP = {
+  gard_saya: { name: 'ガルドの古い鞘', slot: 'x', who: 'gard', price: 0, stat: { def: 6 }, counterP: 80, text: 'ガルド専用。守 +6、かばうと反撃(P80)', grant: { kind: 'join', who: 'gard' } },
+  gard_haori: { name: '砂除けの陣羽織', slot: 'a', who: 'gard', price: 0, stat: { def: 10, hp: 40 }, text: 'ガルド専用。遺跡・上層の宝物庫にあった', grant: { kind: 'flag', flag: 'got.haori' } },
   yu_tasuki: { name: 'はじまりのたすき', slot: 'x', who: 'yu', price: 0, stat: { atk: 2, ei: 4 }, startHeat: 10, text: 'ユウ専用。第1章を終えた朝に、ピコが縫い直してくれた', grant: { kind: 'chapter', n: 1 } },
   yu_futari: { name: '二人三脚のおそろい', slot: 'a', who: 'yu', price: 0, stat: { def: 3, hp: 8 }, teteStart: 20, text: 'ユウ専用。ピコとの仲が深まると手に入る', grant: { kind: 'pair', key: 'pico+yu', n: 30 } },
   pico_memo: { name: '数字のメモ帳', slot: 'x', who: 'pico', price: 0, stat: { mag: 3, ei: 2 }, text: 'ピコ専用。絆 40 のおくりもの。びっしり数字', grant: { kind: 'bond', who: 'pico', n: 40 } },

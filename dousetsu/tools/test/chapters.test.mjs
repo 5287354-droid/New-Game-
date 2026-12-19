@@ -21,21 +21,21 @@ t('第1章の自動プレイが記録(golden)と同じ', () => {
 // ---- 2) 章の登録:データを足すだけで章が増える ----
 const mk2 = () => { const M = new MapB('ch2town', '第2章の町', 12, 10, 'town'); M.spawn = { x: 2, y: 2 }; M.spot({ id: 'c2.s', x: 5, y: 5, kind: 'view', name: 'テスト', mode: 'step' }); return { ch2town: M }; };
 let hit = [];
-const ch2 = { id: 4, name: '第2章 凸待ち配信', buildMaps: mk2, kikaku: { 'ch2town:none': { id: 'ch2town:none', dungeon: 'ch2town', name: '凸待ち', maps: ['ch2town'], start: { map: 'ch2town', x: 2, y: 2 }, boss: false, unlock: () => true } },
+const ch2 = { id: 9, name: '第2章 凸待ち配信', buildMaps: mk2, kikaku: { 'ch2town:none': { id: 'ch2town:none', dungeon: 'ch2town', name: '凸待ち', maps: ['ch2town'], start: { map: 'ch2town', x: 2, y: 2 }, boss: false, unlock: () => true } },
   enemies: { c2e: { name: 'テスト敵', hp: 10, atk: 1, mag: 0, def: 1, spd: 1, weak: {}, coins: 1, sprite: ['Monster/Slime3', 'Slime3.png'], scale: 6 } },
   odai: [{ id: 'odai.c2', cat: 'x', star: 1, text: ['t'], cond: { kind: 'forbid', match: {} }, coins: 1, weight: 1 }], items: { c2item: { name: 'c2', price: 1, hp: 1 } }, equip: { c2w: { name: 'c2w', slot: 'w', price: 1, stat: { atk: 1 } } },
   talk: { 'c2.npc': () => {} }, hooks: { streamStart: () => hit.push('start') }, bgm: (m, mode) => mode === 'field' && m === 'ch2town' ? 'C2BGM' : undefined };
 t('章 2 を registerChapter するだけで 地図・企画・敵・お題・道具・装備が増える', () => {
-  assert.deepEqual(chapterIds(), [1, 2, 3]); const n0 = ODAI.length;
+  assert.deepEqual(chapterIds(), [1, 2, 3, 4]); const n0 = ODAI.length;
   registerChapter(ch2);
-  assert.deepEqual(chapterIds(), [1, 2, 3, 4]); assert.ok(MAPS.ch2town && ENEMIES.c2e && EQUIP.c2w && ITEMS.c2item); assert.equal(ODAI.length, n0 + 1); assert.equal(KIKAKU['ch2town:none'].ch, 4); assert.equal(ODAI.at(-1).minCh, 4);
+  assert.deepEqual(chapterIds(), [1, 2, 3, 4, 9]); assert.ok(MAPS.ch2town && ENEMIES.c2e && EQUIP.c2w && ITEMS.c2item); assert.equal(ODAI.length, n0 + 1); assert.equal(KIKAKU['ch2town:none'].ch, 9); assert.equal(ODAI.at(-1).minCh, 9);
   assert.throws(() => registerChapter(ch2), /登録済み/); assert.throws(() => registerChapter({ ...ch2, id: 5 }), /重複/);
 });
 t('章の解放:第1章をクリアするまで第2章の企画は並ばず、クリアで解放される', () => {
   const g = makeGame(5); g.save.flags.E02 = true; g.save.flags.E13 = true;
   assert.ok(!g.kikakuList().some(k => k.id === 'ch2town:none'), '解放前'); assert.equal(g.unlockedCh(), 1);
   g.clearChapter(1); assert.equal(g.unlockedCh(), 2); assert.deepEqual(g.save.chapters.cleared, [1]); assert.ok(g.kikakuList().some(k => k.id === 'kitsunezaka:street'), '第2章の企画が並ぶ'); assert.ok(!g.kikakuList().some(k => k.id === 'ch2town:none'), 'まだ第3章は開かない');
-  g.clearChapter(2); assert.equal(g.unlockedCh(), 3); assert.ok(g.kikakuList().some(k => k.id === 'haikou:ue'), '第3章の企画が並ぶ'); assert.ok(!g.kikakuList().some(k => k.id === 'ch2town:none')); g.clearChapter(3); assert.equal(g.unlockedCh(), 4); assert.ok(g.kikakuList().some(k => k.id === 'ch2town:none'), '解放後');
+  g.clearChapter(2); assert.equal(g.unlockedCh(), 3); assert.ok(g.kikakuList().some(k => k.id === 'haikou:ue'), '第3章の企画が並ぶ'); assert.ok(!g.kikakuList().some(k => k.id === 'ch2town:none')); g.clearChapter(3); assert.equal(g.unlockedCh(), 4); g.save.chapters.unlocked = 9; assert.ok(g.kikakuList().some(k => k.id === 'ch2town:none'), '解放後');
   g.clearChapter(1); assert.deepEqual(g.save.chapters.cleared, [1, 2, 3], '二重に数えない');
   // セーブして読みなおしても進行は残る
   const st = memStorage(); const g2 = makeGame(6, st); g2.save.flags.E13 = true; g2.clearChapter(1); g2.persist(1); const r = new Store(st).load(1); assert.ok(r.ok); assert.equal(r.data.chapters.unlocked, 2);
@@ -43,7 +43,7 @@ t('章の解放:第1章をクリアするまで第2章の企画は並ばず、�
 t('古い(クリア済みの)セーブは、章が増えたら読んだときに解放される', () => { const g = makeGame(7); g.save.chapters = { unlocked: 1, cleared: [1] }; g.loadData(g.save); assert.equal(g.save.chapters.unlocked, 2); });
 t('章の BGM は hook(bgm) 経由。章 2 の町では章 2 の曲、第1章の森は森の曲', () => {
   const g = makeGame(8); g.save.flags.E13 = true; g.save.chapters = { unlocked: 4, cleared: [1, 2, 3] }; g.save.ch = 1; g.live = null;
-  g.save.pos.map = 'ch2town'; assert.equal(g.cur().id, 4, '居る場所の地図をつくった章が cur()'); g.mode = 'LIVE_FIELD'; assert.equal(g.bgmKey(), 'C2BGM');
+  g.save.pos.map = 'ch2town'; assert.equal(g.cur().id, 9, '居る場所の地図をつくった章が cur()'); g.mode = 'LIVE_FIELD'; assert.equal(g.bgmKey(), 'C2BGM');
   g.save.ch = 1; g.save.pos.map = 'uramori'; assert.equal(g.bgmKey(), MUSIC.forest);
   g.save.pos.map = 'mayoi_mae'; assert.equal(g.bgmKey(), MUSIC.mori2, '第2章の森の曲'); g.mode = 'OFF'; g.save.pos.map = 'kitsunezaka'; assert.equal(g.bgmKey(), MUSIC.town2, '宿場のオフの曲');
 });

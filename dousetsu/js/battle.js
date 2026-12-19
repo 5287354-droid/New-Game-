@@ -26,11 +26,25 @@ export function makeAlly(id, save, nogear = false) {
 }
 // ゲスト(凸の人)。ユウの能力を元に、種類ごとの倍率(CH2_3 §5.5)。行動は AI
 const GUEST_MUL = { ouen: [0.6, 0.4, 0.6, 0.6, 0.8], strong: [0.8, 0.8, 0.3, 0.8, 1.0], kosan: [0.7, 0.5, 0.7, 0.7, 0.9] };
+// 回線落ち(第4章のボス戦):b.offline = 残りラウンド。熱量・同接・お題・祈り銭・コメントを止める判定は、すべてこの 1 つの関数を見る
+export const isOffline = b => !!b && (b.offline | 0) > 0;
 export function makeGuest(sv) {
+  if (sv.guest && sv.guest.kind === 'kira') {   // キラ:Lv + 3 のユウ相当(CREW_STATS.kira)。やられない(HP 1 で残る)
+    const g = sv.guest, L = levelFor(sv.sub) + 3, s = statsAt('kira', L);
+    return { id: 'guest', name: 'キラ', side: 'ally', guest: true, kind: 'kira', real: 'kira', who: 'kira', maxHp: s.hp, hp: s.hp, maxMp: 0, mp: 0, atk: s.atk, mag: s.mag, def: s.def, spd: s.spd, ei: 0, lv: L, alive: true, st: {}, buffs: [], last: [], cheer: 0, skills: [] };
+  }
   const g = sv.guest, L = levelFor(sv.sub), s = statsFor({ id: 'yu' }, L), kind = g.kind === 'guide' ? 'ouen' : g.kind, m = GUEST_MUL[kind] || GUEST_MUL.ouen;
   const maxHp = Math.max(8, Math.floor(s.hp * m[0]));
   return { id: 'guest', name: g.name, side: 'ally', guest: true, kind, real: g.real || g.kind, who: g.who, maxHp, hp: Math.min(maxHp, g.hp == null ? maxHp : g.hp), maxMp: 0, mp: 0,
     atk: Math.max(1, Math.floor(s.atk * m[1])), mag: Math.max(1, Math.floor(s.mag * m[2])), def: Math.max(1, Math.floor(s.def * m[3])), spd: Math.max(1, Math.floor(s.spd * m[4])), ei: 0, lv: L, alive: true, st: {}, buffs: [], last: [], cheer: 0, skills: [] };
+}
+// キラのゲストの AI(第4章。CH4 §2.5):敵の HP 25% 以下になったら、とどめを狙う(読める癖)。ふだんは本体の HP が多い敵を殴る
+function kiraAct(b, gu, foes) {
+  const real = foes.filter(e => e.alive); if (!real.length) return;
+  const low = real.filter(e => e.hp <= e.maxHp * 0.25).sort((p, q) => p.hp - q.hp)[0];
+  const t = low || real.filter(e => !e.shell).sort((p, q) => q.hp - p.hp)[0] || real[0];
+  b.log.push({ k: 'act', who: 'guest', s: low ? `キラの とどめ狙い! 「いただきます」` : 'キラの 王者の剣!', fx: 'slash', to: t.key });
+  b.strike(gu, t, { pw: low ? 320 : 170, kind: 'phys', cmd: 'attack' });
 }
 export function makeEnemy(eid, idx) {
   const d = ENEMIES[eid];
@@ -67,6 +81,13 @@ export class Battle {
     this.firstTarget = new Set(); this.hintText = null; this.donors = {};
     this.heat0 = live.heat; this.ended = false; this.simul = 0;
     CB.crewInit(this);
+    const cf = live.cook && live.cook.fx;   // 料理の効果(第4章。CH4 §7):攻・守・最大 HP・状態異常ガード
+    this.ailGuard = (cf && cf.ailGuard) || 0;
+    if (cf) for (const a of [...this.allies, ...this.bench]) {
+      if (cf.atk) { a.atk = Math.ceil(a.atk * (1 + cf.atk)); a.mag = Math.ceil(a.mag * (1 + cf.atk)); }
+      if (cf.def) a.def = Math.ceil(a.def * (1 + cf.def));
+      if (cf.hpMax) { const m = Math.ceil(a.maxHp * (1 + cf.hpMax)); a.hp += m - a.maxHp; a.maxHp = m; }
+    }
   }
   tags(extra = []) {
     const s = new Set(['battle', ...extra]);
@@ -89,7 +110,8 @@ export class Battle {
   }
   // ハプニング「同時配信」:次の 1 ラウンド、味方は行動できない(入力は「見ている」で埋める)
   stun(n = 1) { this.stunRounds += n; this.applyStun(); }
-  applyStun() { if (this.stunRounds > 0 && this.phase === 'input') { this.stunRounds--; for (const a of this.alive('ally')) this.inputs[a.id] = { cmd: 'idle' }; } }
+  applyStun() { if (this.phase === 'input') for (const a of this.alive('ally')) if (a.stunNext) { a.stunNext = false; this.inputs[a.id] = { cmd: 'idle' }; }
+    if (this.stunRounds > 0 && this.phase === 'input') { this.stunRounds--; for (const a of this.alive('ally')) this.inputs[a.id] = { cmd: 'idle' }; } }
   say(tag) { /* 戦闘のきっかけのコメントはフィード側のタグで拾う */ void tag; }
   mvA() { return mvOf(this.live.V); }
   buffMul(b, stat) { let m = 1; for (const x of b.buffs) if (x.stat === stat || x.stat === 'all') m *= x.mul; return m; }
@@ -315,6 +337,7 @@ export class Battle {
     }
     for (const e of [...this.alive('enemy')]) { const X = BATTLE_EXT[e.id]; if (X && X.roundEnd) X.roundEnd(e, this); }
     CB.crewRoundEnd(this);
+    if (!isOffline(this)) {   // 回線落ちのあいだは、熱量・同接・祈り銭・弾幕が止まる
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
       const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
@@ -334,12 +357,14 @@ export class Battle {
     for (const a of this.alive('ally')) { if (a.last.length >= 3 && a.last.every(x => x === a.last[0])) { L.lose(P.repeatLoss, 'repeat'); L.addHeat(-5); this.tag('act.repeat', 8); a.last = []; break; } }
     if (this.trollCount() >= 3) L.lose(P.trollIdle, 'troll');
     if (L.heat >= (L.night && devOn(L, 'ambient') ? P.desk.ambient.pull : 50)) L.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L.heat < 20) L.lose(P.pullHeat, 'pull');
-    { let nat = L.kessoku ? P.heatNaturalK : P.heatNatural; if (L.night && fxK(L, 'night3')) nat = Math.max(0, nat - 1); if (L.sleepy && L.clock < L.sleepy.until) nat *= 2; if (this.calmRound) { nat = 0; this.calmRound = false; } L.addHeat(-nat); }
+    { let nat = L.kessoku ? P.heatNaturalK : P.heatNatural; if (L.cook && L.cook.fx && L.cook.fx.heatDecay) nat = Math.max(0, nat + L.cook.fx.heatDecay); if (L.night && fxK(L, 'night3')) nat = Math.max(0, nat - 1); if (L.sleepy && L.clock < L.sleepy.until) nat *= 2; if (this.calmRound) { nat = 0; this.calmRound = false; } L.addHeat(-nat); }
     if (fxK(L, 'gold15') && L.heat >= 90 && !L.sekiyuDone) { L.sekiyuDone = true; L.coinsIn += 3000; L.donors = L.donors || {}; L.donors['石油王'] = (L.donors['石油王'] || 0) + 3000; this.log.push({ k: 'donate', amt: 3000, name: '石油王' }); modFire(this.g, 'gold15', '……(3,000 銭)'); }
     if (L.micOff && L.micOff.rounds > 0) L.micOff.rounds--;
     if (L.ban) L.ban = Math.max(0, L.ban - 5);
     if (L.heat >= 80) this.tag('heat.high', 6); if (L.heat < 20) this.tag('heat.low', 8);
+    }
     // 状態の寿命
+    if (this.cover) this.cover.left--; for (const a of this.allies) if (a.counter) a.counter.left--;
     for (const b of [...this.allies, ...this.enemies]) { b.buffs.forEach(x => x.r--); b.buffs = b.buffs.filter(x => x.r > 0); if (b.st.confuse) b.st.confuse--; }
     if (this.cry > 0) this.cry--;
     this.emit({ type: 'roundEnd', n: this.round });
@@ -369,6 +394,13 @@ export class Battle {
 
   hurt(t, dmg, { crit = false, weak = false, from = null, elem = 'phys', by = null, cmd = null, silent = false } = {}) {
     if (!t.alive) return 0;
+    if (t.guest && t.kind === 'kira') dmg = Math.min(dmg, Math.max(0, t.hp - 1));
+    if (t.side === 'ally' && !t.guest && this.cover && this.cover.left > 0 && t.id !== this.cover.id) {   // ガルドのかばう(第4章):ダメージを肩代わり ×0.7
+      const c = this.allies.find(x => x.id === this.cover.id && x.alive);
+      if (c) { this.log.push({ k: 'text', s: `${c.name}が ${t.name}を かばった!` }); this.emit({ type: 'cover' }); if (t.id === 'yu') CB.teteGain(this, 20, 'cover'); dmg = Math.floor(dmg * 0.7); t = c;
+        const sa = this.save.party.find(p => p.id === c.id); const gear = sa && sa.equip && sa.equip.x; if (gear === 'gard_saya' && by) { const en = this.enemies.find(x => x.id === by && x.alive); if (en) { const rr = this.damage(c, en, { pw: 80, kind: 'phys', noCrit: true }); this.hurt(en, rr.dmg, { by: c.id, cmd: 'counter' }); } } }
+    }
+    if (t.side === 'ally' && t.counter && t.counter.left > 0 && dmg > 0 && by) { const en = this.enemies.find(x => x.id === by && x.alive); if (en) { const rr = this.damage(t, en, { pw: t.counter.pw, kind: 'phys', noCrit: true }); this.hurt(en, rr.dmg, { by: t.id, cmd: 'counter' }); } }
     if (t.side === 'ally' && !t.guest && dmg >= t.hp && t.hp > 1 && !this.coverUsed && fxK(this.live, 'cover')) { this.coverUsed = true; dmg = t.hp - 1; this.log.push({ k: 'text', s: `古株のトメが かばった! ${t.name}は HP 1 で残った` }); modFire(this.g, 'cover', 'かばいました'); }
     const before = t.hp; t.hp = Math.max(0, t.hp - dmg);
     if (t.side === 'enemy' && t.data && t.data.fleeAt && t.hp > 0 && t.hp <= t.maxHp * t.data.fleeAt) { t.hp = 0; this.log.push({ k: 'text', s: `${t.name}「凸待ちの続きは奥でな。わしは、待つのは得意じゃ」` }); }
@@ -376,6 +408,7 @@ export class Battle {
     if (t.asleep && t.side === 'enemy' && from !== 'danmaku') { t.asleep = false; this.log.push({ k: 'text', s: `${t.name}は 目を覚ました` }); }
     this.log.push({ k: 'dmg', to: t.side === 'ally' ? t.id : t.key, side: t.side, amount: dmg, crit, weak });
     this.emit({ type: 'dmg', from: by, to: t.id, toSide: t.side, amount: dmg, elem, crit, weak });
+    if (t.side === 'ally' && !t.guest && t.id !== 'gard' && dmg > 0) this.emit({ type: 'dmgNg', to: t.id });   // お題「ガルド以外ノーダメ」
     if (t.side === 'ally') CB.fateOnHurt(this, t, before - t.hp);
     if (crit) this.live.addHeat(8);
     if (t.side === 'ally') {
@@ -396,6 +429,7 @@ export class Battle {
     L.addHeat(F.heatLoss); this.log.push({ k: 'text', s: `顔が映った事故! 炎上度 +${+k.toFixed(1)} / 熱量 ${F.heatLoss}` }); this.reactions.push({ k: 'flame', d: k });
   }
   onEnemyDown(e, { by, elem, crit, cmd }) {
+    if (!this.alive('enemy').length) this.finisher = by;   // とどめを刺した側(第4章の鉢合わせ:とどめを刺した側が陣を取る)
     this.kills++;
     const aliveBefore = [...this.alive('enemy'), e].map(x => ({ maxHp: x.maxHp }));
     this.emit({ type: 'kill', by, target: e.id, targetMaxHp: e.maxHp, aliveBefore, elem, cmd, crit, overkill: 0 });
@@ -592,7 +626,8 @@ export class Battle {
       for (const a of this.alive('ally')) a.buffs.push({ stat: 'atk', mul: 1 + 0.05 * gu.cheer, r: 2 }, { stat: 'mag', mul: 1 + 0.05 * gu.cheer, r: 2 });
       const low = this.alive('ally').filter(a => a.hp / a.maxHp <= 0.4).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0];
       if (low) { const h = Math.floor(gu.mag * 0.6 * this.mvA() + 6); low.hp = Math.min(low.maxHp, low.hp + h); this.log.push({ k: 'heal', to: low.id, amount: h }); this.emit({ type: 'heal', from: 'guest', to: low.id, amount: h, side: 'ally' }); }
-    } else if (gu.kind === 'strong') hitWeak(90);
+    } else if (gu.kind === 'kira') kiraAct(this, gu, foes);
+    else if (gu.kind === 'strong') hitWeak(90);
     else if (gu.kind === 'kosan') {
       if (gu.who === 'haha') for (const a of this.alive('ally')) { const h = Math.floor(a.maxHp * 0.03); a.hp = Math.min(a.maxHp, a.hp + h); }
       if (gu.who === 'migihidari') { this.followMul = Math.max(this.followMul, 1.4); }
@@ -718,6 +753,7 @@ export class Battle {
     return this.log;
   }
   finalize(result) {
+    this.offline = 0; this.live.frozen = false;
     if (this.ended) return; this.ended = true;
     const L = this.live; this.heatAtEnd = L.heat;
     // 能力値の書きもどし

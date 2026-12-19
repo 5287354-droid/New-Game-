@@ -39,7 +39,7 @@ export function follow(g, path, onBusy) {
     if (g.busy()) { if (!onBusy || onBusy() === false) return 'again'; }
     const r = g.walk(d);
     if (r.bump) { if (onBusy) onBusy(); return 'again'; }
-    if (!r.moved) { return false; }
+    if (!r.moved) { return /^(sunaumi|iseki_oku)$/.test(g.save.pos.map) ? 'again' : false; }   // 流砂で押されて道がずれた(第4章)→ 道を引きなおす
     if (g.busy()) { if (onBusy) onBusy(); }
   }
   return true;

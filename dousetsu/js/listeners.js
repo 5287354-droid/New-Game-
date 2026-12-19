@@ -26,6 +26,7 @@ export const joinedIds = sv => REG_IDS.filter(id => isJoined(sv, id));
 export function modSlots(sv) {
   const cl = (sv.chapters && sv.chapters.cleared) || []; let n = 0;
   for (const [ch, k] of P.modSlots) if (cl.includes(ch)) n = Math.max(n, k);
+  if (sv.flags && sv.flags.E57) n = Math.max(n, 3);   // 第4章 E57(ガルドが案内人を引き受ける):モデ枠が 3 つに(クリア前でも)
   return n;
 }
 // 任命できるのは「常連」(段階 2)以上。名無しの村人だけは、枠を「何もしない」人に使いつづけられるよう、最初から任命できる(§1.6)

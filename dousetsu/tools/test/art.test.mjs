@@ -4,7 +4,7 @@ import { ENEMIES } from '../../js/params.js'; import { ENEMY_ART, enemyArt, setS
 import { Store } from '../../js/save.js'; import { memStorage } from './bot.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let n = 0; const t = (name, fn) => { fn(); n++; };
-t('第1章の敵がすべて表にある・画像が実在する', () => { for (const id of Object.keys(ENEMIES)) { assert.ok(ENEMY_ART[id], id); const a = enemyArt(id, ENEMIES[id].sprite); assert.ok(fs.existsSync(path.join(root, 'assets/na', a.path)), a.path); if (a.facePath) assert.ok(fs.existsSync(path.join(root, 'assets/na', a.facePath)), a.facePath); assert.equal(a.boss, !!(ENEMIES[id].boss || ENEMIES[id].decoy)); } });
+t('第1章の敵がすべて表にある・画像が実在する', () => { for (const id of Object.keys(ENEMIES)) { assert.ok(ENEMY_ART[id], id); const a = enemyArt(id, ENEMIES[id].sprite); assert.ok(fs.existsSync(path.join(root, 'assets/na', a.path)), a.path); if (a.facePath) assert.ok(fs.existsSync(path.join(root, 'assets/na', a.facePath)), a.facePath); assert.equal(a.boss, !!(ENEMIES[id].boss || ENEMIES[id].decoy || ENEMIES[id].mid)); } });
 t('§3 の割り当て: 指示厨=Reptile2 / サムネ詐欺=Frog(顔は GiantFrog)', () => { assert.match(enemyArt('shiji').path, /Reptile2/); assert.match(enemyArt('samune').path, /Animal\/Frog/); assert.match(enemyArt('samune').facePath, /GiantFrog/); });
 t('色ちがいの表を差すと転載カラスの絵が変わる(なければ元のまま)', () => {
   setSwapIndex({}); assert.match(enemyArt('tensai').path, /Monster\/Owl2/);

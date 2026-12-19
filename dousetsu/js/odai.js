@@ -5,6 +5,7 @@ import { ODAI_BOSSES } from './registry.js';
 export function needsOk(def, ctx) {
   for (const n of def.needs || []) {
     if (n === 'boss') { if (!ctx.boss) return false; continue; }
+    { const gm = n.match(/^guest:(\w+)$/); if (gm) { if (!ctx.guest || ctx.guest.kind !== gm[1]) return false; continue; } }
     if (n === 'guest.on') { if (!ctx.guest) return false; continue; }
     { const cm = n.match(/^crew:(\w+)$/); if (cm) { if (!(ctx.crew || []).includes(cm[1])) return false; continue; } }
     if (n === 'guest.atk') { if (!ctx.guest || !['strong', 'kosan'].includes(ctx.guest.kind)) return false; continue; }

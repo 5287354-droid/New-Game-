@@ -4,6 +4,7 @@ import { Game } from '../../js/core.js';
 import { Store, migrate, newSave, keyOf, SLOTS } from '../../js/save.js';
 import { SAVE_V, KEY_PREFIX } from '../../js/params.js';
 import { makeGame, memStorage } from './bot.mjs';
+import { MAPS } from '../../js/maps.js';
 let n = 0; const t = (name, fn) => { fn(); n++; };
 // 触ったキーをすべて記録する storage(接頭辞の番人)
 const spy = () => { const s = memStorage(); const keys = new Set(); const w = { ...s, _m: s._m, _keys: keys, getItem: k => { keys.add(k); return s.getItem(k); }, setItem: (k, v) => { keys.add(k); return s.setItem(k, v); }, removeItem: k => { keys.add(k); return s.removeItem(k); } }; return w; };
@@ -126,5 +127,36 @@ t('新しいゲーム:机は空・保存は 3 枠・第1章クリアで 3×2 と
   const g = makeGame(3); g.autoDialog(); assert.equal(g.save.desk.w, 0); assert.equal(g.save.desk.presets.length, 3); assert.deepEqual(g.save.devices, {});
   g.clearChapter(1); assert.equal(g.save.desk.w, 3); assert.equal(g.save.desk.h, 2); assert.ok(g.save.devices.mic);
   g.clearChapter(2); assert.equal(g.save.desk.w, 4); assert.equal(g.save.desk.h, 2);
+});
+
+// ---- 第4章(CH4 §11):セーブ版は上げない。ensureCh4 で項目を整える ----
+import { ensureCh4 } from '../../js/data/ch4/ensure.js';
+import { modSlots } from '../../js/listeners.js';
+t('第4章:SAVE_V は 6 のまま。第3章の終わりの v6 セーブ(ch4 なし)を読むと ch4 が補われ、砂時計の町に立てる', () => {
+  assert.equal(SAVE_V, 6);
+  const st = spy(); const g = makeGame(31, st); g.save.chapters = { unlocked: 4, cleared: [1, 2, 3] }; g.save.pos = { map: 'sunadokei', x: 26, y: 40, dir: 'up' }; delete g.save.ch4; assert.ok(g.persist(1));
+  const raw = JSON.parse(JSON.stringify(new Store(st).load(1).data)); assert.equal(raw.ch4, undefined || raw.ch4); delete raw.ch4;
+  const g2 = makeGame(32); g2.loadData(raw); assert.equal(g2.save.pos.map, 'sunadokei'); assert.deepEqual(g2.save.ch4.sand, { P1: 0, P2: 0, P3: 0 }); assert.equal(g2.save.ch4.race.lastSigma, 0.3); assert.equal(g2.save.ch4.cooked.kinds, 0);
+});
+t('第4章:ensureCh4 は 2 回呼んでも同じ', () => { const a = { ch4: { ingr: { natsume: 3 }, recipes: { nikomi: 1 } } }; ensureCh4(a); const j = JSON.stringify(a); ensureCh4(a); assert.equal(JSON.stringify(a), j); assert.equal(a.ch4.ingr.natsume, 3); assert.equal(a.ch4.recipes.nikomi, 1); });
+t('第4章:壊れた ch4(配列・文字列・負の数)を直す', () => {
+  for (const bad of [[], 'x', 5, null, { ingr: [], recipes: 'a', cooked: { used: [], n: -4, kinds: 'z' }, race: { lastSigma: -3, best: 'x', clashWin: -1 }, sand: 'P', gates: { rot: { NW: 9, NE: -2 } } }]) {
+    const sv = { ch4: bad }; ensureCh4(sv); const c = sv.ch4; assert.equal(Array.isArray(c), false); assert.deepEqual(c.ingr, {}); assert.ok(c.cooked.n >= 0 && c.cooked.kinds >= 0); assert.ok(c.race.lastSigma >= 0.15 && c.race.lastSigma <= 0.85); assert.ok(c.race.best >= 0 && c.race.clashWin >= 0);
+    assert.deepEqual(c.sand, { P1: 0, P2: 0, P3: 0 }); assert.ok(c.gates.rot.NW >= 0 && c.gates.rot.NW <= 3 && c.gates.rot.NE >= 0); }
+  const sv = { ch4: { ingr: { natsume: 50, kinoko: -1, x: 'a' } } }; ensureCh4(sv); assert.deepEqual(sv.ch4.ingr, { natsume: 9 });
+});
+t('第4章:BREAK 中の stream.race の往復(陣・キラ歩・σ・橋の残り歩数が戻る)', () => {
+  const st = memStorage(); const g = makeGame(33, st); g.autoDialog(); const sv = g.save; Object.assign(sv.flags, { E02: true, E13: true, odaiFirst: true, tutBattle: true, E57: true, E59: true }); sv.chapters = { unlocked: 4, cleared: [1, 2, 3] }; sv.sub = 400; g.syncFloor();
+  sv.pos = { map: 'iseki_ue', x: 4, y: 21, dir: 'right' }; g.startStream('iseki:ue'); for (let i = 0; i < 30 && g.dlg; i++) g.autoDialog();
+  const r = g._race; r.kira = 77; r.jin.m1 = 'yu'; r.sigma = 0.44; r.bridge = 12; r.detour = 40;
+  g.enterBreak(MAPS.iseki_ue.safehouses[0]); assert.equal(g.mode, 'BREAK'); assert.ok(g.persist(1));
+  const g2 = makeGame(34, st); const ld = g2.store.load(1); assert.ok(ld.ok); assert.ok(ld.data.stream && ld.data.stream.race); assert.equal(ld.data.stream.race.path, undefined, '道順は保存しない');
+  g2.loadData(ld.data); const r2 = g2._race; assert.ok(r2); assert.equal(r2.kira, 77); assert.equal(r2.jin.m1, 'yu'); assert.equal(r2.sigma, 0.44); assert.equal(r2.bridge, 12); assert.equal(r2.detour, 40);
+  assert.ok(g2.cur().hooks.hud(g2) === null || typeof g2.cur().hooks.hud(g2).left === 'string');
+});
+t('第4章:モデ枠は E57 で 3 つ。dousetsu: 以外のキーを触らない', () => {
+  const sv = { chapters: { cleared: [1, 2, 3] }, flags: {} }; assert.equal(modSlots(sv), 2); sv.flags.E57 = true; assert.equal(modSlots(sv), 3);
+  const st = spy(); const g = makeGame(35, st); g.save.pos = { map: 'sunadokei', x: 26, y: 40, dir: 'up' }; ensureCh4(g.save); g.persist(1); new Game({ store: new Store(st), now: () => 0 }).store.load(1);
+  for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞 ' + k);
 });
 console.log(`save: ${n} tests PASS`);

@@ -34,6 +34,7 @@ export class Live {
   }
   // 増える:基準量 u に掛ける。上限を超えた分は熱量へ
   gainU(coef, flat = 0, { ignoreCap = false, why = '' } = {}) {
+    if (this.frozen) return 0;   // 回線落ち(第4章)
     let amt = coef * this.u() + flat; if (amt <= 0) return 0;
     if (fxK(this, 'osusume')) amt *= 1.15;   // おすすめさんをモデにすると、同接の伸び ×1.15(第9章の迷宮の学習は章の側で)
     let nv = this.V + amt;
@@ -44,9 +45,10 @@ export class Live {
     const before = this.V; this._commit(nv); this.log.push(['+', why, +(this.V - before).toFixed(2)]);
     return this.V - before;
   }
-  gainRaw(amt, why = '') { const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
-  lose(frac, why = '') { const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
+  gainRaw(amt, why = '') { if (this.frozen) return 0; const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
+  lose(frac, why = '') { if (this.frozen) return 0; const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
   addHeat(d) {
+    if (this.frozen) return;
     if (d > 0 && this.dev && devOn(this, 'facecam')) d *= P.desk.facecam.heat;   // 顔出しカメラ:熱量の上がり ×1.5
     const h0 = this.heat; this.heat = Math.max(0, Math.min(100, this.heat + d)); if (this.heat > this.heatMax) this.heatMax = this.heat;
     if (d > 0 && fxK(this, 'heat3x')) { const got = this.tierGot || (this.tierGot = {}); for (const t of [30, 60, 90]) if (h0 < t && this.heat >= t && !got[t]) { got[t] = 1; this.heat = Math.min(100, this.heat + 3); } }   // けんばん(モデ):段をこえるたび熱量 +3

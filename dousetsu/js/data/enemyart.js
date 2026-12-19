@@ -29,7 +29,10 @@ export function enemyArt(id, fallback) {
   const sw = a.swap && SWAP[a.swap];
   if (sw && sw.files && sw.files[a.file]) { path = sw.files[a.file]; if (sw.files['Faceset.png']) facePath = sw.files['Faceset.png']; }
   const [fw, fh, n] = a.boss || [16, 16, 2];
-  return { path, fw, fh, n, boss: !!a.boss, facePath, vert: !!a.vert, swapped: !!(sw && sw.files && sw.files[a.file]) };
+  const out = { path, fw, fh, n, boss: !!a.boss, facePath, vert: !!a.vert, swapped: !!(sw && sw.files && sw.files[a.file]) };
+  // 部品(頭・胴・尾)を横にならべて長い体にする絵(第4章の大蛇)。parts = 部品の絵のパス、pw = 全体の幅(部品の幅の合計は assets の実寸:44+31+31+29)
+  if (a.parts) { out.parts = a.parts.map(f => (sw && sw.files && sw.files[f]) || `Actor/${a.dir}/${f}`); out.pw = a.pw || 135; }
+  return out;
 }
 // 画像の置き場: swap のパスは dousetsu/ からの相対(BASE を付けない)、元素材は BASE(assets/na/)つき
 export const isSwapPath = p => p.startsWith('assets/');

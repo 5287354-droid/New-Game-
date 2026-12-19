@@ -110,7 +110,7 @@ export const pairLines = sv => pairsAmong(sv, onIds(sv));
 export function pairWin(sv, ids) { const done = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = pairKey(ids[i], ids[j]); if (PAIRS[k] && !PAIRS[k].slot) { pairAdd(sv, ids[i], ids[j], C.pair.win); done.push(k); } } return done; }
 
 // ---- 加入 ----
-const NEW_BOND = { chip: 10, luna: 10 };
+const NEW_BOND = { chip: 10, luna: 10, gard: 10 };
 export function joinCrew(g, id, { quiet = false } = {}) {
   const sv = g.save; if (!CREW[id] || hasCrew(sv, id)) return false;
   ensureCrew(sv);
@@ -130,7 +130,7 @@ export function joinCrew(g, id, { quiet = false } = {}) {
 // 加入の場面:ちょうどよい場所(宿)でだけ出す。出したら true。会話が終わるたびに呼ばれる
 export function checkCrewJoins(g) {
   const sv = g.save; if (!sv || g.dlg || g.screen || g.live || g.battle || g.mode !== 'OFF') return false;
-  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn';
+  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn' || map === 'sinn';
   const cleared = (sv.chapters && sv.chapters.cleared) || [];
   const scene = id => {
     sv.flags['crew.' + id] = true;
@@ -168,6 +168,7 @@ const grantOk = (sv, e) => {
     case 'join': return hasCrew(sv, gr.who);
     case 'bond': return hasCrew(sv, gr.who) && (sv.bond[gr.who] || 0) >= gr.n;
     case 'pair': return pairVal(sv, ...gr.key.split('+')) >= gr.n;
+    case 'flag': return !!(sv.flags && sv.flags[gr.flag]);
     case 'chapter': return ((sv.chapters && sv.chapters.cleared) || []).includes(gr.n);
     default: return false;
   }
@@ -194,10 +195,11 @@ export function innTalkRows(g, back) {
   }
   for (const [k, talks] of Object.entries(PAIR_TALKS)) {
     const [a, b] = k.split('+'); if (!hasCrew(sv, a) || !hasCrew(sv, b)) continue;
-    const n = sv.crew.talks[k] || 0; if (n >= Math.min(talks.length, C.pair.talkMax)) continue;
+    const n = sv.crew.talks[k] || 0; if (n >= Math.min(talks.length, talks.cap || C.pair.talkMax)) continue;
+    if (talks.need && !talks.need(sv, n)) continue;   // ペア会話の出る条件(第4章:料理配信のあとかたづけ)
     rows.push({ t: `${crewName(a, sv)} と ${crewName(b, sv)} の会話`, s: `仲 ${pairVal(sv, a, b)}`, cb: () => {
       sv.crew.talks[k] = n + 1; const lines = talks[n].map(([who, t]) => ({ who: who === 'ユウ' ? crewName('yu', sv) : who, t }));
-      g.say(lines, () => { const v = pairAdd(sv, a, b, C.pair.talk); g.toast(`${crewName(a, sv)}×${crewName(b, sv)} の仲 ${v}`); grantGear(g); });
+      g.say(lines, () => { const v = pairAdd(sv, a, b, talks.add || C.pair.talk); g.toast(`${crewName(a, sv)}×${crewName(b, sv)} の仲 ${v}`); grantGear(g); });
     } });
   }
   void back; return rows;

@@ -37,7 +37,7 @@ export const DEVICES = {
   delay: D('delay', 22, '遅延配信モジュール', 'two', { k: 'shop', shop: 'chip', price: 1400 }, 4, 'Object/Water.png', '#8aa6d6', '漁る行動の切り抜き率 ×0.6。そのかわりお題候補の寿命 −1 秒', { v: 1 }),
   crt: D('crt', 23, '古いブラウン管', 'dot', { k: 'spot', where: '第3章 廃坑の珍しい魔物', spot: 'u.eye' }, 3, 'Equipment/Book/BookThunder.png', '#b0b0ff', '弾幕の文字のダメージ ×1.3(ボスの上限 3% はそのまま)', { v: 4 }),
   chair: D('chair', 24, 'ゲーミング椅子', 'L', { k: 'shop', shop: 'chip', price: 2000 }, 4, 'Equipment/Tool/Anvil.png', '#ff6a8a', '長すぎる配信の減りが 50 分 → 65 分から。耐久企画の眠気 ×0.8', { v: 2, endure: 6 }),
-  cookcam: D('cookcam', 25, '料理用カメラ', 'two', { k: 'sponsor', sid: 'ryouri' }, 4, 'Food/Cook.png', '#ffb08a', '料理配信で料理の出来 +1 段、料理の名場面 +10(料理配信はまだ無い)', { v: 0 }),
+  cookcam: D('cookcam', 25, '料理用カメラ', 'two', { k: 'sponsor', sid: 'ryouri' }, 4, 'Food/Cook.png', '#ffb08a', '料理配信で料理の出来 +1 段、料理の名場面 +10', { v: 0 }),
   crystal: D('crystal', 26, '占いの水晶', 'dot', { k: 'letter', reg: 'hoshiyomi' }, 5, 'Resource/GemPurple.png', '#c9a0ff', '予言のお題の★ +1(報酬が上がる)。ルナのタロットで「月」が出ない', { v: 2 }),
 };
 export const DEVICE_IDS = Object.keys(DEVICES);
@@ -69,5 +69,5 @@ export const SPONSORS = {
   yoyaku: { id: 'yoyaku', dev: 'yoyaku', ch: 2, ev: 'edit', need: 3, name: '予約投稿ボットの案件', ask: '切り抜き編集を 3 回してほしい', who: '動画アプリ会社' },
   notice: { id: 'notice', dev: 'notice', ch: 3, ev: 'raid', need: 2, name: '告知スタンドの案件', ask: 'ハプニング「レイド」を 2 回受けてほしい', who: '看板屋' },
   honyaku: { id: 'honyaku', dev: 'honyaku', ch: 6, ev: 'vote', need: 3, name: '翻訳字幕機の案件', ask: '視聴者参加(多数決)の配信を 3 回してほしい', who: '海外の配信局' },
-  ryouri: { id: 'ryouri', dev: 'cookcam', ch: 4, ev: 'cook', need: 1, name: '料理用カメラの案件', ask: 'ガルドの頼みで、料理配信を 1 回してほしい(料理配信はまだ無い)', who: 'ガルド' },
+  ryouri: { id: 'ryouri', dev: 'cookcam', ch: 4, ev: 'cook', need: 1, name: '料理用カメラの案件', ask: 'ガルドの頼みで、料理配信を 1 回してほしい', who: 'ガルド' },
 };

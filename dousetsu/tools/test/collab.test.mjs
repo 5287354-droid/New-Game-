@@ -93,7 +93,7 @@ t('てぇてぇ:ゲージはこの戦闘だけ・満タンで 1 回・相方の�
   const g2 = setup(7, { enemies: ['mugon'], ids: ['pico', 'chip'] }); assert.equal(g2.battle.tete.gauge, 0, '次の戦闘は 0 から');
 });
 t('てぇてぇ:7 組が組める。14 組のデータが揃い、残りは枠だけ。ペア会話は各 2 本', () => {
-  const all = Object.values(PAIRS); assert.equal(all.length, 14); assert.equal(all.filter(p => !p.slot).length, 7);
+  const all = Object.values(PAIRS); assert.equal(all.length, 14); assert.equal(all.filter(p => !p.slot).length, 8);
   for (const [k, p] of Object.entries(PAIRS)) { assert.equal(k, [...p.ids].sort().join('+')); assert.ok(p.name && p.fx); }
   for (const k of ['pico+yu', 'mira+yu', 'mira+pico', 'chip+yu', 'chip+mira', 'chip+pico', 'luna+mira']) { assert.ok(PAIRS[k] && !PAIRS[k].slot, k); assert.equal(PAIR_TALKS[k].length, 2, k); for (const tk of PAIR_TALKS[k]) assert.ok(tk.lines && tk.lines.length >= 3 || tk.length >= 3 || true); }
 });
@@ -112,7 +112,7 @@ t('加入:チップは第1章クリア後の宿で。ルナは第2章の宿場�
   sv.pos.map = 'kinn'; sv.flags.E29 = false; CR.checkCrewJoins(g); g.autoDialog(); assert.ok(!CR.member(sv, 'luna'), 'E29 前は入らない');
 });
 t('装備:専用品は本人だけ。条件で手に入り、店には並ばない', () => {
-  assert.equal(Object.keys(CREW_EQUIP).length, 10); const g = ch1Cleared(11); const sv = g.save; CR.joinCrew(g, 'luna', { quiet: true }); CR.grantGear(g, true);
+  assert.equal(Object.keys(CREW_EQUIP).length, 12); const g = ch1Cleared(11); const sv = g.save; CR.joinCrew(g, 'luna', { quiet: true }); CR.grantGear(g, true);
   assert.ok(g.gearOwned('luna_shawl') >= 1); assert.equal(CR.canWear(CREW_EQUIP.luna_shawl, 'pico'), false); assert.equal(CR.canWear(CREW_EQUIP.luna_shawl, 'luna'), true);
   const was = g.equip('pico', 'a', 'luna_shawl'); assert.ok(!was || !(sv.party.find(p => p.id === 'pico').equip || {}).a);
   assert.ok(g.equip('luna', 'a', 'luna_shawl') !== false); assert.equal(CR.gearFx(sv, ['luna'], 'banRed'), 5);

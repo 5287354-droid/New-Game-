@@ -226,3 +226,94 @@ export function ch3Check() {
   report.spots = { kurogane: T.spots.length, haikou_ue: U.spots.length, haikou_shita: D.spots.length };
   return { problems, report };
 }
+
+// ---- 第4章:砂漠の遺跡(流砂の一方通行・砂の水位 8 通り・橋・扉・陣・蜃気楼・撮れ高・食材)(CH4 §12) ----
+// 状態で通れないマス(扉・橋・水位)は M.b では歩ける扱い。ここで dyn.js の cellBlocked と pushTo を使い、状態ごとに有向グラフを作る。
+import { cellBlocked, pushTo } from './data/ch4/dyn.js';
+import { sandOpen, SAND_STATES } from './data/ch4/sand.js';
+import { stormAt } from './data/ch4/race.js';
+import { INGR_IDS } from './data/ch4/cook.js';
+export const IDS4 = ['kurogane', 'sunadokei', 'sunaumi', 'iseki_ue', 'iseki_oku', 'sinn', 'smarket', 'sstall', 'stent', 'soffice'];
+export function ch4Graph(st, o = {}) {
+  const idx = new Map(), nodes = [];
+  const walk = (m, x, y) => { const M = MAPS[m]; return M.inb(x, y) && !M.b[M.i(x, y)] && !cellBlocked(M, st, x, y) && !(o.block && o.block.has(key(m, x, y))); };
+  for (const id of IDS4) { const M = MAPS[id]; for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (walk(id, x, y) || (M.symbols.some(s => s.x === x && s.y === y) && !(o.block && o.block.has(key(id, x, y))))) { idx.set(key(id, x, y), nodes.length); nodes.push([id, x, y]); } }
+  const adj = nodes.map(() => []), radj = nodes.map(() => []), add = (a, b) => { if (a == null || b == null || a === b) return; adj[a].push(b); radj[b].push(a); };
+  nodes.forEach(([m, x, y], i) => {
+    const M = MAPS[m], w = M.warps[x + ',' + y];
+    if (w) { if (!IDS4.includes(w.to)) return; if (w.needFlag && !st.flags) return; add(i, idx.get(key(w.to, w.tx, w.ty))); }
+    for (const d of DIRS) {
+      const nx = x + DIRV[d][0], ny = y + DIRV[d][1]; if (!idx.has(key(m, nx, ny))) continue;
+      const [lx, ly] = pushTo(M, st, nx, ny); add(i, idx.get(key(m, lx, ly)) ?? idx.get(key(m, nx, ny)));
+    }
+  });
+  return { nodes, idx, adj, radj };
+}
+const bfs4 = (n, from, g) => { const seen = new Uint8Array(n), q = []; for (const f of from) if (f != null && !seen[f]) { seen[f] = 1; q.push(f); } while (q.length) { const a = q.pop(); for (const b of g[a]) if (!seen[b]) { seen[b] = 1; q.push(b); } } return seen; };
+export function ch4Check() {
+  const problems = [], report = { states: 0 }, A = MAPS.sunadokei, S = MAPS.sunaumi, U = MAPS.iseki_ue, O = MAPS.iseki_oku;
+  if (!A || !S || !U || !O) return { problems: ['第4章の地図が無い'], report };
+  const huts = []; for (const id of IDS4) for (const sh of MAPS[id].safehouses) huts.push([id, sh.x, sh.y], [id, sh.x, sh.y + 1], [id, sh.x - 1, sh.y], [id, sh.x + 1, sh.y]);
+  const starts = [['kurogane', 22, 37], ['sunadokei', 26, 40], ['sunaumi', 26, 47], ['iseki_ue', 4, 21], ['iseki_oku', 30, 3]];
+  const union = new Set(), touchU = new Set(); const dirsOf = (m, x, y) => DIRS.map(d => key(m, x + DIRV[d][0], y + DIRV[d][1]));
+  for (const bridge of [0, 1]) for (const treasure of [0, 1]) for (const sand of SAND_STATES) {
+    const st = { sand, bridge, gates: treasure ? { treasure: 1 } : {}, flags: true }; report.states++;
+    const lab = `橋${bridge}/宝物庫${treasure}/柱${sand.P1}${sand.P2}${sand.P3}`;
+    const { nodes, idx, adj, radj } = ch4Graph(st), n = nodes.length;
+    const fwd = bfs4(n, starts.map(s => idx.get(key(...s))), adj);
+    const exits = nodes.map(([m, x, y], i) => { const w = MAPS[m].warps[x + ',' + y]; return w && !IDS4.includes(w.to) ? i : null; }).filter(i => i != null);
+    const home = [...starts, ...huts].map(s => idx.get(key(...s))).filter(i => i != null);
+    const back = bfs4(n, [...home, ...exits], radj);
+    let bad = 0;
+    nodes.forEach(([m, x, y], i) => {
+      if (fwd[i]) { union.add(key(m, x, y)); for (const k of dirsOf(m, x, y)) touchU.add(k); touchU.add(key(m, x, y)); }
+      if (fwd[i] && !back[i] && bad++ < 3) problems.push(`${lab}: ${m}(${x},${y}) に来たあと、スポーンか小屋へ戻れない(詰み)`);
+    });
+    // 入口から巣へ(砂の水位 8 通り全部で)。柱を 1 つも倒さなくても行ける(000)
+    const boss = idx.get(key('iseki_oku', O.bossRoom.x, O.bossRoom.y)); if (boss == null || !bfs4(n, [idx.get(key('iseki_oku', 30, 3))], adj)[boss]) problems.push(`${lab}: 入口から大蛇の巣へ行けない`);
+    // 3 本の柱(レバー)の隣へ歩ける
+    for (const t of Object.values(O.things)) if (t.type === 'pillar') { const ok = DIRS.some(d => { const j = idx.get(key('iseki_oku', t.x + DIRV[d][0], t.y + DIRV[d][1])); return j != null && bfs4(n, [idx.get(key('iseki_oku', 30, 3))], adj)[j]; }); if (!ok) problems.push(`${lab}: 柱 ${t.id} に行けない`); }
+  }
+  // 全マス・全物・全 NPC・シンボル・スポット・出入口・小屋が、どれかの状態で来られる(寄り道を含む)。橋のマスは、橋を使わない遠回りを別に確かめる
+  const reachedK = k => union.has(k);
+  for (const id of IDS4) { if (id === 'kurogane') continue; const M = MAPS[id];
+    for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) if (!M.b[M.i(x, y)] && M.g[M.i(x, y)] !== G.QSAND && !reachedK(key(id, x, y))) problems.push(`${id}(${x},${y}) に どの状態でも来られない`);   // 流砂のマスは、足をのせたら流れる通り道(立ち止まれない)
+    for (const t of Object.values(M.things)) if (!t.partOf && !touchU.has(key(id, t.x, t.y))) problems.push(`${id} の物 ${t.id || t.type}(${t.x},${t.y}) に行けない`);
+    for (const t of M.npcs) if (!touchU.has(key(id, t.x, t.y))) problems.push(`${id} の NPC ${t.id} に行けない`);
+    for (const t of M.symbols) if (!touchU.has(key(id, t.x, t.y))) problems.push(`${id} のシンボル ${t.id} に行けない`);
+    for (const t of M.spots) { const ok = t.mode === 'step' ? union.has(key(id, t.x, t.y)) : t.mode === 'event' && t.x < 0 ? true : touchU.has(key(id, t.x, t.y)); if (!ok) problems.push(`${id} のスポット ${t.id}(${t.x},${t.y}) に行けない`); }
+    for (const sh of M.safehouses) if (!touchU.has(key(id, sh.x, sh.y))) problems.push(`${id} の小屋 ${sh.id} に行けない`);
+    for (const k of Object.keys(M.warps)) { const [x, y] = k.split(',').map(Number); if (!union.has(key(id, x, y))) problems.push(`${id} の出入口(${x},${y}) に行けない`); }
+  }
+  // #4 橋:橋を使わない(橋・水位の閉じた)状態でも、橋の先を含む全マスへ行ける
+  { const st = { sand: SAND_STATES[0], bridge: 0, gates: { treasure: 1 }, flags: true }, { nodes, idx, adj } = ch4Graph(st), fwd = bfs4(nodes.length, [idx.get(key('iseki_ue', 4, 21))], adj);
+    for (const [id, x, y] of [['iseki_ue', 18, 10], ['iseki_ue', 30, 14], ['iseki_ue', 44, 10], ['iseki_ue', 30, 29]]) if (!fwd[idx.get(key(id, x, y))]) problems.push(`橋を使わないと(${id} ${x},${y})に行けない`);
+    for (const b of Object.values(U.things)) if (b.lv === 'bridge' && !DIRS.some(d => fwd[idx.get(key('iseki_ue', b.x + DIRV[d][0], b.y + DIRV[d][1]))])) problems.push('橋のレバーに行けない'); }
+  // #6 水門(妨害):L1〜L3 の 8 通り。キラの道順は LK + 40 × 倒した数 のままつながり、ユウの道(格子)は変わらない。レバーは全部歩いて行ける
+  { const LK = U.race.LK; for (let c = 0; c < 8; c++) { const n = (c & 1) + ((c >> 1) & 1) + ((c >> 2) & 1); const len = LK + 40 * n; if (!(len >= LK && len <= LK + 120)) problems.push('水門の遠回りが範囲外'); }
+    for (const t of Object.values(U.things)) if (t.type === 'lever' && !touchU.has(key('iseki_ue', t.x, t.y))) problems.push(`レバー ${t.id} に行けない`);
+    report.LK = LK; }
+  // #8 蜃気楼:候補 4 から 2 を選ぶ 6 通り。本物の寄り道の陣は 6 以上、蜃気楼の部屋(候補の陣のマス)を通らなくても門・巣へ行ける
+  { const cands = U.jin.filter(j => j.cand).map(j => j.id), fixedSide = U.jin.filter(j => j.kind === 'side' && !j.cand).length; let combos = 0;
+    for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) { combos++; const real = fixedSide + (cands.length - 2); if (real < 6) problems.push(`蜃気楼 ${cands[a]}/${cands[b]}:本物の寄り道の陣が ${real}`); }
+    const st = { sand: SAND_STATES[0], bridge: 0, gates: { treasure: 1 }, flags: true }, block = new Set(U.jin.filter(j => j.cand).map(j => key('iseki_ue', j.x, j.y)));
+    const { nodes, idx, adj } = ch4Graph(st, { block }), fwd = bfs4(nodes.length, [idx.get(key('iseki_ue', 4, 21))], adj); if (!fwd[idx.get(key('iseki_ue', 30, 29))]) problems.push('蜃気楼の陣が道の条件になっている');
+    report.mirageCombos = combos; }
+  // #9 陣:14(本道 6 + 寄り道 8=固定 6 + 候補 4 から本物 2)が全部踏める。本道の陣はキラの道順の上。陣を 1 つも取らなくても中央の門・巣へ行ける
+  { const mains = U.jin.filter(j => j.kind === 'main'); if (mains.length !== 6) problems.push('本道の陣が 6 ではない'); if (U.jin.length !== 16) problems.push('陣の候補が 16 ではない');
+    const onPath = new Set(U.race.path.map(c => c.join(','))); for (const j of mains) if (!onPath.has(j.x + ',' + j.y)) problems.push(`本道の陣 ${j.id} がキラの道順の上にない`);
+    for (const j of U.jin) if (!union.has(key('iseki_ue', j.x, j.y))) problems.push(`陣 ${j.id} に行けない`);
+    const st = { sand: SAND_STATES[0], bridge: 0, gates: {}, flags: true }, { nodes, idx, adj } = ch4Graph(st, { block: new Set(U.jin.map(j => key('iseki_ue', j.x, j.y))) });
+    const fwd = bfs4(nodes.length, [idx.get(key('iseki_ue', 4, 21))], adj); if (!fwd[idx.get(key('iseki_ue', 30, 29))] || !fwd[idx.get(key('iseki_oku', O.bossRoom.x, O.bossRoom.y))]) problems.push('陣を 1 つも取らないと 門・巣へ行けない(σ が道の条件)'); }
+  // #11 撮れ高 / #12 食材 / #13 砂竜と砂嵐
+  report.spots = { sunadokei: A.spots.length, sunaumi: S.spots.length, iseki_ue: U.spots.length, iseki_oku: O.spots.length };
+  for (const [id, min] of [['sunadokei', 8], ['sunaumi', 11], ['iseki_ue', 12], ['iseki_oku', 12]]) if (MAPS[id].spots.length < min) problems.push(`${id} の撮れ高が ${MAPS[id].spots.length} < ${min}`);
+  { const got = new Set(); for (const id of IDS4) for (const t of Object.values(MAPS[id].things)) if (t.type === 'ingr') got.add(t.ingr);
+    for (const i of INGR_IDS) if (!got.has(i)) problems.push(`食材 ${i} がどの地図にも無い`);
+    const nest = S.symbols.find(s => s.rare); if (!nest || !touchU.has(key('sunaumi', nest.x, nest.y))) problems.push('黄金の砂竜の巣に行けない');
+    for (let k = 0; k < 5; k++) if (!stormAt(120 * k + 110).on || stormAt(120 * k + 5).on) problems.push('砂嵐の周期がおかしい');
+    if (![...Array(120).keys()].some(t => stormAt(t).on)) problems.push('配信時計 120 秒以内に砂嵐が起きない'); }
+  // 流砂の一方通行:川の流れの向きへ押され、岸へ上がれば戻れる(上の back 判定が見る)。滝は一方通行(上へは戻れない)
+  { const st = { sand: SAND_STATES[0], bridge: 0, gates: {}, flags: true }; const f = pushTo(O, st, 30, 35); if (f[1] !== 36) problems.push('流砂の滝が下へ押さない'); if (sandOpen(st.sand).A !== true) problems.push('初期の水位で区画 A が通れない'); }
+  return { problems, report };
+}

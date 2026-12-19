@@ -3,10 +3,12 @@
 //   M.lights = [{ x, y, r }]       … 光の井戸・小屋のまわり(いつも明るい)
 //   灯った灯り台(sv.lantern.lit)  … 半径 5
 export const LAMP_R = 5, LANTERN_PLUS = 2;
-export function visionR(sv, M) {
-  if (!M || !M.dim) return 99;
-  const l = sv.lantern || {};
-  return M.dim.r + (l.on && l.fuel > 0 ? LANTERN_PLUS : 0);
+export const STORM_R = 3;   // 砂嵐の視界の半径(P.race.storm.r と同じ。params を読まずに済ませる)
+export function visionR(sv, M, o = {}) {
+  let R = 99;
+  if (M && M.dim) { const l = sv.lantern || {}; R = M.dim.r + (l.on && l.fuel > 0 ? LANTERN_PLUS : 0); }
+  if (o.storm) R = Math.min(R, o.r || STORM_R);   // 第4章の砂嵐:M.dim の無い地図でも暗くする
+  return R;
 }
 export function lightsOf(sv, M) {
   const out = [...(M.lights || [])], lit = (sv.lantern && sv.lantern.lit) || {};
@@ -15,7 +17,7 @@ export function lightsOf(sv, M) {
 }
 // マス (x,y) の暗さ。0=明るい 1=ふち(階段の 1 段) 2=暗い。px,py は主人公の足もと(小数でもよい)
 export function darkStep(M, lights, R, px, py, x, y) {
-  if (!M.dim) return 0;
+  if (!M.dim && !M.stormNow) return 0;
   let best = 2;
   const d = Math.hypot(x - px, y - py);
   if (d <= R + 0.5) return 0; if (d <= R + 1.5) best = 1;
@@ -23,4 +25,4 @@ export function darkStep(M, lights, R, px, py, x, y) {
   return best;
 }
 // そのマスにある「物・敵・宝」は見えるか(明るいか、ふちのとき)
-export const seeable = (sv, M, x, y) => !M.dim || darkStep(M, lightsOf(sv, M), visionR(sv, M), sv.pos.x, sv.pos.y, x, y) < 2;
+export const seeable = (sv, M, x, y) => (!M.dim && !M.stormNow) || darkStep(M, lightsOf(sv, M), visionR(sv, M, { storm: !!M.stormNow }), sv.pos.x, sv.pos.y, x, y) < 2;

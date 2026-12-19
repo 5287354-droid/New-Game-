@@ -137,7 +137,7 @@ export function devValue(id, ctx = {}) {
 }
 export function ctxOf(key, type) {
   const k = key ? KIKAKU[key] : null, t = type || { id: 'normal' };
-  return { night: !!(k && k.night), boss: !!(k && k.boss), vote: t.id === 'vote', endure: t.id === 'endure', cook: false };
+  return { night: !!(k && k.night), boss: !!(k && k.boss), vote: t.id === 'vote', endure: t.id === 'endure', cook: t.id === 'cook' };
 }
 export function autoLayout(sv, ctx = {}) {
   const d = ensureDesk(sv), ids = ownedIds(sv).filter(id => devValue(id, ctx) > 0).sort((a, b) => devValue(b, ctx) / DEVICES[b].shape.length - devValue(a, ctx) / DEVICES[a].shape.length || devValue(b, ctx) - devValue(a, ctx) || DEVICES[a].n - DEVICES[b].n);
@@ -175,7 +175,7 @@ export function shopList(sv, shop, unlockedCh) { return DEVICE_IDS.filter(id => 
 // 案件:その章から出る依頼の一覧(進みぐあいつき)
 export function sponsorList(sv, unlockedCh) {
   const st = sv.sponsor || {};
-  return Object.values(SPONSORS).filter(s => s.ch <= unlockedCh && s.ev !== 'cook').map(s => ({ ...s, step: (st[s.id] && st[s.id].step) || 0, done: !!(st[s.id] && st[s.id].done) }));
+  return Object.values(SPONSORS).filter(s => s.ch <= unlockedCh).map(s => ({ ...s, step: (st[s.id] && st[s.id].step) || 0, done: !!(st[s.id] && st[s.id].done) }));
 }
 // できごとを数える(精算・ハプニング・編集から呼ぶ)。もらえた機材の id の一覧を返す
 export function sponsorEvent(sv, ev, unlockedCh, n = 1) {

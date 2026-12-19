@@ -321,3 +321,22 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 .dcard.glow { border-color: #e0394c; color: #fff; }
 .dcard.no { opacity: 0.5; }
 .vf { font-weight: 900; margin: 0 2px; } .vf.ok { color: #adbc3a; } .vf.ng { color: #e0394c; }
+
+/* 第4章:シェアの帯(1 行 18px。ユウ=赤 / キラ=生成り。影・にじみなし)・下 60% のシート・料理台 */
+#sharebar { flex: none; display: flex; align-items: center; gap: 6px; height: 18px; background: #000; padding: 0 8px; font-family: var(--num); font-weight: 700; font-size: 13px; letter-spacing: .04em; }
+#sharebar[hidden] { display: none; } #sharebar .l { color: #e0394c; } #sharebar .r { color: #e8dcb0; }
+#sharebar .bar { flex: 1; height: 6px; background: #e8dcb0; border-radius: 2px; overflow: hidden; } #sharebar .bar i { display: block; height: 100%; background: #e0394c; }
+#screen.low { top: 40%; border-top: 4px solid var(--tl); }
+#screen .pot { display: flex; gap: 6px; } #screen .slot { flex: 1; min-height: 72px; background: #101010; border: 1px solid #333; border-radius: 2px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 700; padding: 4px; }
+#screen .slot img, #screen .ing img { width: 24px; height: 24px; image-rendering: pixelated; }
+#screen .ings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } #screen .ing { background: #101010; border: 1px solid #333; border-radius: 2px; color: #fff; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 2px; min-height: 64px; font-size: 11px; }
+#screen .ing.dis { opacity: .35; } #screen .ing b { font-size: 12px; } #screen .ing small { font-family: var(--num); font-size: 12px; color: var(--yel); }
+.tt { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; color: #ddd; } .tt i { width: 8px; height: 8px; display: inline-block; background: #888; }
+.tt-ama i { background: #e7b04a; } .tt-kara i { background: #e0394c; } .tt-shio i { background: #71ddee; } .tt-suppa i { background: #adbc3a; } .tt-umami i { background: #a5608b; } .tt-fushigi i { background: #f2eaf1; }
+
+/* 回線落ちの札(第4章のボス戦。駅の運休の札:黄色の地に黒の太字、影なし、角 2px。画面の上半分) */
+#offsign { position: absolute; left: 8px; right: 8px; top: 18%; z-index: 40; background: #ffd400; color: #000; border: 3px solid #000; border-radius: 2px; padding: 10px 8px; text-align: center; pointer-events: none; }
+#offsign[hidden] { display: none; } #offsign b { display: block; font-size: 22px; font-weight: 900; letter-spacing: .08em; } #offsign small { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; }
+/* 戦闘で 4 人(3 人+ゲスト)のときは名前を隠して数字だけ(顔で分かる)。数字が重ならないように */
+#app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l span { display: none; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l { justify-content: flex-end; }
+#app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .hv { width: 52px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .fc { width: 30px; height: 30px; }
