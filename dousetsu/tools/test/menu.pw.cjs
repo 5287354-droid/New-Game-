@@ -32,7 +32,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // 2) 持ち物: 使える / 使う必要がない / 最後の1個 / 倒れた仲間
   const itemFlow = async (setup, id, who) => {
     await ev(setup); await ev(() => { const g = window.__g; if (g.screen) g.closeScreen(); window.__ui.openMenu(); });
-    await ev(() => document.querySelectorAll('#screen [data-i]')[0].click());                           // 持ち物
+    await ev(() => document.querySelectorAll('#screen [data-i]')[window.__g.screen.rows.findIndex(r => r.t === '持ち物')].click());   // 持ち物(先頭は「いまの目標」)
     const has = await ev(id => !!document.querySelector('#screen [data-i]') && !!window.__g.save.items[id], id);
     if (has) { await ev(id => { const g = window.__g; const i = g.screen.rows.findIndex(r => r.cb); const names = Object.keys(g.save.items).filter(k => g.save.items[k] > 0); document.querySelectorAll('#screen [data-i]')[names.indexOf(id)].click(); }, id);
       await ev(who => { const i = window.__g.screen.rows.findIndex(r => r.s && r.s.includes('HP')); void i; const bs = document.querySelectorAll('#screen [data-i]'); bs[who].click(); }, who); }
@@ -145,6 +145,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await page.tap('#eExp'); await wait(150); ok(await ev(() => !!document.getElementById('sBack')), '記録の書き出し画面が出る');
   await page.tap('#sBack'); await wait(150); ok(await ev(() => window.__g.screen && window.__g.screen.type === 'ending' && !!document.getElementById('eCont')), '書き出しの「もどる」でエンディングに戻る');
   await page.tap('#eCont'); await wait(200);
+  ok(await ev(() => !!window.__g.dlg && /へ向かう|きつね坂/.test(JSON.stringify(window.__g.dlg))), 'エンディングのあと、ピコが次の章への行き先を言う');
+  await ev(() => { window.__g.autoDialog(); window.__ui.renderAll(); window.__ui.renderDlg(); }); await wait(150);
   st = await ev(() => ({ mode: window.__g.mode, scr: window.__g.screen, hid: document.getElementById('screen').hidden, ca: window.__g.canAct() }));
   ok(st.mode === 'OFF' && !st.scr && st.hid && st.ca, 'エンディングの「村にもどる」で表示が消えて歩ける ' + JSON.stringify(st));
   // 9) 配信事故:ボス戦に見立てた負け → 会話をタップで送る → 精算 → OK で町。BGM は戦闘曲のまま残らない

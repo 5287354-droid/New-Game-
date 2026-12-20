@@ -55,14 +55,44 @@ export class Game {
   // 章の進行:save.chapters = { unlocked, cleared[] }。解放は登録されている章までしか進まない
   // 第3章の暗闇:ランタンのつけ消し(燃料があるときだけ点く)
   toggleLantern() { const l = ensureCh3(this.save).lantern; if (!l.on && l.fuel <= 0) { this.toast('燃料がない。灯り台で補給しよう'); return false; } l.on = !l.on; this.toast(l.on ? 'ランタンをつけた' : 'ランタンを消した'); return l.on; }
-  goal() { return this.save ? hook(this.cur(), 'goal', this) || null : null; }
+  goal() { return this.save ? hook(this.cur(), 'goal', this) || (!this.live && this.chapterRoute()) || null : null; }
+  // 開いたばかりの章へ、まだ着いていないとき:いまの地図で次に踏む出口(地図をまたいで最短)。着いたら null
+  chapterReached(n) { const sv = this.save; return n <= 1 || !!sv.flags['reach' + n] || ((sv.chapters && sv.chapters.cleared) || []).includes(n) || chapterOfMap(sv.pos.map)?.id >= n; }
+  chapterRoute() {
+    const n = this.unlockedCh(); if (this.chapterReached(n)) return null;
+    const start = this.save.pos.map, prev = new Map([[start, null]]), q = [start];
+    while (q.length) {
+      const id = q.shift(), M = MAPS[id]; if (!M) continue;
+      for (const [k, w] of Object.entries(M.warps)) {
+        const [x, y] = k.split(',').map(Number);
+        if (w.needCh === n) { let cur = { map: id, x, y }; const last = !prev.get(id); while (prev.get(cur.map)) cur = prev.get(cur.map); return { ...cur, to: w.to, ch: n, last }; }
+        if (w.lost || w.needCh > this.unlockedCh() || prev.has(w.to)) continue;
+        prev.set(w.to, { map: id, x, y }); q.push(w.to);
+      }
+    }
+    return null;
+  }
+  // メニューの「いまの目標」:{ t, s }
+  objective() {
+    const sv = this.save, n = this.unlockedCh(), cl = (sv.chapters && sv.chapters.cleared) || [];
+    const r = this.chapterRoute();
+    if (r) { const to = MAPS[r.to], here = MAPS[sv.pos.map]; return { t: `第${n}章へ:「${to ? to.name : '次の町'}」へ向かう`, s: r.last ? `${here ? here.name : 'この地図'}の、点滅する矢印のところから行けます` : `点滅する矢印の出口をたどってください(いまは${here ? here.name : 'この地図'})` }; }
+    if (cl.includes(n)) return { t: `${chapterOf(n) ? chapterOf(n).name : '第' + n + '章'} クリア!`, s: '次の章は準備中です。寄り道や、ボスの再戦もできます' };
+    const T = {
+      1: sv.streams.count > 0 ? ['裏の森の奥のボスをたおす', '家の机で企画会議 →「森の奥にボスがいるらしい」を選ぶ'] : ['はじめての配信をする', '家の机で企画会議を開く'],
+      2: ['迷いの森の奥にいる、凸待ちの主に会う', 'きつね坂の宿で企画会議を開く'],
+      3: ['廃坑の下層にいる「映らない女」に会う', 'くろがね村の宿で企画会議を開く'],
+      4: ['遺跡の深部にいる「砂の大蛇」をたおす', '砂時計の町の宿で企画会議を開く(キラと陣取り)'],
+    }[n];
+    return T ? { t: `第${n}章:${T[0]}`, s: T[1] } : null;
+  }
   cur() { return this.live && KIKAKU[this.live.key] ? chapterOfKikaku(this.live.key) : (this.save && chapterOfMap(this.save.pos.map)) || chapterOf(this.save.ch || 1) || chapterOf(1); }
   unlockedCh() { return Math.max(1, (this.save.chapters && this.save.chapters.unlocked) || 1); }
   clearChapter(n) {
     const c = this.save.chapters || (this.save.chapters = { unlocked: 1, cleared: [] });
     if (!c.cleared.includes(n)) c.cleared.push(n);
     this.deskGrow(n);
-    const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた`); hook(chapterOf(next), 'unlocked', this); }
+    const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた!メニューの「いまの目標」と、点滅する矢印が行き先`); hook(chapterOf(next), 'unlocked', this); }
     return c;
   }
   // 配信デスク:章をクリアすると机が広がる。第1章の終わりに「定番マイク」(物語でもらう)
@@ -272,7 +302,13 @@ export class Game {
     const l = LS.takeLetter(this); if (!l) return false;
     this.say(l.lines, () => { this.toast('思い出カードを 1 枚もらった'); if (l.dev) { this.toast(`機材「${DK.DEVICES[l.dev].name}」を手に入れた`); this.sfx('up'); } this.maybeLetter(); }); return true;
   }
-  showEnding() { this.clearChapter(this.cur().id); this.setMode('END'); this.setScreen({ type: 'ending' }); this.tel('ch1clear', { sub: this.save.sub, streams: this.save.streams.count }); }
+  // エンディングの「つづける」のあと:次の章への行き先をピコが言う(第2章は E19 の予告がそれ)
+  afterEnding() {
+    const n = this.unlockedCh();
+    if (n === 2 && !this.save.flags.E19) { hook(chapterOf(2), 'e19', this); return; }
+    const ob = this.objective(); if (ob) this.say([L(PICO, ob.t + '。'), L(PICO, ob.s + '。')]);
+  }
+  showEnding() { this.clearChapter(this.cur().id); this.persist(1); this.setMode('END'); this.setScreen({ type: 'ending' }); this.tel('ch1clear', { sub: this.save.sub, streams: this.save.streams.count }); }
   // 配信中に町(配信の範囲外)へ出ようとしたとき
   confirmClose(back) {
     this.ask('配信を閉じますか?', [{ t: '閉じる', cb: () => this.closeMenu() }, { t: 'まだ配信する', cb: () => { back && back(); } }], 'ピコ');
@@ -387,7 +423,7 @@ export class Game {
   }
   doWarp(w) {
     const sv = this.save;
-    if (w.needCh && this.unlockedCh() < w.needCh) { const [bx, by] = DIRV[sv.pos.dir] || [0, 0]; sv.pos = { ...sv.pos, x: sv.pos.x - bx, y: sv.pos.y - by }; this.say([L(PICO, 'この先は、まだ行けないようです。')]); return; }
+    if (w.needCh && this.unlockedCh() < w.needCh) { const [bx, by] = DIRV[sv.pos.dir] || [0, 0]; sv.pos = { ...sv.pos, x: sv.pos.x - bx, y: sv.pos.y - by }; this.say([L(PICO, `この先は、第${w.needCh}章で行けるようになります。`), L(PICO, `いまは第${this.unlockedCh()}章です。メニューの「いまの目標」に、やることが出ています。`)]); return; }
     if (w.lost) { const r = hook(chapterOfMap(sv.pos.map), 'warpResolve', this, w); if (!r) return; w = r; }
     if (this.live) {
       const k = KIKAKU[this.live.key];
@@ -395,6 +431,7 @@ export class Game {
     } else if (hook(this.cur(), 'warpBlocked', this, w)) return;
     sv.pos = { map: w.to, x: w.tx, y: w.ty, dir: w.dir }; this.emit('map', w.to); this.emit('bgm', this.bgmKey()); this.sfx('move');
     hook(this.cur(), 'warpEnter', this, w);
+    { const c = chapterOfMap(w.to); if (c && c.id > 1 && !sv.flags['reach' + c.id]) sv.flags['reach' + c.id] = true; }
     if (!this.live && w.to === 'inn' && sv.chapters.unlocked >= 2 && !sv.flags.E19) hook(chapterOf(2), "e19", this);   // 第1章のあと、宿に入ると E19(第2章の予告)
     if (!this.live && !this.dlg) CR.checkCrewJoins(this);        // 仲間の加入(チップ=第1章のあとの宿、ルナ=第2章の宿場の宿)
   }
@@ -694,6 +731,9 @@ export class Game {
   }
   syncChapters() {
     const c = this.save.chapters || (this.save.chapters = { unlocked: 1, cleared: [] });
+    // 章のしめくくりの旗から、クリアの記録を直す(以前は第1章のエンディング直後に保存されず、読み直すと第2章が開かないことがあった)
+    const fl = this.save.flags || {};
+    for (const [n, f] of [[1, 'E18'], [2, 'E34'], [3, 'E50'], [4, 'E68']]) if (fl[f] && !c.cleared.includes(n)) c.cleared.push(n);
     for (const n of c.cleared) if (chapterOf(n + 1) && c.unlocked < n + 1) c.unlocked = n + 1;
   }
   isOpen(o) { return o === 'mori' ? !!this.save.flags.reachedForest : !!this.save.flags['open.' + o]; }

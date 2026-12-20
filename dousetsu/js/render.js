@@ -203,6 +203,14 @@ export class Renderer {
         ctx.fillStyle = '#000'; ctx.fillRect(ex - 4, ey - 4, 8, 8); ctx.fillStyle = hid ? '#ffffff' : '#adbc3a'; ctx.fillRect(ex - 3, ey - 3, 6, 6);
       } ctx.restore();
     }
+    // 行き先が画面の外:縁に黄色い三角を出して向きを示す(章の出口が遠いとき、迷わないように)
+    { const go = g.goal(); if (go && go.map === M.id && Math.floor(t * 3) % 2 === 0) {
+      const sx = go.x * T + 8 - cx, sy2 = go.y * T + 8 - cy;
+      if (!(sx >= 0 && sx <= this.W && sy2 >= 0 && sy2 <= this.H)) {
+        const ex = Math.max(10, Math.min(this.W - 10, sx)), ey = Math.max(10, Math.min(this.H - 10, sy2)), an = Math.atan2(sy2 - ey, sx - ex);
+        ctx.save(); ctx.translate(ex, ey); ctx.rotate(an); ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -6); ctx.lineTo(-5, 6); ctx.closePath();
+        ctx.fillStyle = '#ffd35c'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke(); ctx.fill(); ctx.restore();
+      } } }
     if (g.live && g.live.night) { ctx.fillStyle = 'rgba(6,12,48,0.34)'; ctx.fillRect(0, 0, this.W, this.H); }
   }
   drawPrint(f, t) {

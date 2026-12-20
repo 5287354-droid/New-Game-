@@ -5,7 +5,7 @@ export const L = (who, t) => ({ who, t });
 
 export function eventE19(g) {
   const sv = g.save; if (sv.flags.E19) return; sv.flags.E19 = true;
-  g.say([L(PICO, 'ユウさん、次の企画です。「凸待ち配信」。視聴者さんが、直接会いに来ます。'), L(PICO, 'はじまりの村の南の道を行くと、きつね坂の宿場があります。企画会議は宿場の宿から。'),
+  g.say([L(PICO, 'ユウさん、次の企画です。「凸待ち配信」。視聴者さんが、直接会いに来ます。'), L(PICO, 'はじまりの村の南のはし、道のつきあたりから、きつね坂の宿場へ行けます。点滅する矢印が出口です。'), L(PICO, '企画会議は、宿場の宿から。'),
     L('キラ', '(水晶に映る)凸待ち? 古いね。…でも、がんばって。'), L(PICO, '第2章の目標は、「迷いの森」の奥にいる、凸待ちの主に会うことです。')], () => g.persist(1));
 }
 export function eventE21(g) {

@@ -827,7 +827,9 @@ export class UI {
     const g = this.g; if (g.mode === 'END') { g.setScreen({ type: 'ending' }); return; }   // エンディングの画面から開いた記録・設定は、開いた元(エンディング)へもどる
     const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
     if (!g.canAct() && !inMenu) return;
+    const ob = g.objective && g.objective();
     const rows = [
+      ...(ob ? [{ t: '★ いまの目標:' + ob.t, s: ob.s, cb: () => { g.closeScreen(); g.say([{ who: 'ピコ', t: ob.t + '。' + ob.s + '。' }]); this.renderAll(); } }] : []),
       { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: 'そうび', cb: () => this.equipScreen() }, { t: '図鑑', cb: () => this.dexScreen() }, { t: '名簿', cb: () => { this.rosterScreen(); } },
       { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
     ];
@@ -1085,7 +1087,7 @@ export class UI {
       <div class="row"><span>チャンネル Lv</span><b>${g.lv}</b></div><div class="row"><span>登録者</span><b>${sv.sub}</b></div><div class="row"><span>配信回数</span><b>${sv.streams.count}</b></div>
       <div class="say">宿屋の掲示板の「みてる」の主は、まだ分からない。(つづく)</div>
       <button class="sbtn" id="eExp">計測の記録を書き出す</button><button class="sbtn" id="eCont" style="justify-content:center">村にもどる(自由に遊ぶ)</button>`;
-    $('eExp').onclick = () => this.exportScreen(); $('eCont').onclick = () => { g.setMode('OFF'); g.setScreen(null); this.syncMode(); this.renderAll(); };
+    $('eExp').onclick = () => this.exportScreen(); $('eCont').onclick = () => { g.setMode('OFF'); g.setScreen(null); g.afterEnding && g.afterEnding(); this.syncMode(); this.renderAll(); };
   }
 }
 void DIRV; void KIKAKU; void levelFor; void SFX; void apologyDelta; void elemName;

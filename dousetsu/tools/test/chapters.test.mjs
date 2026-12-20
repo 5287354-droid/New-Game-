@@ -150,5 +150,18 @@ t('第1章のボスを倒したあと、ボス配信を受け直すと再戦で�
   assert.ok(g.dlg && g.dlg.choices, '再戦するか聞かれる'); g.advance(0); g.autoDialog();
   assert.ok(g.battle && g.battle.boss, '再戦が始まる');
 });
+t('第1章のエンディングのあと、読み直しても第2章が開いていて、矢印がきつね坂への出口を指す', () => {
+  const g = makeGame(5); g.autoDialog(); g.save.streams.count = 3; g.save.bossDown = true; g.save.flags.E18 = true;
+  const raw = JSON.parse(JSON.stringify(g.save)); raw.chapters = { unlocked: 1, cleared: [] };   // 以前の不具合:クリアの記録が保存されなかった
+  const h = makeGame(6); h.autoDialog(); h.loadData(raw);
+  assert.deepEqual(h.save.chapters, { unlocked: 2, cleared: [1] }, '章のしめくくりの旗から直る');
+  h.save.pos = { map: 'hajimari', x: 20, y: 30, dir: 'down' };
+  const go = h.goal(); assert.equal(go.map, 'hajimari'); assert.equal(go.y, 49); assert.equal(go.to, 'kitsunezaka');
+  assert.match(h.objective().t, /きつね坂/);
+  h.save.pos = { map: 'yuhome', x: 4, y: 4, dir: 'down' }; const gy = h.goal(); assert.equal(gy.map, 'yuhome', '家の中からも出口を指す');
+  h.doWarp({ to: 'kitsunezaka', tx: 23, ty: 34, dir: 'up' }); assert.ok(h.save.flags.reach2); assert.match(h.objective().t, /第2章:/);
+  const e = makeGame(7); e.autoDialog(); e.save.bossDown = true; e.save.flags.E18 = true; e.showEnding();
+  assert.equal(JSON.parse(e.__storage.getItem('dousetsu:slot1')).chapters.unlocked, 2, 'エンディングの時点で保存される');
+});
 void levelFor; void CHAPTERS; void Battle;
 console.log(`chapters: ${n} tests PASS`);
