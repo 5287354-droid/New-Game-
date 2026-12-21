@@ -26,10 +26,10 @@ const ch2 = { id: 9, name: '第2章 凸待ち配信', buildMaps: mk2, kikaku: { 
   odai: [{ id: 'odai.c2', cat: 'x', star: 1, text: ['t'], cond: { kind: 'forbid', match: {} }, coins: 1, weight: 1 }], items: { c2item: { name: 'c2', price: 1, hp: 1 } }, equip: { c2w: { name: 'c2w', slot: 'w', price: 1, stat: { atk: 1 } } },
   talk: { 'c2.npc': () => {} }, hooks: { streamStart: () => hit.push('start') }, bgm: (m, mode) => mode === 'field' && m === 'ch2town' ? 'C2BGM' : undefined };
 t('章 2 を registerChapter するだけで 地図・企画・敵・お題・道具・装備が増える', () => {
-  assert.deepEqual(chapterIds(), [1, 2, 3, 4]); const n0 = ODAI.length;
+  assert.deepEqual(chapterIds(), [1, 2, 3, 4, 5]); const n0 = ODAI.length;
   registerChapter(ch2);
-  assert.deepEqual(chapterIds(), [1, 2, 3, 4, 9]); assert.ok(MAPS.ch2town && ENEMIES.c2e && EQUIP.c2w && ITEMS.c2item); assert.equal(ODAI.length, n0 + 1); assert.equal(KIKAKU['ch2town:none'].ch, 9); assert.equal(ODAI.at(-1).minCh, 9);
-  assert.throws(() => registerChapter(ch2), /登録済み/); assert.throws(() => registerChapter({ ...ch2, id: 5 }), /重複/);
+  assert.deepEqual(chapterIds(), [1, 2, 3, 4, 5, 9]); assert.ok(MAPS.ch2town && ENEMIES.c2e && EQUIP.c2w && ITEMS.c2item); assert.equal(ODAI.length, n0 + 1); assert.equal(KIKAKU['ch2town:none'].ch, 9); assert.equal(ODAI.at(-1).minCh, 9);
+  assert.throws(() => registerChapter(ch2), /登録済み/); assert.throws(() => registerChapter({ ...ch2, id: 10 }), /重複/);
 });
 t('章の解放:第1章をクリアするまで第2章の企画は並ばず、クリアで解放される', () => {
   const g = makeGame(5); g.save.flags.E02 = true; g.save.flags.E13 = true;

@@ -10,7 +10,7 @@ export const RULES = {
   noflee: { name: '逃走禁止', text: 'にげられない' },
   nogear: { name: '装備なし', text: '装備の効果が 0' },
 };
-export const GOALS = { spots: '撮れ高ぜんぶ', zako: '雑魚 30 体', boss: 'ボスを倒すまで' };   // (zako は P.types.endure.zako と同じ値)
+export const GOALS = { spots: '撮れ高ぜんぶ', zako: '雑魚 30 体', boss: 'ボスを倒すまで', tower: '目標の階まで登る' };   // (zako は P.types.endure.zako と同じ値)
 export const TYPE_NAME = { normal: 'ふつう', shibari: '縛り', endure: '耐久', vote: '視聴者参加', shoken: '初見プレイ', cook: '料理配信' };
 // 縛りと同じ cat のお題は出さない(ただで達成になるので)
 export const RULE_CATS = { noheal: ['forbid_heal'], solo: ['only'], noflee: [], nogear: [] };
@@ -34,6 +34,7 @@ export function enduranceGoals(k) {
 }
 // いま選べる型の一覧(企画 key ごと)
 export function typesFor(g, key) {
+  if (typeof key === 'string' && key.startsWith('tou:')) return [{ id: 'endure', goal: 'tower' }];   // 第5章の塔の企画は型を「耐久」に固定(眠気・寝落ちは章の口 sleep が持つ)
   const k = KIKAKU[key], sv = g.save, un = g.unlockedCh(), cleared = (sv.chapters && sv.chapters.cleared) || [], out = [{ id: 'normal' }];
   if (cleared.includes(1)) for (const r of P.types.shibari.rules) out.push({ id: 'shibari', rule: r });
   if (un >= 2) for (const goal of enduranceGoals(k)) out.push({ id: 'endure', goal });

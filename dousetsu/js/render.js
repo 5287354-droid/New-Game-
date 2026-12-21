@@ -7,6 +7,7 @@ import { charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
 import { darkStep, lightsOf, visionR } from './light.js';
 import { bakeDesert, paintCh4 } from './data/ch4/paint.js';
+import { bakeTower, paintCh5 } from './data/ch5/paint.js';
 
 const T = 16;
 const DIRCOL = { down: 0, up: 1, left: 2, right: 3 };
@@ -48,7 +49,7 @@ export class Renderer {
     this.ctx.drawImage(im, tx * T, ty * T, tw * T, th * T, Math.round(dx), Math.round(dy), tw * T, th * T);
   }
   bake(M) {
-    const key = M.id; if (this.baked[key] && this.baked[key].ok) return this.baked[key].c;
+    const key = M.bakeKey || M.id; if (this.baked[key] && this.baked[key].ok) return this.baked[key].c;
     const c = document.createElement('canvas'); c.width = M.w * T; c.height = M.h * T; const x2 = c.getContext('2d'); x2.imageSmoothingEnabled = false;
     const sh = n => img(SHEETS[n]); let ok = true;
     for (const k of Object.keys(SHEETS)) if (!ready(SHEETS[k])) ok = false;
@@ -72,6 +73,7 @@ export class Renderer {
         case G.CFLOOR: case G.RAIL: case G.CROSS: case G.SHALLOW: case G.DRY: this.bakeMine(x2, M, t, x, y, put, isWater); break;
         case G.WALL: this.bakeWall(x2, M, x, y); break;
         // 第4章:砂・遺跡(手続き描画。状態で変わるマスは paintCh4 が上から重ねる)
+        case G.TFLOOR: case G.TWALL: case G.STAIRUP: case G.STAIRDN: case G.ESTAIR: case G.PIT: case G.BELT: case G.KDOOR: case G.TDOOR: case G.HAND: case G.MOONF: case G.DREAMF: case G.REALF: case G.ROOF: bakeTower(x2, M, t, x, y, put); break;
         case G.SAND: case G.DUNE: case G.QSAND: case G.RFLOOR: case G.RWALL: case G.JIN: case G.SGATE: case G.SBRIDGE: case G.MIRAGE: case G.SANDLV: bakeDesert(x2, M, t, x, y, put); break;
       }
     }
@@ -105,7 +107,7 @@ export class Renderer {
   }
   // 暗闇:タイルごとの階段状の黒(ぼかさない)。明るい 0 / ふち 0.4 / 覚えた地形 0.82 / まだ見ていない 1.0。水晶の壁はうっすら見える
   drawDark(M, lights, R, a, cx, cy) {
-    const ctx = this.ctx, seen = (this.seen || (this.seen = {}))[M.id] || (this.seen[M.id] = new Uint8Array(M.w * M.h));
+    const ctx = this.ctx, seen = (this.seen || (this.seen = {}))[M.bakeKey || M.id] || (this.seen[M.bakeKey || M.id] = new Uint8Array(M.w * M.h));
     const x0 = Math.max(0, Math.floor(cx / T)), x1 = Math.min(M.w - 1, Math.floor((cx + this.W) / T)), y0 = Math.max(0, Math.floor(cy / T)), y1 = Math.min(M.h - 1, Math.floor((cy + this.H) / T));
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const st = darkStep(M, lights, R, a.px, a.py, x, y), k = M.i(x, y); let al;
@@ -148,11 +150,12 @@ export class Renderer {
     this.camX = cx; this.camY = cy;   // タップ移動で、画面の位置からマスを出すのに使う
     ctx.save(); ctx.translate(-cx, -cy);
     const ground = this.bake(M); ctx.drawImage(ground, 0, 0);
-    if (M.ch4) paintCh4(ctx, g, M, a.px, a.py, now / 1000);   // 第4章:流砂の矢印・扉・橋・陣の縁・蜃気楼・キラの点
+    if (M.ch4) paintCh4(ctx, g, M, a.px, a.py, now / 1000);
+    if (M.ch5) paintCh5(ctx, g, M, a.px, a.py, now / 1000);   // 第5章:時刻の扉・時計の針・月光の床・夢と現の床の「いま通れるか」   // 第4章:流砂の矢印・扉・橋・陣の縁・蜃気楼・キラの点
     const list = [];
     const t = now / 1000;
     // 第3章の暗闇:見える(明るい・ふち)マスだけ物・敵・目じるしを出す。地形は覚えて、暗い色で残す
-    const dimOn = !!M.dim || !!M.stormNow, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M, { storm: !!M.stormNow }) : 99;
+    const dimOn = !!M.dim || !!M.stormNow || !!M.zzNow, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M, { storm: !!M.stormNow, zz: M.zzNow || 0 }) : 99;
     const vis = (x, y) => !dimOn || darkStep(M, lights, R, a.px, a.py, x, y) < 2;
     for (const o of M.objs) list.push({ y: o.y * T + T, draw: () => this.blit(ATLAS[o.n][0], ATLAS[o.n][1], ATLAS[o.n][2], o.w, o.h, o.x * T, (o.y - o.h + 1) * T) });
     for (const an of M.anim) if (an.kind === 'fall') list.push({ y: (an.y + an.h) * T + 1, draw: () => this.drawFall(an, t) });

@@ -8,7 +8,7 @@ export const P = {
   mvK: 0.25,                       // Mv = 1 + 0.25 log10(V+1)
   vfloorCap1: 120,                 // 第1章の初配信ご祝儀
   dsMul: { 1: 1, 2: 0.76 },        // 章ごとの登録者の伸び(第2章は調整で下げた)
-  G: { 1: 4.0, 2: 3.0, 4: 4.3 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
+  G: { 1: 4.0, 2: 3.0, 4: 4.3, 5: 5.0 },           // 企画の格(第2章は設計書 CH2_3 §16 #1 の案 3.0)
   flameF: 1.2,
   battleStart: 0.03, win: 0.05, winFlat: 2, closeWin: 0.12, toreko: 0.15, torekoFlat: 5,
   odaiV: { 1: [0.08, 3], 2: [0.15, 6], 3: [0.25, 9], 4: [0.40, 12], 5: [0.60, 15] },
@@ -166,6 +166,26 @@ export const MUSIC = {                // 曲は名前で引く。魔王魂に差
   boss3: '14 - Curse',             // 第3章のボス
   // 第4章(砂漠の遺跡)。音響班が聞いて合わなければ入れかえてよい(名前だけ直す)
   town4: '20 - Good Time', desert: '23 - Road', ruins: '30 - Ruins', temple: '12 - Temple', battle4: '34  - Fight', boss4: '35 - Adventure', betray: '3 - Revelation', cook: '11 - Clearing', gard: '16 - Melancholia',
+  // 第5章(百層の塔。CH5 §9。魔王魂は保留で Ninja Adventure の曲)
+  town5: '9 - Quiet', tower: '19 - Ascension', towerDeep: '21 - Dungeon', towerAsa: '31 - Sunny', relay: '5 - Peaceful', clock: '32 - Manor', moon: '29 - Lament', luna5: '13 - Mystical', dream: '22 - Dream', battle5: '24 - Final Area', boss5: '10 - Dark Castle', endure5: '14 - Curse', dawn: '39 - Boat',
+};
+// 第5章 塔(CH5 §2.10)
+P.tower = {
+  perMin: 8,
+  starts: [[0, 0], [120, 15], [240, 30]],
+  bands: [{ id: 'yoi', at: 0, zz: 0.8, v: 1.00 }, { id: 'shinya', at: 120, zz: 1.2, v: 1.10 }, { id: 'ushi', at: 240, zz: 2.0, v: 0.95 }, { id: 'ake', at: 360, zz: 2.4, v: 0.85 }, { id: 'asa', at: 480, zz: 0.6, v: 1.15 }, { id: 'hiru', at: 600, zz: 1.5, v: 0.90, decay: 0.02 }],
+  zzRound: 0.3, zzRoundDeep: 0.45,
+  down: { spot: 3, gold: 5, call: 8, tete: 15, nemuke: 30, coffee: 20, energy: 40, energyBack: 25, energyBackMin: 4, bed: 40, dawn: 25 },
+  stage: { uto: 40, nemui: 70, genkai: 90 }, vis: { nemui: 7, genkai: 4 }, hit: -0.05, spd: -0.10, boke: 0.20,
+  fall: { V: 0.30, Vsyn: 0.15, Vpillow: 0.20, battleV: 0.15, after: 35, afterBattle: 50, clockMin: 5, clip: 15, tt: 40 },
+  tension: { shinya: { atk: 0.08, mag: 0.08, crit: 0.05, heatNat: -1 }, ushi: { atk: 0.15, mag: 0.15, crit: 0.08, def: -0.10 }, ushiMax: { at: 70, atk: 0.25, mag: 0.25, def: -0.20 },
+    ake: { atk: -0.08, mag: -0.08, spd: -0.10, heal: 0.20, charm: 0.15 }, asa: { hp: 0.25, flow: 1.15, flowMin: 10 }, hiru: { atk: -0.05, mag: -0.05 }, enemyNight: { ushi: 0.10, asa: -0.15 } },
+  nap: { zz: -50, tt: 60, V: -0.10 }, bed: { tt: 30 }, wait: { tt: 30, zz: 3 },
+  chime: { heat: 6, big: 12 },
+  board: { side: 0.45, emerg: 0.12, skip: 2 },
+  floor: { scale: 0.004, retry: 20, eventP: 0.25 },
+  goal: { 'tou:yoi': 30, 'tou:shinya': 60, 'tou:ake': 100 }, dsMul: 1.4, dawnP: 20, allNightP: 100,
+  boss: { endureMin: 3, endureMax: 8, endureCap: 10, roundTT: 10, lullaby: 10, mercyLullaby: 2, vPerRound: 0.03, sunrise: { atk: -0.20, def: -0.30, hp: 0.25, zz: -25 } },
 };
 export const SFX = {
   accept: 'Menu/Accept', cancel: 'Menu/Cancel', move: 'Menu/Move1',

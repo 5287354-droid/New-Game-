@@ -81,6 +81,11 @@ export class Battle {
     this.firstTarget = new Set(); this.hintText = null; this.donors = {};
     this.heat0 = live.heat; this.ended = false; this.simul = 0;
     CB.crewInit(this);
+    { const tn = g && g.tensionMul ? g.tensionMul() : null;   // 第5章:夜中のテンション(戦闘の始まりに 1 回。味方の能力に倍率。CH5 §2.5)
+      if (tn) { this.tn = tn; const A = tn.ally || {};
+        for (const a of [...this.allies, ...this.bench]) { if (A.atk) a.atk = Math.round(a.atk * (1 + A.atk)); if (A.mag) a.mag = Math.round(a.mag * (1 + A.mag)); if (A.def) a.def = Math.round(a.def * (1 + A.def)); if (A.spd) a.spd = Math.round(a.spd * (1 + A.spd)); }
+        if (tn.enemy && tn.enemy.scale > 1) for (const e of this.enemies) if (!e.boss) { for (const k of ['atk', 'mag', 'def']) e[k] = Math.round(e[k] * tn.enemy.scale); e.maxHp = Math.round(e.maxHp * tn.enemy.scale); e.hp = e.maxHp; }   // 塔の階の敵の強さ ×(1 + 0.004 × 階)
+        if (tn.enemy && tn.enemy.atk) for (const e of this.enemies) if (e.data && e.data.night) { e.atk = Math.round(e.atk * (1 + tn.enemy.atk)); e.mag = Math.round(e.mag * (1 + tn.enemy.atk)); } } }
     const cf = live.cook && live.cook.fx;   // 料理の効果(第4章。CH4 §7):攻・守・最大 HP・状態異常ガード
     this.ailGuard = (cf && cf.ailGuard) || 0;
     if (cf) for (const a of [...this.allies, ...this.bench]) {
@@ -337,6 +342,7 @@ export class Battle {
     }
     for (const e of [...this.alive('enemy')]) { const X = BATTLE_EXT[e.id]; if (X && X.roundEnd) X.roundEnd(e, this); }
     CB.crewRoundEnd(this);
+    if (this.g && this.g.towerRound) this.g.towerRound(this);   // 第5章:戦闘 1 ラウンドごとの眠気(CH5 §2.3)
     if (!isOffline(this)) {   // 回線落ちのあいだは、熱量・同接・祈り銭・弾幕が止まる
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
@@ -585,6 +591,7 @@ export class Battle {
     if (it.rev && !tg.alive) { tg.alive = true; tg.hp = Math.max(1, Math.floor(tg.maxHp * it.rev)); this.log.push({ k: 'heal', to: tg.id, amount: tg.hp }); }
     if (it.cure) { tg.st.confuse = 0; }
     if (it.heat) this.live.addHeat(it.heat);
+    if (it.zz && this.live && this.live.sleep != null) this.live.sleep = Math.max(0, this.live.sleep + it.zz);
   }
   prayerBelt() { return Math.max(0, this.live.coinsIn - this.live.coinsSpent); }
   prayerCost(k) { return Math.floor(P.prayer[k].cost * (1 - 0.1 * (fxK(this.live, 'pray10') ? 1 : 0))); }

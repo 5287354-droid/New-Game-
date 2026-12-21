@@ -12,6 +12,7 @@ import { settleStream, applyEdit } from './settle.js';
 import * as LS from './listeners.js';
 import { ensureCh3 } from './data/ch3/ensure.js';
 import { ensureCh4 } from './data/ch4/ensure.js';
+import { ensureCh5 } from './data/ch5/ensure.js';
 import { trustText } from './data/ch3/callout.js';
 import { rollHappen, happenPick, happenTick, fireHappen, hstate, banAdd } from './happen.js';
 import { RULES as LS_RULES, typesFor, typeG, typeLabel, hkeyOf, newTypeState, ruleBlocks, RULE_CATS, zakoTotal } from './types.js';
@@ -118,14 +119,14 @@ export class Game {
   newGame(name = 'ユウ', seed = (Date.now() & 0x7fffffff) || 1) {
     this.save = newSave(name, seed); this.rng = new RNG(seed); this.feed = new Feed(new RNG(seed ^ 0x5bd1e995));
     this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null);
-    LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); this.initParty(true); this.setMode('OFF'); this.emit('map', this.save.pos.map); hook(this.cur(), 'newGame', this);
+    ensureCh5(this.save); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); this.initParty(true); this.setMode('OFF'); this.emit('map', this.save.pos.map); hook(this.cur(), 'newGame', this);
   }
   initParty(full) { for (const p of this.save.party) { const s = statsFor(p, this.lv); if (full || p.hp == null) { p.hp = s.hp; p.mp = s.mp; } } }
   healAll() { for (const p of this.save.party) { const s = statsFor(p, this.lv); p.hp = s.hp; p.mp = s.mp; } }
   loadData(data) {
     this.save = data; this.rng = new RNG(data.rngState || data.seed); this.feed = new Feed(new RNG((data.seed ^ 0x5bd1e995) >>> 0));
-    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null); this.initParty(false); this.syncChapters(); ensureCh3(this.save); ensureCh4(this.save); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); CR.grantGear(this, true);
-    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this._race = (data.stream && data.stream.race) || null; this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
+    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.setScreen(null); this.initParty(false); this.syncChapters(); ensureCh3(this.save); ensureCh4(this.save); ensureCh5(this.save); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); CR.grantGear(this, true);
+    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this._race = (data.stream && data.stream.race) || null; this._tower = (data.stream && data.stream.tower) || null; hook(this.cur(), 'restore', this); this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
     else { this.save.state = 'OFF'; this.setMode('OFF'); }
     this.emit('map', this.save.pos.map);
     CR.checkCrewJoins(this);
@@ -133,7 +134,7 @@ export class Game {
   persist(slot = 1) {
     const sv = this.save; sv.rngState = this.rng.state; sv.state = this.mode === 'BREAK' ? 'BREAK' : 'OFF';
     sv.live = this.mode === 'BREAK' && this.live ? JSON.parse(JSON.stringify(this.live)) : null;
-    sv.stream = this.mode === 'BREAK' ? { cleared: [...this.cleared], hut: this.hutId, ...(this._race ? { race: JSON.parse(JSON.stringify(this._race, (k, v) => (k === 'path' ? undefined : v))) } : {}) } : null;
+    sv.stream = this.mode === 'BREAK' ? { cleared: [...this.cleared], hut: this.hutId, ...(this._tower ? { tower: JSON.parse(JSON.stringify(this._tower)) } : {}), ...(this._race ? { race: JSON.parse(JSON.stringify(this._race, (k, v) => (k === 'path' ? undefined : v))) } : {}) } : null;
     const ok = this.store.save(slot, sv); this.emit('saved', ok); return ok;
   }
 
@@ -176,12 +177,16 @@ export class Game {
   }
   // 耐久:眠気ゲージ(配信時計 10 分ごと +10。100 で「寝落ち」を 1 回だけ)
   tickSleep(L0) {
+    const sl = hook(chapterOfKikaku(L0.key), 'sleep', this, L0);   // 第5章:塔は眠気の増え方と寝落ちを章が持つ({ add, fall }。add は眠気に足す量、fall は寝落ちの処理)
+    if (sl) { L0.sleep = Math.max(0, Math.min(100, (L0.sleep || 0) + (sl.add || 0))); if (sl.fall) sl.fall(); return; }
     const e = P.types.endure;
     while (L0.clock >= L0.sleepAt) {
       L0.sleepAt += e.sleepEvery; { let k = 1; if (this.dv('chair')) { k *= P.desk.chair.sleep; if (this.sy(10)) k *= DK.sm(L0, P.desk.chair.sleepSyn); } L0.sleep = Math.min(100, (L0.sleep || 0) + e.sleepAdd * k); }
       if (L0.sleep >= 100 && !L0.sleepFell) { L0.sleepFell = true; L0.lose(this.sy(10) ? Math.max(0, e.sleepLoss - (e.sleepLoss - P.desk.chair.fall) * DK.synK(L0)) : e.sleepLoss, 'sleep'); L0.heat = 0; this.toast('寝落ちしてしまった…同接 −30%。でも、起きた!'); this.sfx('alert'); }
     }
   }
+  tensionMul() { return this.live ? hook(chapterOfKikaku(this.live.key), 'tension', this, this.live) || null : null; }
+  towerRound(b) { if (this.live) hook(chapterOfKikaku(this.live.key), 'battleRound', this, b); }
   gtag(k, sec = 8) { this.gtags.set(k, this.feed.t + sec); }
 
   // ---------- 配信の開始・終了 ----------
@@ -202,7 +207,7 @@ export class Game {
   }
   // 配信前の机の効果を、配信中と同じ形(live.dev)で返す(上限・初期同接の見積り用)
   devPlan(key) { const sv = this.save; return { dev: DK.effects(sv), fxBase: LS.fxMap(sv), clock: 0, night: !!(KIKAKU[key] && KIKAKU[key].night), godNow: false }; }
-  validType(key, type) { const t = type || { id: 'normal' }; return typesFor(this, key).find(x => hkeyOf(key, x) === hkeyOf(key, t)) || { id: 'normal' }; }
+  validType(key, type) { const t = type || { id: 'normal' }, ts = typesFor(this, key); return ts.find(x => hkeyOf(key, x) === hkeyOf(key, t)) || (ts.length === 1 ? ts[0] : { id: 'normal' }); }
   startStream(key, type = this.planType) {
     type = this.validType(key, type); this.planType = { id: 'normal' };
     const k = KIKAKU[key], sv = this.save, est = this.estimate(key, type), hkey = hkeyOf(key, type);
@@ -251,6 +256,7 @@ export class Game {
     if (goal === 'spots') return this.spotsGot().length >= this.spotTotal();
     if (goal === 'zako') return (L0.kills || 0) >= P.types.endure.zako;
     if (goal === 'boss') return result === 'win';
+    if (goal === 'tower') return !!L0.towerMet || result === 'win';
     return false;
   }
   doSettle(closing, result = 'close', legend = null, extra = {}) {
@@ -331,7 +337,7 @@ export class Game {
   isBlocked(M, x, y) {
     if (!M.inb(x, y)) return true;
     if (M.flameGate && this.gateShut(M, x, y)) return true;
-    if (M.ch4 && hook(this.cur(), 'stepBlocked', this, M, x, y)) return true;   // 第4章:扉・橋・砂の水位など、状態で通れないマス
+    if ((M.ch4 || M.ch5) && hook(this.cur(), 'stepBlocked', this, M, x, y)) return true;   // 第4章:扉・橋・砂の水位など、状態で通れないマス
     const k = M.i(x, y);
     if (M.b[k]) {
       if (M.symbols.some(s => s.x === x && s.y === y) && !this.symbolAt(M.id, x, y) && !M.things[x + ',' + y]) return false;   // いまはいないシンボルのマス
@@ -352,7 +358,7 @@ export class Game {
     if (M.flameGate && this.gateShut(M, nx, ny)) { this.toast(M.flameGate.msg); return { moved: false, gate: true }; }
     if (this.isBlocked(M, nx, ny)) return { moved: false };
     p.x = nx; p.y = ny;
-    if (M.ch4) { const pu = hook(this.cur(), 'push', this, M, nx, ny); if (pu && (pu[0] !== nx || pu[1] !== ny)) { nx = pu[0]; ny = pu[1]; p.x = nx; p.y = ny; this.toast('流砂に押された'); } }   // 第4章:流砂は 1 歩ごとに流れの向きへ 1 マス押す
+    if (M.ch4 || M.ch5) { const pu = hook(this.cur(), 'push', this, M, nx, ny); if (pu && (pu[0] !== nx || pu[1] !== ny)) { nx = pu[0]; ny = pu[1]; p.x = nx; p.y = ny; this.toast('流砂に押された'); } }   // 第4章:流砂は 1 歩ごとに流れの向きへ 1 マス押す
     this.emit('step', { x: nx, y: ny, dir });
     if (this.live) this.stepLive();
     const w = M.warps[nx + ',' + ny];
@@ -706,6 +712,7 @@ export class Game {
       if (it.mp && t.mp < s.mp) { t.mp = Math.min(s.mp, t.mp + it.mp); used = true; }
       if (it.rev && t.hp <= 0) { t.hp = Math.max(1, Math.floor(s.hp * it.rev)); used = true; }
       if (it.heat && this.live) { this.live.addHeat(it.heat); used = true; }
+      if (it.zz && this.live && this.live.sleep != null) { this.live.sleep = Math.max(0, this.live.sleep + it.zz); used = true; }   // 眠気ざまし(zz は負の数)
     }
     if (!used) { this.toast('いまは使う必要がない'); return false; }
     sv.items[id]--; if (sv.items[id] <= 0) delete sv.items[id]; this.sfx('heal'); return true;

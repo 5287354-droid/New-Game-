@@ -159,4 +159,29 @@ t('第4章:モデ枠は E57 で 3 つ。dousetsu: 以外のキーを触らない
   const st = spy(); const g = makeGame(35, st); g.save.pos = { map: 'sunadokei', x: 26, y: 40, dir: 'up' }; ensureCh4(g.save); g.persist(1); new Game({ store: new Store(st), now: () => 0 }).store.load(1);
   for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞 ' + k);
 });
+
+// ---- 第5章(CH5 §11):セーブ版は上げない。ensureCh5 で項目を整える ----
+import { ensureCh5 } from '../../js/data/ch5/ensure.js';
+import { genFloor } from '../../js/data/ch5/gen.js';
+t('第5章:SAVE_V は 6 のまま。第4章の終わりの v6 セーブ(ch5 なし)を読むと ch5 が補われ、夜更の町に立てる', () => {
+  assert.equal(SAVE_V, 6);
+  const st = spy(); const g = makeGame(41, st); g.save.chapters = { unlocked: 5, cleared: [1, 2, 3, 4] }; g.save.pos = { map: 'yofuke', x: 46, y: 43, dir: 'up' }; delete g.save.ch5; assert.ok(g.persist(1));
+  const raw = JSON.parse(JSON.stringify(new Store(st).load(1).data)); delete raw.ch5; const g2 = makeGame(42); g2.loadData(raw);
+  assert.equal(g2.save.pos.map, 'yofuke'); assert.equal(g2.save.ch5.relay, 0); assert.equal(g2.save.ch5.best, 0); assert.deepEqual(g2.save.ch5.stop, { N: 0, E: 0, S: 0, W: 0 }); assert.equal(g2.save.ch5.song.unlocked, 0); assert.ok(g2.M().id === 'yofuke' && !g2.M().b[g2.M().i(46, 43)]);
+});
+t('第5章:ensureCh5 は 2 回呼んでも同じ', () => { const a = { ch5: { relay: 30, best: 41, pages: { p1: 1, p3: 1 }, falls: 4, moon: 2, stop: { N: 1 } } }; ensureCh5(a); const j = JSON.stringify(a); ensureCh5(a); assert.equal(JSON.stringify(a), j); assert.equal(a.ch5.relay, 30); assert.equal(a.ch5.stop.S, 0); });
+t('第5章:壊れた ch5(配列・文字列・負の数・relay が 15)を直す', () => {
+  for (const bad of [[], 'x', 7, null, { relay: -5, best: 'a', pages: [], stop: 'x', song: 9, seen: [1], moon: 99 }]) { const sv = { ch5: bad }; ensureCh5(sv); const c = sv.ch5; assert.equal(Array.isArray(c), false); assert.ok(c.relay >= 0 && c.best >= 0 && c.moon >= 0 && c.moon <= 3); assert.deepEqual(c.pages, {}); assert.deepEqual(c.stop, { N: 0, E: 0, S: 0, W: 0 }); assert.equal(typeof c.song, 'object'); }
+  const a = { ch5: { relay: 15, best: 100 } }; ensureCh5(a); assert.equal(a.ch5.relay, 10, 'relay は 10 の倍数に丸める'); const b = { ch5: { relay: 90, best: 40 } }; ensureCh5(b); assert.equal(b.ch5.relay, 40, 'relay は best 以下'); const c = { ch5: { pages: { p1: 1, p11: 1, x: 1 } } }; ensureCh5(c); assert.deepEqual(c.ch5.pages, { p1: 1 });
+});
+t('第5章:BREAK 中の stream.tower の往復で、同じ種の同じ階が作られる(眠気・塔時刻も戻る)', () => {
+  const st = memStorage(); const g = makeGame(43, st); g.autoDialog(); const sv = g.save; Object.assign(sv.flags, { E02: true, E13: true, odaiFirst: true, tutBattle: true, E74: true }); sv.chapters = { unlocked: 5, cleared: [1, 2, 3, 4] }; sv.ch5.relay = 30; sv.ch5.best = 30;
+  g.startStream('tou:shinya'); for (let i = 0; i < 30 && g.dlg; i++) g.autoDialog(); const T = g._tower; assert.equal(T.floor, 30);
+  g.live.sleep = 61; g.live.clock = 400; T.clk.bonus = 90; T.opened = { 0: 1 }; T.sideUsed = { night: 1 };
+  const M0 = genFloor(T.seed, 37, { tag: T.tag }); const hut = MAPS.tou_relayC.safehouses[0]; g.enterBreak(hut); assert.equal(g.mode, 'BREAK'); assert.ok(g.persist(1));
+  const g2 = makeGame(44, st); const ld = g2.store.load(1); assert.ok(ld.ok); assert.ok(ld.data.stream && ld.data.stream.tower); g2.loadData(ld.data); const T2 = g2._tower; assert.ok(T2);
+  assert.equal(T2.seed, T.seed); assert.equal(T2.floor, 30); assert.equal(T2.clk.bonus, T.clk.bonus); assert.deepEqual(T2.sideUsed, { night: 1 }); assert.equal(g2.live.sleep, g.live.sleep);
+  const M1 = genFloor(T2.seed, 37, { tag: T2.tag }); assert.equal(Buffer.from(M1.g).toString('hex'), Buffer.from(M0.g).toString('hex')); assert.deepEqual(M1.symbols, M0.symbols);
+});
+t('第5章:dousetsu: 以外のキーを触らない', () => { const st = spy(); const g = makeGame(45, st); g.save.pos = { map: 'yofuke', x: 46, y: 43, dir: 'up' }; ensureCh5(g.save); g.persist(1); new Game({ store: new Store(st), now: () => 0 }).store.load(1); for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞 ' + k); });
 console.log(`save: ${n} tests PASS`);

@@ -5,5 +5,5 @@ export const ITEMS = {
   mizu: { name: '魔力の湧き水', price: 50, mp: 15 },
   kitsuke: { name: '気つけの鈴', price: 120, rev: 0.3 },
   dokukeshi: { name: 'どくけし草', price: 15, cure: true },
-  nemuke: { name: '眠気ざましの実', price: 40, heat: 15, open: 'mori' },
+  nemuke: { name: '眠気ざましの実', price: 40, heat: 15, zz: -30, open: 'mori' },
 };

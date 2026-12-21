@@ -13,6 +13,7 @@ import ch1 from './data/ch1/index.js';
 import ch2 from './data/ch2/index.js';
 import ch3 from './data/ch3/index.js';
 import ch4 from './data/ch4/index.js';
+import ch5 from './data/ch5/index.js';
 import { REG_LINES } from './data/templates.js';
 import { REG_DEF, MORE_LINES } from './data/regulars.js';
 import { CREW_EQUIP, ODAI_CREW } from './data/crew.js';
@@ -23,7 +24,9 @@ export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamS
   // 拡張・段 1で足した口
   'happenCall',
   // 第4章で足した口:vmul(コラボ中の目標同接の倍率)・hud(シェアの帯の中身 {left,right,ratio})・cook(料理台)・push(流砂で押された先)・battleWon(戦闘に勝ったあと)
-  'vmul', 'hud', 'cook', 'push', 'battleWon'];
+  'vmul', 'hud', 'cook', 'push', 'battleWon',
+  // 第5章で足した口:sleep(眠気の増え方と寝落ちを章が持つ)・restore(BREAK から戻ったとき)・tension(戦闘の始まりの能力の倍率)・battleRound(戦闘 1 ラウンドの終わり)
+  'sleep', 'restore', 'tension', 'battleRound'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
@@ -50,7 +53,7 @@ export const chapterOfKikaku = key => CHAPTERS[(KIKAKU[key] || {}).ch] || null;
 export const chapterOfMap = id => CHAPTERS[MAP_CH[id]] || null;
 export const hook = (ch, name, ...a) => { const f = ch && ch.hooks && ch.hooks[name]; return f ? f(...a) : undefined; };
 
-[ch1, ch2, ch3, ch4].forEach(registerChapter);
+[ch1, ch2, ch3, ch4, ch5].forEach(registerChapter);
 // 常連 39 人(EXPANSION §1.3)を、名札の表と口ぐせの表に足す。章の登録(上)のあとに、追記する形で入れる
 for (const d of Object.values(REG_DEF)) {
   REGULARS[d.id] = { ...(REGULARS[d.id] || {}), name: d.name, color: d.color, join: d.join.auto };

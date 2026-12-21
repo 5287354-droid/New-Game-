@@ -50,6 +50,7 @@ export function checkAll() {
   const starts = [['hajimari', 9, 44], ['uramori', 2, 24]];
   for (const k of Object.values(KIKAKU)) starts.push([k.start.map, k.start.x, k.start.y]);
   for (const id of Object.keys(MAPS)) for (const sh of MAPS[id].safehouses) starts.push([id, sh.x, sh.y + 1]);
+  for (const id of Object.keys(MAPS)) if (MAPS[id].ch5 && MAPS[id].spawn) starts.push([id, MAPS[id].spawn.x, MAPS[id].spawn.y]);   // 第5章の塔の中の階は、階段でつながる(ワープではない)ので、着く所を始点にする
   const lost1 = MAPS.mayoi_oku && MAPS.mayoi_oku.lost ? MAPS.mayoi_oku.lost.solutions()[0] : null;
   const combos = [];
   for (const flaming of [false, true]) for (const night of [false, true]) combos.push({ flaming, night, antiWalls: true });
@@ -315,5 +316,128 @@ export function ch4Check() {
     if (![...Array(120).keys()].some(t => stormAt(t).on)) problems.push('配信時計 120 秒以内に砂嵐が起きない'); }
   // 流砂の一方通行:川の流れの向きへ押され、岸へ上がれば戻れる(上の back 判定が見る)。滝は一方通行(上へは戻れない)
   { const st = { sand: SAND_STATES[0], bridge: 0, gates: {}, flags: true }; const f = pushTo(O, st, 30, 35); if (f[1] !== 36) problems.push('流砂の滝が下へ押さない'); if (sandOpen(st.sand).A !== true) problems.push('初期の水位で区画 A が通れない'); }
+  return { problems, report };
+}
+
+// ---- 第5章:塔(CH5 §12)。種つきの階・25F 針・50F 月と門・75F 夢と現・100F・案内板・寄り道 12 型 ----
+import { genFloor, checkFloor, floorReach, boardOf, buildSide, floorTypeOf } from './data/ch5/gen.js';
+import { SIDE_TYPES, SPECIAL, floorKind, skipTarget, mandatory, EMERG_OK, ENEMY_POOL } from './data/ch5/floors.js';
+import { cellBlocked5 } from './data/ch5/dyn.js';
+import { ENEMIES } from './registry.js';
+const BANDS5 = ['yoi', 'shinya', 'ushi', 'ake', 'asa', 'hiru'];
+const DIR4 = DIRS.map(d => DIRV[d]);
+// 状態 st のもとで、地図の歩ける連結成分に「待つ椅子」が隣にあるか(針や門で閉じこめられても、待てば開く)
+function componentsHaveWait(M, st) {
+  const comp = new Int32Array(M.w * M.h).fill(-1), waits = Object.values(M.things).filter(t => t.type === 'wait'), bad = []; let n = 0;
+  const ok = (x, y) => M.inb(x, y) && (!M.b[M.i(x, y)] || M.symbols.some(s => s.x === x && s.y === y)) && !cellBlocked5(M, st, x, y);
+  for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
+    if (!ok(x, y) || comp[M.i(x, y)] >= 0) continue; const q = [[x, y]]; comp[M.i(x, y)] = n; let hasWait = false;
+    for (let h = 0; h < q.length; h++) { const [a, b] = q[h]; if (waits.some(w => Math.abs(w.x - a) + Math.abs(w.y - b) === 1)) hasWait = true; for (const [dx, dy] of DIR4) { const nx = a + dx, ny = b + dy; if (ok(nx, ny) && comp[M.i(nx, ny)] < 0) { comp[M.i(nx, ny)] = n; q.push([nx, ny]); } } }
+    if (!hasWait && !(M.safehouses || []).some(s => comp[M.i(s.x, s.y + 1)] === n)) bad.push([x, y]); n++;
+  }
+  return bad;
+}
+export function ch5Check(o = {}) {
+  const seeds = o.seeds || 30, problems = [], report = { floors: 0, fallback: 0, types: {}, tries: 0, states25: 0, states50: 0, states75: 0, spots: {} };
+  const say = (s) => problems.push(s);
+  // #2/#3 種つきの階(2〜99F の gen の階 × 種 × 時間帯 6)
+  for (let f = 2; f <= 99; f++) {
+    if (floorKind(f) !== 'gen') continue;
+    for (let s = 0; s < seeds; s++) {
+      let M; try { M = genFloor(`s5:${s}`, f, { tag: 't' }); } catch (e) { say(`階 ${f} 種 ${s}: ${e.message}`); continue; }
+      report.floors++; if (M.fallback) report.fallback++; report.types[M.ftype] = (report.types[M.ftype] || 0) + 1; report.tries += M.tries || 0;
+      for (const band of BANDS5) { const R = floorReach(M, { band, wallIds: new Set(M.bamboo || []) }); if (!R.at(M.up.x, M.up.y)) say(`階 ${f} 種 ${s} 時間帯 ${band}: 上り階段に届かない`); }
+      if (M.pits.length) { const R = floorReach(M, { band: 'none' }); for (const p of M.pits) if (R.seen[M.i(p.x, p.y)]) say(`階 ${f} 種 ${s}: 穴を歩いて渡れてしまう(穴は通れない扱いのはず)`); }
+    }
+  }
+  // 階の型が、解禁の区ごとに正しく出る
+  for (let f = 2; f <= 99; f += 7) for (let s = 0; s < 20; s++) { const t = floorTypeOf(`s5:${s}`, f), z = Math.ceil(f / 10); const need = { plain: 1, key: 1, belt: 2, dark: 2, maze: 3, pit: 3, broadcast: 4, bamboo: 5, twin: 6, star: 7, reverse: 8, clock: 9 }[t]; if (need > z) say(`階 ${f}: 型 ${t} は区 ${need} から`); }
+  // #4 案内板
+  let tsukiUshi = 0;
+  for (let f = 1; f <= 99; f++) for (let s = 0; s < 8; s++) for (const band of BANDS5) {
+    const cards = boardOf(`s5:${s}`, f, band, {}, band === 'ake' ? 450 : 0); if (!cards.some(c => c.id === 'main')) say(`${f}F: 本階段の札が無い`);
+    if (f >= 98 && cards.some(c => c.id === 'emerg')) say(`${f}F: 非常階段は 99F を越えない(98・99F には出さない)`);
+    for (const c of cards) if (c.id === 'emerg') { const to = skipTarget(f); if (to > 100) say(`${f}F: 非常階段が 100F を越える`); for (let k = f + 1; k < to; k++) if (mandatory(k)) say(`${f}F: 非常階段が中継・大階 ${k}F をとばす`); }
+    if (band === 'ushi' && cards.some(c => c.type === 'tsuki')) tsukiUshi++;
+  }
+  if (!tsukiUshi) say('#13 丑三つに月の階の札が出ない');
+  for (const f of [98, 99]) if (EMERG_OK(f)) say(`EMERG_OK(${f}) が true`);
+  // #1 寄り道の小部屋 12 型
+  for (const sd of SIDE_TYPES) {
+    const M = buildSide(sd.id, { tag: 'c' }), R = floorReach(M, { band: 'yoi', moon: 0 });
+    for (const t of Object.values(M.things)) if (!R.near(t.x, t.y)) say(`寄り道 ${sd.id}: 物 ${t.id} に届かない`);
+    for (const t of M.spots) if (!R.near(t.x, t.y)) say(`寄り道 ${sd.id}: 撮れ高 ${t.id} に届かない`);
+    for (const t of M.symbols) if (!R.near(t.x, t.y)) say(`寄り道 ${sd.id}: 魔物 ${t.id} に届かない`);
+    for (const c of M.exit) if (!R.near(c.x, c.y)) say(`寄り道 ${sd.id}: 出口に届かない`);
+  }
+  // #5 25F 大時計:止め金 16 × 長針 12 × 短針 12(止め金があれば長針はその向き)
+  const M25 = MAPS.tou_25;
+  if (M25) {
+    const PIN = { N: 0, E: 3, S: 6, W: 9 };
+    for (let mask = 0; mask < 16; mask++) {
+      const stop = { N: mask & 1, E: (mask >> 1) & 1, S: (mask >> 2) & 1, W: (mask >> 3) & 1 }; let Lfix = null; for (const k of ['N', 'E', 'S', 'W']) if (stop[k] && Lfix == null) Lfix = PIN[k];
+      for (const Lh of Lfix != null ? [Lfix] : [...Array(12).keys()]) {
+        const union = new Uint8Array(M25.w * M25.h);
+        for (let Sh = 0; Sh < 12; Sh++) {
+          report.states25++; const st = { hands: { L: Lh, S: Sh } }, R = floorReach(M25, { hands: st.hands });
+          for (let i = 0; i < union.length; i++) if (R.seen[i]) union[i] = 1;
+          const bad = componentsHaveWait(M25, { band: 'yoi', hands: st.hands }); if (bad.length) say(`25F 針 L${Lh} S${Sh} 止め金${mask}: 待つ椅子のない閉じこめ領域 (${bad[0]})`);
+        }
+        const nearU = (x, y) => union[M25.i(x, y)] || DIR4.some(([dx, dy]) => M25.inb(x + dx, y + dy) && union[M25.i(x + dx, y + dy)]);
+        if (!union[M25.i(M25.up.x, M25.up.y)]) say(`25F 止め金${mask} 長針${Lh}: 短針が回っても上り階段に届かない`);
+        for (const t of Object.values(M25.things)) if (!nearU(t.x, t.y)) say(`25F 止め金${mask} 長針${Lh}: ${t.id} に届かない`);
+        for (const t of M25.spots) if (!nearU(t.x, t.y)) say(`25F 止め金${mask} 長針${Lh}: 撮れ高 ${t.id} に届かない`);
+      }
+    }
+    // 短針が上り階段へ届くまでに、待つ(30 分)で何回かかるか(12 時間 = 24 回以内)
+    report.spots.tou_25 = M25.spots.length; if (M25.spots.length < 10) say('25F の撮れ高が 10 未満');
+  }
+  // #6 50F 月見の庭:月相 4 × 門 2
+  const M50 = MAPS.tou_50;
+  if (M50) {
+    for (let moon = 0; moon < 4; moon++) for (const band of ['yoi', 'shinya']) {
+      report.states50++; const R = floorReach(M50, { band, moon }), lab = `50F 月相${moon}/${band}`;
+      if (!R.at(M50.up.x, M50.up.y)) say(`${lab}: 上り階段に届かない`);
+      const hut = M50.safehouses[0]; if (!R.near(hut.x, hut.y)) say(`${lab}: 小屋に届かない`);
+      const stage = M50.things.stage || Object.values(M50.things).find(t => t.type === 'stage');
+      if (moon === 3 && band === 'shinya' && !R.near(stage.x, stage.y)) say(`${lab}: 門が開いて満月なのに月の舞台に届かない`);
+      if (band === 'yoi' && R.near(stage.x, stage.y)) say(`${lab}: 門が閉じているのに月の舞台に届く`);
+      const bad = componentsHaveWait(M50, { band, moon }); if (bad.length) say(`${lab}: 待つ椅子のない閉じこめ領域 (${bad[0]})`);
+    }
+    // 月相ごとに、その月相の床の先へ届く(4 つとも使い道がある)
+    const reach4 = [0, 1, 2, 3].map(m => floorReach(M50, { band: 'shinya', moon: m }));
+    for (const t of M50.spots) if (!reach4.some(R => R.at(t.x, t.y))) say(`50F 撮れ高 ${t.id} に、どの月相でも届かない`);
+    for (const t of Object.values(M50.things)) if (!reach4.some(R => R.near(t.x, t.y))) say(`50F ${t.id} に、どの月相でも届かない`);
+    report.spots.tou_50 = M50.spots.length; if (M50.spots.length < 12) say('50F の撮れ高が 12 未満');
+  }
+  // #7 75F 夢の階:状態 = (マス, 層)
+  const M75 = MAPS.tou_75;
+  if (M75) {
+    const ids = new Map(), W = M75.w, pil = Object.values(M75.things).filter(t => t.type === 'pillow'), bel = Object.values(M75.things).filter(t => t.type === 'dbell');
+    const ok = (x, y, layer) => M75.inb(x, y) && !M75.b[M75.i(x, y)] && !cellBlocked5(M75, { layer }, x, y);
+    const nextOf = (x, y, layer, inter) => {
+      const out = []; for (const [dx, dy] of DIR4) if (ok(x + dx, y + dy, layer)) out.push([x + dx, y + dy, layer]);
+      if (inter) { if (pil.some(t => Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) out.push([x, y, 1]); if (bel.some(t => Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) out.push([x, y, 0]); }
+      return out;
+    };
+    const bfs = (s, inter) => { const seen = new Set([s.join()]), q = [s]; for (let h = 0; h < q.length; h++) for (const n of nextOf(...q[h], inter)) if (!seen.has(n.join())) { seen.add(n.join()); q.push(n); } return seen; };
+    const start = [M75.spawn.x, M75.spawn.y, 0], real = bfs(start, false), all = bfs(start, true); void ids; void W;
+    report.states75 = all.size;
+    const upCell = (S, layer) => S.has([M75.up.x, M75.up.y, layer].join());
+    if (upCell(real, 0)) say('75F 現の層だけで上り階段に届いてしまう(夢を使わせる設計)');
+    if (!upCell(all, 0) && !upCell(all, 1)) say('75F 夢と現をわたっても上り階段に届かない');
+    if (!pil.some(t => DIR4.some(([dx, dy]) => real.has([t.x + dx, t.y + dy, 0].join())))) say('75F 最初の枕に、現の層だけで届かない');
+    // どの状態からも、鐘か枕へ届き、上り階段へ届く
+    for (const s of all) { const [x, y, layer] = s.split(',').map(Number), from = bfs([x, y, layer], true); if (!(upCell(from, 0) || upCell(from, 1))) { say(`75F (${x},${y}) 層${layer} から上り階段に届かない`); break; } const hasSw = [...from].some(k => { const [a, b] = k.split(',').map(Number); return pil.concat(bel).some(t => Math.abs(t.x - a) + Math.abs(t.y - b) === 1); }); if (!hasSw) { say(`75F (${x},${y}) 層${layer} から鐘も枕も届かない`); break; } }
+    const spotsOk = M75.spots.every(t => all.has([t.x, t.y, 0].join()) || all.has([t.x, t.y, 1].join())); if (!spotsOk) say('75F に届かない撮れ高がある');
+    report.spots.tou_75 = M75.spots.length; if (M75.spots.length < 12) say('75F の撮れ高が 12 未満');
+  }
+  // #8 100F
+  const M100 = MAPS.tou_100; if (M100) { const R = floorReach(M100, {}), b = M100.things['20,6'] || Object.values(M100.things).find(t => t.type === 'bossdoor'); if (!R.near(b.x, b.y)) say('100F: 安全地帯からボスの扉に届かない'); }
+  // 町・1F・中継の撮れ高と、全部の階が出てくること
+  report.spots.yofuke = MAPS.yofuke.spots.length; if (MAPS.yofuke.spots.length < 8) say('夜更の町の撮れ高が 8 未満');
+  for (const [a, b] of ENEMY_POOL.flat().map(e => [e, ENEMIES[e]])) if (!b) say(`塔の仮の雑魚 ${a} が ENEMIES に無い`);
+  if (report.floors && report.fallback / report.floors > 0.005) say(`種つきの階の作り直し失敗(ふつうの階に落ちた)が ${(100 * report.fallback / report.floors).toFixed(2)}%(0.5% 以下のはず)`);
+  void SPECIAL;
   return { problems, report };
 }

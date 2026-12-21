@@ -8,6 +8,7 @@ export function visionR(sv, M, o = {}) {
   let R = 99;
   if (M && M.dim) { const l = sv.lantern || {}; R = M.dim.r + (l.on && l.fuel > 0 ? LANTERN_PLUS : 0); }
   if (o.storm) R = Math.min(R, o.r || STORM_R);   // 第4章の砂嵐:M.dim の無い地図でも暗くする
+  if (o.zz) R = Math.min(R, o.zz);   // 第5章:眠気の視界(ねむい 7 / 限界 4)。地形は一度見れば残る
   return R;
 }
 export function lightsOf(sv, M) {
@@ -17,7 +18,7 @@ export function lightsOf(sv, M) {
 }
 // マス (x,y) の暗さ。0=明るい 1=ふち(階段の 1 段) 2=暗い。px,py は主人公の足もと(小数でもよい)
 export function darkStep(M, lights, R, px, py, x, y) {
-  if (!M.dim && !M.stormNow) return 0;
+  if (!M.dim && !M.stormNow && !M.zzNow) return 0;
   let best = 2;
   const d = Math.hypot(x - px, y - py);
   if (d <= R + 0.5) return 0; if (d <= R + 1.5) best = 1;
@@ -25,4 +26,4 @@ export function darkStep(M, lights, R, px, py, x, y) {
   return best;
 }
 // そのマスにある「物・敵・宝」は見えるか(明るいか、ふちのとき)
-export const seeable = (sv, M, x, y) => (!M.dim && !M.stormNow) || darkStep(M, lightsOf(sv, M), visionR(sv, M, { storm: !!M.stormNow }), sv.pos.x, sv.pos.y, x, y) < 2;
+export const seeable = (sv, M, x, y) => (!M.dim && !M.stormNow && !M.zzNow) || darkStep(M, lightsOf(sv, M), visionR(sv, M, { storm: !!M.stormNow, zz: M.zzNow || 0 }), sv.pos.x, sv.pos.y, x, y) < 2;

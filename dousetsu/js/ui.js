@@ -889,7 +889,7 @@ export class UI {
   itemTarget(id) {
     const g = this.g, sv = g.save, d = ITEMS[id];
     if (d.reveal) { g.useItemField(id, 'yu'); this.itemScreen(); return; }
-    if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure || d.fuel)) { this.toast('いまは使えない'); return; }
+    if (!(d.hp || d.hpAll || d.mp || d.rev || d.cure || d.fuel || d.zz)) { this.toast('いまは使えない'); return; }
     g.openList(`${ITEMS[id].name} を だれに?`, sv.party.map(p => { const s = statsFor(p, g.lv); return { t: CR.crewName(p.id, sv), s: `HP ${p.hp}/${s.hp}  MP ${p.mp}/${s.mp}`, cb: () => { g.useItemField(id, p.id); this.itemScreen(); } }; }), { back: () => this.itemScreen() });
   }
   // ----- 装備(武器・防具・飾りが 1 枠ずつ) -----

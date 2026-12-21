@@ -1,7 +1,7 @@
 // マップの部品(全章共通):タイルの種類、マップを組み立てる MapB、飾りのまき方、閉じたすき間の封鎖。章ごとの地形は data/chN/maps.js に置く。
 import { ATLAS, DOORCOL } from './data/atlas.js';
 
-export const G = { GRASS: 0, PATH: 1, WATER: 2, PLANK: 3, IFLOOR: 4, IWALL: 5, MAT: 6, FALL: 7, DGRASS: 8, MOSS: 9, LOG: 10, STUMP: 11, RAIL: 12, CROSS: 13, WALL: 14, CFLOOR: 15, DRY: 16, SHALLOW: 17, SAND: 18, DUNE: 19, QSAND: 20, RFLOOR: 21, RWALL: 22, JIN: 23, SGATE: 24, SBRIDGE: 25, MIRAGE: 26, SANDLV: 27 };   // 8〜11 は第2章(濃い草・苔・倒木の橋・凸待ちの切り株)、12〜17 は第3章(線路・踏切・坑道の壁と床・涸れ川・浅い水)、18〜27 は第4章(砂・砂丘の崖・流砂・遺跡の床と壁・陣・石の扉・砂時計の橋・蜃気楼・砂の水位。状態で変わる 24〜27 は地図の上では歩ける扱いで、章の stepBlocked が止める)
+export const G = { GRASS: 0, PATH: 1, WATER: 2, PLANK: 3, IFLOOR: 4, IWALL: 5, MAT: 6, FALL: 7, DGRASS: 8, MOSS: 9, LOG: 10, STUMP: 11, RAIL: 12, CROSS: 13, WALL: 14, CFLOOR: 15, DRY: 16, SHALLOW: 17, SAND: 18, DUNE: 19, QSAND: 20, RFLOOR: 21, RWALL: 22, JIN: 23, SGATE: 24, SBRIDGE: 25, MIRAGE: 26, SANDLV: 27, TFLOOR: 28, TWALL: 29, STAIRUP: 30, STAIRDN: 31, ESTAIR: 32, PIT: 33, BELT: 34, KDOOR: 35, TDOOR: 36, HAND: 37, MOONF: 38, DREAMF: 39, REALF: 40, ROOF: 41 };   // 28〜41 は第5章(塔の床・壁・上り/下り階段・非常階段・落とし穴・動く歩道・鍵の扉・時刻の扉・時計の針の橋・月光の床・夢の床・現の床・屋上。状態で変わる 35〜40 は地図の上では歩ける扱いで、章の stepBlocked が止める)   // 8〜11 は第2章(濃い草・苔・倒木の橋・凸待ちの切り株)、12〜17 は第3章(線路・踏切・坑道の壁と床・涸れ川・浅い水)、18〜27 は第4章(砂・砂丘の崖・流砂・遺跡の床と壁・陣・石の扉・砂時計の橋・蜃気楼・砂の水位。状態で変わる 24〜27 は地図の上では歩ける扱いで、章の stepBlocked が止める)
 export const DIRV = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
 export const DIRS = ['down', 'up', 'left', 'right'];
 export const OPP = { down: 'up', up: 'down', left: 'right', right: 'left' };
