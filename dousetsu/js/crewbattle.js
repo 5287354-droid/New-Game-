@@ -99,11 +99,13 @@ export function crewSkill(b, a, act, sk, mulFollow = 1) {
       if (banStopped(b)) { a.mp += sk.mp; b.log.push({ k: 'text', s: '一時停止処分のあいだは 投げキッスが使えない…' }); return; }
       const es = sk.all ? b.alive('enemy') : [b.pickEnemy(act.target)].filter(Boolean);
       for (const t of es) { b.log.push({ k: 'fx', fx: 'light', to: t.key }); charmTry(b, a, t, sk.all ? 0.6 : C.charm.p); }
-      addBan(b, sk.ban); return;
+      addBan(b, sk.ban); if (b.mirrorKiss) b.mirrorKiss(sk.ban); return;
     }
+    case 'talk': { if (b.onTalk) b.onTalk(a, sk); else b.log.push({ k: 'text', s: '…………' }); return; }
     case 'tarot': {
       let pool = TAROT; if (devOn(L, 'crystal')) pool = TAROT.filter(x => x.id !== 'moon');   // 占いの水晶:「月(何も起きない)」が出ない
-      const c = b.rng.pick(pool); b.log.push({ k: 'text', s: `${a.name}は タロットを 1 枚 引いた…「${c.name}」` });
+      let c = b.rng.pick(pool); if (c.id === 'moon' && b.save.flags['luna.awake'] && b.tn && (b.tn.id === 'ake' || b.tn.id === 'asa')) c = TAROT.find(x => x.id === 'sun') || c;   // ルナ覚醒(第5章):夜明け前・朝は「月」が「太陽」に
+      b.log.push({ k: 'text', s: `${a.name}は タロットを 1 枚 引いた…「${c.name}」` });
       const al = b.alive('ally');
       if (c.id === 'sun') for (const x of al) x.buffs.push({ stat: 'atk', mul: 1.15, r: sk.rounds }, { stat: 'mag', mul: 1.15, r: sk.rounds });
       else if (c.id === 'tower') for (const x of al) x.buffs.push({ stat: 'def', mul: 1.15, r: sk.rounds });
@@ -232,7 +234,7 @@ export function teteDo(b, a, act) {
   const v = pairVal(b.save, ...d.ids), s = v >= C.pair.strong ? 1 : 0, L = b.live;
   b.tete.used = true; b.tete.ready = false; b.tete.gauge = 0; b.log.push({ k: 'teteg', v: 0, why: 'use' });
   b.log.push({ k: 'tete', name: d.name, names: d.ids.map(i => allyName(b, i)), pair: act.pair });
-  b.emit({ type: 'act', actor: lead.id, side: 'ally', cmd: 'tete', skill: null, elem: 'phys', target: act.target });
+  b.emit({ type: 'act', actor: lead.id, side: 'ally', cmd: 'tete', pair: act.pair, skill: null, elem: 'phys', target: act.target });
   const A = { ...lead, atk: Math.max(lead.atk, lead.mag), mag: Math.max(lead.atk, lead.mag) };   // 連携技は「強いほうの力」で撃つ
   const hit = (t, pw, kind, elem) => { if (!t || !t.alive) return 0; const r = b.damage(A, t, { pw, kind, elem }); b.hurt(t, r.dmg, { crit: r.crit, weak: r.weak, by: lead.id, elem, cmd: 'tete' }); return r.dmg; };
   const es = () => b.alive('enemy');
@@ -260,6 +262,10 @@ export function teteDo(b, a, act) {
     }
     case 'mpall': {
       for (const x of b.alive('ally')) x.mp = Math.min(x.maxMp, x.mp + Math.floor(x.maxMp * d.frac[s])); L.micOff = null; b.log.push({ k: 'text', s: '味方全体の MP が回復。機材トラブルも直った' }); break;
+    }
+    case 'guardup': {
+      for (const x of b.alive('ally')) x.buffs.push({ stat: 'def', mul: 1.25, r: 3 }, { stat: 'eva', add: 0.15, r: 3 });
+      b.log.push({ k: 'text', s: '大人組の余裕。味方全体の 守 +25%・回避 +15%(3 ラウンド)' }); break;
     }
     case 'charmall': {
       for (const t of es()) { const boss = !!t.boss; if (b.rng.next() < (boss ? C.charm.pBoss : d.p[s])) { t.st.charm = boss ? C.charm.roundsBoss : C.charm.rounds; b.log.push({ k: 'text', s: `${t.name}は 見とれている!` }); } else b.log.push({ k: 'text', s: `${t.name}には 効かなかった…` }); }

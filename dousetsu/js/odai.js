@@ -6,6 +6,8 @@ export function needsOk(def, ctx) {
   for (const n of def.needs || []) {
     if (n === 'boss') { if (!ctx.boss) return false; continue; }
     { const gm = n.match(/^guest:(\w+)$/); if (gm) { if (!ctx.guest || ctx.guest.kind !== gm[1]) return false; continue; } }
+    { const bm = n.match(/^band:(\w+)$/); if (bm) { if (ctx.band !== bm[1]) return false; continue; } }
+    { const pm = n.match(/^pair:([\w+]+)$/); if (pm) { const ids = pm[1].split('+'); if (!ids.every(i => (ctx.crew || []).includes(i)) || !ctx.awake) return false; continue; } }
     if (n === 'guest.on') { if (!ctx.guest) return false; continue; }
     { const cm = n.match(/^crew:(\w+)$/); if (cm) { if (!(ctx.crew || []).includes(cm[1])) return false; continue; } }
     if (n === 'guest.atk') { if (!ctx.guest || !['strong', 'kosan'].includes(ctx.guest.kind)) return false; continue; }
@@ -36,6 +38,7 @@ export function starOf(def, boss) { return def.id === 'odai.boss6' ? def.star : 
 export function rewardOf(def, star, { live, bored = 0, regular = false, spoil = false, ei = 10 }) {
   const [k, f] = P.odaiV[star];
   let dV = (k * live.u() + f) * (1 - bored) * (regular ? 1.5 : 1) * (spoil ? 0.7 : 1);
+  if (def.cat === 'predict' && live.fxBase && live.fxBase.omen) dV *= 1.3;   // ほしよみ(モデ):予言のお題の報酬 +30%
   let coins = Math.round(def.coins * (1 + 0.2 * Math.log10(live.V + 1)) * (1 + ei / 200) * (1 - bored) * (spoil ? 0.7 : 1));
   return { dV, coins, heat: 5 * star };
 }
@@ -92,6 +95,9 @@ export function judge(inst, ev, ctx) {
         if (ev.targetMaxHp < maxHp) return set('failed');
       }
       if (ev.type === 'end') return ev.result === 'win' ? set('cleared') : set('failed');
+      return null;
+    case 'zz':    // 眠気 c.min 以上のまま勝つ(第5章)
+      if (ev.type === 'end') return set(ev.result === 'win' && (ev.zz || 0) >= c.min ? 'cleared' : 'failed');
       return null;
     case 'predict':    // 予言(ルナの夜の住人):次のラウンドに「会心」「弱点」「敵が倒れる」が起きるかに賭ける
       if (ev.type === 'dmg' && ev.toSide === 'enemy' && ((c.what === 'crit' && ev.crit) || (c.what === 'weak' && ev.weak))) inst.hit = true;

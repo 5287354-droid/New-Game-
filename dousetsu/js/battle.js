@@ -22,6 +22,7 @@ export function makeAlly(id, save, nogear = false) {
   b.hp = p && p.hp != null ? Math.min(p.hp, s.hp) : s.hp; b.mp = p && p.mp != null ? Math.min(p.mp, s.mp) : s.mp;
   Object.assign(b, { alive: b.hp > 0, st: {}, buffs: [], last: [] });
   b.skills = skillsOf(id, L);
+  if (id === 'luna' && save.flags && save.flags['luna.awake'] && !b.skills.includes('omen')) b.skills.push('omen');   // 第5章:覚醒したルナは、Lv に関係なく「星詠み」が使える
   return b;
 }
 // ゲスト(凸の人)。ユウの能力を元に、種類ごとの倍率(CH2_3 §5.5)。行動は AI
@@ -84,7 +85,7 @@ export class Battle {
     { const tn = g && g.tensionMul ? g.tensionMul() : null;   // 第5章:夜中のテンション(戦闘の始まりに 1 回。味方の能力に倍率。CH5 §2.5)
       if (tn) { this.tn = tn; const A = tn.ally || {};
         for (const a of [...this.allies, ...this.bench]) { if (A.atk) a.atk = Math.round(a.atk * (1 + A.atk)); if (A.mag) a.mag = Math.round(a.mag * (1 + A.mag)); if (A.def) a.def = Math.round(a.def * (1 + A.def)); if (A.spd) a.spd = Math.round(a.spd * (1 + A.spd)); }
-        if (tn.enemy && tn.enemy.scale > 1) for (const e of this.enemies) if (!e.boss) { for (const k of ['atk', 'mag', 'def']) e[k] = Math.round(e[k] * tn.enemy.scale); e.maxHp = Math.round(e.maxHp * tn.enemy.scale); e.hp = e.maxHp; }   // 塔の階の敵の強さ ×(1 + 0.004 × 階)
+        if (tn.enemy && tn.enemy.scale > 1) for (const e of this.enemies) if (!e.boss && !(e.data && e.data.mid)) { for (const k of ['atk', 'mag', 'def']) e[k] = Math.round(e[k] * tn.enemy.scale); e.maxHp = Math.round(e.maxHp * tn.enemy.scale); e.hp = e.maxHp; }   // 塔の階の敵の強さ ×(1 + 0.004 × 階)
         if (tn.enemy && tn.enemy.atk) for (const e of this.enemies) if (e.data && e.data.night) { e.atk = Math.round(e.atk * (1 + tn.enemy.atk)); e.mag = Math.round(e.mag * (1 + tn.enemy.atk)); } } }
     const cf = live.cook && live.cook.fx;   // 料理の効果(第4章。CH4 §7):攻・守・最大 HP・状態異常ガード
     this.ailGuard = (cf && cf.ailGuard) || 0;
@@ -162,7 +163,7 @@ export class Battle {
     const used = [...this.odai.map(o => o.id), ...this.feed.items.filter(i => i.kind === 'odai').map(i => i.odai.def.id)];
     const ruleCats = RULE_CATS[this.rule] || [];
     for (const cat0 of ruleCats) for (const o0 of catalog().filter(o => o.cat === cat0)) used.push(o0.id);
-    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.ch || this.save.ch || 1), exclude: used, enemyIds: this.enemies.map(e => e.id), guest: this.guests[0] || null, crew: this.allies.map(a => a.id), catMul: fanCatMul(fanShare(this.save, { on: this.allies.map(a => a.id), bench: this.bench.map(a => a.id) })) };
+    const ctx = { ...ctxBase, boss: this.boss, enemyCount: this.alive('enemy').length, partyElems: this.partyElems(), ch: (this.ch || this.save.ch || 1), exclude: used, enemyIds: this.enemies.map(e => e.id), band: this.g && this.g._tower && this.g.cur().hooks.band ? this.g.cur().hooks.band(this.g) : null, awake: !!this.save.flags['luna.awake'], guest: this.guests[0] || null, crew: this.allies.map(a => a.id), catMul: fanCatMul(fanShare(this.save, { on: this.allies.map(a => a.id), bench: this.bench.map(a => a.id) })) };
     let def = null;
     // 最初の戦闘の最初のお題は、仕様どおり ★1「1回ちゃんと防御して」に固定(E07)
     if (this.save.flags && !this.save.flags.odaiFirst && !this.boss && !used.includes('odai.guard')) { this.save.flags.odaiFirst = true; def = odaiById('odai.guard'); }
@@ -264,7 +265,7 @@ export class Battle {
   }
 
   // ---- ダメージ ----
-  hitChance(a, d) { return Math.max(0.75, Math.min(0.99, 0.95 + (a.spd - d.spd) / 400)); }
+  hitChance(a, d) { return Math.max(0.7, Math.min(0.99, 0.95 + (a.spd - d.spd) / 400 + (a.side === 'ally' && this.tn ? (this.tn.hit || 0) : 0))); }
   calc(att, def, { pw, kind, elem = 'phys' }) {
     const A = kind === 'mag' ? att.mag * this.buffMul(att, 'mag') : att.atk * this.buffMul(att, 'atk');
     const raw = A * pw / 100;
@@ -274,7 +275,7 @@ export class Battle {
     const ally = att.side === 'ally';
     let crit = false;
     if (ally && this.critNow && forceCrit == null && !noCrit) forceCrit = true;   // てぇてぇ「数字と編集」:次の行動が会心
-    if (!noCrit) { const cp = Math.min(P.critMax, P.critBase + (att.ei || 0) / P.critEiDiv); crit = forceCrit != null ? forceCrit : this.rng.next() < (ally ? cp : 0.04); }
+    if (!noCrit) { const cp = Math.max(0, Math.min(P.critMax, P.critBase + (att.ei || 0) / P.critEiDiv + (ally && this.tn && this.tn.ally ? (this.tn.ally.crit || 0) : 0))); crit = forceCrit != null ? forceCrit : this.rng.next() < (ally ? cp : 0.04); }
     const defv = tgt.def * (tgt.side === 'ally' ? this.buffMul(tgt, 'def') : 1) * (crit ? 0.5 : 1);
     const { raw } = this.calc(att, tgt, { pw, kind });
     let base = kind === 'mag' ? raw - defv / 4 : raw - defv / 2;
@@ -307,7 +308,8 @@ export class Battle {
     if (this.unfollowedShiji > 0) { this.unfollowedShiji = 0; for (const a of alliesAt) a.buffs.push({ stat: 'atk', mul: 0.95, r: 1 }, { stat: 'mag', mul: 0.95, r: 1 }); }
     // 行動表
     const acts = [];
-    for (const a of alliesAt) acts.push({ who: a, act: this.inputs[a.id] || { cmd: 'guard' }, p: a.spd * (0.9 + 0.2 * this.rng.next()) + 1000 * 0 });
+    const yuAsleep = this.sleepYu > 0; if (yuAsleep) { this.sleepYu--; this.log.push({ k: 'text', s: 'ユウは 寝落ちしていて 動けない…(このラウンドは 防御だけ)' }); }
+    for (const a of alliesAt) acts.push({ who: a, act: (yuAsleep && a.id === 'yu') ? { cmd: 'guard' } : (this.inputs[a.id] || { cmd: 'guard' }), p: a.spd * (0.9 + 0.2 * this.rng.next()) + 1000 * 0 });
     if (this.round === 2) for (const gu of this.guests) if (gu.alive && gu.real === 'bake') this.betray(gu);
     this.hitBy = {};
     for (const gu of this.guests) if (gu.alive) acts.push({ who: gu, act: { cmd: 'guest' }, p: gu.spd * (0.9 + 0.2 * this.rng.next()) });
@@ -400,6 +402,8 @@ export class Battle {
 
   hurt(t, dmg, { crit = false, weak = false, from = null, elem = 'phys', by = null, cmd = null, silent = false } = {}) {
     if (!t.alive) return 0;
+    if (t.side === 'enemy' && t.boss && this.endure > 0) { if (this.endureMsg !== this.round) { this.endureMsg = this.round; this.log.push({ k: 'text', s: `${t.name}は 塔と一体になっている…ダメージは「塔」に吸われた` }); } this.log.push({ k: 'dmg', to: t.key, side: 'enemy', amount: '塔', crit: false, weak: false }); return 0; }
+    if (t.side === 'enemy' && t.capHp != null && t.hp - dmg < t.capHp) dmg = Math.max(0, t.hp - t.capHp);   // 管理人:HP 60% の線までは一撃で割れない(第5章)
     if (t.guest && t.kind === 'kira') dmg = Math.min(dmg, Math.max(0, t.hp - 1));
     if (t.side === 'ally' && !t.guest && this.cover && this.cover.left > 0 && t.id !== this.cover.id) {   // ガルドのかばう(第4章):ダメージを肩代わり ×0.7
       const c = this.allies.find(x => x.id === this.cover.id && x.alive);
@@ -548,7 +552,7 @@ export class Battle {
       case 'heal': {
         const targets = sk.tgt === 'allies' ? this.alive('ally') : [this.allies.find(x => x.id === act.target && x.alive) || this.alive('ally').sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0]];
         for (const t of targets) {
-          const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (0.95 + 0.1 * this.rng.next()));
+          const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (0.95 + 0.1 * this.rng.next()) * (1 + (this.tn && this.tn.ally ? (this.tn.ally.heal || 0) : 0)));
           t.hp = Math.min(t.maxHp, t.hp + h);
           this.log.push({ k: 'heal', to: t.id, amount: h });
           this.emit({ type: 'heal', from: a.id, to: t.id, amount: h, side: 'ally' }); CB.teteOnHeal(this, a, t);
@@ -592,6 +596,8 @@ export class Battle {
     if (it.cure) { tg.st.confuse = 0; }
     if (it.heat) this.live.addHeat(it.heat);
     if (it.zz && this.live && this.live.sleep != null) this.live.sleep = Math.max(0, this.live.sleep + it.zz);
+    if (it.back && this.g && this.g._tower) this.g._tower.energy = this.live.clock + it.back.min * 60;
+    if (it.tarot) { const lu = this.alive('ally').find(x => x.id === 'luna'); for (const x of this.alive('ally')) x.buffs.push({ stat: 'atk', mul: 1.1, r: 3 }, ...(lu ? [{ stat: 'mag', mul: 1.1, r: 3 }] : [])); this.log.push({ k: 'text', s: lu ? 'ルナ「あら、いい運勢」(味方全体 攻・魔 +10% 3 ラウンド)' : '味方全体 攻 +10% 3 ラウンド' }); }
   }
   prayerBelt() { return Math.max(0, this.live.coinsIn - this.live.coinsSpent); }
   prayerCost(k) { return Math.floor(P.prayer[k].cost * (1 - 0.1 * (fxK(this.live, 'pray10') ? 1 : 0))); }
@@ -741,7 +747,7 @@ export class Battle {
   finish(result) {
     const L = this.live; this.phase = 'done';
     const hpRatio = this.allyHpRatio(); const allAlive = this.allies.every(a => a.alive);
-    this.emit({ type: 'end', result, hpRatio, allAlive, rounds: this.round, guestAlive: this.guests.length > 0 && this.guests.every(x => x.alive) });
+    this.emit({ type: 'end', result, zz: (this.live && this.live.sleep) || 0, hpRatio, allAlive, rounds: this.round, guestAlive: this.guests.length > 0 && this.guests.every(x => x.alive) });
     if (result === 'win') {
       L.gainU(P.win, P.winFlat, { why: 'win' }); this.tag('battle.win', 10);
       const close = Object.values(hpRatio).some(r => r > 0 && r <= 0.1);

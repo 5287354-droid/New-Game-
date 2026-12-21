@@ -51,6 +51,8 @@ export const JOIN_RULES = {
   hanaya: g => !!g.live && g.live.spots.filter(id => { const s = g.spotById(id); return s && s.kind === 'view'; }).length >= 3,
   ganko: g => g.save.streams.count >= 2,
   furukabu: g => g.save.streams.count >= 3,
+  asakatsu: g => ((g.save.ch5 || {}).dawns || 0) >= 2,
+  kaidan: g => ((g.save.ch5 || {}).best || 0) >= 50,
   hatsumi: g => g.save.streams.count >= 10,
   'neta-shobou': seenSpot('k.shrine'),
   gakusei: g => !!g.live && g.live.ch >= 2 && hash3(g, 'noon', 3) === 0,
@@ -130,6 +132,7 @@ export function tapEffect({ g, b, it }) {
   switch (t.k) {
     case 'heat': L0.addHeat(t.n); text = `${d.name}:熱量 +${t.n}`; break;
     case 'calm': L0.addHeat(1); break;
+    case 'zz': if (g._tower && L0.sleep != null) { L0.sleep = Math.max(0, L0.sleep - t.n); text = `${d.name}:眠気 −${t.n}`; } break;
     case 'coin': { if (it.regId === 'odaijin' && b) b.donateBoost = true; const c = t.n >= 1 && it.regId === 'sekiyu' ? 100 : 30; L0.coinsIn += c; text = `${d.name}の祈り ${c}銭`; break; }
     case 'weak': if (b && !b.weakShown) { b.weakShown = true; const e = b.alive('enemy')[0]; if (e) { b.hintText = `${e.name} 弱点: ${Object.keys(e.weak).join('・') || 'なし'}`; text = b.hintText; } } break;
     case 'def5': if (b) for (const a of b.alive('ally')) a.buffs.push({ stat: 'def', mul: 1.05, r: 1 }); break;

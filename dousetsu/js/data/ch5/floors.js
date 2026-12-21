@@ -34,8 +34,8 @@ export const SIDE_TYPES = [
 export const sideDef = id => SIDE_TYPES.find(s => s.id === id);
 export const sideOpen = (def, band, tt = 0) => (!def.bands || def.bands.includes(band)) && !(def.minTT && band === 'ake' && tt < def.minTT);
 export const NISSHI_ZONES = [3, 5, 7, 9];
-// 塔の雑魚の仮置き(前半。後半で本番の表に差しかえる)。区ごとに少しずつ強いものへ
-export const ENEMY_POOL = [['mugon', 'arashi', 'shiji'], ['sutema', 'tensai', 'samune'], ['hyena', 'sunakake', 'sunamushi'], ['pakuri', 'shinkiro', 'saisei'], ['sekizou', 'saisei', 'tanuki']];
+// 塔の雑魚(CH5 §6.1)。区 1〜2 = フクロウ・バット・スライム・ネズミ/区 3〜5 = +芽・ガ・ミミック/区 6〜10 = +若竹
+export const ENEMY_POOL = [['yofukuro', 'oyatsu', 'madoromi', 'yashoku'], ['yofukuro', 'madoromi', 'yashoku', 'take'], ['madoromi', 'take', 'yuga', 'mimic24'], ['take', 'yuga', 'mimic24', 'wakatake'], ['yuga', 'mimic24', 'wakatake', 'take']];
 export const poolOf = zone => ENEMY_POOL[Math.min(ENEMY_POOL.length - 1, Math.floor((zone - 1) / 2))];
 export const LOOT = ['yakusou', 'kanpan', 'mizu', 'dokukeshi', 'nemuke', 'kitsuke'];
 export const BROADCAST = ['会心なし', '回復 2 倍', '敵が 2 倍', 'コメントが逆再生', '経験 1.5 倍', '眠気 2 倍', '逃げられない', '撮れ高 2 倍'];

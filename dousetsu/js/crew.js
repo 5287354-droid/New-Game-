@@ -98,7 +98,7 @@ export function tendencyText(sv) {
 // ---- ペアの仲(0〜100) ----
 export const pairVal = (sv, a, b) => ((sv.pair || {})[pairKey(a, b)]) || 0;
 export function pairAdd(sv, a, b, d) { sv.pair = sv.pair || {}; const k = pairKey(a, b); sv.pair[k] = Math.max(0, Math.min(100, (sv.pair[k] || 0) + d)); return sv.pair[k]; }
-export const pairUsable = (sv, key) => { const d = PAIRS[key]; return !!d && !d.slot && d.ids.every(i => hasCrew(sv, i)) && (!d.ch || ((sv.chapters && sv.chapters.unlocked) || 1) >= d.ch); };
+export const pairUsable = (sv, key) => { const d = PAIRS[key]; return !!d && !d.slot && (!d.needFlag || !!(sv.flags && sv.flags[d.needFlag])) && d.ids.every(i => hasCrew(sv, i)) && (!d.ch || ((sv.chapters && sv.chapters.unlocked) || 1) >= d.ch); };
 // 仲 30 以上で連携技が使えるペア(sv 全体。出ている 3 人の中のものは pairsAmong)
 export function pairsAmong(sv, ids) {
   const out = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = pairKey(ids[i], ids[j]); if (pairUsable(sv, k) && pairVal(sv, ids[i], ids[j]) >= C.pair.use) out.push(k); }
@@ -107,7 +107,7 @@ export function pairsAmong(sv, ids) {
 // 出演タブの「ペアの線」:出る 3 人のうち仲 30 以上
 export const pairLines = sv => pairsAmong(sv, onIds(sv));
 // 戦闘のおわり(勝ち):同じ戦闘に出ていた 2 人の仲 +1
-export function pairWin(sv, ids) { const done = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = pairKey(ids[i], ids[j]); if (PAIRS[k] && !PAIRS[k].slot) { pairAdd(sv, ids[i], ids[j], C.pair.win); done.push(k); } } return done; }
+export function pairWin(sv, ids) { const done = []; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = pairKey(ids[i], ids[j]); if (PAIRS[k] && !PAIRS[k].slot && (!PAIRS[k].needFlag || sv.flags[PAIRS[k].needFlag])) { pairAdd(sv, ids[i], ids[j], C.pair.win); done.push(k); } } return done; }
 
 // ---- 加入 ----
 const NEW_BOND = { chip: 10, luna: 10, gard: 10 };

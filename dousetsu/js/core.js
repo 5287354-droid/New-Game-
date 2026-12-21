@@ -84,6 +84,7 @@ export class Game {
       2: ['迷いの森の奥にいる、凸待ちの主に会う', 'きつね坂の宿で企画会議を開く'],
       3: ['廃坑の下層にいる「映らない女」に会う', 'くろがね村の宿で企画会議を開く'],
       4: ['遺跡の深部にいる「砂の大蛇」をたおす', '砂時計の町の宿で企画会議を開く(キラと陣取り)'],
+      5: ['百層の塔の屋上で「塔の管理人」に会う', '夜更の町の宿で企画会議を開く(塔の配信は、宵の部から 30F → 60F → 100F)'],
     }[n];
     return T ? { t: `第${n}章:${T[0]}`, s: T[1] } : null;
   }
@@ -704,6 +705,12 @@ export class Game {
       r.revealed = true; for (const id of r.mirage) if (!r.jin[id]) r.jin[id] = 'seen'; sv.items[id]--; if (sv.items[id] <= 0) delete sv.items[id];
       this.sfx('heal'); this.toast('方位磁石が 蜃気楼の陣を 指した(その陣は ふんでも だまされない)'); this.fieldEvent('mirage.seen'); return true;
     }
+    if (it.reveal === 'tower') {   // 夜景の地図(第5章):この階の撮れ高・宝・敵の数と、いちばん近い撮れ高の向きを教える
+      const M = this.M(); if (!(this._tower && this.live && M && M.ch5)) { this.toast('塔の中で 使う地図だ'); return false; }
+      const p = sv.pos, sp = (M.spots || []).filter(q => !this.cleared.has(q.id)), nr = sp.sort((u, v) => Math.abs(u.x - p.x) + Math.abs(u.y - p.y) - Math.abs(v.x - p.x) - Math.abs(v.y - p.y))[0];
+      sv.items[id]--; if (sv.items[id] <= 0) delete sv.items[id]; this.sfx('heal');
+      this.say([L(PICO, `この階には 撮れ高が ${sp.length} か所、宝が ${(M.things || []).filter(t => t.loot || /chest/.test(t.type || '')).length} か所、敵が ${(M.symbols || []).length} 体 います。`), ...(nr ? [L(PICO, `いちばん近い撮れ高は ${nr.x < p.x ? '西' : nr.x > p.x ? '東' : ''}${nr.y < p.y ? '北' : nr.y > p.y ? '南' : ''} の方です。`)] : [])]); return true;
+    }
     const targets = it.hpAll ? sv.party : [sv.party.find(p => p.id === who)]; let used = false;
     for (const t of targets) {
       if (!t) continue; const s = statsFor(t, this.lv);
@@ -711,9 +718,11 @@ export class Game {
       if (it.hpAll && t.hp > 0 && t.hp < s.hp) { t.hp = Math.min(s.hp, t.hp + it.hpAll); used = true; }
       if (it.mp && t.mp < s.mp) { t.mp = Math.min(s.mp, t.mp + it.mp); used = true; }
       if (it.rev && t.hp <= 0) { t.hp = Math.max(1, Math.floor(s.hp * it.rev)); used = true; }
-      if (it.heat && this.live) { this.live.addHeat(it.heat); used = true; }
-      if (it.zz && this.live && this.live.sleep != null) { this.live.sleep = Math.max(0, this.live.sleep + it.zz); used = true; }   // 眠気ざまし(zz は負の数)
     }
+    // 全体の道具でも、熱量・眠気・反動は 1 回だけ(第5章で全体 × 眠気が出たため、対象のループの外に出した)
+    if (it.heat && this.live) { this.live.addHeat(it.heat); used = true; }
+    if (it.zz && this.live && this.live.sleep != null) { this.live.sleep = Math.max(0, this.live.sleep + it.zz); used = true; }   // 眠気ざまし(zz は負の数)
+    if (it.back && this._tower && this.live) { this._tower.energy = this.live.clock + it.back.min * 60; used = true; }   // 魔力ドリンクの反動の予約(第5章)
     if (!used) { this.toast('いまは使う必要がない'); return false; }
     sv.items[id]--; if (sv.items[id] <= 0) delete sv.items[id]; this.sfx('heal'); return true;
   }
@@ -853,6 +862,7 @@ export class Game {
     const b = this.battle, L0 = this.live, sv = this.save;
     const tags = b ? b.tags() : new Set(['explore']);
     tags.add('ch:' + (KIKAKU[L0.key] ? KIKAKU[L0.key].ch : 1)); tags.add('map:' + sv.pos.map);
+    if (this._tower) { const bd = hook(this.cur(), 'band', this); tags.add('tower'); tags.add('band:' + bd); if ((L0.sleep || 0) >= 70) tags.add('sleep'); if (sv.pos.map === 'tou_50') tags.add('moon'); if (sv.pos.map === 'tou_75') tags.add('dream'); if (bd === 'shinya' || bd === 'ushi') tags.add('luna_yoru'); }
     for (const [k, t] of this.gtags) if (t > this.feed.t) tags.add(k); else this.gtags.delete(k);
     if (this.M().dim) tags.add('dark'); if (L0.night) tags.add('night'); if (sv.flaming) tags.add('flame.on');
     if (L0.heat >= 70) tags.add('heat.high'); if (L0.heat < 20) tags.add('heat.low');
@@ -1000,7 +1010,7 @@ export class Game {
     this.battleEnd = { res, sum, sym, log };
     if (res === 'win') {
       CR.pairWin(sv, [...b.fieldIds]);   // 同じ戦闘に出て勝つと、ペアの仲 +1(§3.5)
-      this.cleared.add(sym.id); hook(this.cur(), 'battleWon', this, sym);
+      this.cleared.add(sym.id); hook(this.cur(), 'battleWon', this, sym, b);
       sv.coins += 0;
       this.gtag('battle.win', 8); this.fieldEvent('battle.win');
       if (sym.spot) { const sp = this.spotById(sym.spot); this.takeSpotIf(sp); }

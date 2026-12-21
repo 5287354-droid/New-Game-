@@ -11,7 +11,10 @@ import { floorKind, relayType, SPECIAL, skipTarget, sideDef, SIDE_TYPES } from '
 import { genFloor, buildSide, boardOf } from './gen.js';
 import { cellBlocked5, pushTo5, stOf5, handsOf, FLOW } from './dyn.js';
 import { START_FLOOR } from './kikaku.js';
+import { ENEMIES } from '../../registry.js';
 import * as S from './story.js';
+import { promiseKept } from '../../listeners.js';
+import { hasCrew, joinCrew, member, onIds, benchIds } from '../../crew.js';
 
 const L = (who, t) => ({ who, t });
 const PICO = 'ピコ';
@@ -41,6 +44,8 @@ export function buildFloor(g, n) {   // 階 n の地図を作って MAPS に入�
   if (k === 'relay') return 'tou_relay' + relayType(n);
   const M = genFloor(T.seed, n, { tag: T.tag }); MAPS.tou_f = M; return 'tou_f';
 }
+const M75 = g => !!(g._tower && g._tower.layer === 1);
+const band4 = g => C.bandOf(ttNow(g));
 export function goFloor(g, n, o = {}) {
   const sv = g.save, T = g._tower, L0 = g.live; if (!T || !L0) return;
   n = Math.max(1, Math.min(100, n)); const id = buildFloor(g, n), M = MAPS[id];
@@ -55,13 +60,20 @@ export function goFloor(g, n, o = {}) {
   if (M.rule && !T.seenFloors[n]) { T.rule = M.rule; g.toast(`管理人の放送:この階は「${M.rule}」`); L0.addClip('happen', 10, { kind: 'broadcast', name: '管理人の放送', V: Math.floor(L0.V) }); }
   T.seenFloors[n] = 1;
   if (n === 10 && !sv.flags.E74) S.eventE74(g);
+  if (isRelay) g.fieldEvent('relay');
+  if (n === 30 && !sv.flags.E76) S.eventE76(g);
+  if (n === 40 && !sv.flags.E79) S.eventE79(g);
+  if (n === 50 && !sv.flags.E80) S.eventE80(g);
+  if (n === 60 && !sv.flags.E83) S.eventE83(g);
+  if (n === 90 && !sv.flags.E86) S.eventE86(g);
+  if (M.ch5 && M.id === 'tou_f' && band4(g) === 'ushi' && (M.symbols || []).some(q => (q.enemies || []).length > 1)) g.fieldEvent('floor.strong.ushi');
   if (n === 2 && !sv.flags.E73) { sv.flags.E73 = true; g.say([L(PICO, '階段の前で 案内板が出ます。次の階を選べます。')]); }
 }
 function enterSide(g, type) {
   const T = g._tower, sv = g.save, L0 = g.live, f = T.floor, M0 = g.M(); T.ret = { floor: f, map: M0.id }; T.sideUsed[type] = (T.sideUsed[type] || 0) + 1;
   const M = buildSide(type, { tag: `${T.tag}.${f}.${T.sideUsed[type]}`, zone: Math.ceil(f / 10) }); MAPS.tou_side = M;
   sv.pos = { map: 'tou_side', x: M.spawn.x, y: M.spawn.y, dir: 'up' }; g.emit('map', 'tou_side'); g.emit('bgm', g.bgmKey()); setZZ(g, M);
-  g.toast(`寄り道:${M.name}`); g.advClock(60 * 2); void L0;
+  g.toast(`寄り道:${M.name}`); g.advClock(60 * 2); g.fieldEvent('floor.side'); void L0;
   if (type === 'rest') L0.sleepHint = 1;
 }
 function leaveSide(g) {
@@ -75,7 +87,7 @@ function openBoard(g) {
   if (f === 2 && !g.save.flags.E73b) { /* 最初の寄り道の札は必ず夜景の窓(E73) */ for (let i = cards.length - 1; i >= 0; i--) if (cards[i].id === 'side') cards.splice(i, 1); cards.splice(1, 0, { id: 'side', type: 'night', name: '夜景の窓', icon: '窓' }); }
   const rows = cards.map(c => {
     if (c.id === 'main') return { t: `本階段:${f + 1}F へ`, s: '次の階(ふつう)', cb: () => { g.closeScreen(); goFloor(g, f + 1); } };
-    if (c.id === 'emerg') { const to = skipTarget(f); return { t: `非常階段:${to}F へ`, s: '2 階とばす(何もない)', cb: () => { g.closeScreen(); goFloor(g, to); } }; }
+    if (c.id === 'emerg') { const to = skipTarget(f); return { t: `非常階段:${to}F へ`, s: '2 階とばす(何もない)', cb: () => { g.closeScreen(); g.fieldEvent('floor.emerg'); goFloor(g, to); } }; }
     const d = sideDef(c.type); return { t: `[${c.icon || d.icon}] ${c.name}`, s: (c.id === 'timed' ? `いまだけ(${C.BAND_NAME[band]})/` : '') + '寄り道(配信時計 +2 分)', cb: () => { g.closeScreen(); if (f === 2) g.save.flags.E73b = true; enterSide(g, c.type); } };
   });
   g.setScreen({ type: 'list', title: `${f}F の案内板`, rows, low: true, back: () => { g.closeScreen(); back1(g); }, sub: `${C.clockStr(tt)} ${C.BAND_NAME[band]}` });
@@ -87,8 +99,9 @@ function fallAsleep(g) {
   const T = g._tower, L0 = g.live, sv = g.save; if (!T || !L0) return; const F = P.tower.fall;
   ensureCh5(sv); sv.ch5.falls++;
   if (g.battle) {   // 戦闘中:同接 −15%、Z は 50 に戻る
-    L0.lose(F.battleV, 'neochi'); L0.sleep = F.afterBattle; g.toast('戦闘中に 寝落ちした…(同接 −15%)'); g.sfx('alert'); return;
+    L0.lose(F.battleV, 'neochi'); L0.sleep = F.afterBattle; g.battle.sleepYu = 1; g.fieldEvent('sleep.fall'); g.toast('戦闘中に 寝落ちした…(同接 −15%)'); g.sfx('alert'); return;
   }
+  g.fieldEvent('sleep.fall'); T.falledAny = true; T.falls = (T.falls || 0) + 1;
   L0.lose(g.sy(10) ? F.Vsyn : F.V, 'neochi'); L0.heat = 0; L0.sleep = F.after;
   const ev = C.skip(T.clk, L0.clock, F.tt); handleEvents(g, ev);
   if (!T.fall1) { T.fall1 = true; L0.addClip('happen', F.clip, { kind: 'neochi', name: '寝落ち', V: Math.floor(L0.V) }); }
@@ -109,12 +122,14 @@ function handleEvents(g, evs) {
     }
     if (e.type === 'dawn') {
       L0.sleep = Math.max(0, (L0.sleep || 0) - P.tower.down.dawn); for (const m of g.save.party) { const s = statsFor(m, g.lv); m.hp = Math.min(s.hp, m.hp + Math.ceil(s.hp * P.tower.tension.asa.hp)); }
-      g.toast('朝日だ!(全員の HP +25%・眠気 −25)'); ensureCh5(g.save); g.save.ch5.dawns++; L0.addClip('happen', P.tower.dawnP, { kind: 'dawn', name: '朝まで配信', V: Math.floor(L0.V) });
+      g.toast('朝日だ!(全員の HP +25%・眠気 −25)'); g.fieldEvent('dawn'); g.gtag && g.gtag('dawn', 20); ensureCh5(g.save); g.save.ch5.dawns++; L0.addClip('happen', P.tower.dawnP, { kind: 'dawn', name: '朝まで配信', V: Math.floor(L0.V) });
     }
     if (e.type === 'chime') { L0.addHeat(e.big ? P.tower.chime.big : P.tower.chime.heat); zatsu(g, `${((e.hour % 24) + 24) % 24}時!`); }
   }
 }
 
+export const towerSkip = (g, min) => { const T = g._tower, L0 = g.live; if (T && L0) handleEvents(g, C.skip(T.clk, L0.clock, min)); };
+export const towerBand = g => (g._tower && g.live ? C.bandOf(ttNow(g)) : 'yoi');
 // ---------- フック ----------
 export const hooks = {
   planPick(g, key, begin) {
@@ -143,6 +158,8 @@ export const hooks = {
     if (T.startFloor > 1) { L0.sleep = T.clk.zz0; }
     goFloor(g, T.startFloor);
     if (!sv.flags.E72) S.eventE72(g);
+    else if (key === 'tou:shinya' && !sv.flags.E78) S.eventE78(g);
+    else if ((key === 'tou:ake' || key === 'tou:okujo') && !sv.flags.E84) S.eventE84(g);
   },
   sleep(g, L0) {
     const T = g._tower; if (!T || !L0 || !g.live) return undefined;
@@ -167,7 +184,7 @@ export const hooks = {
       if (M.id === 'tou_f' && M.reverse && M.fake && p.x === M.fake.x && p.y === M.fake.y) { g.toast('偽の階段だった!(1 階下へ)'); goFloor(g, T.floor - 1 || 1, { at: floorKind(T.floor - 1) === 'gen' ? undefined : undefined }); return; }
       return openBoard(g);
     }
-    if (t === G.ESTAIR) { const to = skipTarget(T.floor); g.toast('非常階段だ!'); return goFloor(g, to); }
+    if (t === G.ESTAIR) { const to = skipTarget(T.floor); g.toast('非常階段だ!'); g.fieldEvent('floor.emerg'); return goFloor(g, to); }
     if (t === G.PIT) { const f = Math.max(1, T.floor - 1); g.toast('落とし穴だ!(1 階下へ)'); const id = buildFloor(g, f), M2 = MAPS[id]; return goFloor(g, f, { at: M2.landing || M2.upFront || M2.spawn }); }
     if (t === G.STAIRDN && M.id === 'tou_side' && M.exit && M.exit.some(c => c.x === p.x && c.y === p.y)) return leaveSide(g);
     if (M.id === 'tou_f' && M.rule === '眠気 2 倍') L0.sleep = Math.min(99.9, (L0.sleep || 0) + 0.01);
@@ -176,6 +193,8 @@ export const hooks = {
   push(g, M, x, y) { return pushTo5(M, stOf5(g), x, y, (a, b) => !!g.symbolAt(M.id, a, b)); },
   vmul(g, key) { return isTowerKey(key) ? C.mtOf(C.bandOf(P.tower.starts[g._planStart || 0][0])) : 1; },
   hud(g) {
+    const kb = g.battle && g.battle.enemies.find(e => e.id === 'kageluna' && e.alive);
+    if (kb) return { left: '宵闇のルナ BAN', right: `${kb.ban || 0}/100${kb.stopR > 0 ? ' 停止' : ''}`, ratio: (kb.ban || 0) / 100 };
     const T = g._tower; if (!T || !g.live) return null; const tt = ttNow(g), band = C.bandOf(tt), zz = g.live.sleep || 0;
     return { left: `${T.floor}F ${C.clockStr(tt)} ${C.BAND_NAME[band]}`, right: `${C.TENSION_NAME[C.tensionOf(band, zz)]} 眠気 ${Math.floor(zz)}`, ratio: Math.max(0, Math.min(1, zz / 100)) };
   },
@@ -197,12 +216,51 @@ export const hooks = {
   restore(g) { const T = g._tower; if (T) { for (const id of FLOOR_MAPS) if (MAPS[id]) MAPS[id].zzNow = 0; } },
   streamEnd(g, L0) {
     const T = g._tower, sv = g.save; ensureCh5(sv);
-    if (T) { sv.ch5.best = Math.max(sv.ch5.best, T.maxFloor); if (T.maxFloor >= 100 && T.startFloor <= 1) L0.addClip('happen', P.tower.allNightP, { kind: 'ichiya', name: '一夜百層', V: Math.floor(L0.V) }); }
+    if (T) { if (!T.falls && sv.ch5.promise && !sv.flags.promise5 && T.maxFloor - T.startFloor >= 5) { sv.flags.promise5 = true; promiseKept(g); }
+      sv.ch5.best = Math.max(sv.ch5.best, T.maxFloor); if (T.maxFloor >= 100 && T.startFloor <= 1) L0.addClip('happen', P.tower.allNightP, { kind: 'ichiya', name: '一夜百層', V: Math.floor(L0.V) }); }
     for (const id of FLOOR_MAPS) if (MAPS[id]) MAPS[id].zzNow = 0;
     g._tower = null;
   },
-  settled() {},
-  bossBump(g, sym) { if (sym.id === 't25.boss') return false; return false; },
+  settled(g, res) {
+    const sv = g.save; ensureCh5(sv); const key = res && res.key; if (!isTowerKey(key) && key !== 'yofuke:street') return;
+    if (sv.bossesDown && sv.bossesDown.kanrinin && !sv.flags.E88) return S.eventE88(g, () => { g.clearChapter(5); g.persist(1); });
+    if (sv.flags.E81 && !sv.flags.E82 && sv.ch5.best >= 50) return S.eventE82(g);
+    if (sv.flags.E76 && !sv.flags.E77) return S.eventE77(g);
+  },
+  band: g => towerBand(g),
+  bossBump(g, sym, L0) {
+    const sv = g.save, T = g._tower; if (!T) return false;
+    if (sym.id === 't25.boss') {
+      if (!sv.flags.E75) { S.eventE75(g, () => g.startBattle(sym)); return true; }
+      return false;
+    }
+    // 朝・昼は夜の魔物が朝活ウーパーに入れかわる。眠気 90 以上だと、たまに黄金の寝落ちタヌキ
+    const bd = towerBand(g); sym.enemies = sym.enemies.map(id => ((bd === 'asa' || bd === 'hiru') && ENEMIES[id] && ENEMIES[id].night && !ENEMIES[id].mid ? 'upa' : id));
+    if (!sym.enemies.includes('upa') && sym.enemies.length && !sym.enemies.some(e => ENEMIES[e] && (ENEMIES[e].boss || ENEMIES[e].mid))) { const m = g.M(); if (((g.live.sleep || 0) >= 90 || (bd === 'ushi' && m && m.id === 'tou_50')) && g.rng.next() < 0.3) sym.enemies = ['kintanu']; }
+    if (M75(g) && sym.enemies.length && !sym.enemies.some(e => ENEMIES[e].boss || ENEMIES[e].mid)) sym.enemies = sym.enemies.map(() => 'yumeupa');
+    return false;
+  },
+  bossIntro(g, b) { if (b.enemies.some(e => e.id === 'kanrinin')) S.eventE87intro(g); },
+  afterBoss(g, bid) {
+    if (bid !== 'kanrinin') return false;
+    g.say([L('', '塔の管理人の 竹が、ほどけていく。'), L(PICO, '倒しました……!朝日の中で、塔が 静かに なっていきます。')], () => g.closeMenu()); return true;
+  },
+  battleStart(g, b, sym) {
+    const sv = g.save;
+    if (b.enemies.some(e => e.id === 'kageluna')) { const lu = b.allies.find(a => a.id === 'luna'); if (lu && !lu.skills.includes('soukao')) lu.skills.push('soukao'); }
+    if (b.enemies.some(e => e.id === 'kanrinin') && Object.keys(sv.ch5.pages).length >= 5) { const yu = b.allies.find(a => a.id === 'yu'); if (yu && !yu.skills.includes('yomiage')) yu.skills.push('yomiage'); }
+    void sym;
+  },
+  battleWon(g, sym, b) {
+    const sv = g.save; if (!sym) return; ensureCh5(sv);
+    if (sym.id === 't25.boss') (sv.bossesDown || (sv.bossesDown = {})).mezamashi = true;
+    if (sym.id === 't50.luna') { (sv.bossesDown || (sv.bossesDown = {})).kageluna = true; sv.flags.E81 = true; if (g._castSnap) { for (const [id, on, bench] of g._castSnap) { const p = sv.party.find(x => x.id === id); if (p) { p.on = on; p.bench = bench; } } g._castSnap = null; } }
+    if (b && sv.flags['luna.awake']) for (const o of b.odaiAll || []) if (o.cat === 'predict' && o.status === 'cleared') { sv.ch5.predict++; if (sv.ch5.predict >= 3) sv.flags['cond.hoshiyomi'] = true; }
+  },
+  fieldOdai(g) {
+    const M = g.M(), T = g._tower; if (!T || !M || !M.ch5) return [];
+    const out = ['odai.tou.nofall', 'odai.tou.side2', 'odai.tou.emerg', 'odai.tou.view3'], bd = towerBand(g); if (bd === 'ake' || bd === 'asa') out.push('odai.tou.dawn'); return out;
+  },
   thing(g, t) {
     const sv = g.save, T = g._tower, L0 = g.live, M = g.M(); ensureCh5(sv);
     switch (t.type) {
@@ -223,15 +281,26 @@ export const hooks = {
       case 'pillow': if (!T || !L0) return g.say([L('', '枕だ。')]); T.layer = 1; L0.sleep = Math.max(L0.sleep || 0, 60); return g.say([L('', '枕に頭をのせた。……夢の層に入った。(眠気 60 以上・増え方 ×2)')]);
       case 'dbell': if (!T || !L0) return g.say([L('', '鐘だ。')]); T.layer = 0; L0.sleep = Math.max(0, (L0.sleep || 0) - 20); T.lastBell = { x: t.x, y: t.y + 1 }; return g.say([L('', '鐘が鳴った。現の層に戻った。(眠気 −20)')]);
       case 'sheep': if (L0) L0.sleep = Math.min(99, (L0.sleep || 0) + 15); return g.say([L('', '羊の時計を調べると、ひつじが 1 匹 2 匹……(眠気 +15)')]);
-      case 'gallery': { const cl = [...(sv.clips || [])].sort((a, b) => b.score - a.score).slice(0, 3); return g.say([L('', cl.length ? '夢の切り抜き展:' + cl.map(c => `「${(c.frame && c.frame.name) || c.kind}」${c.score}`).join(' / ') : '額縁に「みてる」と書いてある。')]); }
+      case 'gallery': { if (!sv.flags.E85) S.eventE85(g); const cl = [...(sv.clips || [])].sort((a, b) => b.score - a.score).slice(0, 3); return g.say([L('', cl.length ? '夢の切り抜き展:' + cl.map(c => `「${(c.frame && c.frame.name) || c.kind}」${c.score}`).join(' / ') : '額縁に「みてる」と書いてある。')]); }
       case 'tkey': { if (!T) return; if (T.opened[t.door]) return g.say([L('', '(もう 手にした)')]); T.opened[t.door] = 1; g.toast(t.label === 'スイッチ' ? 'スイッチを踏んだ。どこかで扉が開く音' : '鍵を手に入れた。どこかの扉が開く音'); return; }
-      case 'window': if (C.bandOf(ttNow(g)) === 'ushi') { const sp = M.spots.find(s => s.x === t.x && s.y === t.y); if (sp) g.takeSpotIf(sp); return g.say([L('', '天井の窓に 流れ星が 走った!')]); } return g.say([L('', '天井の窓だ。丑三つ(2:00〜4:00)になると、流れ星が見える。')]);
+      case 'window': g.fieldEvent('window'); if (C.bandOf(ttNow(g)) === 'ushi') { const sp = M.spots.find(s => s.x === t.x && s.y === t.y); if (sp) g.takeSpotIf(sp); return g.say([L('', '天井の窓に 流れ星が 走った!')]); } return g.say([L('', '天井の窓だ。丑三つ(2:00〜4:00)になると、流れ星が見える。')]);
       case 'relayNpc': return g.say([L('', T ? (RELAY_TEXT[T.floor] || '階の隅に、だれかの荷物が置いてある。') : '…')]);
       case 'bedtower': { if (!T || !L0) return; if (T.bedUsed === T.floor + ':' + M.id + t.id) return g.say([L('', '(ベッドは もう使った)')]); T.bedUsed = T.floor + ':' + M.id + t.id; L0.sleep = Math.max(0, (L0.sleep || 0) - P.tower.down.bed); handleEvents(g, C.skip(T.clk, L0.clock, P.tower.bed.tt)); return g.say([L('', '仮眠ベッドで少し眠った。(眠気 −40・30 分たった)')]); }
       case 'nisshi': { const pg = sv.ch5.pages; let k = 1; while (pg['p' + k] && k < 10) k++; if (!pg['p' + k]) pg['p' + k] = 1; return g.say([L('', t.text), L('', `日誌のページを集めた(${Object.keys(pg).length} / 10)`)]); }
       case 'spring': g.healAll(); g.sfx('heal'); return g.say([L('', '泉の水で、HP と MP が戻った。')]);
-      case 'stage': return g.say([L('', '月の舞台だ。……(ルナの戦いは、後半の実装で)')]);
-      case 'bossdoor': return g.say([L('', '管理人の部屋への扉。……(ボスは、後半の実装で)')]);
+      case 'stage': {
+        if (!T || !L0) return g.say([L('', '月の舞台だ。')]);
+        if (sv.bossesDown && sv.bossesDown.kageluna && sv.flags.E82) return g.say([L('', '月の舞台だ。もう 影は いない。')]);
+        const sym = { id: 't50.luna', x: t.x, y: t.y, enemies: ['kageluna', 'yuga_b', 'yuga_b'], name: '宵闇のルナ' };
+        return S.eventE81(g, () => { if (!hasCrew(sv, 'luna')) { joinCrew(g, 'luna', { quiet: true }); sv.flags['crew.luna'] = true; g.toast('ルナが 仲間に加わった'); }
+          g._castSnap = sv.party.map(p => [p.id, p.on, p.bench]); const lu = member(sv, 'luna'); if (lu && !lu.on) { const ons = onIds(sv).filter(i => i !== 'yu'); if (onIds(sv).length >= 3) { const out = member(sv, ons[ons.length - 1]); if (out) { out.on = false; out.bench = true; } } lu.on = true; lu.bench = false; }
+          g.startBattle(sym); });
+      }
+      case 'bossdoor': {
+        if (!T || !L0) return g.say([L('', '管理人の部屋への扉。')]);
+        if (!(L0.key === 'tou:ake' || L0.key === 'tou:okujo')) return g.say([L(PICO, '管理人の部屋です。「明け方の部で屋上へ」か「屋上へ(再挑戦)」の企画で来ましょう。')]);
+        return g.ask('管理人の部屋の扉を 開けますか?', [{ t: '開ける(ボス戦)', cb: () => g.startBattle({ id: 't100.boss', x: t.x, y: t.y, enemies: ['kanrinin'], name: '塔の管理人' }) }, { t: 'まだ', cb: () => {} }], PICO);
+      }
       default: return g.say([L('', t.text || '…')]);
     }
   },

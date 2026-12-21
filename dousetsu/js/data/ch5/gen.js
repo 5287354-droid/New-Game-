@@ -129,7 +129,7 @@ export function genOnce(seed, floor, type, o) {
     const upR = rooms.find(r => upc.x >= r.x && upc.x < r.x + r.w && upc.y >= r.y && upc.y < r.y + r.h) || rooms[0], other = rooms.filter(r => r !== upR);
     const B = rng.pick(other); corridor(M, center(upR), center(B)); M.bamboo = [];
     const c1 = center(upR), c2 = center(B); const mids = [{ x: c2.x, y: Math.floor((c1.y + c2.y) / 2) }, { x: Math.floor((c1.x + c2.x) / 2), y: c1.y }];
-    for (let i = 0; i < 2; i++) { const p = mids[i]; if (M.g[M.i(p.x, p.y)] === G.TFLOOR && !used.has(key2(p.x, p.y)) && !M.b[M.i(p.x, p.y)]) { M.symbol({ id: id('bb' + i), x: p.x, y: p.y, enemies: [pool[0]], name: '竹の芽' }); M.bamboo.push(id('bb' + i)); mark(p.x, p.y, 0); } }
+    for (let i = 0; i < 2; i++) { const p = mids[i]; if (M.g[M.i(p.x, p.y)] === G.TFLOOR && !used.has(key2(p.x, p.y)) && !M.b[M.i(p.x, p.y)]) { M.symbol({ id: id('bb' + i), x: p.x, y: p.y, enemies: ['take'], name: '竹の芽' }); M.bamboo.push(id('bb' + i)); mark(p.x, p.y, 0); } }
   }
   if (type === 'star') { const p = free(1)[0]; M.thing(p.x, p.y, { type: 'window', spr: 'sign', id: id('win'), band: 'ushi', label: '天井の窓' }); M.spot({ id: id('star'), x: p.x, y: p.y, kind: 'view', name: '流れ星', mode: 'thing' }); }
   if (type === 'reverse') {

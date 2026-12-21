@@ -242,7 +242,7 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 #freeze { position: absolute; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; }
 #freeze[hidden] { display: none; } #freeze b { font-size: 24px; letter-spacing: .1em; animation: blink 1s steps(2) infinite; } #freeze small { color: #aaa; font-size: 12px; }
 /* 名簿・モデ・編集 */
-.dock { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.dock { margin-top: auto; position: sticky; bottom: 0; background: #000; padding-top: 4px; display: flex; flex-direction: column; gap: 6px; }
 .rgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .rtag { position: relative; min-height: 44px; padding: 5px 4px 5px 8px; background: #0b0b0b; border: 1px solid #444; text-align: left; display: flex; flex-direction: column; gap: 1px; justify-content: center; font-size: 11px; font-weight: 900; line-height: 1.2; }
 .rtag i { position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--rc); } .rtag.st2 i { width: 7px; } .rtag.st3 { border-left: 0; } .rtag.st3 i { width: 9px; box-shadow: inset -3px 0 0 #000; } .rtag.st4 i { width: 11px; box-shadow: inset -3px 0 0 #000, inset -5px 0 0 var(--rc); }
@@ -336,6 +336,7 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 
 /* 回線落ちの札(第4章のボス戦。駅の運休の札:黄色の地に黒の太字、影なし、角 2px。画面の上半分) */
 #offsign { position: absolute; left: 8px; right: 8px; top: 18%; z-index: 40; background: #ffd400; color: #000; border: 3px solid #000; border-radius: 2px; padding: 10px 8px; text-align: center; pointer-events: none; }
+#endsign { position: absolute; left: 8px; right: 8px; top: 12%; z-index: 40; background: #ffd400; color: #000; border: 3px solid #000; border-radius: 2px; padding: 8px; text-align: center; pointer-events: none; } #endsign[hidden] { display: none; } #endsign b { display: block; font-size: 22px; font-weight: 900; letter-spacing: .06em; } #endsign small { display: block; margin-top: 3px; font-size: 11px; font-weight: 700; }
 #offsign[hidden] { display: none; } #offsign b { display: block; font-size: 22px; font-weight: 900; letter-spacing: .08em; } #offsign small { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; }
 /* 戦闘で 4 人(3 人+ゲスト)のときは名前を隠して数字だけ(顔で分かる)。数字が重ならないように */
 #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l span { display: none; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l { justify-content: flex-end; }

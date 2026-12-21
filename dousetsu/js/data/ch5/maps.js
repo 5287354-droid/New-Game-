@@ -111,10 +111,10 @@ export function build25() {
   pin(12, 31, 'S'); pin(10, 6, 'N'); pin(13, 16, 'W'); pin(48, 16, 'E');
   M.thing(44, 4, { type: 'chime', spr: 'bell', id: 'chime', label: '時報の鐘' });
   for (const [x, y, id] of [[30, 44, 'w.s'], [30, 18, 'w.c'], [10, 14, 'w.w'], [50, 14, 'w.e'], [30, 5, 'w.n'], [15, 4, 'w.gn'], [44, 6, 'w.bn'], [14, 31, 'w.gs'], [44, 31, 'w.pe']]) wait(M, x, y, '25' + id);
-  M.symbol({ id: 't25.boss', x: 30, y: 41, enemies: ['hyena', 'sunakake'], name: '鳴りやまない目覚まし(仮)' });   // 中ボスの仮置き(本番は後半)
+  M.symbol({ id: 't25.boss', x: 30, y: 41, enemies: ['mezamashi'], name: '鳴りやまない目覚まし' });
   M.thing(40, 31, { type: 'sign', spr: 'sign', id: 't25.pend', text: '大きな振り子が、止まることなく揺れている。(寄り道:振り子の間)' }); M.thing(20, 31, { type: 'sign', spr: 'sign', id: 't25.oil', text: '油差しの棚だ。歯車の部屋は、ここから北へ。' });
   [['t25.s1', 28, 44], ['t25.s2', 12, 34], ['t25.s3', 45, 33], ['t25.s4', 30, 20], ['t25.s5', 12, 14], ['t25.s6', 48, 14], ['t25.s7', 28, 4], ['t25.s8', 12, 4], ['t25.s9', 46, 5], ['t25.s10', 20, 44]].forEach(([id, x, y], i) => sp(M, id, x, y, i % 3 === 0 ? 'view' : i % 3 === 1 ? 'hidden' : 'happen', '大時計の ' + (i + 1)));
-  for (const [x, y] of [[20, 40], [40, 40], [34, 44]]) M.symbol({ id: 't25.z' + x, x, y, enemies: ['sekizou'], name: '時計の魔物' });
+  for (const [x, y] of [[20, 40], [40, 40], [34, 44]]) M.symbol({ id: 't25.z' + x, x, y, enemies: ['madoromi', 'oyatsu'], name: '時計の魔物' });
   M.keepRect(0, 0, 60, 50); return M;
 }
 
@@ -137,7 +137,7 @@ export function build50() {
   M.thing(31, 7, { type: 'stage', spr: 'statue', id: 'stage', label: '月の舞台' });
   M.thing(5, 26, { type: 'sign', spr: 'sign', id: 't50.azumaya', text: '夜の住人の東屋だ。三日月の光のときだけ、橋がかかる。' }); M.thing(5, 8, { type: 'sign', spr: 'sign', id: 't50.tanuki', text: '金のタヌキの寝床だ。月の階(寄り道)で会えるかもしれない。' });
   [['t50.1', 30, 46], ['t50.2', 20, 44], ['t50.3', 45, 44], ['t50.4', 30, 36], ['t50.5', 24, 24], ['t50.6', 36, 24], ['t50.7', 6, 22], ['t50.8', 54, 33], ['t50.9', 6, 8], ['t50.10', 30, 4], ['t50.11', 55, 10], ['t50.12', 47, 4]].forEach(([id, x, y], i) => sp(M, id, x, y, i % 3 === 0 ? 'view' : i % 3 === 1 ? 'hidden' : 'happen', '月見の庭の ' + (i + 1)));
-  for (const [x, y] of [[26, 24], [36, 28], [22, 46], [44, 46]]) M.symbol({ id: 't50.z' + x, x, y, enemies: ['saisei'], name: '庭の魔物' });
+  for (const [x, y] of [[26, 24], [36, 28], [22, 46], [44, 46]]) M.symbol({ id: 't50.z' + x, x, y, enemies: ['yuga', 'yofukuro'], name: '庭の魔物' });
   M.keepRect(0, 0, 62, 52); return M;
 }
 
@@ -154,7 +154,7 @@ export function build75() {
   M.thing(10, 40, { type: 'sheep', spr: 'desk', id: 'sheep', label: '羊の時計' }); M.thing(30, 7 + 0, { type: 'sign', spr: 'sign', id: 't75.bridge', text: '床の字が、さっきの配信のコメントになっている。「みてる」', });
   M.thing(28, 5, { type: 'gallery', spr: 'bookshelf', id: 'gallery', label: '夢の切り抜き展' }); M.thing(54, 22, { type: 'sign', spr: 'sign', id: 't75.old', text: '昔の配信部屋だ。同接 3 人の画面が、つけっぱなしになっている。' });
   [['t75.1', 30, 44], ['t75.2', 14, 40], ['t75.3', 46, 40], ['t75.4', 26, 22], ['t75.5', 34, 22], ['t75.6', 6, 22], ['t75.7', 55, 22], ['t75.8', 53, 28], ['t75.9', 27, 5], ['t75.10', 33, 5], ['t75.11', 30, 12], ['t75.12', 12, 44]].forEach(([id, x, y], i) => sp(M, id, x, y, i % 3 === 0 ? 'view' : i % 3 === 1 ? 'hidden' : 'happen', '夢の階の ' + (i + 1)));
-  for (const [x, y] of [[16, 40], [44, 40], [30, 22]]) M.symbol({ id: 't75.z' + x, x, y, enemies: ['shinkiro'], name: '夢の魔物' });
+  for (const [x, y] of [[16, 40], [44, 40], [30, 22]]) M.symbol({ id: 't75.z' + x, x, y, enemies: ['madoromi', 'yofukuro'], name: '夢の魔物' });
   M.keepRect(0, 0, 60, 50); return M;
 }
 

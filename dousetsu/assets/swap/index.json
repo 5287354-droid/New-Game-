@@ -60,5 +60,13 @@
       "SpriteSheet.png": "assets/swap/luna/SpriteSheet.png",
       "Faceset.png": "assets/swap/luna/Faceset.png"
     }
+  },
+  "luna_yami": {
+    "name": "宵闇のルナ(Princess の服を藍と黒に)",
+    "from": "assets/na/Actor/Character/Princess",
+    "files": {
+      "SpriteSheet.png": "assets/swap/luna_yami/SpriteSheet.png",
+      "Faceset.png": "assets/swap/luna_yami/Faceset.png"
+    }
   }
 }

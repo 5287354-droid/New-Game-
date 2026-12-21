@@ -33,12 +33,12 @@ export const visOf = zz => { const s = stageOf(zz); return s === 3 ? W().vis.gen
 // 時計の表示 `02:40`(tt は 22:00 からの分。24 時間で回る)
 export function clockStr(tt) { const m = ((Math.floor(tt) + 22 * 60) % 1440 + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
 export const hourOf = tt => Math.floor((Math.floor(tt) + 22 * 60) / 60);   // 通しの「時」(正時をまたいだか調べる用)
-// 夜明けまで耐えるラウンド数(CH5 §6.4。bossEndureRounds)。tt が遅い(夜明けが近い)ほど短く、情けで −1(最少 2)、日誌 1 枚ごとに −0.1(切り捨て)
+// 夜明けまで耐えるラウンド数(CH5 §6.4。bossEndureRounds)。R = clamp(ceil((480 − tt) / 10), 3, 8)。日誌 8 枚以上で −1、情けで負けるごとに −1(最少 2)、上限 10
 export function bossEndureRounds(tt, mercyN = 0, pages = 0) {
   const b = W().boss, left = Math.max(0, 480 - tt);   // 朝(6:00 = tt 480)まであと何分
-  let n = Math.ceil(left / b.roundTT) / 4;             // 1 ラウンド = 塔時刻 10 分。4 で割って 3〜8 に収める
-  n = Math.round(n) - Math.floor(pages / 3);
-  n = Math.max(b.endureMin, Math.min(b.endureMax, n)) - mercyN;
+  let n = Math.max(b.endureMin, Math.min(b.endureMax, Math.ceil(left / b.roundTT)));
+  if (pages >= 8) n -= 1;
+  n -= mercyN;
   return Math.max(2, Math.min(b.endureCap, n));
 }
 

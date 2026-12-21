@@ -56,11 +56,11 @@ t('切り抜き: E は 0.85〜1.40、おまかせは 3 枠、悪い切り抜き�
   g.editClips({ slots: [], title: 'aoru' }); assert.ok(g.settleRes.clips.some(c => c.bad), '空にしても悪い切り抜きは残る'); assert.ok(g.settleRes.clips.length <= n0);
   g.editClips({ slots: [4, 3, 2], title: 'nazo' }); assert.ok(g.settleRes.clips.filter(c => !c.bad).length === 3);
 });
-t('親密度: 1 配信 +10 まで・名無しはタップで上がらない・名簿は 39 人', () => {
+t('親密度: 1 配信 +10 まで・名無しはタップで上がらない・名簿は 41 人', () => {
   const g = live(2); LS.joinRegular(g, 'haha', { quiet: true }); const I0 = g.save.listeners.haha.I;
   for (let i = 0; i < 20; i++) LS.affinity(g, 'haha', 2, 'tap'); assert.equal(g.save.listeners.haha.I - I0, P.listen.tapCap);
   const N0 = g.save.listeners.nanashi.I; LS.affinity(g, 'nanashi', 5, 'tap'); assert.equal(g.save.listeners.nanashi.I, N0);
-  assert.equal(REG_IDS.length, 39); for (const id of REG_IDS) { const d = REG_DEF[id]; assert.ok(d.name && d.color && d.mod && d.mod.fx && d.quip && d.letter, id); }
+  assert.equal(REG_IDS.length, 41); for (const id of REG_IDS) { const d = REG_DEF[id]; assert.ok(d.name && d.color && d.mod && d.mod.fx && d.quip && d.letter, id); }
 });
 t('モデ: 枠は章で増え、常連(段階 2)以上だけ任命できる', () => {
   const g = live(6); g.closeMenu(); const sv = g.save; sv.chapters.cleared = []; assert.equal(LS.modSlots(sv), 0);

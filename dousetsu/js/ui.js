@@ -171,7 +171,7 @@ export class UI {
     let th = ''; const T = live && L.type && L.type.id !== 'normal' ? L.type : null;
     if (T) {
       th = `<b>${esc(typeLabel(T))}</b>`;
-      if (T.id === 'endure') th += `<span class="g"><i style="width:${Math.min(100, L.sleep || 0)}%"></i></span><span class="${(L.sleep || 0) >= 70 ? 'bad' : ''}">眠気 ${Math.floor(L.sleep || 0)}</span>`;
+      if (T.id === 'endure' && !g._tower) th += `<span class="g"><i style="width:${Math.min(100, L.sleep || 0)}%"></i></span><span class="${(L.sleep || 0) >= 70 ? 'bad' : ''}">眠気 ${Math.floor(L.sleep || 0)}</span>`;
       else if (T.id === 'shibari') th += `<span class="${L.shibariOk === false ? 'bad' : ''}">${L.shibariOk === false ? '縛りが破れた' : '縛り中'}</span>`;
       else if (T.id === 'shoken') th += '<span>先の展開は まだ知らない</span>';
     }
@@ -231,7 +231,7 @@ export class UI {
     const on = sl.on.map((id, i) => card(id, 'on', i)).join(''), bn = sl.bench.map((id, i) => card(id, 'bench', i)).join('');
     const rest = sl.rest.map(id => card(id, 'rest', 0)).join('') || '<div class="dim">お留守番の人はいない</div>';
     const ids = CR.onIds(sv).concat(CR.benchIds(sv), CR.restIds(sv)); const prs = [];
-    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = [ids[i], ids[j]].sort().join('+'); const d = PAIRS[k]; if (!d || d.slot) continue; const v = CR.pairVal(sv, ids[i], ids[j]); const both = CR.onIds(sv).includes(ids[i]) && CR.onIds(sv).includes(ids[j]); prs.push(`<div class="pr${both && v >= P.crew.pair.use ? ' ok' : ''}"><span>${esc(CR.crewName(ids[i], sv))} × ${esc(CR.crewName(ids[j], sv))}</span><span class="bar2"><i style="width:${v}%"></i></span><b class="num">${v}</b><small>${esc(d.name)}${v >= P.crew.pair.use ? (both ? '' : '(2 人とも出ると使える)') : '(仲 30 から)'}</small></div>`); }
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const k = [ids[i], ids[j]].sort().join('+'); const d = PAIRS[k]; if (!d || d.slot || (d.needFlag && !sv.flags[d.needFlag])) continue; const v = CR.pairVal(sv, ids[i], ids[j]); const both = CR.onIds(sv).includes(ids[i]) && CR.onIds(sv).includes(ids[j]); prs.push(`<div class="pr${both && v >= P.crew.pair.use ? ' ok' : ''}"><span>${esc(CR.crewName(ids[i], sv))} × ${esc(CR.crewName(ids[j], sv))}</span><span class="bar2"><i style="width:${v}%"></i></span><b class="num">${v}</b><small>${esc(d.name)}${v >= P.crew.pair.use ? (both ? '' : '(2 人とも出ると使える)') : '(仲 30 から)'}</small></div>`); }
     el.innerHTML = `<h2>出演</h2><div class="dim">顔をタップして、入れかえたい枠をタップ。ユウは外せない。</div>
       <div class="dim cl">出る(3 人まで)</div><div class="slotrow cast">${on}</div>
       <div class="dim cl">控え(戦闘で交代できる・ファンは半分だけ流れ込む)</div><div class="slotrow cast">${bn}</div>
@@ -417,6 +417,7 @@ export class UI {
   // ----- 第4章:シェアの帯(上の帯のすぐ下。1 行 18px)・鉢合わせの 2 択・料理台。どれも画面の下 60% に出す(片手) -----
   renderShare() {
     const os = $('offsign'); if (os) os.hidden = !(this.g.battle && isOffline(this.g.battle));
+    const es = $('endsign'); if (es) { const bt = this.g.battle, on = !!(bt && bt.endure > 0); es.hidden = !on; if (on) { const h = `<b>夜明けまで あと ${bt.endure} ラウンド</b><small>耐えろ — 管理人は 塔と一体になっている</small>`; if (es._h !== h) { es._h = h; es.innerHTML = h; } } }
     const el = $('sharebar'); if (!el) return; const g = this.g;
     const c = g.save && g.live && g.cur && g.cur(), f = c && c.hooks && c.hooks.hud, h = f && $('app').dataset.v === 'live' ? f(g) : null;
     const key = h ? `${h.left}|${h.right}|${h.ratio.toFixed(3)}` : ''; if (key === this._sh) return; this._sh = key;

@@ -22,6 +22,8 @@ for (const [st,sd] of [['normal',7],['good',3],['noodai',4],['lazy',2]]) jobs.pu
 jobs.push(['第5章ソルバー(種つきの階・案内板・寄り道 12 型・25F 針・50F 月と門・75F 夢と現・100F)','solver5.test.mjs']);
 jobs.push(['第5章 塔時刻・眠気・テンション・寝落ち・朝日(純粋な関数)','clock5.test.mjs']);
 jobs.push(['第5章 種つきの階の生成(同じ種で同じ階・大きさ・型・仕掛け・案内板)','gen5.test.mjs']);
+jobs.push(['第5章 後半(E69〜E88 通し・中ボス・覚醒戦・管理人・道具・常連・表現)','ch5story.test.mjs']);
+jobs.push(['第5章 歌枠の判定(純粋な関数)','song5.test.mjs']);
 jobs.push(['第5章の動き(企画・案内板・階の移動・眠気・寝落ち・仮眠・朝日・穴・針・昇降機)','ch5play.test.mjs']);
 const FULL = process.argv.includes('--full');   // 本物のタップで通す E2E(約 3 分)は --full のときだけ
 if (FULL) { jobs.push(['UI E2E(本物のタップ・Playwright)', 'ui_e2e.pw.cjs']); jobs.push(['メニュー・机の本物のタップ(Playwright)', 'menu.pw.cjs']); }

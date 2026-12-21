@@ -80,7 +80,7 @@ export function fightBattle(g, { style = 'normal', maxRounds = 60 } = {}) {
     if (b.dirs) bossPre(g, b, style);
     for (const a of b.alive('ally')) {
       if (b.inputs[a.id]) continue;
-      const tc = style === 'noTete' ? [] : CB.teteChoices(b, a); if (tc.length && b.boss) { g.battleSubmit(a.id, { cmd: 'tete', pair: tc[0].key, target: b.firstAlive() }); continue; }
+      const tc = style === 'noTete' || (b.endure > 1) ? [] : CB.teteChoices(b, a); if (tc.length && b.boss) { g.battleSubmit(a.id, { cmd: 'tete', pair: tc[0].key, target: b.firstAlive() }); continue; }
       g.battleSubmit(a.id, chooseAct(g, b, a, style));
     }
     g.battleRun(); g.autoDialog();
@@ -134,7 +134,18 @@ function dirAct(g, b, a, style) {
   if (a.id === 'mira' && a.skills.includes('haya') && a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: d };
   return { cmd: 'attack', target: d };
 }
+// 第5章:管理人の「夜明けまで耐えろ」(b.endure > 0)の打ち方 = 防御・回復・芽を刈る。眠気が高ければ道具
+function endureAct(g, b, a, style) {
+  const need = b.alive('ally').filter(x => x.hp / x.maxHp < 0.55).sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0], L = b.live;
+  if (a.id === 'pico' && need && a.mp >= 3) return { cmd: 'skill', skill: 'choi', target: need.id };
+  if ((L.sleep || 0) >= 75 && style !== 'noZZ') { for (const it of ['coffee', 'nemuke']) if (g.save.items[it] > 0) return { cmd: 'item', item: it, target: a.id }; }
+  if (need && need.id === a.id && g.save.items.yakusou && a.hp / a.maxHp < 0.4) return { cmd: 'item', item: 'yakusou', target: a.id };
+  const sp = b.enemies.find(e => e.id === 'take' && e.alive); if (sp && a.id !== 'pico') return { cmd: 'attack', target: sp.idx };
+  return { cmd: 'guard' };
+}
 function chooseAct(g, b, a, style) {
+  if (b.endure > 0) return endureAct(g, b, a, style);
+  if (a.id === 'luna' && style === 'persuade' && b.enemies.some(e => e.id === 'kageluna' && e.alive)) return { cmd: 'skill', skill: 'soukao', target: 'luna' };
   if (b.dirs) return dirAct(g, b, a, style);
   if (a.id === 'mira') { const ts = b.enemies.filter(e => e.alive && !e.decoy); const tg = ts.length ? ts[0].idx : b.firstAlive(); if (!b.enemies[tg].stolenFrom && !b.boss && !a.did) { a.did = true; return { cmd: 'skill', skill: 'nusumu', target: tg }; } if (a.mp >= SKILLS.haya.mp) return { cmd: 'skill', skill: 'haya', target: tg }; return { cmd: 'attack', target: tg }; }
   if (a.id === 'yu' && b.enemies.some(e => e.id === 'tanuki_b' && e.alive && e.p3 && !e.noAttack)) return { cmd: 'totsuru' };

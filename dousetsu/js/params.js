@@ -77,7 +77,7 @@ export const P = {
     ...CREW_STATS,                   // チップ・ルナ・キラ(枠だけ)(EXPANSION §3.4)
   },
   start: { S: 3, coins: 30, bond: { pico: 20, gard: 0, mira: 10, nemu: 10 } },
-  legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180, utsuranai: 310 },
+  legendBase: { doutou: 40, tanuki_m: 90, tanuki_b: 180, utsuranai: 310, kanrinin: 600 },
   clipTop: 3, clipMin: 15,
   // 情け(CH2_3 §1.2):ボスに負けるたびに次から弱くなる。n = 負けた回数(上限 max)。第2章からのボスはこの表。
   // 第1章のボス(doutou)は従来どおり 攻・魔 −10%/回(上限 −30%)のまま(下の legacy)。判断の理由は dousetsu/tools/sim の結果を参照。
@@ -135,7 +135,7 @@ export const P = {
     facecam: { heat: 1.5, hit: 0.3, flame: 3, flameSyn: 1, heatLoss: -10 },
     recsrv: { cands: 2, slots: 1, E: 0.05, compose: 20 },
     soundproof: { arashi: 0.6, zatsu: 0.6 }, sampler: { heat: 5 }, yoyaku: { v0: 1.08, syn: 1.05 },
-    speaker: { life: 3, read: 3 }, tray: { p: 1.2, gold: 1.2 }, alarm: { bore: 15 }, ambient: { guard: 2, pull: 40, vmax: 1.1 },
+    speaker: { life: 3, read: 3 }, tray: { p: 1.2, gold: 1.2 }, alarm: { bore: 15, tower: 10 }, ambient: { guard: 2, pull: 40, vmax: 1.1 },
     notice: { min: 5, u: 0.02 }, vote: { w: 2, win: 1.3, sec: 8, heat: 5 }, notifoff: { bad: 0.5, good: 0.7 },
     cam360: { clip: 1.3, spot: 1.3 }, green: { D: 1.10 }, honyaku: { vmax: 1.1, foreign: 0.2, rw: 1.2, rwSyn: 1.4 },
     delay: { clip: 0.6, life: 1, clipSyn: 0.8 }, crt: { dm: 1.3 }, chair: { long: 15 * 60, sleep: 0.8, sleepSyn: 0.8, fall: 0.15 },
