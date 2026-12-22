@@ -63,6 +63,10 @@ export class UI {
     $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
     const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) { this.hold = null; this.holdPtr = null; this.keys.clear(); } /* 指を離しただけでは、タップ移動の行き先は消さない */ } else this.releaseInput(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, rel, true);
+    // 押した瞬間に開いた画面の行が、同じ指の「はなす」で押されてしまうのを防ぐ(行商人に話しただけで品を買ってしまった)
+    const boxOf = e => e && e.closest && e.closest('#screen, #hsheet, #ctl .list'); let downBox = null, downAt = 0;
+    document.addEventListener('pointerdown', e => { downBox = boxOf(e.target); downAt = e.timeStamp; }, true);
+    document.addEventListener('click', e => { const b = boxOf(e.target); if (e.isTrusted && e.detail > 0 && b && !downBox && e.timeStamp - downAt < 1500) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     window.addEventListener('blur', rel); document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseInput(); }); window.addEventListener('pagehide', rel);
     $('stage').addEventListener('pointerdown', () => { this._skip && this._skip(); });
     $('cv').addEventListener('pointerdown', e => this.tapWorld(e));   // 画面のマスをタップすると、そこまで歩く(人や物なら、となりまで行って話す・調べる)
@@ -727,7 +731,7 @@ export class UI {
       body = `<div class="dim">対象をえらぶ</div><div class="list">${list.map(x => `<button data-c="tg:${x.id}">${esc(x.t)}</button>`).join('')}</div>${back}`;
     }
     c.innerHTML = head + body; this.renderHp();
-    c.querySelectorAll('[data-c]').forEach(el => { el.onpointerdown = ev => { ev.preventDefault(); if (el.classList.contains('dis')) { this.snd.sfx('cancel'); return; } this.onCmd(el.dataset.c, a); }; });
+    c.querySelectorAll('[data-c]').forEach(el => { el[el.closest('.list') ? 'onclick' : 'onpointerdown'] = ev => { ev.preventDefault(); if (el.classList.contains('dis')) { this.snd.sfx('cancel'); return; } this.onCmd(el.dataset.c, a); }; });
   }
   onCmd(id, a) {
     const g = this.g, b = g.battle; this.snd.sfx('accept'); if ($('btut')) $('btut').hidden = true;

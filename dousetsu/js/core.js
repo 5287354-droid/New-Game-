@@ -752,7 +752,8 @@ export class Game {
     for (const [n, f] of [[1, 'E18'], [2, 'E34'], [3, 'E50'], [4, 'E68']]) if (fl[f] && !c.cleared.includes(n)) c.cleared.push(n);
     for (const n of c.cleared) if (chapterOf(n + 1) && c.unlocked < n + 1) c.unlocked = n + 1;
   }
-  isOpen(o) { return o === 'mori' ? !!this.save.flags.reachedForest : !!this.save.flags['open.' + o]; }
+  // 店に並ぶか:その町に着いていれば並ぶ(open.町 の旗が無い章・前の版の記録でも、章に着いていれば開く)
+  isOpen(o) { if (o === 'mori') return !!this.save.flags.reachedForest; const c = chapterOfMap(o); return !!this.save.flags['open.' + o] || !!(c && c.id > 1 && this.chapterReached(c.id)); }
   giveItem(id, n) { if (n <= 0) return; this.save.items[id] = (this.save.items[id] || 0) + n; }
   bondUp(id, d) {
     const b = this.save.bond, before = b[id] || 0; b[id] = Math.min(100, before + d);
@@ -765,13 +766,13 @@ export class Game {
     const rows = [
       { t: '泊まる(HP/MP 全回復・炎上度 -5)', cb: () => this.rest() },
     ];
-    if (sv.pos.map === 'kinn' || sv.pos.map === 'ginn' || sv.pos.map === 'sinn') rows.splice(1, 0, { t: '企画会議(配信の準備)', cb: () => this.openPlan() });   // 第2章は宿で企画会議(E22)
+    if (sv.pos.map !== 'inn') rows.splice(1, 0, { t: '企画会議(配信の準備)', cb: () => this.openPlan() });   // 第2章は宿で企画会議(E22)
     if (sv.flame >= 30) rows.push({ t: `謝罪配信をする(炎上度 ${Math.floor(sv.flame)})`, cb: () => this.startApology() });
     if (DK.shopList(sv, 'inn', this.unlockedCh()).length) rows.push({ t: '雑貨(配信機材)を見る', s: 'リングライト・寝落ち防止アラーム・HP モニター', cb: () => this.openDeviceShop('inn', () => this.innMenu()) });
     if (DK.shopList(sv, 'chip', this.unlockedCh()).length) rows.push({ t: 'チップの機材屋', cb: () => this.openDeviceShop('chip', () => this.innMenu()) });
     { const tk = CR.innTalkRows(this); if (tk.length) rows.push({ t: '仲間の会話を聞く', s: `${tk.length} 件`, cb: () => this.openList('仲間の会話', tk, { back: () => this.innMenu() }) }); }
     rows.push({ t: 'セーブする', cb: () => { this.persist(1); this.toast('セーブした'); this.closeScreen(); } });
-    this.openList(sv.pos.map === 'kinn' ? '宿「たぬき寝入り」' : sv.pos.map === 'ginn' ? '宿「坑夫の湯」' : sv.pos.map === 'sinn' ? '宿「砂時計亭」' : '宿屋「ひとやすみ」', rows);
+    this.openList(MAPS[sv.pos.map] ? MAPS[sv.pos.map].name : '宿', rows);
   }
   rest() {
     const sv = this.save; this.closeScreen(); this.healAll();

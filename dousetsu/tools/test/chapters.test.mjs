@@ -163,5 +163,12 @@ t('第1章のエンディングのあと、読み直しても第2章が開いて
   const e = makeGame(7); e.autoDialog(); e.save.bossDown = true; e.save.flags.E18 = true; e.showEnding();
   assert.equal(JSON.parse(e.__storage.getItem('dousetsu:slot1')).chapters.unlocked, 2, 'エンディングの時点で保存される');
 });
+t('どの章の宿でも企画会議が開け、着いた章の品が店に並ぶ', () => {
+  for (const [m, n, town] of [['kinn', 2, 'kitsunezaka'], ['ginn', 3, 'kurogane'], ['sinn', 4, 'sunadokei'], ['yinn', 5, 'yofuke']]) {
+    const g = makeGame(3); g.autoDialog(); g.save.chapters = { unlocked: n, cleared: Array.from({ length: n - 1 }, (_, i) => i + 1) };
+    assert.ok(!g.isOpen(town), town + ' に着く前は並ばない'); g.save.pos = { map: m, x: 5, y: 6, dir: 'up' }; g.innMenu();
+    assert.ok(g.screen.rows.some(r => /企画会議/.test(r.t)), m + ' に企画会議がある'); assert.equal(g.screen.title, MAPS[m].name); assert.ok(g.isOpen(town), town + ' の品が並ぶ');
+  }
+});
 void levelFor; void CHAPTERS; void Battle;
 console.log(`chapters: ${n} tests PASS`);

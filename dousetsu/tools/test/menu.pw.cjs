@@ -94,7 +94,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const inB = await ev(() => !!window.__g.battle); ok(inB, '戦闘に入れた');
   const cmdOK = () => ev(() => !!document.querySelector('#ctl [data-c="attack"]'));
   ok(await cmdOK(), '戦闘のコマンドが出ている');
-  const tap = c => ev(c => { const e = document.querySelector(`#ctl [data-c="${c}"]`); if (!e) return false; e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true; }, c);
+  const tap = c => ev(c => { const e = document.querySelector(`#ctl [data-c="${c}"]`); if (!e) return false; if (e.closest('.list')) { e.click(); return true; } e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); return true; }, c);
   // 道具 → もどる → コマンド
   ok(await tap('item'), '道具を開く'); ok(await tap('back'), 'もどる'); ok(await cmdOK(), '道具→もどる でコマンドに戻る');
   // 道具(やくそう)→ 対象 → もどる → 道具 → もどる → コマンド
@@ -294,6 +294,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // 11) 画面を変える入口は setScreen 1 本(js 内に g.screen = / mode = の直接代入が無い)
   const src = require('fs').readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')]);
   for (const [f, t] of src) { const bad = t.split('\n').filter(l => /\b(this|g)\.(screen|mode) *=[^=]/.test(l) && !/this\.screen = null; this\.dlg = null;$/.test(l.trim()) && !/setScreen\(s\) \{ this\.screen = s/.test(l) && !/setMode\(m\) \{ this\.mode = m/.test(l) && !/this\.mode = 'TITLE'; this\.screen = null/.test(l)); ok(bad.length === 0, `${f} に画面/モードの直接代入: ${bad[0]}`); }
+  // スキルが全部使えない(MP 0)・道具がいっぱいでも、「もどる」が画面の中にあって押せる
+  await ev(() => { const g = window.__g, u = window.__ui; g.live = null; g.battle = null; g.dlg = null; g.setScreen(null); g.setMode('OFF'); g.save.sub = 3000; g.save.pos = { map: 'hajimari', x: 9, y: 44, dir: 'down' }; g.startStream('hajimari:none'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.startBattle({ id: 'cy', enemies: ['mugon', 'mugon'], x: 1, y: 1, name: 't' }); u.syncMode(); u.renderAll(); });
+  await page.waitForFunction(() => !window.__ui.animating && !!document.querySelector('#ctl [data-c="attack"]'), null, { timeout: 15000 });
+  for (const m of ['skill', 'item']) {
+    await ev(m => { const g = window.__g, u = window.__ui; for (const x of g.battle.allies) x.mp = 0; if (m === 'item') g.save.items = { yakusou: 3, kitsuke: 3, nemuke: 3 }; u.menu = m; u.renderBattleCtl(); }, m);
+    const r = await ev(() => { const x = document.querySelector('#ctl [data-c="back"]').getBoundingClientRect(); return { b: x.bottom, t: x.top, h: innerHeight }; });
+    ok(r.b <= r.h && r.t >= 0, `戦闘の一覧(${m})の「もどる」が画面の中 ${JSON.stringify(r)}`); await page.tap('#ctl [data-c="back"]'); ok(await ev(() => window.__ui.menu === 'main'), '一覧から戻れる');
+  }
+  // 「調べる」のタップ 1 回で店を開いたとき、指の下に出た品を買ってしまわない
+  { await ev(() => { const g = window.__g, u = window.__ui; g.battle = null; g.live = null; g.dlg = null; g.setScreen(null); g.setMode('OFF'); u.animating = false; g.save.coins = 9999; g.interact = () => g.openShop(); u.syncMode(); u.renderAll(); }); await wait(200);
+    const n0 = await ev(() => window.__g.save.coins); await page.tap('#bA'); await wait(250);
+    ok(await ev(() => !!window.__g.screen), '店が開く'); ok(await ev(n => window.__g.save.coins === n, n0), '店を開いたタップで買ってしまわない');
+    const row = page.locator('#screen [data-i="0"]'); await row.tap(); await wait(150); ok(await ev(n => window.__g.save.coins < n, n0), '次のタップでは買える'); }
   console.log(`OK menu.pw: ${n} 件確認 `);
   if (errs.length) { console.log('pageerror:', errs.join(' | ')); process.exit(1); }
   await browser.close(); server.close();

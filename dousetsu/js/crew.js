@@ -130,7 +130,7 @@ export function joinCrew(g, id, { quiet = false } = {}) {
 // 加入の場面:ちょうどよい場所(宿)でだけ出す。出したら true。会話が終わるたびに呼ばれる
 export function checkCrewJoins(g) {
   const sv = g.save; if (!sv || g.dlg || g.screen || g.live || g.battle || g.mode !== 'OFF') return false;
-  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn' || map === 'sinn';
+  const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn' || map === 'sinn' || map === 'yinn';
   const cleared = (sv.chapters && sv.chapters.cleared) || [];
   const scene = id => {
     sv.flags['crew.' + id] = true;
