@@ -3,6 +3,7 @@
 import { P } from './params.js';
 import { DEVICES, DEVICE_IDS, SYNERGIES, SPONSORS } from './data/devices.js';
 import { KIKAKU } from './registry.js';
+import { CREW_EQUIP } from './data/crew.js';
 export { DEVICES, DEVICE_IDS, SYNERGIES, SPONSORS };
 
 export const PRESET_NAMES = ['探索用', 'ボス用', '料理配信用'];
@@ -173,17 +174,19 @@ export function giveDevice(sv, id) { if (!DEVICES[id] || (sv.devices && sv.devic
 // 店:その店が(いまの章で)並べている機材
 export function shopList(sv, shop, unlockedCh) { return DEVICE_IDS.filter(id => { const d = DEVICES[id]; return d.how.k === 'shop' && d.how.shop === shop && d.ch <= unlockedCh; }); }
 // 案件:その章から出る依頼の一覧(進みぐあいつき)
+const openOf = (sv, s) => !s.needFlag || !!(sv.flags && sv.flags[s.needFlag]);
+export const sponsorReward = s => (s.gear ? CREW_EQUIP[s.gear].name : DEVICES[s.dev].name);
 export function sponsorList(sv, unlockedCh) {
   const st = sv.sponsor || {};
-  return Object.values(SPONSORS).filter(s => s.ch <= unlockedCh).map(s => ({ ...s, step: (st[s.id] && st[s.id].step) || 0, done: !!(st[s.id] && st[s.id].done) }));
+  return Object.values(SPONSORS).filter(s => s.ch <= unlockedCh && openOf(sv, s)).map(s => ({ ...s, step: (st[s.id] && st[s.id].step) || 0, done: !!(st[s.id] && st[s.id].done) }));
 }
 // できごとを数える(精算・ハプニング・編集から呼ぶ)。もらえた機材の id の一覧を返す
 export function sponsorEvent(sv, ev, unlockedCh, n = 1) {
   const got = []; if (!sv.sponsor) sv.sponsor = {};
   for (const s of Object.values(SPONSORS)) {
-    if (s.ev !== ev || s.ch > unlockedCh) continue;
+    if (s.ev !== ev || s.ch > unlockedCh || !openOf(sv, s)) continue;
     const r = sv.sponsor[s.id] || (sv.sponsor[s.id] = { step: 0, done: false }); if (r.done) continue;
-    r.step += n; if (r.step >= s.need) { r.done = true; if (giveDevice(sv, s.dev)) got.push(s.dev); }
+    r.step += n; if (r.step >= s.need) { r.done = true; if (s.gear) (sv.flags || (sv.flags = {}))[s.flag] = true; else if (giveDevice(sv, s.dev)) got.push(s.dev); }
   }
   return got;
 }

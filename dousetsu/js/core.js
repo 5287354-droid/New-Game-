@@ -10,6 +10,7 @@ import { Feed } from './comments.js';
 import { Battle, elemName, isOffline } from './battle.js';
 import { settleStream, applyEdit } from './settle.js';
 import * as LS from './listeners.js';
+import * as SG from './data/ch5/song.js';
 import { ensureCh3 } from './data/ch3/ensure.js';
 import { ensureCh4 } from './data/ch4/ensure.js';
 import { ensureCh5 } from './data/ch5/ensure.js';
@@ -45,7 +46,7 @@ export class Game {
   setMode(m) { this.mode = m; this.emit('mode', m); this.emit('bgm', this.bgmKey()); }
   bgmKey() {
     switch (this.mode) {
-      case 'TITLE': return MUSIC.title; case 'LIVE_BATTLE': if (this.battle && isOffline(this.battle)) return null; return this.battle && this.battle.boss ? ((this.cur().bgm && this.cur().bgm(this.save.pos.map, 'boss', this)) || MUSIC.boss) : ((this.cur().bgm && this.cur().bgm(this.save.pos.map, 'battle', this)) || MUSIC.battle);
+      case 'TITLE': return MUSIC.title; case 'LIVE_BATTLE': if (this.battle && isOffline(this.battle)) return null; if (this.battle && !this.battle.boss && SG.songLive(this.live)) return MUSIC.song; return this.battle && this.battle.boss ? ((this.cur().bgm && this.cur().bgm(this.save.pos.map, 'boss', this)) || MUSIC.boss) : ((this.cur().bgm && this.cur().bgm(this.save.pos.map, 'battle', this)) || MUSIC.battle);
       case 'BREAK': return null; case 'SETTLE': return MUSIC.settle; case 'APOLOGY': case 'PLAN': return MUSIC.off;
       case 'LIVE_FIELD': case 'LIVE_SCENE': return (this.cur().bgm && this.cur().bgm(this.save.pos.map, 'field', this)) || MUSIC.live;
       case 'OFF': return (this.cur().bgm && this.cur().bgm(this.save.pos.map, 'off', this)) || (this.M().theme === 'interior' ? MUSIC.inn : MUSIC.village);
@@ -106,7 +107,7 @@ export class Game {
   getDevice(id) { if (!DK.giveDevice(this.save, id)) return false; this.toast(`機材「${DK.DEVICES[id].name}」を手に入れた`); this.sfx('up'); return true; }
   // 配信中の機材の効果(0/1)。機材トラブルで止まっているものは効かない
   // 案件(スポンサー)の数え上げ:できごと ev が起きるたびに呼ぶ。そろったら機材がもらえる
-  sponsorEv(ev, n = 1) { for (const id of DK.sponsorEvent(this.save, ev, this.unlockedCh(), n)) this.getDevice(id); }
+  sponsorEv(ev, n = 1) { for (const id of DK.sponsorEvent(this.save, ev, this.unlockedCh(), n)) this.getDevice(id); if (this.save.crew) CR.grantGear(this); }   // 報酬が装備の案件(月のマイク)は、旗が立つので grantGear が渡す
   dv(id) { return DK.devOn(this.live, id) ? 1 : 0; }
   sy(n) { return DK.synOn(this.live, n) ? 1 : 0; }
   get lv() { return levelFor(this.save.sub); }
@@ -208,7 +209,8 @@ export class Game {
   }
   // 配信前の机の効果を、配信中と同じ形(live.dev)で返す(上限・初期同接の見積り用)
   devPlan(key) { const sv = this.save; return { dev: DK.effects(sv), fxBase: LS.fxMap(sv), clock: 0, night: !!(KIKAKU[key] && KIKAKU[key].night), godNow: false }; }
-  validType(key, type) { const t = type || { id: 'normal' }, ts = typesFor(this, key); return ts.find(x => hkeyOf(key, x) === hkeyOf(key, t)) || (ts.length === 1 ? ts[0] : { id: 'normal' }); }
+  // 「歌枠」を選んで塔の企画に行くと「耐久+歌枠」になる。使えない型は、その企画の最初の型(ふつう/塔は耐久)
+  validType(key, type) { const t = type || { id: 'normal' }, ts = typesFor(this, key); return ts.find(x => hkeyOf(key, x) === hkeyOf(key, t)) || (t.id === 'song' && ts.find(x => x.song)) || ts[0]; }
   startStream(key, type = this.planType) {
     type = this.validType(key, type); this.planType = { id: 'normal' };
     const k = KIKAKU[key], sv = this.save, est = this.estimate(key, type), hkey = hkeyOf(key, type);
@@ -271,10 +273,12 @@ export class Game {
       if (T0.id === 'shibari') { typeRes = L0.shibariOk ? 'ok' : 'fail'; if (L0.shibariOk) L0.score += P.types.shibari.P; }
       else if (T0.id === 'endure') { const met = this.endureMet(L0, result); typeRes = met ? 'ok' : extra.giveup ? 'giveup' : 'none'; if (met) dsMul *= P.types.endure.dsMul; else if (extra.giveup) dsMul *= P.types.endure.giveup; }
       else if (T0.id === 'vote') { typeRes = 'vote'; }
+      else if (T0.id === 'song') { typeRes = 'song'; }
       else if (T0.id === 'shoken') { if (L0.shokenSpoiled) L0.score *= P.types.shoken.spoilMul; if (this.fx('shoken30')) dsMul *= 1.3; typeRes = 'shoken'; }
     }
     if (T0 && T0.id === 'shibari' && typeRes === 'ok') this.sponsorEv('shibari');
     if (T0 && T0.id === 'vote') this.sponsorEv('vote');
+    if (SG.songLive(L0) && L0.song && L0.song.n >= P.types.song.sponsorN && (CR.onIds(sv).includes('luna') || CR.benchIds(sv).includes('luna'))) this.sponsorEv('song');
     const res = settleStream(sv, L0, { closing, result, legend, dsMul, flameMul: this.fx('flame08') ? 1 - 0.2 * this.fx('flame08') : 1 });
     CR.rusuSettle(this, res); CR.countStreams(this);   // お留守番のサブ配信の精算(§3.1)
     const bossWin = result === 'win';
@@ -285,7 +289,7 @@ export class Game {
     updateFlaming(sv); this.healAll();
     const ls = LS.settleListeners(this, L0);
     res.lv0 = lv0; res.lv1 = this.lv; res.key = key; res.result = result; res.legend = !!legend; res.toreko = L0.torekoCount; res.spotsGot = (sv.spots[key] || []).length;
-    res.hpoint = Math.floor(L0.peak); res.reachedAt = L0.reachedAt; res.name = L0.kikakuName; res.type = T0; res.typeRes = typeRes; res.typeName = typeLabel(T0); res.mods = ls.mods; res.joined = ls.joined;
+    res.hpoint = Math.floor(L0.peak); res.reachedAt = L0.reachedAt; res.name = L0.kikakuName; res.type = T0; res.song = L0.song || null; res.typeRes = typeRes; res.typeName = typeLabel(T0); res.mods = ls.mods; res.joined = ls.joined;
     res.happenN = (L0.hp && L0.hp.n) || 0;
     this.settleRes = res; this.dlg = null; this.setScreen({ type: 'settle', res });
     this.setMode('SETTLE'); this.sfx('up');
@@ -553,7 +557,7 @@ export class Game {
     const ks = this.kikakuList();
     const rows = ks.map(k => { const ty = this.validType(k.id, this.planType), e = this.estimate(k.id, ty); return { t: k.name, s: `${ty.id !== 'normal' ? '【' + typeLabel(ty) + '】 ' : ''}旬度 ${e.H.toFixed(2)}  同接の上限 ${e.Vmax}  はじまり ${e.V0}`, h: e.H, cb: () => go(k.id) }; });
     const types = this.typeChoices();
-    if (types.length > 1) rows.push({ t: `企画の型:${typeLabel(this.planType)}`, s: 'ふつう・縛り・耐久・視聴者参加…(タップで変える)', cb: () => this.openTypePick() });
+    if (types.length > 1) rows.push({ t: `企画の型:${typeLabel(this.planType)}`, s: `ふつう・縛り・耐久・視聴者参加${types.some(t => t.id === 'song') ? '・歌枠' : ''}…(タップで変える)`, cb: () => this.openTypePick() });
     { const d = DK.ensureDesk(sv); if (d.w * d.h > 0) rows.push({ t: `デスク ${d.w}×${d.h}`, s: `使用 ${DK.usedCells(sv)}/${DK.deskCells(sv)} マス  置いた機材 ${d.placed.length}  シナジー ${DK.synergies(sv).length}  (持っている機材 ${DK.ownedIds(sv).length}/26)`, cb: () => this.openDesk() });
       const sp = DK.sponsorList(sv, this.unlockedCh()); if (sp.length) rows.push({ t: `スポンサーの案件(${sp.filter(x => x.done).length}/${sp.length})`, s: sp.filter(x => !x.done).map(x => `${x.name.replace(/の案件$/, '')} ${x.step}/${x.need}`).join('  ') || 'ぜんぶ達成した', cb: () => this.openSponsors() }); }
     rows.push({ t: `出演(${CR.onIds(sv).map(i => CR.crewName(i, sv)).join('・')})`, s: `控え ${CR.benchIds(sv).length}/${P.crew.maxBench}  お留守番 ${CR.restIds(sv).length}  ${CR.tendencyText(sv)}`, cb: () => this.openCast() });
@@ -573,8 +577,8 @@ export class Game {
   deskSave(i) { const ok = DK.savePreset(this.save, i); this.emit('screen', this.screen); return ok; }
   deskLoad(i) { if (this.live) return false; const ok = DK.loadPreset(this.save, i); this.emit('screen', this.screen); return ok; }
   openSponsors() {
-    const sv = this.save, rows = DK.sponsorList(sv, this.unlockedCh()).map(x => ({ t: `${x.done ? '◆ ' : ''}${x.name}`, s: `${x.who}「${x.ask}」 ${x.done ? '達成ずみ' : `${x.step}/${x.need}`}  →  ${DK.DEVICES[x.dev].name}`, ok: !x.done }));
-    this.openList('スポンサーの案件', rows.length ? rows : [{ t: '(まだ案件はない)', ok: false }], { back: () => this.openPlan(), sub: '案件の中身は、まだやっていない遊び。そろうと機材がもらえる' });
+    const sv = this.save, rows = DK.sponsorList(sv, this.unlockedCh()).map(x => ({ t: `${x.done ? '◆ ' : ''}${x.name}`, s: `${x.who}「${x.ask}」 ${x.done ? '達成ずみ' : `${x.step}/${x.need}`}  →  ${DK.sponsorReward(x)}`, ok: !x.done }));
+    this.openList('スポンサーの案件', rows.length ? rows : [{ t: '(まだ案件はない)', ok: false }], { back: () => this.openPlan(), sub: '案件の中身は、まだやっていない遊び。そろうと機材や装備がもらえる' });
   }
   // 機材屋。shop: 'inn'(宿の雑貨)/ 'kshop'(宿場の雑貨屋)/ 'chip'(チップの機材屋・第3章から)
   openDeviceShop(shop, back) {
@@ -585,7 +589,7 @@ export class Game {
   }
   // 企画の型の候補(全企画の和集合。企画に使えない型は「ふつう」になる)
   typeChoices() {
-    const seen = new Map(); for (const k of this.kikakuList()) for (const t of typesFor(this, k.id)) seen.set(hkeyOf('x', t), t);
+    const seen = new Map(); for (const k of this.kikakuList()) for (const t of typesFor(this, k.id)) if (!t.song) seen.set(hkeyOf('x', t), t);   // 塔の「耐久+歌枠」は「歌枠」を選ぶとそうなるので、並べない
     return [...seen.values()];
   }
   openTypePick() {
@@ -599,6 +603,7 @@ export class Game {
       case 'shibari': return `${LS_RULES[t.rule].text}。同接の上限 ×${T.shibari.G}。守りきると名場面 +${T.shibari.P}。ボス戦だけは外せる`;
       case 'endure': return `50 分ルールなし・眠気あり。達成で登録者 ×${T.endure.dsMul}。いつでもギブアップできる`;
       case 'vote': return `コメントの多数決で決める(5 回)。民意に従うと得。同接の上限 ×${T.vote.G}`;
+      case 'song': return `戦闘中、輪が重なった瞬間に画面の下をタップ。完璧で威力 ×${SG.MUL.perfect}・熱量 +${SG.HEAT}、${SG.CHORUS} 連続でサビ(弾幕)。塔では「耐久+歌枠」になる`;
       case 'shoken': return `ネタバレを見ると名場面が半分。初めてのものは +${T.shoken.firstScore}。同接の上限 ×${T.shoken.G}`;
       default: return '';
     }
@@ -845,6 +850,7 @@ export class Game {
     this.gtags.clear();
     const rule = L0.type && L0.type.id === 'shibari' && L0.shibariOk ? L0.type.rule : null;
     this.battle = new Battle({ save: sv, live: L0, feed: this.feed, rng: this.rng, enemies: en, boss, ch: (chapterOfMap(sv.pos.map) || this.cur()).id, exposed: !!sym.exposed, g: this, rule });
+    this.emit('bgm', this.bgmKey());   // 戦闘の中身が決まってから選び直す(setMode のときはまだ空で、ボスの曲も歌枠の曲も鳴っていなかった)
     const b = this.battle; b.start(); this.battleIdx++;
     if (this.nextStun) { b.stun(this.nextStun); this.nextStun = 0; }
     if (this.nextSkip) { const e0 = b.alive('enemy')[0]; if (e0) e0.skipNext = true; this.nextSkip = 0; }
@@ -864,6 +870,7 @@ export class Game {
     tags.add('ch:' + (KIKAKU[L0.key] ? KIKAKU[L0.key].ch : 1)); tags.add('map:' + sv.pos.map);
     if (this._tower) { const bd = hook(this.cur(), 'band', this); tags.add('tower'); tags.add('band:' + bd); if ((L0.sleep || 0) >= 70) tags.add('sleep'); if (sv.pos.map === 'tou_50') tags.add('moon'); if (sv.pos.map === 'tou_75') tags.add('dream'); if (bd === 'shinya' || bd === 'ushi') tags.add('luna_yoru'); }
     for (const [k, t] of this.gtags) if (t > this.feed.t) tags.add(k); else this.gtags.delete(k);
+    if (SG.songLive(L0)) tags.add('song');
     if (this.M().dim) tags.add('dark'); if (L0.night) tags.add('night'); if (sv.flaming) tags.add('flame.on');
     if (L0.heat >= 70) tags.add('heat.high'); if (L0.heat < 20) tags.add('heat.low');
     if (L0.full) tags.add('v.full');
@@ -941,6 +948,7 @@ export class Game {
   healFrac(f) { for (const p of this.save.party) { const s = statsFor(p, this.lv); if (p.hp > 0) p.hp = Math.min(s.hp, p.hp + Math.floor(s.hp * f)); } }
   picoHintNow() { if (this.live) this.picoHint(); }
   // ハプニング「逆凸の電話」:章ごとの口(第2章は凸のカード)があれば開く
+  sideHint() { return hook(chapterOfMap(this.save.pos.map) || this.cur(), 'sideHint', this) || null; }   // 階段の人:いまの階の案内板の札
   happenCall() { return !!hook(this.cur(), 'happenCall', this); }
   // 探索お題
   spawnFieldOdai2() {
@@ -985,10 +993,43 @@ export class Game {
   battleSubmit(id, act) { return this.battle ? this.battle.submit(id, act) : false; }
   battleRun() {
     const b = this.battle; if (!b || b.phase !== 'input' || !b.ready()) return null;
-    const log = b.resolveRound();
-    if (b.phase === 'done') this.endBattle(log);
-    for (const r of b.reactions.splice(0)) this.afterReaction(r);
-    return log;
+    const log = b.resolveRound(); this._runEnd(b, log); return log;
+  }
+  _runEnd(b, log) { if (b.phase === 'done') this.endBattle(log); for (const r of b.reactions.splice(0)) this.afterReaction(r); }
+  // ---------- 歌枠(第5章。CH5 §7) ----------
+  // 1 ラウンドを、輪のところで止まりながら進める。r = battleSteps(); s = r.next(判定) → { log(前に止まってからの記録), ring(次の行動 or null), done }
+  battleSteps() {
+    const b = this.battle; if (!b || b.phase !== 'input' || !b.ready()) return null;
+    const it = b.roundSteps(); let at = 0, end = false;
+    return { next: j => { if (end) return { log: [], ring: null, done: true }; const s = it.next(j || null), all = b.log, log = all.slice(at); at = all.length; if (s.done) { end = true; this._runEnd(b, all); LS.checkJoins(this); } return { log, ring: s.done ? null : s.value, done: !!s.done }; } };
+  }
+  songOn() { return SG.songLive(this.live); }
+  // 判定の幅に効くもの:塔の時間帯・ルナの月のマイク(出演中で着けているとき)・ハモるのタップ(次の 5 拍)
+  songOpts() {
+    const sv = this.save, L0 = this.live, b = this.battle, lu = sv.party.find(p => p.id === 'luna'), on = b ? b.allies.some(a => a.id === 'luna' && a.alive) : !!(lu && lu.on);
+    return { band: this._tower ? hook(chapterOfMap(sv.pos.map) || this.cur(), 'band', this) : null, mic: on && Object.values((lu && lu.equip) || {}).includes('luna_mic'), wide: L0 && L0.songWide > 0 ? 1.15 : 1 };
+  }
+  // 1 拍の判定。dt = 輪が重なった瞬間からのずれ(ms、遅れが +)。null は「たたかなかった」
+  songJudge(dt, auto = false, t = null) {
+    const sv = ensureCh5(this.save), L0 = this.live, so = sv.ch5.song, k = LS.fxK(L0, 'hamoru'), o = { ...this.songOpts(), auto }; if (k) o.hamoru = this.rng.next() / k;
+    const base = SG.judge(dt == null ? 9999 : dt, { ...o, hamoru: null }), r = dt == null && !auto ? 'miss' : SG.judge(dt || 0, o);
+    if (L0 && L0.songWide > 0) L0.songWide--;
+    if (r !== base) LS.modFire(this, 'hamoru', '(上ハモ)');
+    const T = t || (L0.song || (L0.song = SG.newTally())), j = SG.tally(T, r); so[r]++; so.best = Math.max(so.best, T.max);
+    if (so.perfect >= SG.JOIN.perfect || so.good >= SG.JOIN.good) sv.flags['cond.hamoru'] = true;
+    if (j.chorus) this.gtag('sabi', 10);
+    this.songLast = { r, dt, at: this.now ? this.now() : 0 }; return { ...j, up: r !== base };
+  }
+  // カラオケの機械で 1 曲。UI は 'solo' を受けて輪を出し、終わったら soloEnd(tally)。place ごとに 1 配信 1 回だけ成果が出る(2 回目からは練習)
+  songSolo(place) { this.emit('solo', { n: P.types.song.solo.n, place }); }
+  soloEnd(place, t) {
+    const L0 = this.live, S = P.types.song.solo, { s, rank } = SG.songScore(t); LS.checkJoins(this); if (!L0) return { s, rank, live: false };
+    const done = L0.soloDone || (L0.soloDone = {}), first = !done[place] && t.n > 0; this.advClock(S.min * 60);
+    if (!first) return { s, rank, live: false }; done[place] = 1;
+    const dV = L0.gainU(S.V * s, 0, { why: 'solo' }), coins = Math.round(S.coins * s); L0.addHeat(Math.round(S.heat * s)); L0.coinsIn += coins; L0.boredom = 0;
+    if (this._tower && L0.sleep != null) L0.sleep = Math.max(0, L0.sleep + S.zz);
+    L0.addClip('happen', Math.round(S.clip * (0.4 + 0.6 * s)), { kind: 'solo', name: `一曲「${rank}」`, V: Math.floor(L0.V) }); this.sfx('gold');
+    return { s, rank, live: true, dV: Math.round(dV), coins };
   }
   // 1 ラウンドが終わったあと(演出を見せ終えてから)呼ぶ。戦闘の途中で止める場面(ボスの凸・身の上話)を開く
   afterRound() {

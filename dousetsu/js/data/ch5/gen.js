@@ -224,15 +224,15 @@ export function genFloor(seed, floor, opts = {}) {
 
 // ---------- 案内板 ----------
 // 札の配列。種で決まる(同じ配信の同じ階では同じ札が出る)。used = { 型id: 回数 }(同じ型は 1 配信 2 回まで)
-export function boardOf(seed, floor, band, used = {}, tt = 0) {
+export function boardOf(seed, floor, band, used = {}, tt = 0, up = 0) {   // up = 階段の人(モデ):寄り道・非常階段の札の率に足す
   const r = new RNG(hashStr(`${seed}:board:${floor}`)), cards = [{ id: 'main', name: '本階段', to: floor + 1 }];
   const ok = s => (used[s.id] || 0) < 2 && sideOpen(s, band, tt);
   const nisshi = NISSHI_ZONES.includes(zoneOf(floor)) && floor === nisshiFloor(seed, zoneOf(floor));
   const timedIds = ['tsuki', 'nagare', 'asayake'], timed = SIDE_TYPES.filter(s => timedIds.includes(s.id) && ok(s));
   if (nisshi) cards.push({ id: 'side', type: 'nisshi', name: '管理人の日誌' });
-  else if (r.next() < K.side) { const pool = SIDE_TYPES.filter(s => !timedIds.includes(s.id) && s.id !== 'nisshi' && ok(s)); if (pool.length) { const s = r.pick(pool); cards.push({ id: 'side', type: s.id, name: s.name, icon: s.icon }); } }
+  else if (r.next() < K.side + up) { const pool = SIDE_TYPES.filter(s => !timedIds.includes(s.id) && s.id !== 'nisshi' && ok(s)); if (pool.length) { const s = r.pick(pool); cards.push({ id: 'side', type: s.id, name: s.name, icon: s.icon }); } }
   if (timed.length && r.next() < 0.5) { const s = r.pick(timed); cards.push({ id: 'timed', type: s.id, name: s.name, icon: s.icon }); }
-  if (EMERG_OK(floor) && floor + 2 <= 99 && r.next() < K.emerg) cards.push({ id: 'emerg', name: '非常階段', to: 0 });
+  if (EMERG_OK(floor) && floor + 2 <= 99 && r.next() < K.emerg + up) cards.push({ id: 'emerg', name: '非常階段', to: 0 });
   return cards;
 }
 export const nisshiFloor = (seed, zone) => { let f = (zone - 1) * 10 + 1 + (hashStr(`${seed}:nisshi:${zone}`) % 8); while (floorKind(f) !== 'gen') f++; return f; };
@@ -256,9 +256,9 @@ export function buildSide(type, opts = {}) {
     case 'nagare': sp(6, 2, 'view', '流れ星', 'step'); break;
     case 'asayake': sp(6, 2, 'view', '朝焼け', 'step'); break;
     case 'tsuki': for (let x = 2; x <= 9; x += 2) { M.setG(x, 4, G.MOONF); M.moonz[x + ',4'] = 0; } sp(6, 2, 'view', '月の階の月', 'step'); break;
-    case 'uta': M.thing(6, 3, { type: 'karaoke', spr: 'sign', id: id('uta'), text: 'カラオケの機械だ。歌枠は、このあとの章の実装で遊べるようになる。' }); sp(3, 2, 'view', 'カラオケ部屋', 'step'); break;
+    case 'uta': M.thing(6, 3, { type: 'karaoke', spr: 'sign', id: id('uta'), label: 'カラオケの機械' }); sp(3, 2, 'view', 'カラオケ部屋', 'step'); break;
     case 'graffiti': for (let i = 0; i < 3; i++) M.thing(2 + i * 3, 2, { type: 'sign', spr: 'sign', id: id('g' + i), text: ['「ここまで来た人へ。眠くなったら寝よう」', '「3 時の鐘は聞こえた?」', '「100 階の上は、朝らしい」'][i] }); break;
-    case 'uranai': M.thing(6, 3, { type: 'tarot', spr: 'sign', id: id('tarot'), text: '占いの机だ。タロットが 1 枚伏せてある。(引く機能はルナの章の実装で)' }); break;
+    case 'uranai': M.thing(6, 3, { type: 'tarot', spr: 'sign', id: id('tarot'), text: '占いの机だ。タロットが 1 枚伏せてある。' }); break;
     case 'nisshi': M.thing(6, 3, { type: 'nisshi', spr: 'sign', id: id('nisshi'), text: '管理人の日誌が 1 ページ、机に残っている。' }); sp(3, 2, 'hidden', '日誌のページ', 'step'); break;
     case 'senjin': M.thing(6, 3, { type: 'sign', spr: 'sign', id: id('senjin'), text: '寝落ちした先人の配信がつけっぱなしだ。コメント欄には昔の視聴者が残っている。' }); chest(2, 2, 0, { coins: 200 }); break;
   }

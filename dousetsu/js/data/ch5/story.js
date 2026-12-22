@@ -71,7 +71,8 @@ export function eventE86(g) {   // 90F 管理人の部屋の前
   const n = Object.keys((g.save.ch5 && g.save.ch5.pages) || {}).length; g.save.flags.E86 = true;
   g.say([L('', '管理人の部屋の机に、日誌の 最後のページが ある。'), ...(n >= 9 ? [L('日誌', '「配信を終えた日に、視聴者が 0 になるのが 怖かった。だから、終えなかった。」'), L(PICO, '……管理人さんは、終わるのが 怖かっただけなんです。')] : [L('', '字が かすれていて 読めない。(日誌を 9 枚以上 集めると 読める)')])]);
 }
-export function eventE87intro(g) { g.save.flags.E87 = true; g.say([L('塔の管理人', '……また、挑戦者か。夜は 長い。ゆっくり していけ。'), L(PICO, '途中で「倒す」から「耐える」に 変わります。夜明けまで 耐えれば、朝日が 来ます。')]); }
+export function eventE87intro(g, ru = {}) { g.save.flags.E87 = true; const k = ru.kept || 0, b = ru.broken || 0;
+  g.say([L('塔の管理人', '……また、挑戦者か。夜は 長い。ゆっくり していけ。'), ...(k + b ? [L('塔の管理人', b > k ? '放送を 壊したのは、おまえか。……ひさしぶりに、静かな夜だった。' : 'おまえは、わたしの放送を 最後まで 聞いていたな。……ひさしぶりだ。')] : []), L(PICO, '途中で「倒す」から「耐える」に 変わります。夜明けまで 耐えれば、朝日が 来ます。')]); }
 export function eventE88(g, then) {   // 締め:挨拶 3 択 → 管理人 → 灯りが消える → 寝る(3 秒暗転)→ 起きると遠くから鳴き砂
   const sv = g.save; sv.flags.E88 = true;
   const after = () => {
@@ -83,7 +84,6 @@ export function eventE88(g, then) {   // 締め:挨拶 3 択 → 管理人 → �
       } else done();
     });
   };
-  g.say([L('塔の管理人', '見ている者が いるのに、終わって いいのか。')]);
-  g.ask('配信を 締める挨拶は?', [{ t: 'また明日', cb: after }, { t: 'おやすみ', cb: after }, { t: 'ありがとう', cb: after }], 'ユウ');
+  g.say([L('塔の管理人', '見ている者が いるのに、終わって いいのか。')], () => g.ask('配信を 締める挨拶は?', [{ t: 'また明日', cb: after }, { t: 'おやすみ', cb: after }, { t: 'ありがとう', cb: after }], 'ユウ'));   // 続けて ask を呼ぶと、管理人のせりふが消えていた
 }
 export function addPair(sv, a, b, n) { const k = [a, b].sort().join('+'); sv.pair[k] = Math.min(100, (sv.pair[k] || 0) + n); }

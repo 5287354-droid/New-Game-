@@ -28,7 +28,9 @@ export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamS
   // 第5章で足した口:sleep(眠気の増え方と寝落ちを章が持つ)・restore(BREAK から戻ったとき)・tension(戦闘の始まりの能力の倍率)・battleRound(戦闘 1 ラウンドの終わり)
   'sleep', 'restore', 'tension', 'battleRound',
   // 第5章(後半):band(塔の時間帯。お題用)・battleStart は第2章から。hud は戦闘中に宵闇のルナの BAN を出す
-  'band'];
+  'band',
+  // 第5章:sideHint(階段の人のタップ:いまの階の案内板の札)
+  'sideHint'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');

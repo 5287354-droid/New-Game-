@@ -37,6 +37,7 @@ export class Live {
     if (this.frozen) return 0;   // 回線落ち(第4章)
     let amt = coef * this.u() + flat; if (amt <= 0) return 0;
     if (fxK(this, 'osusume')) amt *= 1.15;   // おすすめさんをモデにすると、同接の伸び ×1.15(第9章の迷宮の学習は章の側で)
+    if (this.vMul > 1) amt *= this.vMul;   // 塔の掟「経験 1.5 倍」(第5章)
     let nv = this.V + amt;
     if (!ignoreCap && nv > this.Vmax) {
       const over = nv - Math.max(this.V, this.Vmax); nv = Math.max(this.V, this.Vmax);
@@ -46,7 +47,7 @@ export class Live {
     return this.V - before;
   }
   gainRaw(amt, why = '') { if (this.frozen) return 0; const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
-  lose(frac, why = '') { if (this.frozen) return 0; const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
+  lose(frac, why = '') { if (this.frozen) return 0; if (this.vMul > 1) frac = Math.min(0.9, frac * this.vMul); const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
   addHeat(d) {
     if (this.frozen) return;
     if (d > 0 && this.dev && devOn(this, 'facecam')) d *= P.desk.facecam.heat;   // 顔出しカメラ:熱量の上がり ×1.5
@@ -68,6 +69,7 @@ export class Live {
   minutes() { return this.clock / 60; }
   addClip(kind, score, frame = {}) {
     if (this.nextClipMul > 1 && score >= P.clipMin && !frame.bad) { score *= this.nextClipMul; this.nextClipMul = 1; }   // 切り抜き師の生視聴
+    if (this.clipMul > 1 && !frame.bad) score *= this.clipMul;   // 塔の掟「撮れ高 2 倍」
     if (this.type && this.type.id === 'shibari' && !frame.bad) frame = { ...frame, shibari: 1 };
     this.score += score;
     if (score >= P.clipMin || frame.bad) this.clips.push({ kind, score, t: this.clock, frame, bad: !!frame.bad });

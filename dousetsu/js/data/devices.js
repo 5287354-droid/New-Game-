@@ -70,4 +70,5 @@ export const SPONSORS = {
   notice: { id: 'notice', dev: 'notice', ch: 3, ev: 'raid', need: 2, name: '告知スタンドの案件', ask: 'ハプニング「レイド」を 2 回受けてほしい', who: '看板屋' },
   honyaku: { id: 'honyaku', dev: 'honyaku', ch: 6, ev: 'vote', need: 3, name: '翻訳字幕機の案件', ask: '視聴者参加(多数決)の配信を 3 回してほしい', who: '海外の配信局' },
   ryouri: { id: 'ryouri', dev: 'cookcam', ch: 4, ev: 'cook', need: 1, name: '料理用カメラの案件', ask: 'ガルドの頼みで、料理配信を 1 回してほしい', who: 'ガルド' },
+  uta: { id: 'uta', dev: null, gear: 'luna_mic', flag: 'got.lunamic', needFlag: 'E82', ch: 5, ev: 'song', need: 1, name: 'ルナの歌枠の案件', ask: '歌枠、一緒にやってみない? わたしを出して、12 拍 歌って', who: 'ルナ' },   // 報酬は装備(grantGear が got.lunamic を見て渡す)
 };

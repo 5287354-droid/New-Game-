@@ -56,6 +56,7 @@ export function buildTown() {
   // 停留所(南東の角)
   M.obj('tent', 49, 42, { full: true }); M.keepRect(46, 38, 8, 7); M.npc({ id: 'yf.coach', x: 47, y: 41, sprite: 'Character/OldMan3', dir: 'right' });
   M.thing(44, 41, { type: 'sign', spr: 'sign', id: 'yf.sign.coach', text: '夜行馬車の停留所。→ 砂時計の町(キャラバン停留所)行き。' });
+  M.thing(22, 27, { type: 'karaoke', spr: 'sign', id: 'yf.karaoke', label: '路上のカラオケ' }); M.keepRect(21, 26, 3, 3);   // 歌枠の練習と路上ライブ(解禁は塔の「歌の階」)
   M.npc({ id: 'yf.kid', x: 22, y: 20, sprite: 'Character/Child', dir: 'down' }); M.npc({ id: 'yf.owl', x: 36, y: 20, sprite: 'Character/Villager2', dir: 'down' }); M.npc({ id: 'yf.guard', x: 30, y: 12, sprite: 'Character/Inspector', dir: 'down' });
   for (const [x, y, i] of [[12, 22, 1], [44, 24, 2], [18, 34, 3]]) M.thing(x, y, { type: 'pot', spr: 'pot', id: 'yf.p' + i, outdoors: true });
   [['yf.moat', 24, 14, 'view', '水面の塔'], ['yf.lamp', 10, 18, 'view', '夜の灯り'], ['yf.bridge1', 26, 17, 'view', '橋 1'], ['yf.bridge2', 26, 29, 'view', '橋 2'], ['yf.sq', 12, 30, 'hidden', '広場の落とし物'], ['yf.east', 46, 28, 'happen', '夜店の呼び声'], ['yf.south', 22, 40, 'view', '堀の南端'], ['yf.owl2', 40, 20, 'ghost', '誰もいない窓の灯り']].forEach(([id, x, y, kind, name]) => M.spot({ id, x, y, kind, name, mode: 'step' }));

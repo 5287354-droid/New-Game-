@@ -1,5 +1,5 @@
 // 第5章 耐久配信:百層の塔(前半:塔の地図とエンジン)。夜更の町・塔 1F・中継の階・種つきの階・25F/50F/75F/100F・塔時刻・眠気・寝落ち・テンション・案内板。
-// 後半:イベント E69〜E88・敵 15 種・中ボス・覚醒戦・ボス・お題・道具・定型。歌枠は切り出し(申し送り)。
+// 後半:イベント E69〜E88・敵 15 種・中ボス・覚醒戦・ボス・お題・道具・定型。歌枠は song.js(判定)・battle.js の roundSteps・ui.js の輪・audio.js の拍。管理人の放送は rules.js。
 import { buildMaps, installEast } from './maps.js';
 import { KIKAKU } from './kikaku.js';
 import { hooks, bgm } from './flow.js';
