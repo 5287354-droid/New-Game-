@@ -423,7 +423,7 @@ export class UI {
   draw(ts) {
     const g = this.g; this.renderShare();
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
-    if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); const bg = this.rd.big ? '1' : '0'; if ($('app').dataset.big !== bg) $('app').dataset.big = bg; /* 大きいボスの並べ方(ゲージの場所を変える) */ } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
+    if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); const bg = this.rd.big ? (this.rd.tall ? '2' : '1') : '0'; if ($('app').dataset.big !== bg) $('app').dataset.big = bg; /* 大きいボスの並べ方(ゲージの場所を変える) */ } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
   }
   // ----- 第4章:シェアの帯(上の帯のすぐ下。1 行 18px)・鉢合わせの 2 択・料理台。どれも画面の下 60% に出す(片手) -----
   renderShare() {

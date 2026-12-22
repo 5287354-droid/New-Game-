@@ -164,7 +164,7 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 #app[data-b="1"] #spotc { display: none; } #app[data-b="1"] #btop { right: 6px; }
 #ebars { position: absolute; pointer-events: none; z-index: 1; }
 .eb { position: absolute; transform: translateX(-50%); width: 96px; display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
-.eb .en { font: 900 11px/1.1 var(--jp); color: #fff; text-align: center; white-space: nowrap; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; }
+.eb .en { font: 900 11px/1.1 var(--jp); color: #fff; text-align: center; align-self: center; background: rgba(20,27,27,.78); padding: 1px 4px 0; white-space: nowrap; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; }
 .eb .eh { height: 6px; background: #141b1b; border: 1px solid #141b1b; display: block; } .eb .eh i { display: block; height: 100%; background: #adbc3a; }
 .eb.zz .en::after { content: " zzz"; color: #8feff1; }
 /* 流れるコメント: 上側の帯、半透明、細いふち取り。操作は拾わない */
@@ -194,7 +194,7 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 .card.ok .st { color: #adbc3a; } .card.ng .st { color: #ef9597; } .card.hintc { border-left-color: #71ddee; }
 #btut { flex: 0 0 auto; position: relative; z-index: 7; background: #000; border-top: 2px solid var(--yel); padding: 4px 10px; font-size: 12px; line-height: 1.35; }   /* 操作欄の上に置く(敵の表示域に重ねない) */ #btut[hidden] { display: none; }
 #btut b { color: var(--yel); font-size: 13px; margin-right: 6px; } #btut p { margin: 2px 0; } #btut em { color: #adbc3a; font-style: normal; font-weight: 900; } #btut span { color: #8d977f; font-size: 11px; margin-left: 6px; }
-.eb .es { font: 700 10px/1.1 var(--jp); color: #f1c471; text-align: center; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; white-space: nowrap; }
+.eb .es { align-self: center; background: rgba(20,27,27,.78); padding: 0 3px; font: 700 10px/1.1 var(--jp); color: #f1c471; text-align: center; text-shadow: -1px 0 #141b1b, 1px 0 #141b1b, 0 -1px #141b1b, 0 1px #141b1b; white-space: nowrap; }
 .eb.act .en { background: #f1c471; color: #141b1b; text-shadow: none; padding: 0 3px; }
 .say.note { border-left: 4px solid #adbc3a; color: #adbc3a; font-weight: 900; }
 #vdelta { font-size: 11px; }
@@ -346,7 +346,7 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l span { display: none; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l { justify-content: flex-end; }
 #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .hv { width: 52px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .fc { width: 30px; height: 30px; }
 /* 大きいボス戦:味方が左右の手前に立つので、てぇてぇ・BAN のゲージは舞台のいちばん下の左右へ */
-#app[data-b="1"][data-big="1"] #cgauge { bottom: 1px; left: 4px; right: 4px; justify-content: space-between; }
+#app[data-b="1"]:is([data-big="1"], [data-big="2"]) #cgauge { bottom: 1px; left: 4px; right: 4px; justify-content: space-between; }
 /* 戦闘の HP 欄は顔でだれか分かる。名前は切れるので出さない(読み上げ用の文字は残す) */
 #app[data-b="1"] .hp .l span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #app[data-b="1"] .hp .l { justify-content: flex-end; position: relative; }
 #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .hv { width: 42px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .fc { width: 22px; height: 30px; object-fit: cover; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .l b { font-size: 10px; }
@@ -371,3 +371,12 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 #song.raw #sgright, #song.raw #sgleft { display: none; } #song.auto #sgring { border-color: #8fa0a0; }
 #tybar .okite { color: var(--yel); margin-left: 6px; } #tybar .okite.bad { color: #ef9597; }
 .lagv { font-size: 52px; text-align: center; line-height: 1; } .lagv small { font-size: 18px; color: #aaa; } .lagb { display: flex; gap: 6px; } .lagb .sbtn { justify-content: center; min-height: 52px; }
+/* 敵が 3 体以上のときは、となりの HP の棒とくっつかない幅にする */
+#ebars:has(.eb:nth-child(3)) .eb { width: 80px; }
+/* 背の低い画面(360×640 など)の戦闘:コメント欄の見える行を減らして舞台を高くする(ボスの足と名前が切れないように)。お題の行は必ず下に残す */
+@media (max-height: 700px) {
+  #app[data-b="1"] #feed { height: 90px; } #app[data-b="1"][data-big="2"] #feed { height: 60px; } #app[data-b="1"][data-big="2"] #modbar { display: none; }
+  #app[data-b="1"]:has(#ticker:not([hidden])) #modbar, #app[data-b="1"][data-big="2"]:has(#ticker:not([hidden])) #kessoku { display: none; }   /* 運行情報が出ているあいだも、舞台の高さを変えない */
+  #app[data-b="1"] #feed li.k-odai { order: 1; }
+  #app[data-b="1"]:is([data-big="1"], [data-big="2"]) .eb .es { order: -1; margin-top: -13px; }
+}
