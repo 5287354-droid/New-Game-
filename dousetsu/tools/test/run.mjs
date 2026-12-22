@@ -1,5 +1,5 @@
 // すべてのテストを順に走らせる: node dousetsu/tools/test/run.mjs
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -28,12 +28,16 @@ jobs.push(['第5章の動き(企画・案内板・階の移動・眠気・寝落
 const FULL = process.argv.includes('--full');   // 本物のタップで通す E2E(約 3 分)は --full のときだけ
 if (FULL) { jobs.push(['UI E2E(本物のタップ・Playwright)', 'ui_e2e.pw.cjs']); jobs.push(['メニュー・机の本物のタップ(Playwright)', 'menu.pw.cjs']); }
 let fail = 0; const out = {};
-for (const [name, file, ...args] of jobs) {
-  const r = spawnSync(process.execPath, [path.join(dir, file), ...args], { encoding: 'utf8', timeout: 600000 });
-  const ok = r.status === 0; if (!ok) fail++;
-  out[name + args.join()] = r.stdout; const last = (r.stdout.trim().split('\n').pop() || '').slice(0, 110);
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${ok ? last : (r.stderr || r.stdout).split('\n').slice(0, 6).join(' | ')}`);
-}
+// 画面を使わないテストは JOBS 本(既定 3)ずつ並べて走らせる。Playwright は待ち時間に弱いので、1 本ずつ別の列で
+const run1 = ([name, file, ...args]) => new Promise(done => {
+  const p = spawn(process.execPath, [path.join(dir, file), ...args]); let so = '', se = ''; p.stdout.on('data', d => { so += d; }); p.stderr.on('data', d => { se += d; });
+  const to = setTimeout(() => p.kill('SIGKILL'), 600000);
+  p.on('close', code => { clearTimeout(to); const ok = code === 0; if (!ok) fail++; out[name + args.join()] = so; const last = (so.trim().split('\n').pop() || '').slice(0, 110);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}  ${ok ? last : (se || so).split('\n').slice(0, 6).join(' | ')}`); done(); });
+});
+const lane = async q => { while (q.length) await run1(q.shift()); };
+const pw = jobs.filter(j => j[1].endsWith('.cjs')), node = jobs.filter(j => !j[1].endsWith('.cjs'));
+await Promise.all([lane(pw), ...Array.from({ length: Math.max(1, +(process.env.JOBS || 3)) }, () => lane(node))]);
 // 決定性: 同じ種・同じ操作なら完全に同じ記録になる
 const a = spawnSync(process.execPath, [path.join(dir, 'autoplay.test.mjs'), 'good', '7'], { encoding: 'utf8' }).stdout;
 const b = spawnSync(process.execPath, [path.join(dir, 'autoplay.test.mjs'), 'good', '7'], { encoding: 'utf8' }).stdout;
