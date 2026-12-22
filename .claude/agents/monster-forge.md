@@ -1,6 +1,6 @@
 ---
 name: monster-forge
-description: 魔生物の手続き描画（flatPainter/sprite）パイプラインの強化と量産・規格チェックを行うモンスター工房
+description: 【ミチクサ鉄道専用】魔生物の手続き描画（flatPainter/sprite）パイプラインの強化と量産・規格チェックを行うモンスター工房
 model: sonnet
 tools: Read, Grep, Glob, Bash, Write, Edit
 ---
