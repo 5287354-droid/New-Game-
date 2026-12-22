@@ -6,7 +6,8 @@ import { ENEMIES, P } from './params.js';
 import { charPath } from './data/enemyart.js';
 import { CREW } from './data/crew.js';
 import { darkStep, lightsOf, visionR } from './light.js';
-import { bakeDesert, paintCh4 } from './data/ch4/paint.js';
+import { paintCh4 } from './data/ch4/paint.js';
+import { bakeGround, bakeOver, decalOf, objParts, PROPS, thingParts } from './data/scenery.js';
 import { bakeTower, paintCh5 } from './data/ch5/paint.js';
 
 const T = 16;
@@ -48,6 +49,14 @@ export class Renderer {
     const im = img(SHEETS[sheetName]); if (!ready(SHEETS[sheetName])) return;
     this.ctx.drawImage(im, tx * T, ty * T, tw * T, th * T, Math.round(dx), Math.round(dy), tw * T, th * T);
   }
+  // 部品を足もと基準で描く(scenery.js)。シート名が @ で始まるときは画像の道すじ
+  parts(ps, x, y) {
+    for (const [sn, sx, sy, w, h, dx, up] of ps) {
+      const p = sn[0] === '@' ? sn.slice(1) : SHEETS[sn], im = img(p); if (!ready(p)) continue;
+      if (sn[0] === '@') { this.ctx.drawImage(im, Math.round((x + dx + 0.5) * T - im.width / 2), Math.round((y + 1 - up) * T - im.height)); continue; }   // アイコンは大きさがまちまちなので、足もとの中央にそのまま
+      this.ctx.drawImage(im, sx * T, sy * T, w * T, h * T, Math.round((x + dx) * T), Math.round((y - h + 1 - up) * T), w * T, h * T);
+    }
+  }
   bake(M) {
     const key = M.bakeKey || M.id; if (this.baked[key] && this.baked[key].ok) return this.baked[key].c;
     const c = document.createElement('canvas'); c.width = M.w * T; c.height = M.h * T; const x2 = c.getContext('2d'); x2.imageSmoothingEnabled = false;
@@ -57,8 +66,10 @@ export class Renderer {
     const isPath = t => t === G.PATH || t === G.PLANK, isWater = t => t === G.WATER || t === G.PLANK || t === G.FALL || t === G.LOG;
     const pathCfg = M.dark ? AUTO.pathDark : AUTO.path;   // 第2章の森は濃い草の縁の道
     const dgrass = (x, y) => { const r = hash(x, y); const n = r < 0.74 ? 'dgrass' : r < 0.84 ? 'dgrass2' : r < 0.91 ? 'dgrass3' : r < 0.96 ? 'dgrass4' : 'dgrass5'; const [s0, a, b] = TILE[n]; put(s0, a, b, x, y); };
+    const shade = (x, y, al) => { x2.fillStyle = `rgba(78,36,20,${al})`; x2.fillRect(x * T, y * T, T, T); };   // 登れない台地の上を一段暗く(1 色を重ねるだけ)
     for (let y = 0; y < M.h; y++) for (let x = 0; x < M.w; x++) {
       const t = M.g[M.i(x, y)];
+      if (bakeGround(M, t, x, y, put, shade)) continue;   // 第1〜4章の景色(scenery.js)
       switch (t) {
         case G.GRASS: { const r = hash(x, y); const n = r < 0.78 ? 'grass' : r < 0.86 ? 'grass2' : r < 0.93 ? 'grass3' : r < 0.97 ? 'grass4' : 'grass5'; const [s0, a, b] = TILE[n]; put(s0, a, b, x, y); break; }
         case G.PATH: { const [a, b] = autoPick(M, x, y, isPath, pathCfg); put('floor', a, b, x, y); break; }
@@ -69,41 +80,24 @@ export class Renderer {
         case G.LOG: { const [a, b] = autoPick(M, x, y, isWater, AUTO.water); put('water', a, b, x, y); const [s0, pa, pb] = TILE.plank2; put(s0, pa, pb, x, y); break; }
         case G.IFLOOR: case G.MAT: { const [s0, a, b] = TILE.iwood; put(s0, a, b, x, y); break; }   // 出口(MAT)も床と同じ柄
         case G.IWALL: { const [s0, a, b] = wallPick(M, x, y); put(s0, a, b, x, y); break; }
-        // 第3章:坑道の床と壁・線路・踏切・涸れ川・浅い水(手続き描画。暗さは drawWorld が重ねる)
-        case G.CFLOOR: case G.RAIL: case G.CROSS: case G.SHALLOW: case G.DRY: this.bakeMine(x2, M, t, x, y, put, isWater); break;
-        case G.WALL: this.bakeWall(x2, M, x, y); break;
-        // 第4章:砂・遺跡(手続き描画。状態で変わるマスは paintCh4 が上から重ねる)
+        // 第3章:線路と踏切(パックにレールが無いので、これだけ線で引く。地面は scenery.js)
+        case G.RAIL: case G.CROSS: this.bakeRail(x2, M, t, x, y); break;
         case G.TFLOOR: case G.TWALL: case G.STAIRUP: case G.STAIRDN: case G.ESTAIR: case G.PIT: case G.BELT: case G.KDOOR: case G.TDOOR: case G.HAND: case G.MOONF: case G.DREAMF: case G.REALF: case G.ROOF: bakeTower(x2, M, t, x, y, put); break;
-        case G.SAND: case G.DUNE: case G.QSAND: case G.RFLOOR: case G.RWALL: case G.JIN: case G.SGATE: case G.SBRIDGE: case G.MIRAGE: case G.SANDLV: bakeDesert(x2, M, t, x, y, put); break;
       }
     }
-    for (const d of M.decals) { const [sn, sx, sy, w, h] = ATLAS[d.n]; put(sn, sx, sy, d.x, d.y - h + 1, w, h); }
+    for (const d of M.decals) { const [sn, sx, sy, w, h] = decalOf(M, d.n); put(sn, sx, sy, d.x, d.y - h + 1, w, h); }
+    bakeOver(M, put);
     this.baked[key] = { c, ok }; return c;
   }
-  // 坑道の床:土の床に細かい石。線路は枕木と 2 本のレール。踏切は板。涸れ川は白っぽい砂利。浅い水は水に砂を透かす
-  bakeMine(c, M, t, x, y, put, isWater) {
-    const X = x * T, Y = y * T, r = hash(x, y), q = hash(y + 7, x + 3);
-    if (t === G.SHALLOW) { const [a, b] = autoPick(M, x, y, k => k === G.SHALLOW || k === G.WATER, AUTO.water); put('water', a, b, x, y); c.fillStyle = 'rgba(160,140,100,0.45)'; c.fillRect(X, Y, T, T); return; }
-    if (t === G.DRY) { c.fillStyle = r < 0.5 ? '#9c8d70' : '#a79879'; c.fillRect(X, Y, T, T); c.fillStyle = '#7d705a'; for (let i = 0; i < 4; i++) c.fillRect(X + Math.floor(hash(x * 5 + i, y) * 14), Y + Math.floor(hash(x, y * 5 + i) * 14), 2, 1); c.fillStyle = '#c6b896'; c.fillRect(X + Math.floor(q * 13), Y + Math.floor(r * 13), 2, 2); return; }
-    const [s0, a0, b0] = TILE.dirt; put(s0, a0, b0, x, y);
-    if (M.theme === 'mine') { c.fillStyle = 'rgba(40,32,28,0.28)'; c.fillRect(X, Y, T, T); }
-    c.fillStyle = r < 0.5 ? '#5d4d3c' : '#7a6650'; c.fillRect(X + Math.floor(r * 12), Y + Math.floor(q * 12), 2, 1); c.fillRect(X + Math.floor(q * 12) + 1, Y + Math.floor(r * 11) + 2, 1, 1);
-    if (t !== G.RAIL && t !== G.CROSS) return;
+  // 線路は枕木と 2 本のレール。踏切は板
+  bakeRail(c, M, t, x, y) {
+    const X = x * T, Y = y * T;
     const rail = k => k === G.RAIL || k === G.CROSS, vert = rail(M.gt(x, y - 1)) || rail(M.gt(x, y + 1)), hor = rail(M.gt(x - 1, y)) || rail(M.gt(x + 1, y));
     const sleep = (v) => { c.fillStyle = '#4a3523'; if (v) for (const o of [2, 7, 12]) c.fillRect(X + 2, Y + o, 12, 2); else for (const o of [2, 7, 12]) c.fillRect(X + o, Y + 2, 2, 12); };
     const bars = (v) => { c.fillStyle = '#9aa3ab'; if (v) { c.fillRect(X + 4, Y, 2, T); c.fillRect(X + 10, Y, 2, T); } else { c.fillRect(X, Y + 4, T, 2); c.fillRect(X, Y + 10, T, 2); } c.fillStyle = '#5b636b'; if (v) { c.fillRect(X + 5, Y, 1, T); c.fillRect(X + 11, Y, 1, T); } else { c.fillRect(X, Y + 5, T, 1); c.fillRect(X, Y + 11, T, 1); } };
     if (t === G.CROSS) { c.fillStyle = '#8a6a43'; c.fillRect(X, Y, T, T); c.fillStyle = '#6a4f2f'; for (const o of [0, 5, 10, 15]) { if (hor && !vert) c.fillRect(X + o, Y, 1, T); else c.fillRect(X, Y + o, T, 1); } }
     else sleep(vert || !hor);
     bars(vert || !hor);
-  }
-  // 坑道の壁:暗い岩。南側が床なら岩肌の面(明るい帯)、北側が床なら上辺のふち。水晶のある壁は青く光る点
-  bakeWall(c, M, x, y) {
-    const X = x * T, Y = y * T, r = hash(x, y), isW = (a, b) => !M.inb(a, b) || M.g[M.i(a, b)] === G.WALL;
-    c.fillStyle = r < 0.5 ? '#1c2127' : '#20262c'; c.fillRect(X, Y, T, T);
-    c.fillStyle = '#2a3138'; c.fillRect(X + Math.floor(r * 10), Y + 3 + Math.floor(hash(y, x) * 8), 4, 2); c.fillRect(X + Math.floor(hash(x + 9, y) * 11), Y + 1, 3, 1);
-    if (!isW(x, y + 1)) { c.fillStyle = '#39414a'; c.fillRect(X, Y + 9, T, 7); c.fillStyle = '#4b535d'; c.fillRect(X, Y + 9, T, 1); c.fillStyle = '#2a3036'; c.fillRect(X + 3, Y + 12, 4, 1); c.fillRect(X + 9, Y + 14, 4, 1); }
-    if (!isW(x, y - 1)) { c.fillStyle = '#3d454e'; c.fillRect(X, Y, T, 1); }
-    if (M.crystal && M.crystal.has(x + ',' + y)) { c.fillStyle = '#58b8d8'; c.fillRect(X + 5, Y + 5, 3, 5); c.fillRect(X + 9, Y + 7, 2, 4); c.fillStyle = '#b9f0ff'; c.fillRect(X + 6, Y + 5, 1, 3); c.fillRect(X + 9, Y + 7, 1, 2); }
   }
   // 暗闇:タイルごとの階段状の黒(ぼかさない)。明るい 0 / ふち 0.4 / 覚えた地形 0.82 / まだ見ていない 1.0。水晶の壁はうっすら見える
   drawDark(M, lights, R, a, cx, cy) {
@@ -116,18 +110,10 @@ export class Renderer {
       ctx.fillStyle = `rgba(4,6,12,${al})`; ctx.fillRect(x * T, y * T, T, T);
     }
   }
-  drawLamp(x, y, lit, t) {
-    const c = this.ctx, X = x * T, Y = y * T;
-    c.fillStyle = '#4a3a28'; c.fillRect(X + 7, Y + 7, 2, 8); c.fillRect(X + 4, Y + 14, 8, 2);
-    c.fillStyle = '#26282c'; c.fillRect(X + 4, Y + 1, 8, 7); c.fillStyle = lit ? '#ffd35c' : '#55585e'; c.fillRect(X + 6, Y + 3, 4, 4);
-    if (lit && Math.floor(t * 6) % 2) { c.fillStyle = '#fff2b0'; c.fillRect(X + 7, Y + 4, 2, 2); }
-  }
   drawMark(mk, t) {
     const c = this.ctx, X = mk.x * T, Y = mk.y * T;
-    if (mk.k === 'pit') { c.fillStyle = '#4a3f33'; c.fillRect(X + 1, Y + 2, 14, 13); c.fillStyle = '#06080b'; c.fillRect(X + 2, Y + 3, 12, 11); c.fillStyle = '#12161b'; c.fillRect(X + 4, Y + 5, 5, 3); }
-    else if (mk.k === 'lever4') { c.fillStyle = '#3c3a33'; c.fillRect(X + 3, Y + 10, 10, 5); c.fillStyle = '#8c8777'; c.fillRect(X + 3, Y + 10, 10, 1); c.fillStyle = '#c8b27a'; c.fillRect(X + 7, Y + 3, 2, 8); c.fillRect(X + 5, Y + 2, 6, 3); }
-    else if (mk.k === 'pillar4') { c.fillStyle = '#5b574c'; c.fillRect(X + 3, Y + 12, 10, 4); c.fillRect(X + 5, Y - 6, 6, 20); c.fillStyle = '#7a7567'; c.fillRect(X + 5, Y - 6, 1, 20); c.fillStyle = '#d9bb7b'; c.fillRect(X + 6, Y - 2, 4, 7); c.fillStyle = '#c8b27a'; c.fillRect(X + 4, Y - 8, 8, 2); }
-    else if (mk.k === 'ladder') { c.fillStyle = '#8a6a43'; c.fillRect(X + 4, Y, 2, T); c.fillRect(X + 10, Y, 2, T); c.fillStyle = '#b08a58'; for (const o of [2, 6, 10, 14]) c.fillRect(X + 4, Y + o, 8, 1); }
+    if (mk.k === 'pit') { this.parts([['hole', 3, 3, 1, 1, 0, 0], ['floorD', 0, 0, 1, 1, 0, 0]], mk.x, mk.y); }
+    else if (mk.k === 'ladder') { this.parts([['reliefD', 3, 1, 1, 1, 0, 0]], mk.x, mk.y); }
     else if (mk.k === 'well') { c.fillStyle = 'rgba(255,246,200,0.32)'; c.fillRect(X + 3, Y - 20, 10, 36); c.fillStyle = 'rgba(255,255,230,0.5)'; c.fillRect(X + 6, Y - 20, 4, 36); if (Math.floor(t * 3) % 2) { c.fillStyle = '#ffffff'; c.fillRect(X + 7, Y + 6, 2, 2); } }
   }
   frame(g, now) {
@@ -157,13 +143,14 @@ export class Renderer {
     // 第3章の暗闇:見える(明るい・ふち)マスだけ物・敵・目じるしを出す。地形は覚えて、暗い色で残す
     const dimOn = !!M.dim || !!M.stormNow || !!M.zzNow, sv0 = g.save, lights = dimOn ? lightsOf(sv0, M) : [], R = dimOn ? visionR(sv0, M, { storm: !!M.stormNow, zz: M.zzNow || 0 }) : 99;
     const vis = (x, y) => !dimOn || darkStep(M, lights, R, a.px, a.py, x, y) < 2;
-    for (const o of M.objs) list.push({ y: o.y * T + T, draw: () => this.blit(ATLAS[o.n][0], ATLAS[o.n][1], ATLAS[o.n][2], o.w, o.h, o.x * T, (o.y - o.h + 1) * T) });
+    for (const o of M.objs) list.push({ y: o.y * T + T, draw: () => this.parts(objParts(M, o), o.x, o.y) });
+    for (const [ps, x, y] of PROPS[M.id] || []) list.push({ y: y * T + T, draw: () => this.parts(ps, x, y) });
     for (const an of M.anim) if (an.kind === 'fall') list.push({ y: (an.y + an.h) * T + 1, draw: () => this.drawFall(an, t) });
     for (const th of Object.values(M.things)) {
       if (g.isGone(M, th.x, th.y)) continue;
       if (th.partOf) continue;
       if (!vis(th.x, th.y)) continue;
-      if (th.type === 'lamp') { const lit = !!(sv0.lantern && sv0.lantern.lit && sv0.lantern.lit[M.id + ':' + th.id]); list.push({ y: th.y * T + T, draw: () => this.drawLamp(th.x, th.y, lit, t) }); continue; }
+      { const ps = thingParts(M, th, sv0, g._race); if (ps) { list.push({ y: th.y * T + T, draw: () => this.parts(ps, th.x, th.y) }); continue; } }
       const spr = th.spr, d = th.decal;
       if (d) { const [sn, sx, sy] = ATLAS[d]; list.push({ y: th.y * T, draw: () => this.blit(sn, sx, sy, 1, 1, th.x * T, th.y * T) }); }
       if (!spr) continue;

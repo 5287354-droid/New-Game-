@@ -23,6 +23,7 @@ export class MapB {
   // 軸に平行な道(幅 wd)
   road(x1, y1, x2, y2, wd = 2) {
     const xa = Math.min(x1, x2), xb = Math.max(x1, x2), ya = Math.min(y1, y2), yb = Math.max(y1, y2);
+    (this.roads || (this.roads = [])).push(y1 === y2 ? [xa, ya, xb - xa + 1, wd] : [xa, ya, wd, yb - ya + 1]);   // 絵だけに使う(砂漠では道が地形にならないため)
     const paint = (x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const t = this.gt(i, j); if (t === G.GRASS || t === G.PATH || t === G.DGRASS || t === G.MOSS) this.setG(i, j, G.PATH); } };
     if (y1 === y2) { paint(xa, ya, xb - xa + 1, wd); this.keepRect(xa - 1, ya - 1, xb - xa + 3, wd + 2); }
     else { paint(xa, ya, wd, yb - ya + 1); this.keepRect(xa - 1, ya - 1, wd + 2, yb - ya + 3); }

@@ -271,10 +271,10 @@ export class UI {
       return `<button class="${cls}" data-x="${x}" data-y="${y}" style="${sty}" aria-label="${x + 1}列${y + 1}行">${inner}</button>`;
     };
     let cells = ''; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) cells += cell(x, y);
-    // シナジーの線(路線色)。隣り合っているマスの中心どうしを結ぶ
+    // シナジーの線(路線色)。接している辺を短くまたぐ(機材の絵には重ならない)
     const lines = syn.map(sy => { const A = DK.cellsOf(sy.pa), B = DK.cellsOf(sy.pb); let pr = null; for (const a of A) for (const b of B) if (!pr && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1) pr = [a, b];
-      const c = q => [(q[0] + 0.5) * cw + (q[0]) * 3, (q[1] + 0.5) * cw + (q[1]) * 3]; const a = c(pr[0]), b = c(pr[1]);
-      return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><rect x="${a[0] - 5}" y="${a[1] - 5}" width="10" height="10"/><rect x="${b[0] - 5}" y="${b[1] - 5}" width="10" height="10"/>`; }).join('');
+      const c = q => [(q[0] + 0.5) * cw + (q[0]) * 3, (q[1] + 0.5) * cw + (q[1]) * 3], p = c(pr[0]), q = c(pr[1]), L = Math.max(3, Math.min(14, (cw - 32) / 2 - 4)), ux = Math.sign(q[0] - p[0]), uy = Math.sign(q[1] - p[1]), mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; const a = [mx - ux * L, my - uy * L], b = [mx + ux * L, my + uy * L];
+      return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/><rect x="${a[0] - 4}" y="${a[1] - 4}" width="8" height="8"/><rect x="${b[0] - 4}" y="${b[1] - 4}" width="8" height="8"/>`; }).join('');
     const gw = d.w * cw + (d.w - 1) * 3, gh = d.h * cw + (d.h - 1) * 3;
     const shapeMini = (id, r) => { const sh = DK.shapeOf(id, r), [w, h] = DK.sizeOfShape(sh); let h2 = ''; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) h2 += `<i${sh.some(c => c[0] === x && c[1] === y) ? ' class="on"' : ''}></i>`; return `<span class="shp" style="grid-template-columns:repeat(${w},8px)">${h2}</span>`; };
     const inv = DK.ownedIds(sv).map(id => { const dd = D[id], used = placed.some(p => p.id === id); return `<button class="dchip${st.sel === id ? ' on' : ''}${used ? ' used' : ''}" data-d="${id}" style="--dc:${dd.color}"><img alt="" src="${urlOf(dd.icon)}"><span class="nm">${esc(dd.name)}</span>${shapeMini(id, st.sel === id ? rot : 0)}<small>${used ? '置いてある' : dd.shape.length + 'マス'}</small></button>`; }).join('') || '<div class="dim">まだ機材を持っていない(宿の雑貨・案件・寄り道で手に入る)</div>';
@@ -836,7 +836,7 @@ export class UI {
     ];
     if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.persist(1); this.toast('セーブした'); g.closeScreen(); } });
     if (g.live) rows.push({ t: '配信を閉じる', cb: () => { g.closeScreen(); g.closeMenu(); } });
-    rows.push({ t: '日本語クレジット(素材)', cb: () => this.creditsScreen() });
+    rows.push({ t: '素材のクレジット', cb: () => this.creditsScreen() });
     g.openList('メニュー', rows); this.renderScreen();
   }
   screenEl() { return $('screen'); }
@@ -944,7 +944,7 @@ export class UI {
   }
   exportScreen() {
     const g = this.g; const data = JSON.stringify({ app: 'dousetsu', v: 1, settings: this.settings, telemetry: g.store.telemetry() }, null, 1);
-    this.setCustom(`<h2>記録を書き出す(端末の中だけ)</h2><div class="dim">縦切りの計測ログです。外へは送りません。テストする人が、この JSON を渡してください。</div><textarea id="tj" readonly style="height:240px;background:#111;color:#ccc;border:1px solid #333;font-size:10px">${esc(data)}</textarea>
+    this.setCustom(`<h2>記録を書き出す(端末の中だけ)</h2><div class="dim">遊んだ記録です。外へは送りません。テストする人が、この JSON を渡してください。</div><textarea id="tj" readonly style="height:240px;background:#111;color:#ccc;border:1px solid #333;font-size:10px">${esc(data)}</textarea>
       <button class="sbtn" id="cp">クリップボードへコピー</button><button class="sbtn" id="dl">ファイルとして保存</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, () => {
       $('cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(data).then(() => this.toast('コピーした')).catch(() => { $('tj').select(); }); };
       $('dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'dousetsu-telemetry.json'; a.click(); };
@@ -968,7 +968,7 @@ export class UI {
       <button class="sbtn go" id="tNew"><span>はじめから</span><small>配信開始</small></button>
       <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont"><span>つづきから</span> <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
       <div class="two"><button class="sbtn sm" id="tTest">コメントの見分けテスト</button><button class="sbtn sm" id="tExp">計測の記録</button></div>
-      <div class="dim keys">第1章 縦切り(遊べる試作)　矢印=移動 / Z=決定 / X=メニュー・戻る。画面のボタンだけでも遊べます。</div></div>`;
+      <div class="dim keys">矢印=移動 / Z=決定 / X=メニュー・戻る。画面のボタンだけでも遊べます。</div></div>`;
     this.titleOn = true; this.tw = { n: 3, shown: 3, cd: 9, t0: performance.now(), chatAt: 0, chat: 0 };
     $('tNew').onclick = () => { this.snd.unlock(); el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.started = true; this.titleOn = false; this.syncMode(); this.renderDlg(); };
     $('tCont').onclick = () => { if (!has.ok) return; this.snd.unlock(); el.hidden = true; g.loadData(has.data); this.started = true; this.titleOn = false; this.syncMode(); if (g.screen) this.renderScreen(); };
@@ -1026,7 +1026,7 @@ export class UI {
       ${r.rusu && r.rusu.length ? r.rusu.map(x => `<div class="row"><span>${esc(CR.crewName(x.id, sv))} の留守番配信</span><b>+ ${x.coins} 銭${x.letter ? '  ' + esc(LS.shortName(x.letter)) + 'から手紙' : ''}</b></div>`).join('') : ''}
       ${r.joined && r.joined.length ? `<div class="row"><span>新しい常連</span><b>${r.joined.map(i => esc(LS.shortName(i))).join('・')}</b></div>` : ''}${r.mods && r.mods.length ? `<div class="row"><span>モデの親密度</span><b>${r.mods.map(i => esc(LS.shortName(i))).join('・')} +</b></div>` : ''}
       <h2>切り抜きカード${r.E ? ` <small class="num">評価 ×${r.E.toFixed(2)}</small>` : ''}</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>
-      <h2>アンケート(縦切りの確認)</h2><div class="dim">お題は楽しかった?</div>${star('odai')}<div class="dim">同接の伸びは気持ちよかった?</div>${star('growth')}
+      <h2>アンケート</h2><div class="dim">お題は楽しかった?</div>${star('odai')}<div class="dim">同接の伸びは気持ちよかった?</div>${star('growth')}
       ${r.edit && r.edit.good.length ? '<button class="sbtn" id="sEdit" style="justify-content:center">切り抜きを編集する</button>' : ''}
       <button class="sbtn" id="sOk" style="justify-content:center;margin-top:6px">OK(町にもどる)</button>`;
     if ($('sEdit')) $('sEdit').onclick = () => { this.snd.sfx('accept'); this.editSt = null; const back = () => { g.setScreen({ type: 'settle', res: g.settleRes }); }; g.setScreen({ type: 'edit', back }); this.renderScreen(); };

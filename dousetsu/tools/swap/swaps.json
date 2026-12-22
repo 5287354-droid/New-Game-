@@ -130,5 +130,42 @@
         "e0394c": "548789"
       }
     }
+  ],
+  "tiles": [
+    {
+      "id": "tile_water_dark",
+      "from": "Backgrounds/Tilesets",
+      "files": [
+        "TilesetWater.png"
+      ],
+      "map": {
+        "adbc3a": "74a334",
+        "a8a129": "56864c"
+      }
+    },
+    {
+      "id": "tile_water_ash",
+      "from": "Backgrounds/Tilesets",
+      "files": [
+        "TilesetWater.png"
+      ],
+      "map": {
+        "adbc3a": "816855",
+        "a8a129": "695953"
+      }
+    },
+    {
+      "id": "tile_floor_ash",
+      "from": "Backgrounds/Tilesets",
+      "files": [
+        "TilesetFloor.png"
+      ],
+      "map": {
+        "ffad5d": "b3957f",
+        "ef914f": "90775e",
+        "ffcb8d": "d2b37d",
+        "ffbc75": "eecf9b"
+      }
+    }
   ]
 }

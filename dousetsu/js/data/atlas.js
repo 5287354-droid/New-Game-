@@ -54,3 +54,16 @@ export const AUTO = {
   path: { sheet: 'floor', b3: [0, 7], v: [3, 7], h: [0, 10], dot: [3, 10], inner: [4, 7], fill: [1, 8] },
   water: { sheet: 'water', b3: [0, 6], v: [3, 6], h: [0, 9], dot: [3, 9], inner: [4, 6], fill: [1, 7] },
 };
+
+// ===== 第1〜4章の町・室内・ダンジョンの見た目(scenery.js が使う。座標は 16px マス。ここより上には足さず、末尾にまとめる) =====
+Object.assign(SHEETS, {
+  desert: 'Backgrounds/Tilesets/TilesetDesert.png', temple: 'Backgrounds/Tilesets/TilesetTemple.png', relief: 'Backgrounds/Tilesets/TilesetRelief.png', reliefD: 'Backgrounds/Tilesets/TilesetReliefDetail.png',
+  volcan: 'Backgrounds/Tilesets/TilesetVolcan.png', hole: 'Backgrounds/Tilesets/TilesetHole.png', floorD: 'Backgrounds/Tilesets/TilesetFloorDetail.png', qsand: 'Backgrounds/Animated/QuickSand/QuickSand32x32.png',
+  waterD: 'assets/swap/tile_water_dark/TilesetWater.png', waterA: 'assets/swap/tile_water_ash/TilesetWater.png', floorA: 'assets/swap/tile_floor_ash/TilesetFloor.png',
+});
+const block = (sheet, x, y) => ({ sheet, b3: [x, y], v: [x + 3, y], h: [x, y + 3], dot: [x + 3, y + 3], inner: [x + 4, y], fill: [x + 1, y + 1] });   // パックの地形の並び(3×3・縦・横・点・内側の角)は、どのシートも同じ
+Object.assign(AUTO, {
+  sand: block('floor', 0, 0), pathAsh: block('floor', 11, 14), dryBed: block('floorA', 0, 0), waterSand: block('water', 0, 0), waterDark: block('waterD', 0, 6), waterAsh: block('waterA', 0, 6), void: block('hole', 0, 0),
+  dune: { sheet: 'relief', b3: [1, 5], v: [0, 5], h: [1, 7], dot: [0, 7], fill: [2, 6], corner: { nw: [0, 8], ne: [1, 8], sw: [0, 9], se: [1, 9] } },
+  ibrick: block('ifloor', 0, 0), iorange: block('ifloor', 0, 6), ibeige: block('ifloor', 11, 0), igreen: block('ifloor', 11, 6), istone: block('ifloor', 0, 12), idark: block('ifloor', 11, 12),
+});
