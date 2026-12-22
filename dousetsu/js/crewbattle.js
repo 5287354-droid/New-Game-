@@ -48,8 +48,9 @@ export const banStopped = b => !!(b.live && b.live.banStop);
 export function skillBlocked(b, act) { const d = act && act.cmd === 'skill' ? SKILLS[act.skill] : null; return !!(d && d.ban && banStopped(b)); }
 
 // ---- 魅了 ----
+const tnCharm = b => (b.tn && b.tn.ally && b.tn.ally.charm) || 0;   // 時間帯のテンション(第5章:夜明け前のダウナー +15%)
 function charmTry(b, a, t, p0) {
-  const boss = !!t.boss, p = boss ? C.charm.pBoss : Math.min(0.99, p0 + (b.gearFx.charm || 0)), rounds = boss ? C.charm.roundsBoss : C.charm.rounds;
+  const boss = !!t.boss, p = boss ? C.charm.pBoss : Math.min(0.99, p0 + (b.gearFx.charm || 0) + tnCharm(b)), rounds = boss ? C.charm.roundsBoss : C.charm.rounds;
   if (b.rng.next() < p) { t.st.charm = Math.max(t.st.charm || 0, rounds); b.log.push({ k: 'text', s: `${t.name}は ${a.name}に 見とれている!` }); return true; }
   b.log.push({ k: 'text', s: `${t.name}には 効かなかった…` }); return false;
 }
@@ -268,7 +269,7 @@ export function teteDo(b, a, act) {
       b.log.push({ k: 'text', s: '大人組の余裕。味方全体の 守 +25%・回避 +15%(3 ラウンド)' }); break;
     }
     case 'charmall': {
-      for (const t of es()) { const boss = !!t.boss; if (b.rng.next() < (boss ? C.charm.pBoss : d.p[s])) { t.st.charm = boss ? C.charm.roundsBoss : C.charm.rounds; b.log.push({ k: 'text', s: `${t.name}は 見とれている!` }); } else b.log.push({ k: 'text', s: `${t.name}には 効かなかった…` }); }
+      for (const t of es()) { const boss = !!t.boss; if (b.rng.next() < (boss ? C.charm.pBoss : Math.min(0.99, d.p[s] + tnCharm(b)))) { t.st.charm = boss ? C.charm.roundsBoss : C.charm.rounds; b.log.push({ k: 'text', s: `${t.name}は 見とれている!` }); } else b.log.push({ k: 'text', s: `${t.name}には 効かなかった…` }); }
       b.log.push({ k: 'text', s: '編集でうまく隠した。BAN ゲージは 上がらない' }); break;
     }
     default: b.log.push({ k: 'text', s: 'まだ使えない' });

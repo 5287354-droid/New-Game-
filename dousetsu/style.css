@@ -68,7 +68,7 @@ button:disabled, button.dis { color: #666; border-color: #2a2a2a; background: #0
 #dwho { font-size: 12px; color: var(--tl); margin-bottom: 2px; letter-spacing: .06em; } #dtext { font-size: 14px; line-height: 1.5; }
 #dnext { position: absolute; right: 8px; bottom: 3px; font-style: normal; font-size: 10px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0 } }
-#dchoices { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } #dchoices button { text-align: left; padding: 7px 10px; font-size: 13px; }
+#dchoices { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; } #dchoices button { text-align: left; padding: 7px 10px; font-size: 13px; } #dchoices:not(:has(button:nth-child(4))) button { min-height: 44px; } #dtext { white-space: pre-line; }
 /* コメント欄 */
 #feedwrap { flex: none; background: #050505; border-top: 1px solid #333; position: relative; }
 #kessoku { font-size: 11px; color: #000; background: #9fd3c7; padding: 1px 8px; }
@@ -350,3 +350,24 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 /* 戦闘の HP 欄は顔でだれか分かる。名前は切れるので出さない(読み上げ用の文字は残す) */
 #app[data-b="1"] .hp .l span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #app[data-b="1"] .hp .l { justify-content: flex-end; position: relative; }
 #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .hv { width: 42px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .fc { width: 22px; height: 30px; object-fit: cover; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .l b { font-size: 10px; }
+
+/* ---- 歌枠(第5章):縮む輪。画面の下 35% ぜんぶが押せる。黒い地・太い字・影やにじみなし。動きは段つき(steps)で、輪だけ滑らか ---- */
+#song { position: absolute; left: 0; right: 0; bottom: 0; height: 35%; min-height: 250px; z-index: 50; touch-action: none; user-select: none; -webkit-user-select: none; background: linear-gradient(to bottom, transparent calc(100% - 168px), #000 0); }
+#sgpad { position: absolute; left: 50%; bottom: 34px; width: 96px; height: 96px; margin-left: -48px; }
+#sgpad i { position: absolute; inset: 0; border-radius: 50%; border: 6px solid #fff; }
+#sgtarget { background: #0b0b0b; border-color: #6d6d6d !important; } #sgring { border-color: #fff; will-change: transform; } #sgring.hot { border-color: var(--yel); } #sgring.late { border-color: #e0394c; }
+#sgtarget.hit { animation: sghit .2s steps(3); } #sgtarget.hit.perfect { border-color: var(--yel) !important; background: #3a2c08; } #sgtarget.hit.good { border-color: #adbc3a !important; background: #1c2208; } #sgtarget.hit.miss { border-color: #e0394c !important; background: #2a0b0f; } #sgtarget.dull { animation: sgdull .12s steps(2); }
+@keyframes sghit { 0% { transform: scale(1.22) } 100% { transform: none } } @keyframes sgdull { 50% { transform: scale(.94) } }
+#sgburst { opacity: 0; } #sgburst.go { animation: sgburst .34s steps(6) both; } #sgburst.perfect { border-color: var(--yel); } #sgburst.good { border-color: #adbc3a; border-width: 3px; } #sgburst.miss { animation: none; }
+@keyframes sgburst { 0% { opacity: 1; transform: scale(1) } 80% { opacity: 1 } 100% { opacity: 0; transform: scale(2.1) } }
+#sgword { position: absolute; left: -40px; right: -40px; top: 0; height: 96px; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 900; line-height: 1; letter-spacing: .02em; opacity: 0; pointer-events: none; text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000; }
+#sgword.go { animation: sgword .62s steps(8) both; } #sgword.perfect { color: var(--yel); font-size: 38px; } #sgword.good { color: #c9d957; } #sgword.miss { color: #ef9597; font-size: 28px; }
+@keyframes sgword { 0% { opacity: 1; transform: scale(1.5) } 20% { transform: none } 78% { opacity: 1; transform: none } 100% { opacity: 0 } }
+#sgleft, #sgright { position: absolute; bottom: 26px; width: 92px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; } #sgleft { left: 6px; } #sgright { right: 6px; }
+#sgleft small, #sgright small { font-size: 12px; color: #bbb; } #sgcombo { font-size: 50px; line-height: .9; height: 45px; color: #fff; } #sgcombo.pop { animation: vup0 .18s steps(3); } @keyframes vup0 { 0% { transform: scale(1.4) } 100% { transform: none } }
+#sgdots { display: flex; gap: 4px; } #sgdots i { width: 13px; height: 20px; border: 2px solid #6d6d6d; background: #000; } #sgdots i.on { background: var(--yel); border-color: var(--yel); } #sgdots.full i { animation: blink .16s steps(2) 4; }
+#sghead { position: absolute; left: 8px; bottom: 112px; width: 104px; font-size: 13px; line-height: 1.35; pointer-events: none; } #sghead b { display: block; color: var(--yel); font-size: 16px; } #sghead span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sghint { position: absolute; right: 6px; bottom: 100px; text-align: center; width: 92px; font-size: 13px; line-height: 1.35; color: var(--yel); white-space: pre; pointer-events: none; }
+#song.raw #sgright, #song.raw #sgleft { display: none; } #song.auto #sgring { border-color: #8fa0a0; }
+#tybar .okite { color: var(--yel); margin-left: 6px; } #tybar .okite.bad { color: #ef9597; }
+.lagv { font-size: 52px; text-align: center; line-height: 1; } .lagv small { font-size: 18px; color: #aaa; } .lagb { display: flex; gap: 6px; } .lagb .sbtn { justify-content: center; min-height: 52px; }

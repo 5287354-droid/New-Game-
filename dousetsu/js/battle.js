@@ -11,6 +11,7 @@ import { crewName, fanShare, fanCatMul } from './crew.js';
 import * as CB from './crewbattle.js';
 import { devOn, synOn, sm, sa, voiceAmount } from './desk.js';
 import { ensureCh3 } from './data/ch3/ensure.js';
+import { songLive, RING_CMDS, MUL as SONG_MUL, HEAT as SONG_HEAT } from './data/ch5/song.js';
 
 const ELEM_NAME = { fire: '火', ice: '氷', thunder: '雷', wind: '風', light: '光', dark: '闇', phys: '物理' };
 export const elemName = e => ELEM_NAME[e] || e;
@@ -86,6 +87,7 @@ export class Battle {
       if (tn) { this.tn = tn; const A = tn.ally || {};
         for (const a of [...this.allies, ...this.bench]) { if (A.atk) a.atk = Math.round(a.atk * (1 + A.atk)); if (A.mag) a.mag = Math.round(a.mag * (1 + A.mag)); if (A.def) a.def = Math.round(a.def * (1 + A.def)); if (A.spd) a.spd = Math.round(a.spd * (1 + A.spd)); }
         if (tn.enemy && tn.enemy.scale > 1) for (const e of this.enemies) if (!e.boss && !(e.data && e.data.mid)) { for (const k of ['atk', 'mag', 'def']) e[k] = Math.round(e[k] * tn.enemy.scale); e.maxHp = Math.round(e.maxHp * tn.enemy.scale); e.hp = e.maxHp; }   // 塔の階の敵の強さ ×(1 + 0.004 × 階)
+        if (tn.enemy && tn.enemy.all) for (const e of this.enemies) if (!e.boss) { e.atk = Math.round(e.atk * (1 + tn.enemy.all)); e.mag = Math.round(e.mag * (1 + tn.enemy.all)); }   // 掟「回復 2 倍」の代わり
         if (tn.enemy && tn.enemy.atk) for (const e of this.enemies) if (e.data && e.data.night) { e.atk = Math.round(e.atk * (1 + tn.enemy.atk)); e.mag = Math.round(e.mag * (1 + tn.enemy.atk)); } } }
     const cf = live.cook && live.cook.fx;   // 料理の効果(第4章。CH4 §7):攻・守・最大 HP・状態異常ガード
     this.ailGuard = (cf && cf.ailGuard) || 0;
@@ -282,7 +284,7 @@ export class Battle {
     base = Math.max(base, raw * 0.15);
     let mul = 1;
     let weak = false;
-    if (ally) { mul *= this.mvA() * (1 + this.live.heat / P.heatDiv); }
+    if (ally) { mul *= this.mvA() * (1 + this.live.heat / P.heatDiv) * (att.guest ? 1 : this.songMul || 1); }
     const em = tgt.weak && tgt.weak[elem]; if (em) { mul *= em; weak = em > 1; }
     if (tgt.data && tgt.data.physMul && kind === 'phys') mul *= tgt.data.physMul;
     if (crit) mul *= P.critMul;
@@ -298,7 +300,16 @@ export class Battle {
   }
 
   // ---- ラウンド解決 ----
-  resolveRound() {
+  //   roundSteps は 1 行動ずつ止まれる形(歌枠:味方の行動の直前で { who, cmd } を渡して止まり、next(判定) で続ける)。
+  //   resolveRound はそれを最後まで回すだけ。歌枠でないときは一度も止まらない。歌枠の判定を渡さなければ「良」(×1.0)
+  resolveRound() { const it = this.roundSteps(); let r = it.next(); while (!r.done) r = it.next(null); return r.value; }
+  // 歌枠の判定を、次の 1 行動の威力に掛ける(完璧 ×1.15・熱量 +4、外し ×0.9)。j = { r, combo, chorus }
+  songApply(j) {
+    this.songMul = j ? SONG_MUL[j.r] || 1 : 1; if (!j) return;
+    if (j.r === 'perfect') this.live.addHeat(SONG_HEAT);
+    if (j.chorus) { this.chorusUp = true; this.log.push({ k: 'sabi' }); if (!this.live.sabiClip) { this.live.sabiClip = 1; this.live.addClip('happen', 20, { ...this.frame('happen'), kind: 'sabi', name: 'サビの大合唱' }); } }
+  }
+  *roundSteps() {
     if (this.phase !== 'input') return [];
     this.round++; this.log = []; this.phase = 'run'; this.prevAlly = null; this.hitRound = {}; this.teteRound = {};
     const L = this.live;
@@ -321,7 +332,10 @@ export class Battle {
     for (const x of acts) {
       if (!x.who.alive || this.phase === 'done') continue;
       if (this.alive('ally').length === 0 || this.alive('enemy').length === 0) break;
-      if (x.who.guest) this.guestAct(x.who); else if (x.who.side === 'ally') { CB.teteOnAct(this, x.who); this.allyAct(x.who, x.act); } else this.enemyDo(x.who, x.act);
+      if (x.who.guest) this.guestAct(x.who); else if (x.who.side === 'ally') {
+        if (RING_CMDS.has(x.act.cmd) && songLive(L)) this.songApply(yield { who: x.who.id, name: x.who.name, cmd: x.act.cmd, skill: x.act.skill || null });
+        CB.teteOnAct(this, x.who); this.allyAct(x.who, x.act); this.songMul = 1;
+      } else this.enemyDo(x.who, x.act);
     }
     for (const a of alliesAt) if (this.inputs[a.id] && !['swapin', 'tete', 'tetep'].includes(this.inputs[a.id].cmd)) this.lastInputs[a.id] = this.inputs[a.id];
     this.inputs = {};
@@ -346,6 +360,7 @@ export class Battle {
     CB.crewRoundEnd(this);
     if (this.g && this.g.towerRound) this.g.towerRound(this);   // 第5章:戦闘 1 ラウンドごとの眠気(CH5 §2.3)
     if (!isOffline(this)) {   // 回線落ちのあいだは、熱量・同接・祈り銭・弾幕が止まる
+    if (this.chorusUp) { this.chorusUp = false; if (this.alive('enemy').length) this.deviceDanmaku(); }   // 歌枠のサビ:ラウンドの終わりに弾幕 1 回
     // 弾幕(熱量 80 以上)
     if (L.heat >= P.danmakuAt && this.alive('enemy').length) {
       const d = this.feed.danmakuText(); this.feed.flying.push({ text: d.text, born: this.feed.t, len: d.len });
@@ -365,7 +380,7 @@ export class Battle {
     for (const a of this.alive('ally')) { if (a.last.length >= 3 && a.last.every(x => x === a.last[0])) { L.lose(P.repeatLoss, 'repeat'); L.addHeat(-5); this.tag('act.repeat', 8); a.last = []; break; } }
     if (this.trollCount() >= 3) L.lose(P.trollIdle, 'troll');
     if (L.heat >= (L.night && devOn(L, 'ambient') ? P.desk.ambient.pull : 50)) L.gainU(P.pullHeat, 0, { why: 'pull' }); else if (L.heat < 20) L.lose(P.pullHeat, 'pull');
-    { let nat = L.kessoku ? P.heatNaturalK : P.heatNatural; if (L.cook && L.cook.fx && L.cook.fx.heatDecay) nat = Math.max(0, nat + L.cook.fx.heatDecay); if (L.night && fxK(L, 'night3')) nat = Math.max(0, nat - 1); if (L.sleepy && L.clock < L.sleepy.until) nat *= 2; if (this.calmRound) { nat = 0; this.calmRound = false; } L.addHeat(-nat); }
+    { let nat = L.kessoku ? P.heatNaturalK : P.heatNatural; if (L.cook && L.cook.fx && L.cook.fx.heatDecay) nat = Math.max(0, nat + L.cook.fx.heatDecay); if (L.night && fxK(L, 'night3')) nat = Math.max(0, nat - 1); if (this.tn && this.tn.heatNat) nat = Math.max(0, nat + this.tn.heatNat); if (L.sleepy && L.clock < L.sleepy.until) nat *= 2; if (this.calmRound) { nat = 0; this.calmRound = false; } L.addHeat(-nat); }
     if (fxK(L, 'gold15') && L.heat >= 90 && !L.sekiyuDone) { L.sekiyuDone = true; L.coinsIn += 3000; L.donors = L.donors || {}; L.donors['石油王'] = (L.donors['石油王'] || 0) + 3000; this.log.push({ k: 'donate', amt: 3000, name: '石油王' }); modFire(this.g, 'gold15', '……(3,000 銭)'); }
     if (L.micOff && L.micOff.rounds > 0) L.micOff.rounds--;
     if (L.ban) L.ban = Math.max(0, L.ban - 5);
@@ -552,7 +567,7 @@ export class Battle {
       case 'heal': {
         const targets = sk.tgt === 'allies' ? this.alive('ally') : [this.allies.find(x => x.id === act.target && x.alive) || this.alive('ally').sort((p, q) => p.hp / p.maxHp - q.hp / q.maxHp)[0]];
         for (const t of targets) {
-          const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (0.95 + 0.1 * this.rng.next()) * (1 + (this.tn && this.tn.ally ? (this.tn.ally.heal || 0) : 0)));
+          const h = Math.floor(a.mag * sk.pw / 100 * this.mvA() * (this.songMul || 1) * (0.95 + 0.1 * this.rng.next()) * (1 + (this.tn && this.tn.ally ? (this.tn.ally.heal || 0) : 0)));
           t.hp = Math.min(t.maxHp, t.hp + h);
           this.log.push({ k: 'heal', to: t.id, amount: h });
           this.emit({ type: 'heal', from: a.id, to: t.id, amount: h, side: 'ally' }); CB.teteOnHeal(this, a, t);
@@ -620,7 +635,7 @@ export class Battle {
   }
   doFlee(a) {
     if (this.boss) { this.log.push({ k: 'text', s: 'ボス戦からは にげられない!' }); return; }
-    if (this.rule === 'noflee') { this.log.push({ k: 'text', s: '縛り中:にげられない!' }); return; }
+    if (this.rule === 'noflee') { this.log.push({ k: 'text', s: `${this.ruleWhy || '縛り中'}:にげられない!` }); return; }
     const L = this.live;
     if (this.rng.next() < 0.7) {
       L.lose(P.fleeLoss, 'flee'); L.addHeat(-20); L.fleeCount++; this.result = 'flee'; this.phase = 'done';

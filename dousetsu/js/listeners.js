@@ -4,6 +4,7 @@ import { P } from './params.js';
 import { REG_DEF, REG_IDS } from './data/regulars.js';
 import { hashStr } from './rng.js';
 import { DEVICES } from './data/devices.js';
+import { songLive } from './data/ch5/song.js';
 
 export const STAGE_NAME = ['まだ知らない', '顔見知り', '常連', '古参', '身内'];
 export const stageOf = I => (I >= 100 ? 4 : I >= 60 ? 3 : I >= 25 ? 2 : 1);   // 1 顔見知り / 2 常連 / 3 古参 / 4 身内
@@ -129,6 +130,8 @@ export function tapEffect({ g, b, it }) {
     const on = Object.keys(L0.dev || {}).filter(k => !/^s\d+$/.test(k) && DEVICES[k]); const dd = on.length ? DEVICES[on[(L0.clock | 0) % on.length]] : null;
     const tx = dd ? `${dd.name}:${dd.text}` : '机に機材が置かれていない'; if (g.toast) g.toast(`ぎあ太「${tx}」`); return { k: 'regtap', text: tx };
   }
+  if (it.regId === 'hamoru') { if (songLive(L0)) { L0.songWide = 5; text = 'ハモる:次の 5 拍、判定の幅 +15%'; } else { L0.addHeat(3); text = 'ハモる:熱量 +3'; } if (g.toast) g.toast(text); return { k: 'regtap', text }; }
+  if (it.regId === 'kaidan') { text = `階段の人「${(g.sideHint && g.sideHint()) || 'いま何階? 塔で待ってる'}」`; if (g.toast) g.toast(text); return { k: 'regtap', text }; }
   switch (t.k) {
     case 'heat': L0.addHeat(t.n); text = `${d.name}:熱量 +${t.n}`; break;
     case 'calm': L0.addHeat(1); break;

@@ -20,6 +20,9 @@ import { TITLES, kindName, evalPlan, autoPlan } from './edit.js';
 import * as DK from './desk.js';
 import { P as PP } from './params.js';
 import { INGR, TASTES } from './data/ch4/cook.js';
+import { MUSIC } from './params.js';
+import { perfectMs, goodMs, WORD, newTally } from './data/ch5/song.js';
+import { ruleOf, reverseText } from './data/ch5/rules.js';
 
 const $ = id => document.getElementById(id);
 const SYNERGIES_OF = id => DK.SYNERGIES.filter(s => s.a === id || s.b === id).map(s => DK.DEVICES[s.a === id ? s.b : s.a].name).join('・');
@@ -151,6 +154,7 @@ export class UI {
       case 'freeze': this.freezeScreen(d.ms); break;
       case 'modfire': this.modFlash(d); break;
       case 'listener': this.renderModbar(true); break;
+      case 'solo': this.songSolo(d); break;
       case 'spot': break;
       case 'bond': break;
       case 'live': break;
@@ -177,8 +181,11 @@ export class UI {
       th = `<b>${esc(typeLabel(T))}</b>`;
       if (T.id === 'endure' && !g._tower) th += `<span class="g"><i style="width:${Math.min(100, L.sleep || 0)}%"></i></span><span class="${(L.sleep || 0) >= 70 ? 'bad' : ''}">眠気 ${Math.floor(L.sleep || 0)}</span>`;
       else if (T.id === 'shibari') th += `<span class="${L.shibariOk === false ? 'bad' : ''}">${L.shibariOk === false ? '縛りが破れた' : '縛り中'}</span>`;
+      else if (T.id === 'song') { const s = L.song; th += `<span>完璧 ${s ? s.perfect : 0}  最高の連続 ${s ? s.max : 0}</span>`; }
       else if (T.id === 'shoken') th += '<span>先の展開は まだ知らない</span>';
     }
+    if (live && L.songOn && !(T && (T.id === 'song' || T.song))) th += '<b>歌枠</b>';
+    { const r = live && g._tower && g._tower.rule; if (r && r.name) th += `<span class="okite ${r.on ? '' : 'bad'}">掟:${esc(r.name)}${r.on ? '' : '(破った)'}</span>`; }   // 塔の管理人の放送
     if (th !== this._th) { this._th = th; tb.innerHTML = th; tb.hidden = !th; }
   }
   // ハプニングのシート(画面の下半分。上は配信が見える)
@@ -384,7 +391,7 @@ export class UI {
     const k = e.key; const map = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
     if (map[k]) { e.preventDefault(); if (down) { this.stopPath(); this.keys.add(map[k]); } else this.keys.delete(map[k]); return; }
     if (!down) return;
-    if (k === 'z' || k === 'Z' || k === 'Enter' || k === ' ') { e.preventDefault(); this.pressA(); }
+    if (k === 'z' || k === 'Z' || k === 'Enter' || k === ' ') { e.preventDefault(); if (this._ring) { if (!e.repeat) this._ring.tap(e.timeStamp); return; } this.pressA(); }
     if (k === 'x' || k === 'X' || k === 'Escape') { e.preventDefault(); this.pressB(); }
   }
   pressA() {
@@ -570,8 +577,10 @@ export class UI {
     const g = this.g, f = g.feed, t = f.t; const rows = this.g.rows || P.rowsPhone;
     if (this.ghostFor !== g.live) { this.ghostFor = g.live; this.ghosts = []; this.seen = new Map(); }
     const items = f.items.slice(-rows); this.flowSeen = this.flowSeen || new Set(); this.flowQ = this.flowQ || [];
-    for (const it of items) if (!this.flowSeen.has(it.id)) { this.flowSeen.add(it.id); if (['zatsu', 'ouen', 'shiji', 'arashi'].includes(it.kind) && Math.random() < 0.5 && this.flowQ.length < 4) this.flowQ.push({ k: it.kind, text: String(it.text).replace(/^[▲→×]\s*/, '') }); }
-    const mk = it => {
+    for (const it of items) if (!this.flowSeen.has(it.id)) { this.flowSeen.add(it.id); if (['zatsu', 'ouen', 'shiji', 'arashi'].includes(it.kind) && Math.random() < 0.5 && this.flowQ.length < 4) this.flowQ.push({ k: it.kind, text: (x => (ruleOf(g) === 'reverse' ? reverseText(x) : x))(String(it.text).replace(/^[▲→×]\s*/, '')) }); }
+    const rv = ruleOf(g) === 'reverse';   // 塔の掟「コメントが逆再生」
+    const mk = it0 => {
+      const it = rv && ['zatsu', 'ouen', 'regular', 'arashi'].includes(it0.kind) ? { ...it0, text: reverseText(String(it0.text).replace(/^[▲→×]\s*/, '')) } : it0;
       const age = t - it.born, life = it.life * (g.slow ? 1.5 : 1), p = Math.max(0, Math.min(1, 1 - age / life));
       const fs = it.fan && CREW[it.fan] ? `<i class="fan" style="background:${CREW[it.fan].color}" title="${esc(CREW[it.fan].fanName)}"></i>` : ''; const nm = fs + (it.name ? `<span class="nm">${esc(it.name)}</span>` : '');
       const tut = it.tutorial ? ' tut' : '';
@@ -764,8 +773,8 @@ export class UI {
     this.animating = true; $('dlg').hidden = true; $('ctl').innerHTML = '<div class="who"><span>…</span></div>';
     this.vs.gg = { tete: b.tete.gauge, ban: (L0 && L0.ban) || 0 }; this.vs.banSaid = (L0 && L0.ban >= 50) || false;
     this.vs.view = this.snapView(b);   // 見た目は、ログを1行ずつ見せるのに合わせて変える(結果を先に見せない)
-    const log = g.battleRun() || [];
-    await this.playLog(log, b);
+    if (g.songOn()) await this.runSong(b);
+    else { const log = g.battleRun() || []; await this.playLog(log, b); }
     this.vs.view = null; this.vs.gg = null;
     this.animating = false;
     if (g.battle && !this.pendingEnd) g.afterRound();
@@ -774,9 +783,93 @@ export class UI {
       const r = end.res; this.clearToasts();
       if (r === 'win') { this.snd.jingle('success'); this.banner('勝利', L0 ? `同接 ${Math.floor(L0.V)}  熱量 ${Math.floor(L0.heat)}` : ''); }
       else if (r === 'flee') this.banner('にげた', ''); else this.banner('全滅', '');
-      await sleep(900); this.vs.showing = false; this.vs.last = null; $('app').dataset.b = '0'; this.clearEnemyBars();
+      await sleep(900); if (g.battle && g.battle !== b) return;   // 勝利の表示のあいだに次の戦闘が始まっていたら、その画面と選びかけのコマンドに触らない
+      this.vs.showing = false; this.vs.last = null; $('app').dataset.b = '0'; this.clearEnemyBars();
     }
     this.menu = 'main'; this.renderDlg(); this.renderAll();
+  }
+  // ----- 歌枠(第5章。CH5 §7)-----
+  // 1 ラウンド:輪のところで止まりながら、記録を少しずつ見せる。輪は前の行を見せている間に縮みはじめ、当てた瞬間に技が出る
+  async runSong(b) {
+    const g = this.g, R = g.battleSteps(); if (!R) return; let j = null, hit = null, s; this.songReset();
+    try {
+      do {
+        s = R.next(j); j = null;
+        await this.playLog(s.log, b, { hit, tail: !!s.ring }); hit = null;
+        if (s.ring) { const r = await this.ring({ head: s.ring.name, label: s.ring.skill ? SKILLS[s.ring.skill].name : { attack: 'たたかう', sweep: 'なぎ払い', prayer: '祈り銭技', tete: 'てぇてぇ' }[s.ring.cmd] }); j = g.songJudge(r.dt, r.auto); this.songShow(j); hit = j.r; }
+      } while (!s.done);
+    } finally { this.songClose(); }
+  }
+  // 輪を 1 つ出して、たたかれるのを待つ。返り値 { dt(ms。遅い = +。たたかなければ null), auto }
+  //   raw: 調整の画面用(おまかせ・端末の遅れを使わない。幅を広く取る)
+  ring({ head = '', label = '', raw = false, lead = null, tick = false } = {}) {
+    const st = this.settings, g = this.g, el = $('song'), rg = $('sgring'), auto = !raw && !!st.songAuto, lag = raw ? 0 : st.songLag || 0, fast = st.bspeed === 'fast' && !raw;
+    const o = g.live ? g.songOpts() : {}, late = raw ? 350 : goodMs(o), early = raw ? 400 : 350;
+    if (lead == null) lead = fast ? 420 : 620;
+    const arm = () => { const n = this.snd.nextBeat(lead, fast ? 2 : 1); return { t0: performance.now(), at: n.at }; };
+    let W = arm(), last = performance.now(), ticked = false; el.hidden = false; el.classList.toggle('auto', auto); el.classList.toggle('raw', raw); clearTimeout(this.sgT);
+    $('sghead').innerHTML = `<b>${esc(head)}</b><span>${esc(label)}</span>`; $('sgtarget').className = '';
+    const so = g.save && g.save.ch5 && g.save.ch5.song; $('sghint').textContent = raw ? '' : auto ? 'おまかせ中' : so && so.perfect + so.good + so.miss < 10 ? '重なったら\nタップ!\n(下の どこでも)' : '';
+    rg.className = ''; rg.style.transform = 'scale(1.95)'; rg.style.opacity = 1;
+    return new Promise(res => {
+      const done = dt => { if (!this._ring) return; this._ring = null; cancelAnimationFrame(raf); el.onpointerdown = null; rg.style.opacity = 0; res({ dt, auto }); };
+      const tap = ts => { const now = performance.now(), at = ts && Math.abs(ts - now) < 1000 ? ts : now; if (auto) return done(0); const dt = at - W.at - lag; if (dt < -early) { $('sgtarget').classList.remove('dull'); void $('sgtarget').offsetWidth; $('sgtarget').classList.add('dull'); return; } done(dt); };   // 早すぎるタップ(連打)は数えない
+      this._ring = { tap, at: () => W.at + lag };
+      const frame = () => {
+        if (!this._ring) return; const now = performance.now();
+        if (now - last > 400 && now > W.at - 150) { W = arm(); ticked = false; }   // 画面が裏に回った・ひどく重かった:その輪は無かったことにして出し直す
+        last = now;
+        const p = (now - W.t0) / (W.at - W.t0), k = 1 + 0.95 * (1 - p); rg.style.transform = `scale(${Math.max(0.72, k).toFixed(3)})`;
+        const near = Math.abs(now - W.at); rg.className = near <= perfectMs(o) ? 'hot' : now > W.at ? 'late' : '';
+        if (tick && !ticked && now >= W.at - 8) { ticked = true; this.snd.songNote('tick'); }
+        if (auto && now >= W.at) return done(0);
+        if (now > W.at + lag + late + 25) return done(null);
+        raf = requestAnimationFrame(frame);
+      };
+      let raf = requestAnimationFrame(frame);
+      el.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); this.snd.unlock(); tap(e.timeStamp); };
+    });
+  }
+  // 判定を見せる:円の中の文字・広がる輪・連続の数・サビまでの点・音
+  songShow(j) {
+    const w = $('sgword'), bu = $('sgburst'), tg = $('sgtarget'), c = $('sgcombo');
+    w.textContent = WORD[j.r]; w.className = ''; bu.className = ''; tg.className = ''; void w.offsetWidth; w.className = 'go ' + j.r; bu.className = 'go ' + j.r; tg.className = 'hit ' + j.r;
+    c.textContent = j.combo > 1 ? j.combo : ''; $('sgcl').style.visibility = j.combo > 1 ? 'visible' : 'hidden'; if (j.combo > 1) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+    this.songDots(j.dots, j.chorus); this.songN = j.r === 'perfect' ? (this.songN || 0) + 1 : 0;
+    this.snd.songNote(j.chorus ? 'sabi' : j.r, this.songN - 1); if (j.r === 'perfect' && navigator.vibrate && !this.settings.mute) { try { navigator.vibrate(12); } catch (e) { /* なし */ } }
+  }
+  songReset() { const L = this.g.live, t = (L && L.song) || newTally(); this.songN = t.st.n; $('sgcombo').textContent = t.combo > 1 ? t.combo : ''; $('sgcl').style.visibility = t.combo > 1 ? 'visible' : 'hidden'; $('sgword').className = ''; $('sgburst').className = ''; $('sgtarget').className = ''; this.songDots(t.st.n); }
+  songDots(n, full) { const d = $('sgdots'); [...d.children].forEach((x, i) => { x.className = i < n ? 'on' : ''; }); d.className = full ? 'full' : ''; }
+  songClose() { this._ring = null; clearTimeout(this.sgT); this.sgT = setTimeout(() => { if (this._ring) return; $('song').hidden = true; $('sgword').className = ''; $('sghead').textContent = ''; }, 120); }
+  // カラオケの機械:1 曲(16 拍)。戦闘と同じ輪を、拍ごとに続けて出す
+  async songSolo({ n, place }) {
+    const g = this.g; if (this.animating) return; this.animating = true; this.releaseInput(); this.renderCtl();
+    const t = newTally(), r0 = this.snd.cur; this.songReset(); this.songN = 0; this.songDots(0); $('sgcombo').textContent = ''; $('sgcl').style.visibility = 'hidden'; this.snd.playBgm(MUSIC.song); this.banner('1 曲目', '輪が 重なったら、画面の下を タップ'); await sleep(900);
+    for (let i = 0; i < n; i++) {
+      const r = await this.ring({ head: `${i + 1} / ${n}`, label: '拍', lead: i ? (i % 4 === 3 ? 800 : 420) : 900 }), j = g.songJudge(r.dt, r.auto, t); this.songShow(j);
+      if (g.live) { g.live.addHeat(j.r === 'perfect' ? 1 : 0); if (j.r !== 'miss' && i % 3 === 0) this.flowBurst(); if (j.chorus) this.banner('サビ!', '通りの みんなが 歌いだした'); }
+    }
+    this.songClose(); this.animating = false; const e = g.soloEnd(place, t); this.snd.playBgm(g.bgmKey ? g.bgmKey() : r0);
+    g.say([{ who: '', t: `歌いおわった。「${e.rank}」 完璧 ${t.perfect}・良 ${t.good}・外し ${t.miss}(最高の連続 ${t.max})` }, ...(e.live ? [{ who: 'ピコ', t: `同接 +${e.dV}、祈り銭 ${e.coins}銭です!${g._tower ? '眠気も すこし さめました。' : ''}` }] : [])]);
+    this.renderAll(); this.renderDlg();
+  }
+  // 設定「タイミングの調整」:8 回たたいて、ずれの真ん中を端末の遅れにする。± でも直せる
+  lagScreen(msg = '') {
+    const st = this.settings, v = () => (st.songLag || 0), set = x => { st.songLag = Math.max(-250, Math.min(250, Math.round(x))) || 0; this.g.store.setMeta({ settings: st }); };
+    this.setCustom(`<h2>歌枠のタイミングの調整</h2><div class="say">いつも「遅い」側に ずれるときは +、「早い」側なら − にします。<br>「たたいて合わせる」で、音と輪に合わせて 8 回 たたくと、自動で 決まります。</div>
+      <div class="lagv num">${v() > 0 ? '+' : ''}${v()}<small> ms</small></div>${msg ? `<div class="say note">${esc(msg)}</div>` : ''}
+      <div class="lagb"><button class="sbtn" data-l="-10">−10</button><button class="sbtn" data-l="0">0 に戻す</button><button class="sbtn" data-l="10">+10</button></div>
+      <button class="sbtn go" id="lagTap" style="justify-content:center">たたいて合わせる(8 回)</button><button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`, el => {
+      el.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const d = +b.dataset.l; set(d ? v() + d : 0); this.snd.sfx('move'); this.lagScreen(); }; });
+      $('lagTap').onclick = () => this.lagRun(set); $('sBack').onclick = () => { this.snd.sfx('cancel'); this.settingsScreen(); };
+    });
+  }
+  async lagRun(set) {
+    const out = []; if (this._ring || this.lagOn) return; this.lagOn = true; this.snd.unlock(); this.songDots(0); $('sgcombo').textContent = ''; $('sgcl').style.visibility = 'hidden'; $('sgword').className = '';
+    for (let i = 0; i < 8; i++) { const r = await this.ring({ head: `${i + 1} / 8`, label: 'ここを タップ', raw: true, lead: i ? 700 : 1200, tick: true }); if (r.dt != null) { out.push(r.dt); this.songShow({ r: 'good', combo: 0, dots: 0 }); } }
+    this.songClose(); this.lagOn = false; out.sort((p, q) => p - q);
+    if (out.length < 4) return this.lagScreen('たたけた回数が 足りませんでした。もう一度 ためしてください');
+    const m = out.length % 2 ? out[(out.length - 1) / 2] : (out[out.length / 2 - 1] + out[out.length / 2]) / 2; set(m); this.lagScreen(`合わせました(${out.length} 回の 真ん中)`);
   }
   // ----- 戦闘ログの帯(画面上部。1 行ずつ見せる。タップで早送り。直近 3 行は残す) -----
   blogAdd(text, kind = '') {
@@ -792,38 +885,44 @@ export class UI {
   snapView(b) { const m = new Map(); for (const u of [...b.enemies, ...b.allies, ...(b.guests || [])]) m.set(u.side === 'enemy' ? u.key : u.id, { hp: u.hp, alive: u.alive, max: u.maxHp }); return m; }
   vw(u) { const v = this.vs.view && this.vs.view.get(u.side === 'enemy' ? u.key : u.id); return v || u; }
   viewHit(key, f) { const v = this.vs.view && this.vs.view.get(key); if (v) f(v); }
-  async playLog(log, b) {
+  //   opt(歌枠)= { hit: 1 行目は判定の直後(待たせない), tail: 最後の 1 行は次の輪と重ねて見せる }
+  async playLog(log, b, opt = {}) {
+    const SILENT = ['teteg', 'ban']; let li = -1, lastI = log.length - 1; while (lastI > 0 && SILENT.includes(log[lastI].k)) lastI--;
+    const jr = opt.hit, jm = jr === 'perfect' ? ' ♪×1.15' : jr === 'miss' ? ' ×0.9' : ''; let mine = !!jr;   // mine: 判定した人の行動のあいだ
+    const beat0 = this.beat.bind(this), beat = ms => (opt.tail && li >= lastI ? Promise.resolve() : beat0(opt.hit && li === 0 ? Math.min(ms, 110) : ms));
     const vs = this.vs, now = () => performance.now(), nm = k => this.nameOf(b, k);
     const show = (s, kind) => this.blogAdd(s, kind);
     vs.acting = null;
     for (const l of log) {
+      li++; if (l.k === 'act' && li > 0 && !(b.allies.some(a => a.id === l.who))) mine = false;
       switch (l.k) {
-        case 'act': { show(l.s, 'act'); vs.acting = { key: l.who, t0: now() }; const tgt = l.to || (b.enemies.find(e => e.alive) || {}).key; if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: tgt, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await this.beat(750); vs.acting = null; break; }
-        case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await this.beat(300); break;
-        case 'text': show(l.s, 'txt'); await this.beat(800); break;
-        case 'miss': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); show(`→ ${nm(l.to)}には 当たらなかった`, 'res'); await this.beat(550); break; }
-        case 'dmg': { this.viewHit(l.to, v => { v.hp = Math.max(0, v.hp - l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 360; this.snd.sfx(l.crit ? 'crit' : 'hit'); show(`→ ${nm(l.to)}に ${l.amount} ダメージ${l.crit ? '(会心!)' : ''}${l.weak ? '(弱点!)' : ''}`, l.side === 'ally' ? 'res bad' : 'res'); await this.beat(650); break; }
-        case 'heal': { this.viewHit(l.to, v => { if (!v.alive) { v.alive = true; v.hp = 0; } v.hp = Math.min(v.max || 1e9, v.hp + l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); show(`→ ${nm(l.to)}の HP が ${l.amount} 回復`, 'res good'); await this.beat(550); break; }
-        case 'down': case 'gone': this.viewHit(l.who, v => { v.alive = false; v.hp = 0; }); vs.dying.set(l.who, now()); show(`→ ${nm(l.who) || '相手'}は 倒れた`, 'res'); await this.beat(550); break;
-        case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show('撮れ高! ' + l.s, 'good'); await this.beat(1100); break;
-        case 'donate': this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); show(`祈り銭 ${l.name}さん ${l.amt.toLocaleString()}銭`, 'coin'); this.sideLog(`${l.name}さん ${l.amt.toLocaleString()}銭`); await this.beat(350); break;
-        case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); show(`金の祈り! ${l.coins.toLocaleString()}銭`, 'coin'); await this.beat(900); break;
+        case 'sabi': this.banner('サビ!', '全員で歌え — ラウンドの終わりに 弾幕が来る'); this.flowBurst(); show('サビに入った! 視聴者が 歌いだした', 'good'); await beat(350); break;
+        case 'act': { show(l.s, 'act'); vs.acting = { key: l.who, t0: now() }; const tgt = l.to || (b.enemies.find(e => e.alive) || {}).key; if (l.fx) vs.fx.push({ kind: l.fx === 'fire' ? 'fire' : l.fx === 'light' ? 'light' : 'slash', to: tgt, t0: now(), dur: 380 }); if (l.fx === 'enemyhit') this.snd.sfx('hit'); await beat(750); vs.acting = null; break; }
+        case 'fx': vs.fx.push({ kind: l.fx, to: l.to, t0: now(), dur: 420 }); this.snd.sfx(l.fx === 'fire' ? 'fire' : 'magic'); await beat(300); break;
+        case 'text': show(l.s, 'txt'); await beat(800); break;
+        case 'miss': { const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: 'MISS', color: '#f2eaf1', t0: now() }); show(`→ ${nm(l.to)}には 当たらなかった`, 'res'); await beat(550); break; }
+        case 'dmg': { this.viewHit(l.to, v => { v.hp = Math.max(0, v.hp - l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: String(l.amount), color: l.crit || (mine && jr === 'perfect' && l.side !== 'ally') ? '#ffe18d' : l.side === 'ally' ? '#ef9597' : '#ffffff', crit: l.crit, t0: now() }); vs.shake[l.to] = now() + 360; this.snd.sfx(l.crit ? 'crit' : 'hit'); show(`→ ${nm(l.to)}に ${l.amount} ダメージ${l.crit ? '(会心!)' : ''}${l.weak ? '(弱点!)' : ''}${mine && l.side !== 'ally' ? jm : ''}`, l.side === 'ally' ? 'res bad' : 'res'); await beat(650); break; }
+        case 'heal': { this.viewHit(l.to, v => { if (!v.alive) { v.alive = true; v.hp = 0; } v.hp = Math.min(v.max || 1e9, v.hp + l.amount); }); const p = this.flPos(b, l.to); vs.floaters.push({ x: p.x, y: p.y, text: '+' + l.amount, color: '#adbc3a', t0: now() }); this.snd.sfx('heal'); show(`→ ${nm(l.to)}の HP が ${l.amount} 回復`, 'res good'); await beat(550); break; }
+        case 'down': case 'gone': this.viewHit(l.who, v => { v.alive = false; v.hp = 0; }); vs.dying.set(l.who, now()); show(`→ ${nm(l.who) || '相手'}は 倒れた`, 'res'); await beat(550); break;
+        case 'toreko': this.banner('撮れ高!', l.s); this.snd.sfx('bonus'); show('撮れ高! ' + l.s, 'good'); await beat(1100); break;
+        case 'donate': this.snd.sfx(l.amt >= 1000 ? 'gold' : 'coin'); show(`祈り銭 ${l.name}さん ${l.amt.toLocaleString()}銭`, 'coin'); this.sideLog(`${l.name}さん ${l.amt.toLocaleString()}銭`); await beat(350); break;
+        case 'gold': this.banner('金の祈り!', `${l.coins.toLocaleString()}銭`); this.snd.sfx('gold'); show(`金の祈り! ${l.coins.toLocaleString()}銭`, 'coin'); await beat(900); break;
         case 'teteg': vs.gg = vs.gg || {}; vs.gg.tete = l.v; this.renderCgauge(); break;
         case 'ban': vs.gg = vs.gg || {}; vs.gg.ban = l.v; this.renderCgauge(); if (l.v >= 50 && !vs.banSaid) { vs.banSaid = true; show('BAN ゲージが 半分をこえた', 'res bad'); } break;
-        case 'tete.ready': this.banner('てぇてぇ MAX', 'コマンドに「てぇてぇ」が出た'); this.snd.sfx('bonus'); show('てぇてぇゲージが たまった!', 'good'); await this.beat(700); break;
-        case 'tete': this.banner(l.name, (l.names || []).join(' × ')); this.snd.sfx('gold'); this.flowBurst(); show(`てぇてぇ技「${l.name}」 ${(l.names || []).join(' × ')}`, 'act'); await this.beat(1100); break;
-        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`, 'act'); this.flowBurst(); await this.beat(500); break;
+        case 'tete.ready': this.banner('てぇてぇ MAX', 'コマンドに「てぇてぇ」が出た'); this.snd.sfx('bonus'); show('てぇてぇゲージが たまった!', 'good'); await beat(700); break;
+        case 'tete': this.banner(l.name, (l.names || []).join(' × ')); this.snd.sfx('gold'); this.flowBurst(); show(`てぇてぇ技「${l.name}」 ${(l.names || []).join(' × ')}`, 'act'); await beat(1100); break;
+        case 'danmaku': show(`弾幕「${l.text}」! 敵全体に ${l.dmg}`, 'act'); this.flowBurst(); await beat(500); break;
         default: break;
       }
       this.flushVWhy();
     }
-    vs.acting = null; await this.beat(150);
+    vs.acting = null; if (!opt.tail) await this.beat(150);
   }
   flPos(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: this.rd.big && e.__top != null ? e.__top + 40 : (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; }
   // 同接の増減の理由(Live.log の増えた分)を短く出す
   flushVWhy() {
     const L = this.g.live; if (!L) return; const lg = L.log; if (this.vlogN == null || this.vlogLive !== L || lg.length < this.vlogN) { this.vlogN = lg.length; this.vlogLive = L; return; }
-    const names = { 'odai.clear': 'お題達成', 'odai.fail': 'お題失敗', repeat: '同じ技の繰り返し', troll: '荒らし放置', toreko: '撮れ高', win: '勝利', closewin: 'ギリギリ勝利', appeal: 'アピール', prayer: '祈り銭技', gold: '金の祈り', pinch: 'ピンチ', absorb: '吸いとり', flee: 'にげた', 'battle.start': '戦闘開始', skip: 'お題スキップ', okaeri: 'おかえり' };
+    const names = { 'odai.clear': 'お題達成', 'odai.fail': 'お題失敗', repeat: '同じ技の繰り返し', troll: '荒らし放置', toreko: '撮れ高', win: '勝利', closewin: 'ギリギリ勝利', appeal: 'アピール', prayer: '祈り銭技', gold: '金の祈り', pinch: 'ピンチ', absorb: '吸いとり', flee: 'にげた', 'battle.start': '戦闘開始', skip: 'お題スキップ', okaeri: 'おかえり', solo: '一曲', 'rule.keep': '掟を守った', 'rule.break': '乗っ取り' };
     for (let i = this.vlogN; i < lg.length; i++) { const [sg, why, dv] = lg[i]; const nmw = names[why]; if (!nmw || Math.abs(dv) < 0.5) continue; const t = `同接 ${dv > 0 ? '+' : ''}${Math.round(dv)}  ${nmw}`; this.vwhy = { t, at: performance.now() }; if (this.g.battle || this.vs.showing) this.blogAdd(t, 'v ' + (dv > 0 ? 'good' : 'bad')); }
     this.vlogN = lg.length;
   }
@@ -855,7 +954,7 @@ export class UI {
     const note = this.screenNote && performance.now() - this.screenNote.at < 6000 ? `<div class="say note">${esc(this.screenNote.t)}</div>` : '';
     if (s.type === 'list' || s.type === 'plan' || s.type === 'break') {
       const rows = s.rows.map((r, i) => `<button class="sbtn ${r.ok === false ? 'dis' : ''}" data-i="${i}"><span>${esc(r.t)}${r.s ? `<br><small>${esc(r.s)}</small>` : ''}</span>${r.h != null ? `<span class="bar2"><i style="width:${r.h * 100}%"></i></span>` : ''}</button>`).join('');
-      el.innerHTML = `<h2>${esc(s.title)}</h2>${note}${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
+      el.innerHTML = `<h2>${esc(s.title)}</h2>${note}${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'list' && s.sub ? `<div class="dim">${esc(s.sub)}</div>` : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
       el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = s.rows[+b.dataset.i]; if (r.ok === false) return this.snd.sfx('cancel'); this.snd.sfx('accept'); this.screenNote = null; r.cb && r.cb(); this.renderAll(); });
       const bb = $('sBack'); if (bb) bb.onclick = () => { s.back(); this.renderAll(); };
     } else if (s.type === 'settle') this.renderSettle(s.res);
@@ -939,11 +1038,13 @@ export class UI {
       <button class="sbtn" data-s="slow">コメントを ゆっくり<small>${st.speed === 'slow' ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" data-s="mute">音を ミュート<small>${st.mute ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" data-s="bspeed">戦闘の速さ<small>${st.bspeed === 'fast' ? 'はやい' : 'ふつう'}</small></button>
+      <button class="sbtn" data-s="songauto"><span>歌枠のタイミングは おまかせ<br><small>輪は出るが、たたかなくても いつも「良」</small></span><small>${st.songAuto ? 'ON' : 'OFF'}</small></button>
+      <button class="sbtn" data-s="songlag"><span>歌枠のタイミングの調整<br><small>音や画面が おくれる端末・無線イヤホンのとき</small></span><small>${st.songLag ? (st.songLag > 0 ? '+' : '') + st.songLag + ' ms' : 'なし'}</small></button>
       <button class="sbtn" data-s="flow">流れるコメント<small>${FLOWNAME[st.flow || 'normal']}</small></button>
       <button class="sbtn" data-s="happen">ハプニングの頻度<small>${st.happen === 'few' ? '少なめ' : 'ふつう'}</small></button>
       <button class="sbtn" data-s="one">片手持ちの配置(十字キーを右へ)<small>${st.oneHand ? 'ON' : 'OFF'}</small></button>
       <button class="sbtn" id="sBack" style="justify-content:center">もどる</button>`;
-    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'happen') st.happen = st.happen === 'few' ? 'normal' : 'few'; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'bspeed') st.bspeed = st.bspeed === 'fast' ? 'normal' : 'fast'; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
+    const bind = () => { document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; if (k === 'songlag') return this.lagScreen(); if (k === 'songauto') st.songAuto = !st.songAuto; if (k === 'slow') st.speed = st.speed === 'slow' ? 'normal' : 'slow'; if (k === 'mute') st.mute = !st.mute; if (k === 'happen') st.happen = st.happen === 'few' ? 'normal' : 'few'; if (k === 'one') st.oneHand = !st.oneHand; if (k === 'bspeed') st.bspeed = st.bspeed === 'fast' ? 'normal' : 'fast'; if (k === 'flow') { const o = ['off', 'few', 'normal', 'many']; st.flow = o[(o.indexOf(st.flow || 'normal') + 1) % 4]; $('flow').innerHTML = ''; } g.slow = st.speed === 'slow'; this.snd.setMute(!!st.mute); $('app').classList.toggle('onehand', !!st.oneHand); g.store.setMeta({ settings: st }); $('screen').innerHTML = html(); bind(); }); $('sBack').onclick = () => this.openMenu(); };
     this.setCustom(html(), bind);
   }
   exportScreen() {
@@ -1027,7 +1128,8 @@ export class UI {
       <div class="row"><span>持ち帰り</span><b>+ ${r.coinsTake.toLocaleString()} 銭</b></div>
       <div class="row"><span>撮れ高スポット / 撮れ高行動</span><b>${r.spotsGot} / ${r.toreko}</b></div>
       <div class="row"><span>炎上度 / 評判</span><b>${Math.floor(sv.flame)} / ${sv.rep}${sv.flaming ? '(炎上中)' : ''}</b></div>
-      ${r.typeName && r.type && r.type.id !== 'normal' ? `<div class="row"><span>企画の型:${esc(r.typeName)}</span><b>${{ ok: '達成', fail: '失敗', giveup: 'ギブアップ', none: '未達', vote: '民意', shoken: '初見' }[r.typeRes] || ''}</b></div>` : ''}
+      ${r.song && r.song.n ? `<div class="row"><span>歌枠</span><b>完璧 ${r.song.perfect}・良 ${r.song.good}・外し ${r.song.miss}(連続 ${r.song.max})</b></div>` : ''}
+      ${r.typeName && r.type && r.type.id !== 'normal' ? `<div class="row"><span>企画の型:${esc(r.typeName)}</span><b>${{ ok: '達成', fail: '失敗', giveup: 'ギブアップ', none: '未達', vote: '民意', shoken: '初見', song: '歌いきった' }[r.typeRes] || ''}</b></div>` : ''}
       ${r.rusu && r.rusu.length ? r.rusu.map(x => `<div class="row"><span>${esc(CR.crewName(x.id, sv))} の留守番配信</span><b>+ ${x.coins} 銭${x.letter ? '  ' + esc(LS.shortName(x.letter)) + 'から手紙' : ''}</b></div>`).join('') : ''}
       ${r.joined && r.joined.length ? `<div class="row"><span>新しい常連</span><b>${r.joined.map(i => esc(LS.shortName(i))).join('・')}</b></div>` : ''}${r.mods && r.mods.length ? `<div class="row"><span>モデの親密度</span><b>${r.mods.map(i => esc(LS.shortName(i))).join('・')} +</b></div>` : ''}
       <h2>切り抜きカード${r.E ? ` <small class="num">評価 ×${r.E.toFixed(2)}</small>` : ''}</h2><div class="clips">${clips || '<div class="dim">今回は切り抜きなし</div>'}</div>

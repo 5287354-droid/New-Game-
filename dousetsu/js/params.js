@@ -115,6 +115,7 @@ export const P = {
     endure: { G: 1.1, dsMul: 1.4, giveup: 0.8, sleepEvery: 600, sleepAdd: 10, sleepLoss: 0.30, zako: 30 },
     vote: { G: 1.15, polls: 5, followU: 0.03, shijiMul: 2 },
     shoken: { G: 1.2, spoilMul: 0.5, firstScore: 15 },
+    song: { G: 1.0, sponsorN: 12, solo: { n: 16, V: 0.08, heat: 25, clip: 40, coins: 120, zz: -10, min: 3 } },   // 歌枠。solo = カラオケの機械で 1 曲(拍の数・同接・熱量・名場面・祈り銭・眠気・配信時計の分。出来 0〜1 を掛ける)
   },
   // 拡張・段 2:コラボ配信者(EXPANSION §3・§5)
   crew: {
@@ -168,6 +169,7 @@ export const MUSIC = {                // 曲は名前で引く。魔王魂に差
   town4: '20 - Good Time', desert: '23 - Road', ruins: '30 - Ruins', temple: '12 - Temple', battle4: '34  - Fight', boss4: '35 - Adventure', betray: '3 - Revelation', cook: '11 - Clearing', gard: '16 - Melancholia',
   // 第5章(百層の塔。CH5 §9。魔王魂は保留で Ninja Adventure の曲)
   town5: '9 - Quiet', tower: '19 - Ascension', towerDeep: '21 - Dungeon', towerAsa: '31 - Sunny', relay: '5 - Peaceful', clock: '32 - Manor', moon: '29 - Lament', luna5: '13 - Mystical', dream: '22 - Dream', battle5: '24 - Final Area', boss5: '10 - Dark Castle', endure5: '14 - Curse', dawn: '39 - Boat',
+  song: '20 - Good Time',          // 歌枠の戦闘・カラオケ(120 BPM。輪をこの拍に合わせる。audio.js の BEAT)
 };
 // 第5章 塔(CH5 §2.10)
 P.tower = {

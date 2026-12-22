@@ -31,7 +31,9 @@ export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamS
   // 第5章(後半):band(塔の時間帯。お題用)・battleStart は第2章から。hud は戦闘中に宵闇のルナの BAN を出す
   'band',
   // 「いまの目標」の文(未クリアの章だけ)。[見出し, 行き方] を返す。無ければ core.js の表
-  'objective'];
+  'objective',
+  // 第5章:sideHint(階段の人のタップ:いまの階の案内板の札)
+  'sideHint'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
