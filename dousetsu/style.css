@@ -345,3 +345,8 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 /* 戦闘で 4 人(3 人+ゲスト)のときは名前を隠して数字だけ(顔で分かる)。数字が重ならないように */
 #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l span { display: none; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .l { justify-content: flex-end; }
 #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .hv { width: 52px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(4)) .hp .fc { width: 30px; height: 30px; }
+/* 大きいボス戦:味方が左右の手前に立つので、てぇてぇ・BAN のゲージは舞台のいちばん下の左右へ */
+#app[data-b="1"][data-big="1"] #cgauge { bottom: 1px; left: 4px; right: 4px; justify-content: space-between; }
+/* 戦闘の HP 欄は顔でだれか分かる。名前は切れるので出さない(読み上げ用の文字は残す) */
+#app[data-b="1"] .hp .l span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #app[data-b="1"] .hp .l { justify-content: flex-end; position: relative; }
+#app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .hv { width: 42px; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .fc { width: 22px; height: 30px; object-fit: cover; } #app[data-b="1"] #hpBox:has(.hp:nth-child(5)) .hp .l b { font-size: 10px; }

@@ -15,6 +15,14 @@ export const SHEETS = {
   wtop: 'Backgrounds/Animated/Waterfall/TopSheet16x16.png',
   wmid: 'Backgrounds/Animated/Waterfall/MiddleSheet16x16.png',
   wbot: 'Backgrounds/Animated/Waterfall/BottomSheet16x16.png',
+  // 第5章(塔・夜更の町)。data/ch5/look.js と paint.js が使う
+  temple: 'Backgrounds/Tilesets/TilesetTemple.png', desert: 'Backgrounds/Tilesets/TilesetDesert.png', logic: 'Backgrounds/Tilesets/TilesetLogic.png', hole: 'Backgrounds/Tilesets/TilesetHole.png', fdetail: 'Backgrounds/Tilesets/TilesetFloorDetail.png',
+  beltL: 'Backgrounds/Animated/Conveyor Belt/Left.png', beltM: 'Backgrounds/Animated/Conveyor Belt/Middle.png', beltR: 'Backgrounds/Animated/Conveyor Belt/Right.png',
+  flagR: 'Backgrounds/Animated/Flag/FlagRed16x16.png', flagB: 'Backgrounds/Animated/Flag/FlagBlue16x16.png', flagY: 'Backgrounds/Animated/Flag/FlagYellow16x16.png', flagK: 'Backgrounds/Animated/Flag/FlagBlack16x16.png', flagW: 'Backgrounds/Animated/Flag/FlagWhite16x16.png', flagG: 'Backgrounds/Animated/Flag/FlagGreen16x16.png',
+  ripple: 'Backgrounds/Animated/Water Ripples/SpriteSheet16x16.png', rippleP: 'Backgrounds/Animated/Water Ripples/SpriteSheetPurple.png',
+  cloud: 'FX/Particle/Clouds.png', sparkP: 'FX/Particle/Spark.png', fireP: 'FX/Particle/Fire.png', numfont: 'Ui/Font/font24x30.png',
+  moonI: 'Items/Other/Moon.png', sunI: 'Items/Symbol/Sun.png', noteI: 'Items/Symbol/Note.png', hourI: 'Items/Object/Hourglass.png', bookI: 'Items/Object/Book.png', mirrorI: 'Items/Object/Mirror.png',
+  waterD: 'assets/swap/water_dark/TilesetWater.png',   // 濃い草の縁の水(草色だけ置きかえ。迷いの森・月見の庭)
 };
 export const ATLAS = {
   // 木・草・岩
@@ -39,6 +47,9 @@ export const ATLAS = {
   hutA: ['aband', 11, 0, 3, 3], hutB: ['aband', 11, 3, 3, 3], bigHouse: ['aband', 12, 6, 4, 5], hall: ['aband', 16, 5, 4, 6], stiltHut: ['aband', 14, 0, 3, 6],
   // キャンプ
   tent: ['camp', 4, 0, 3, 3], campfire: ['camp', 10, 3, 2, 2], chest: ['camp', 4, 8, 1, 1], chest2: ['camp', 5, 8, 1, 1], logs: ['camp', 0, 0, 3, 1],
+  // 第5章:塔の仕掛けと小部屋の物(どれも 1 マスか、上にはみ出すだけ。通れる・通れないは変えない)
+  keyY: ['logic', 2, 1, 1, 1], keyB: ['logic', 0, 1, 1, 1], btn: ['dungeon', 0, 1, 1, 1], vend: ['element', 4, 7, 1, 2], orbW: ['dungeon', 5, 2, 1, 1], orbY: ['dungeon', 7, 2, 1, 1], orbR: ['dungeon', 6, 2, 1, 1],
+  mike: ['house', 19, 18, 1, 1], nbook: ['camp', 7, 8, 1, 1], pillowS: ['camp', 9, 8, 1, 1],
 };
 export const DOORCOL = { innH: 2 };
 export const TILE = {
@@ -52,6 +63,7 @@ export const TILE = {
 export const AUTO = {
   pathDark: { sheet: 'floor', b3: [11, 7], v: [14, 7], h: [11, 10], dot: [14, 10], inner: [15, 7], fill: [12, 8] },   // 第2章の森の道(濃い草の縁の土)
   path: { sheet: 'floor', b3: [0, 7], v: [3, 7], h: [0, 10], dot: [3, 10], inner: [4, 7], fill: [1, 8] },
+  waterDark: { sheet: 'waterD', b3: [0, 6], v: [3, 6], h: [0, 9], dot: [3, 9], inner: [4, 6], fill: [1, 7] },   // 濃い草の縁の水(第2章の森)
   water: { sheet: 'water', b3: [0, 6], v: [3, 6], h: [0, 9], dot: [3, 9], inner: [4, 6], fill: [1, 7] },
 };
 

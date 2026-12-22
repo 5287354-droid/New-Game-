@@ -6,7 +6,7 @@ import json, os, sys
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.normpath(os.path.join(HERE, '..', '..', 'assets'))
-SRC = os.path.join(ASSETS, 'na', 'Actor'); OUT = os.path.join(ASSETS, 'swap')
+NA = os.path.join(ASSETS, 'na'); OUT = os.path.join(ASSETS, 'swap')
 cfg = json.load(open(os.path.join(HERE, 'swaps.json'), encoding='utf-8'))
 hx = lambda p: '%02x%02x%02x' % p[:3]
 pal = {hx(p) for p in Image.open(os.path.join(HERE, cfg['palette'])).convert('RGBA').getdata() if p[3]}
@@ -18,7 +18,7 @@ for e in cfg['enemies']:
     mp = {k: tuple(int(v[i:i+2], 16) for i in (0, 2, 4)) for k, v in e['map'].items()}
     od = os.path.join(OUT, e['id']); os.makedirs(od, exist_ok=True)
     for f in e['files']:
-        im = Image.open(os.path.join(SRC, e['from'], f)).convert('RGBA'); px = im.load()
+        im = Image.open(os.path.join(NA, e.get('root', 'Actor'), e['from'], f)).convert('RGBA'); px = im.load()
         for y in range(im.height):
             for x in range(im.width):
                 p = px[x, y]
@@ -26,7 +26,7 @@ for e in cfg['enemies']:
         im.save(os.path.join(od, f))
         left = {hx(p) for p in im.getdata() if p[3]} - pal
         if left: print('note: パレット外の色が元から残る', e['id'], f, sorted(left))
-    index[e['id']] = {'name': e['name'], 'from': 'assets/na/Actor/' + e['from'],
+    index[e['id']] = {'name': e['name'], 'from': 'assets/na/%s/%s' % (e.get('root', 'Actor'), e['from']),
                       'files': {f: 'assets/swap/%s/%s' % (e['id'], f) for f in e['files']}}
 # 地形のタイル(敵ではないので index.json には入れない。SHEETS が道すじを直に持つ)
 for e in cfg.get('tiles', []):

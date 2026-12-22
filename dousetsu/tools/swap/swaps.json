@@ -129,6 +129,19 @@
         "d78b4a": "4a5270",
         "e0394c": "548789"
       }
+    },
+    {
+      "id": "water_dark",
+      "name": "濃い草の縁の水(水タイルの草色を濃い草の列へ)",
+      "root": "Backgrounds",
+      "from": "Tilesets",
+      "files": [
+        "TilesetWater.png"
+      ],
+      "map": {
+        "adbc3a": "74a334",
+        "a8a129": "56864c"
+      }
     }
   ],
   "tiles": [

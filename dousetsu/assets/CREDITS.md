@@ -18,7 +18,7 @@
 | `assets/maou/maou_game_boss01.ogg` | ボス01 | https://maou.audio/game_boss01/ | ボス戦 | 2026-12-17 |
 
 ## 色ちがい(パレットスワップ)
-元素材はすべて `assets/na/Actor/**`(Ninja Adventure / Pixel-boy, AAA / CC0 1.0 / クレジット不要)。加工は「色の置きかえ」だけ(切り出し・描き足しなし。アルファそのまま)。対応表は `tools/swap/swaps.json` の 1 つ、変換は `tools/swap/swap.py`(再実行で同じ結果)。確認日 2026-12-17。
+元素材はすべて `assets/na/**`(water_dark だけ Backgrounds、ほかは Actor)(Ninja Adventure / Pixel-boy, AAA / CC0 1.0 / クレジット不要)。加工は「色の置きかえ」だけ(切り出し・描き足しなし。アルファそのまま)。対応表は `tools/swap/swaps.json` の 1 つ、変換は `tools/swap/swap.py`(再実行で同じ結果)。確認日 2026-12-17。
 
 | ファイル | 元ファイル | 加工 |
 |---|---|---|
@@ -29,6 +29,7 @@
 | `assets/swap/sand_serpent/Head.png` `Body1.png` `Body2.png` `BodyEnd.png` `Faceset.png`(砂の大蛇) | `na/Actor/Boss/DragonGreen/` 同名 | パレットスワップ(緑→砂色)。sand_serpent(Wing は使わないので作らない) |
 | `assets/swap/osusume_god/Sprite.png` `Idle.png` `Walk.png` `Hit.png` `Faceset.png`(オススメの神) | `na/Actor/Boss/DemonCyclop/` 同名 | パレットスワップ(赤→白金)。osusume_god(Hit.png のフラッシュ色 e3f1f5 は元のまま) |
 | `assets/swap/luna/SpriteSheet.png` `Faceset.png`(ルナ) | `na/Actor/Character/Princess/` 同名 | パレットスワップ(桃→紫)。swaps.json の luna |
+| `assets/swap/water_dark/TilesetWater.png`(濃い草の縁の水) | `na/Backgrounds/Tilesets/TilesetWater.png` | パレットスワップ(明るい草の 2 色→濃い草の 2 色)。swaps.json の water_dark。確認日 2026-12-22 |
 | `assets/swap/index.json` | 上のファイルから swap.py が生成 | 敵id→画像パスの一覧 |
 | `tools/swap/Palette.png` | Ninja Adventure 全パックの `Palette.png`(10×9) | なし(変換先がパレット内か検査するために使う) |
 
