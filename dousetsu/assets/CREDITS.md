@@ -31,3 +31,14 @@
 | `assets/swap/luna/SpriteSheet.png` `Faceset.png`(ルナ) | `na/Actor/Character/Princess/` 同名 | パレットスワップ(桃→紫)。swaps.json の luna |
 | `assets/swap/index.json` | 上のファイルから swap.py が生成 | 敵id→画像パスの一覧 |
 | `tools/swap/Palette.png` | Ninja Adventure 全パックの `Palette.png`(10×9) | なし(変換先がパレット内か検査するために使う) |
+
+## 地形のタイルの色ちがい
+元は `assets/na/Backgrounds/Tilesets/`(Ninja Adventure / Pixel-boy, AAA / CC0 1.0 / クレジット不要)。加工は「色の置きかえ」だけ。対応表は `tools/swap/swaps.json` の `tiles`、変換は `tools/swap/swap.py`。確認日 2026-12-22。
+
+| ファイル | 元ファイル | 加工 |
+|---|---|---|
+| `assets/swap/tile_water_dark/TilesetWater.png`(第2章の池と川) | `TilesetWater.png` | 岸の明るい草 → 濃い草 |
+| `assets/swap/tile_water_ash/TilesetWater.png`(第3章 廃坑の水没区画) | `TilesetWater.png` | 岸の明るい草 → 坑道の土 |
+| `assets/swap/tile_floor_ash/TilesetFloor.png`(第3章 くろがね村の涸れ川) | `TilesetFloor.png` | 橙の砂 → 灰まじりの砂 |
+
+第1〜4章の景色で新しく使いはじめた素材(TilesetDesert / Temple / Relief / ReliefDetail / Volcan / Hole / FloorDetail、Animated/QuickSand)は、表の先頭の `assets/na/**` に含まれる(加工なし)。使い分けは `js/data/scenery.js`。

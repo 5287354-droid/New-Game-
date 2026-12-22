@@ -301,10 +301,10 @@ li.k-zatsu.mod .nm { color: var(--yel); }
 .dc.fill { background: color-mix(in srgb, var(--dc) 46%, #000); border-color: color-mix(in srgb, var(--dc) 80%, #000); }
 .dc.fill.jl { border-left-color: transparent; margin-left: -3px; padding-left: 3px; } .dc.fill.jr { border-right-color: transparent; margin-right: -3px; padding-right: 3px; }
 .dc.fill.ju { border-top-color: transparent; margin-top: -3px; padding-top: 3px; } .dc.fill.jd { border-bottom-color: transparent; margin-bottom: -3px; padding-bottom: 3px; }
-.dc.fill.sel { outline: 3px solid var(--yel); outline-offset: -2px; z-index: 1; }
+.dc.fill.sel { outline: 3px solid var(--yel); outline-offset: -2px; }
 .dc.ng:not(.fill) { background: repeating-linear-gradient(135deg, #2a0c10 0 5px, #e0394c 5px 7px); border-color: #6a1c26; }
 .dc.ng.fill::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(224,57,76,.85) 5px 7px); pointer-events: none; }
-.dc img { width: 32px; height: 32px; image-rendering: pixelated; pointer-events: none; }
+.dc img { position: relative; z-index: 3; width: 32px; height: 32px; image-rendering: pixelated; pointer-events: none; }
 .dlines { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; } .dlines line { stroke: var(--tl); stroke-width: 5; stroke-linecap: butt; } .dlines rect { fill: #000; stroke: var(--tl); stroke-width: 3; }
 .dsyns { display: flex; flex-direction: column; gap: 3px; } .dsy { display: flex; align-items: baseline; gap: 6px; font-size: 11px; border-left: 4px solid var(--tl); padding: 1px 6px; background: #0a0a0a; } .dsy b { font-size: 12px; flex: none; } .dsy span:last-child { color: #bbb; font-weight: 700; }
 .dsy .ln { display: none; }

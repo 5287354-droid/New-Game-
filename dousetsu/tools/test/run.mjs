@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const jobs = [
-  ['到達性ソルバー', 'solver.test.mjs'], ['ソルバー(負例)', 'solver.neg.test.mjs'], ['単体(お題・同接・精算)', 'unit.test.mjs'], ['セーブ', 'save.test.mjs'], ['コラボ(編成・交代・ファン・魅了・てぇてぇ・加入)', 'collab.test.mjs'], ['拡張段1(常連・ハプニング・編集・型)', 'exp.test.mjs'], ['章の土台・装備・塩対応・序盤', 'chapters.test.mjs'], ['拡張段3(配信デスク・機材26種・シナジー16組・案件)', 'desk.test.mjs'], ['Service Worker', 'sw.test.mjs'], ['敵の絵の表・設定', 'art.test.mjs'], ['メニュー全項目・道具(Playwright)', 'menu.pw.cjs'], ['タップ移動(Playwright)', 'tapmove.pw.cjs'],
+  ['到達性ソルバー', 'solver.test.mjs'], ['ソルバー(負例)', 'solver.neg.test.mjs'], ['単体(お題・同接・精算)', 'unit.test.mjs'], ['セーブ', 'save.test.mjs'], ['コラボ(編成・交代・ファン・魅了・てぇてぇ・加入)', 'collab.test.mjs'], ['拡張段1(常連・ハプニング・編集・型)', 'exp.test.mjs'], ['章の土台・装備・塩対応・序盤', 'chapters.test.mjs'], ['拡張段3(配信デスク・機材26種・シナジー16組・案件)', 'desk.test.mjs'], ['Service Worker', 'sw.test.mjs'], ['敵の絵の表・設定', 'art.test.mjs'], ['第1〜4章の景色', 'scenery.test.mjs'], ['メニュー全項目・道具(Playwright)', 'menu.pw.cjs'], ['タップ移動(Playwright)', 'tapmove.pw.cjs'],
   ...['good', 'normal', 'turtle', 'lazy', 'noodai'].flatMap(s => [1, 2, 3].map(seed => [`自動プレイ ${s} seed${seed}`, 'autoplay.test.mjs', s, String(seed)])),
 ];
 jobs.push(['第2章ソルバー(81通り)','solver2.test.mjs']);
