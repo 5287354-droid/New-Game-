@@ -271,7 +271,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await page.tap('#ctl [data-c="tete"]'); await wait(100); await page.tap('#ctl [data-c^="tg:"]'); await wait(300);
   for (let i = 0; i < 40 && await ev(() => !window.__tb.tete.used); i++) await wait(250);
   ok(await ev(() => window.__tb.tete.used && window.__tb.tete.gauge === 0), 'てぇてぇ技が撃たれる(1 戦闘 1 回・ゲージは 0)');
-  for (let i = 0; i < 80 && await ev(() => window.__ui.animating); i++) await wait(250);
+  for (let i = 0; i < 360 && await ev(() => window.__ui.animating || (!window.__g.battle && window.__ui.vs.showing)); i++) await wait(250);   // 勝利の帯(0.9 秒)が終わるまで待つ。途中で次の戦闘を始めると、帯の後始末が次の戦闘のコマンド欄を戻してしまう
   await ev(() => { const g = window.__g; if (g.battle) { g.battle = null; g.setMode('LIVE_FIELD'); } window.__ui.vs.showing = false; window.__ui.vs.last = null; document.getElementById('app').dataset.b = '0'; window.__ui.pendingEnd = null; window.__ui.animating = false; window.__ui.menu = 'main'; g.closeScreen(); window.__ui.renderAll(); });
   // 10b) 第3章のボス「映らない女」:方角の札・照らす・なぎ払いを本物のタップで(412px 縦)
   await ev(() => { const g = window.__g; g.live = null; g.setScreen(null); g.setMode('OFF'); const sv = g.save; sv.chapters = { unlocked: 3, cleared: [1, 2] }; sv.lantern = { fuel: 100, on: true, lit: {} }; sv.pos = { map: 'haikou_shita', x: 33, y: 6, dir: 'up' }; g.startStream('haikou:shita'); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); g.startBattle({ id: 'd.boss', enemies: ['utsuranai'], x: 33, y: 4, name: 'b', boss: true }); for (let i = 0; i < 20 && g.dlg; i++) g.autoDialog(); window.__tb = g.battle; window.__ui.renderAll(); });

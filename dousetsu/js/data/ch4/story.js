@@ -1,5 +1,6 @@
 // 第4章の会話とイベント(前半は E51・E53・E57・E59・E60 の最小の文だけ。本文は後半・シナリオ班)。
 import { joinCrew } from '../../crew.js';
+import { isCleared } from '../../scenes.js';
 export const L = (who, t) => ({ who, t });
 const PICO = 'ピコ', GARD = 'ガルド', KIRA = 'キラ', YU = 'ユウ';
 export const TALK = {
@@ -43,14 +44,13 @@ export function eventE56(g, then) {   // 砂の海・東の井戸:盗掘団に�
   g.save.flags.E56 = true;
   g.say([L('盗掘団', 'ここの井戸は 俺たちの縄張りだ。配信なんか切れ。'), L(GARD, '……遺跡の周りで 手荒なことをするな。'), L('コメント', '誰このおっさん'), L('コメント', '元英雄じゃね?'), L(PICO, 'ガルドさんが 助けに来てくれました!(この戦闘は ガルドがゲスト)')], then);
 }
-export function eventE57(g) {   // 配信 4-1 の締め:モデ枠 3、そのまま見張り塔の夜(E58)へ
-  const sv = g.save; sv.flags.E57 = true;
-  g.say([L(GARD, '……コラボの案内人、引き受けてもいい。ただし遺跡を荒らすな。'), L(PICO, 'モデ枠が 3 つになりました。コラボには手が要ります。')], () => eventE58(g));
+export function eventE57(g, then) {   // 配信 4-1 の締め:モデ枠 3。つぎに見張り塔の夜(E58)
+  g.say([L(GARD, '……コラボの案内人、引き受けてもいい。ただし遺跡を荒らすな。'), L(PICO, 'モデ枠が 3 つになりました。コラボには手が要ります。')], then);
 }
-export function eventE58(g) {   // 見張り塔(オフ):ガルド加入
-  const sv = g.save; sv.flags.E58 = true;
+export function eventE58(g, then) {   // 見張り塔(オフ):ガルド加入
+  const sv = g.save;
   g.say([L('', '(砂嵐の夜。見張り塔の火が、2 人の影をゆらしている。)'), L(GARD, '昔、カメラの前で 正しいことをした。……それが切り抜かれて、逆の意味になった。'), L(GARD, '以来、見られるのは苦手だ。だが、お前の配信は……逃げないで見せているな。'), L(YU, '(うなずく)'), L(GARD, '剣は貸す。この古い鞘は、持っていけ。'), L(PICO, 'ガルドさんが 仲間に加わりました!')], () => {
-    joinCrew(g, 'gard'); sv.bond.gard = (sv.bond.gard || 0) + 10; sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10); sv.flags['cond.kendou'] = true; g.persist && g.persist(1);
+    joinCrew(g, 'gard'); sv.bond.gard = (sv.bond.gard || 0) + 10; sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10); sv.flags['cond.kendou'] = true; then && then();
   });
 }
 export function eventE59(g, then) {   // キラ事務所のテント:企画会議。北東の道が開く
@@ -68,16 +68,15 @@ export function eventE62(g) {   // 中央の門:中ボス「遺跡の門番」
   g.save.flags.E62 = true; g.say([L(KIRA, 'ここで合流ですね。一緒に倒しましょう。(目は笑っていない)'), L(PICO, '門番の目は 1 つ。見られていない側の攻撃が 強くなります。')]);
 }
 export function eventE63(g, then) {   // 配信 4-2 の締め
-  const sv = g.save; sv.flags.E63 = true;
+  const sv = g.save;
   const R = (sv.ch4 && sv.ch4.race) || {}, sd = R.lastSigma || 0, seen = !!R.seenLast;
   const fan = !seen && (sd >= 0.5 || (R.lastYield || 0) > 0);
-  if (fan && g.joinRegular) g.joinRegular('kira-fan', { quiet: true });
-  g.say([L(KIRA, '次は深部で。……一緒に、ね。'), L(PICO, fan ? 'キラさんの視聴者から、ユウさんのファンになってくれた人が出ました。' : '遺跡・深部の道が開きました。')], () => { g.toast('遺跡・深部の道が開いた'); eventE64(g, then); });
+  g.say([L(KIRA, '次は深部で。……一緒に、ね。'), L(PICO, fan ? 'キラさんの視聴者から、ユウさんのファンになってくれた人が出ました。' : '遺跡・深部の道が開きました。')], () => { if (fan) g.joinRegular('kira-fan', { quiet: true }); g.toast('遺跡・深部の道が開いた'); then && then(); });
 }
 export function eventE64(g, then) {   // 宿(オフ):ガルドとの会話 1
-  const sv = g.save; sv.flags.E64 = true; sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10);
+  const sv = g.save;
   const sabo = (sv.ch4 && sv.ch4.race && sv.ch4.race.lastSabo) || 0;
-  g.say([L('', '(宿の裏。ガルドが、剣の手入れをしている。)'), L(GARD, sabo ? '……水門を倒したな。勝ち方は選べ。' : '……水門に手を出さなかったな。それでいい。'), L(GARD, '頼みがある。料理配信を 1 回、やってくれ。見る側に、鍋の火を教えたい。')], then);
+  g.say([L('', '(宿の裏。ガルドが、剣の手入れをしている。)'), L(GARD, sabo ? '……水門を倒したな。勝ち方は選べ。' : '……水門に手を出さなかったな。それでいい。'), L(GARD, '頼みがある。料理配信を 1 回、やってくれ。見る側に、鍋の火を教えたい。')], () => { sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10); then && then(); });
 }
 export function eventE65(g) {   // 深部:キラがゲストで同行
   g.save.flags.E65 = true; g.say([L(KIRA, '深部ですね。後ろは任せて。'), L('コメント', 'てぇてぇ'), L('コメント', 'キラ様が後ろにいる安心感')]);
@@ -94,6 +93,16 @@ export function eventE67end(g, then) {
 }
 export function eventE67betray(g) { g.say([L(KIRA, 'ごめんね。コラボって、最後に映ってる方が勝ちなの。')]); }
 export function eventE68(g, then) {   // 締め(オフ):回線の外の場所
-  const sv = g.save; sv.flags.E68 = true; sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10);
-  g.say([L('', '(配信は切れたまま。見張り塔の屋根に、2 人だけ座っている。)'), L(GARD, '見られていないところで、お前は逃げなかった。'), L(PICO, '今日の同接は……見なくていいです。'), L('', '(キラの事務所から 公式の「お気持ち表明」が出た。)'), L(PICO, '次は第5章。耐久配信です。百層の塔が、待っています。')], then);
+  const sv = g.save;
+  g.say([L('', '(配信は切れたまま。見張り塔の屋根に、2 人だけ座っている。)'), L(GARD, '見られていないところで、お前は逃げなかった。'), L(PICO, '今日の同接は……見なくていいです。'), L('', '(キラの事務所から 公式の「お気持ち表明」が出た。)'), L(PICO, '次は第5章。耐久配信です。百層の塔が、待っています。')], () => { if (!isCleared(sv, 4)) sv.pair['gard+yu'] = Math.min(100, (sv.pair['gard+yu'] || 0) + 10); then && then(); });
 }
+// 精算のあとの会話(scenes.js の形)
+const downed = (sv, id) => !!(sv.bossesDown && sv.bossesDown[id]);
+export const SCENES = [
+  { id: 'E57', need: (sv, did) => did('sunaumi:main'), play: eventE57 },
+  { id: 'E58', need: (sv, did) => !!sv.flags.E57 || did('sunaumi:main'), play: eventE58 },
+  { id: 'monbanYet', repeat: true, play: (g, next) => g.say([L(PICO, '門番を倒していないので、深部へは進めません。もう一度、上層で配信しましょう。')], next) },
+  { id: 'E63', need: sv => downed(sv, 'monban'), play: eventE63 },
+  { id: 'E64', need: sv => !!sv.flags.E63 || downed(sv, 'monban'), play: eventE64 },
+  { id: 'E68', need: sv => downed(sv, 'orochi'), play: eventE68, clears: 4, headFlag: true },
+];

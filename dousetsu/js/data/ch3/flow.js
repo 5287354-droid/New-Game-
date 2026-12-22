@@ -93,11 +93,6 @@ export const hooks = {
     if (bid !== 'utsuranai') return false;
     S.eventE49end(g, () => g.closeMenu()); return true;
   },
-  settled(g, res) {
-    const sv = g.save;
-    if (res.key === 'haikou:ue' && !sv.flags.E43) { S.eventE43(g, () => { if (!sv.flags.E44) S.eventE44(g); }); return; }
-    if (res.key === 'haikou:shita' && sv.bossesDown && sv.bossesDown.utsuranai && !sv.flags.E50) S.eventE50(g, () => { g.clearChapter(3); g.persist(1); });
-  },
   thing(g, t) {
     const sv = g.save, M = g.M(), l = ensureCh3(sv).lantern;
     switch (t.type) {

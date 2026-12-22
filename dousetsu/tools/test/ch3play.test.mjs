@@ -27,8 +27,8 @@ sv.pos = { map: 'haikou_shita', x: 53, y: 21, dir: 'left' }; g.interact(); for (
 assert.deepEqual([sv.pos.x, sv.pos.y], [34, 44], '帰りは避難所');
 // はしご
 sv.pos = { map: 'haikou_shita', x: 5, y: 40, dir: 'up' }; g.walk('up'); assert.equal(sv.pos.map, 'haikou_ue');
-// 保存して読みなおしても、燃料・切りかえが残る
-g.persist(1); const g2 = makeGame(12, g.__storage); const r = g2.store.load(1); assert.ok(r.ok); g2.loadData(r.data); assert.equal(g2.save.rail.S1, 1); assert.equal(typeof g2.save.lantern.fuel, 'number');
+// 配信を閉じて保存し、読みなおしても、燃料・切りかえが残る(配信中の保存は書かない)
+assert.equal(g.persist(1), false); g.autoDialog(); g.doSettle('thanks'); g.finishSettle(); const g2 = makeGame(12, g.__storage); const r = g2.store.load(1); assert.ok(r.ok); g2.loadData(r.data); assert.equal(g2.save.rail.S1, 1); assert.equal(typeof g2.save.lantern.fuel, 'number');
 // 旧セーブ(lantern/rail が欠けている)を読んでも落ちない
 const o = JSON.parse(JSON.stringify(r.data)); delete o.rail; delete o.lantern; const g3 = makeGame(13); g3.loadData(o); assert.equal(g3.save.lantern.fuel, 100); assert.equal(g3.save.rail.S3, 0);
 // 信用度の記録:壊れた値・旧い形を直す(セーブ移行)

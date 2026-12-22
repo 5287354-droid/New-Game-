@@ -168,7 +168,7 @@ function buildMae() {
   M.spot({ id: 'm.totsu1', x: -1, y: -1, kind: 'odai', name: '初凸', mode: 'event', ev: 'totsu.good' });
   M.spot({ id: 'm.bake', x: -1, y: -1, kind: 'rare', name: '化けの皮', mode: 'event', ev: 'totsu.expose' });
   // シンボル
-  M.symbol({ id: 'm.boss', x: 29, y: 3, enemies: ['tanuki_m'], boss: true, story: 'E27', once: 'E27', name: '大狸(化け比べ)' });
+  M.symbol({ id: 'm.boss', x: 29, y: 3, enemies: ['tanuki_m'], boss: true, story: 'E27', once: 'E27', again: 'mayoi:mid', name: '大狸(化け比べ)' });
   M.symbol({ id: 'm.ring', x: 44, y: 8, enemies: ['romsen'], spot: 'm.ring', rare: true, name: 'ROM専キング' });
   M.symbol({ id: 'm.crow', x: 45, y: 44, enemies: ['matome'], spot: 'm.crow', rare: true, name: '鴉の木の巣箱' });
   [[22, 14, ['troll']], [38, 15, ['gyaku']], [44, 20, ['echo']], [45, 30, ['troll', 'gyaku']], [40, 38, ['matome']], [24, 39, ['echo', 'gyaku']], [14, 32, ['troll']],

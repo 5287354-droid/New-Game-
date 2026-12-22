@@ -1,12 +1,12 @@
 // 第2章の台詞とイベント(E19〜E34)。g は Game(core.js)。ここは文章と、できごとの順番だけ。
 import { REGULARS } from '../../params.js';
+import { joinCrew, member, placeCrew } from '../../crew.js';
 const PICO = 'ピコ';
 export const L = (who, t) => ({ who, t });
 
-export function eventE19(g) {
-  const sv = g.save; if (sv.flags.E19) return; sv.flags.E19 = true;
+export function eventE19(g, then) {
   g.say([L(PICO, 'ユウさん、次の企画です。「凸待ち配信」。視聴者さんが、直接会いに来ます。'), L(PICO, 'はじまりの村の南のはし、道のつきあたりから、きつね坂の宿場へ行けます。点滅する矢印が出口です。'), L(PICO, '企画会議は、宿場の宿から。'),
-    L('キラ', '(水晶に映る)凸待ち? 古いね。…でも、がんばって。'), L(PICO, '第2章の目標は、「迷いの森」の奥にいる、凸待ちの主に会うことです。')], () => g.persist(1));
+    L('キラ', '(水晶に映る)凸待ち? 古いね。…でも、がんばって。'), L(PICO, '第2章の目標は、「迷いの森」の奥にいる、凸待ちの主に会うことです。')], () => { g.save.flags.E19 = true; then && then(); });
 }
 export function eventE21(g) {
   g.say([L('関所の役人', 'あの森には、ずっと誰かを待っている者がいる。…昔話さ。'), L('関所の役人', '炎上中は門を閉めるぞ。西の獣道なら、通してやらんこともない。')], () => { const sp = g.spotById('k.sekisho'); if (g.live) g.takeSpotIf(sp); g.save.flags.E21 = true; });
@@ -36,8 +36,7 @@ export function eventE31(g) {
 }
 export function joinMira(g) {
   const sv = g.save; sv.flags.E31 = true;
-  if (!sv.party.some(p => p.id === 'mira')) sv.party.push({ id: 'mira', hp: null, mp: null, equip: { w: null, a: null, x: null }, on: true });
-  g.initParty(false); const m = sv.party.find(p => p.id === 'mira'); if (m && m.hp == null) g.healAll();
+  if (joinCrew(g, 'mira', { quiet: true }) && !member(sv, 'mira').on) placeCrew(sv, 'mira', 'on', 2);   // 出る 3 人がうまっていたら、3 人目が控えに回る(4 人にはしない)
   g.toast('ミラが 仲間に加わった(戦闘に出る)'); g.sfx('up');
 }
 export function eventE32(g) {
@@ -88,3 +87,9 @@ export const TALK = {
   'o.mira': g => eventE31(g),
 };
 export const PICO_INN = [];
+// 精算のあとの会話(scenes.js の形)。E19 は第1章のエンディングのあと・読みこみのあとにも出る
+export const SCENES = [
+  { id: 'E19', need: sv => sv.chapters.unlocked === 2 && !sv.flags.reach2, play: eventE19 },
+  { id: 'E29', need: sv => !!sv.flags.E27, play: eventE29 },
+  { id: 'E34', need: sv => !!(sv.bossesDown && sv.bossesDown.tanuki_b), play: eventE34, clears: 2 },
+];

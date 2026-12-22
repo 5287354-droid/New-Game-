@@ -1,4 +1,5 @@
 // 第3章の会話とイベント(CH2_3 §10。E35〜E50)。flow.js が場面ごとに呼ぶ。
+import { isCleared } from '../../scenes.js';
 export const L = (who, t) => ({ who, t });
 const PICO = 'ピコ', MIRA = 'ミラ', YU = 'ユウ';
 export const TALK = {
@@ -48,13 +49,12 @@ export function eventE42(g) {   // 水晶の広間
   g.say([L(PICO, '水晶の広間です。ランタン、消してみます? (メニューの「ランタン」)'), L(PICO, '消すと、水晶が自分で光るはずです。')]);
 }
 export function eventE43(g, then) {   // 配信 1 の締め
-  g.save.flags.E43 = true;
   g.say([L(PICO, '切り抜きカードの1枚に、写るはずのない白い手が…。'), L('コメント', 'ガチじゃん'), L(MIRA, '…気のせい。気のせいだよね。')], then);
 }
-export function eventE44(g) {   // ミラの本音 1
-  const sv = g.save; sv.flags.E44 = true; sv.bond.mira = (sv.bond.mira || 0) + 10;
+export function eventE44(g, then) {   // ミラの本音 1(宿に入ったとき・女将に話しかけたときにも出る)
+  const sv = g.save;
   g.say([L('宿の掲示板', 'まよい人「方向の言い方、練習してきた。ユウから見て右ね」'), L(MIRA, '…暗いとこ、ほんとはだめ。小さいころ、閉じこめられたことあって。誰にも見つけてもらえなかった。'),
-    L(MIRA, '切り抜きってさ、見られなかった時間を捨てる仕事なんだよ。あたし、捨てられた時間のほうにいたことあるから。…だから、拾う側になりたかったのかも。')]);
+    L(MIRA, '切り抜きってさ、見られなかった時間を捨てる仕事なんだよ。あたし、捨てられた時間のほうにいたことあるから。…だから、拾う側になりたかったのかも。')], () => { sv.flags.E44 = true; sv.bond.mira = (sv.bond.mira || 0) + 10; then && then(); });
 }
 export function eventE45(g) {   // 下層:完全な暗闇
   g.save.flags.E45 = true;
@@ -80,7 +80,13 @@ export function eventE49end(g, then) {
   g.say([L('映らない女', '……見てくれて、ありがとう。'), L('', '灯り台が、ひとつ、またひとつと灯っていく。'), L(PICO, '倒しました…! 切り抜きカードの1枚に、彼女が写っています。')], then);
 }
 export function eventE50(g, then) {
-  const sv = g.save; sv.flags.E50 = true; sv.bond.pico = (sv.bond.pico || 0) + 10;
+  const sv = g.save;
   const n = sv.regulars.nanashi, kept = !!(n && n.promise > 0 && sv.flags.promise3);
-  g.say([L(MIRA, '…あの人、最後、映ってたよね。'), L(PICO, '数字に映らない人がいるって、私、知ってました。名無しさんみたいに、1 行だけの人とか。'), L('宿の掲示板', kept ? '名無しの村人「みえなくても いる」' : '(……)')], then);
+  g.say([L(MIRA, '…あの人、最後、映ってたよね。'), L(PICO, '数字に映らない人がいるって、私、知ってました。名無しさんみたいに、1 行だけの人とか。'), L('宿の掲示板', kept ? '名無しの村人「みえなくても いる」' : '(……)')], () => { if (!isCleared(sv, 3)) sv.bond.pico = (sv.bond.pico || 0) + 10; then && then(); });
 }
+// 精算のあとの会話(scenes.js の形)
+export const SCENES = [
+  { id: 'E43', need: (sv, did) => did('haikou:ue'), play: eventE43 },
+  { id: 'E44', need: (sv, did) => !!sv.flags.E43 || did('haikou:ue'), play: eventE44 },
+  { id: 'E50', need: sv => !!(sv.bossesDown && sv.bossesDown.utsuranai), play: eventE50, clears: 3, headFlag: true },
+];

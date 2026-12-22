@@ -40,11 +40,10 @@ export function eventE75(g, then) {   // 25F 中ボスの広間
   g.say([L('', '広間の奥から、ジリリリ……と、目覚ましの音が 鳴りひびいている。'), L(PICO, '起こしてくれる……敵?'), L(PICO, '3 ラウンドごとに鳴ります。鳴ると 眠気は −25 ですが、痛いです。速く倒すか、鳴らさせないか。')], then);
 }
 export function eventE76(g) { g.save.flags.E76 = true; g.say([L('放送', '……夜を、終わらせるな。'), L(PICO, '管理人の放送です。5-1 はここまでが 完走の目安です。')]); }
-export function eventE77(g) {   // 宿(オフ):5-1 のあと
+export function eventE77(g, then) {   // 宿(オフ):5-1 のあと
   const sv = g.save, has = sv.party.some(p => p.id === 'luna');
-  sv.flags.E77 = true;
-  if (has) { addPair(sv, 'gard', 'luna', 5); g.say([L('', '(宿の窓から、ルナが 塔を見ている。しばらく 黙っている。)'), L('ルナ', '……あの塔、百夜 登った人がいるのよ。'), L('ガルド', '夜ふかしの作法なら、俺も少しは知っている。'), L('ルナ', 'あら。じゃあ、あとで教えて。')]); }
-  else g.say([L(PICO, '50F の到達者に「ルナ」という人がいます。夜の占い配信者だそうです。……会えるかもしれません。')]);
+  if (has) g.say([L('', '(宿の窓から、ルナが 塔を見ている。しばらく 黙っている。)'), L('ルナ', '……あの塔、百夜 登った人がいるのよ。'), L('ガルド', '夜ふかしの作法なら、俺も少しは知っている。'), L('ルナ', 'あら。じゃあ、あとで教えて。')], () => { addPair(sv, 'gard', 'luna', 5); then && then(); });
+  else g.say([L(PICO, '50F の到達者に「ルナ」という人がいます。夜の占い配信者だそうです。……会えるかもしれません。')], then);
 }
 export function eventE78(g) { g.save.flags.E78 = true; g.say([L('コメント', '深夜の部きた'), L('コメント', '夜の住人です。今夜は よろしくお願いします')]); }
 export function eventE79(g) {   // 40F
@@ -57,12 +56,13 @@ export function eventE81(g, then) {   // 月の舞台:宵闇のルナ。ルナ�
   const pre = has ? [] : [L('', '(月の舞台で、ひとりの占い師が 眠れずに 配信を続けている。)'), L('ルナ', '……こんばんは、勇者さん。星が、あなたの名前を呼んでいたの。'), L('ルナ', '一緒に来てくれる? ちょうど、わたしの影が 来るところなの。')];
   g.say([...pre, L('宵闇のルナ', '朝のあなたなんて、だれも見ない。'), L('宵闇のルナ', '夜のわたしは 鎧よ。脱いだら、何が残るの?'), L('ルナ', '編み物と、寝ぐせ。……それで、いいの。'), L(PICO, '「素顔で話す」を 3 回で説得勝ちです。投げキッスは、この戦いでは 攻めの手になります。')], then);
 }
-export function eventE82(g) {   // 月見の庭(オフ):ルナ覚醒
-  const sv = g.save; sv.flags.E82 = true; sv.flags['luna.awake'] = true; sv.flags['crew.luna'] = true;
-  addPair(sv, 'gard', 'luna', 10); sv.bond.luna = Math.min(100, (sv.bond.luna || 0) + 10);
+export function eventE82(g, then) {   // 月見の庭(オフ):ルナ覚醒
+  const sv = g.save;
   const kind = (sv.flags['luna.t1'] || sv.flags['luna.t1.yes']);
-  g.say([L('', '(配信を切ったあと。月見の庭で、ルナと ユウが 朝を待っている。)'), L('ルナ', '朝のわたし、見る?'), ...(kind ? [L('ルナ', 'ふふ。……見たいって、言ってくれたものね。')] : []), L('', '東の空が、白くなる。ルナは、朝日を 初めて 最後まで見た。'), L('ルナ', '……眠いわね。'), L(PICO, 'ルナさんが 覚醒しました!星詠みが Lv に関係なく使えます。タロットの「月」は、夜明け前と朝には「太陽」になります。'), L(PICO, 'ガルドさんとの「大人組」も 使えるようになりました。')]);
-  grantGear(g);
+  g.say([L('', '(配信を切ったあと。月見の庭で、ルナと ユウが 朝を待っている。)'), L('ルナ', '朝のわたし、見る?'), ...(kind ? [L('ルナ', 'ふふ。……見たいって、言ってくれたものね。')] : []), L('', '東の空が、白くなる。ルナは、朝日を 初めて 最後まで見た。'), L('ルナ', '……眠いわね。'), L(PICO, 'ルナさんが 覚醒しました!星詠みが Lv に関係なく使えます。タロットの「月」は、夜明け前と朝には「太陽」になります。'), L(PICO, 'ガルドさんとの「大人組」も 使えるようになりました。')], () => {
+    sv.flags['luna.awake'] = true; sv.flags['crew.luna'] = true; addPair(sv, 'gard', 'luna', 10); sv.bond.luna = Math.min(100, (sv.bond.luna || 0) + 10);
+    grantGear(g); then && then();
+  });
 }
 export function eventE83(g) { g.save.flags.E83 = true; g.say([L('放送', 'なぜ 終わる。見ている者が いるのに。')]); }
 export function eventE84(g) { g.save.flags.E84 = true; g.say([L('コメント', '明け方の部きた'), L('コメント', '今日こそ屋上')]); }
@@ -73,7 +73,6 @@ export function eventE86(g) {   // 90F 管理人の部屋の前
 }
 export function eventE87intro(g) { g.save.flags.E87 = true; g.say([L('塔の管理人', '……また、挑戦者か。夜は 長い。ゆっくり していけ。'), L(PICO, '途中で「倒す」から「耐える」に 変わります。夜明けまで 耐えれば、朝日が 来ます。')]); }
 export function eventE88(g, then) {   // 締め:挨拶 3 択 → 管理人 → 灯りが消える → 寝る(3 秒暗転)→ 起きると遠くから鳴き砂
-  const sv = g.save; sv.flags.E88 = true;
   const after = () => {
     g.say([L('塔の管理人', '……おつかれさま。'), L('', '管理人は ただの竹に もどった。塔の灯りが、1 階ずつ 消えていく。'), L('', '全員で 宿に帰って、そのまま 眠った。')], () => {
       const done = () => g.say([L('', '(目が覚める。遠くの洞窟から、鳴き砂の音がする。)'), L('???', '……ねむ……い……(小さな囁き声の配信が 聞こえる)'), L(PICO, '第6章へ つづきます。')], then);
@@ -83,7 +82,13 @@ export function eventE88(g, then) {   // 締め:挨拶 3 択 → 管理人 → �
       } else done();
     });
   };
-  g.say([L('塔の管理人', '見ている者が いるのに、終わって いいのか。')]);
-  g.ask('配信を 締める挨拶は?', [{ t: 'また明日', cb: after }, { t: 'おやすみ', cb: after }, { t: 'ありがとう', cb: after }], 'ユウ');
+  g.say([L('塔の管理人', '見ている者が いるのに、終わって いいのか。')], () =>
+    g.ask('配信を 締める挨拶は?', [{ t: 'また明日', cb: after }, { t: 'おやすみ', cb: after }, { t: 'ありがとう', cb: after }], 'ユウ'));
 }
 export function addPair(sv, a, b, n) { const k = [a, b].sort().join('+'); sv.pair[k] = Math.min(100, (sv.pair[k] || 0) + n); }
+// 精算のあとの会話(scenes.js の形)
+export const SCENES = [
+  { id: 'E77', need: sv => !!sv.flags.E76, play: eventE77 },
+  { id: 'E82', need: sv => !!sv.flags.E81, play: eventE82 },
+  { id: 'E88', need: sv => !!(sv.bossesDown && sv.bossesDown.kanrinin), play: eventE88, clears: 5, headFlag: true },
+];

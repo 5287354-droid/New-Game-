@@ -156,10 +156,7 @@ export const hooks = {
   },
   settled(g, res) {
     const sv = g.save; ensureCh4(sv); sv.guest = null;
-    if (res.key === 'sunaumi:main' && !sv.flags.E57) S.eventE57(g);
-    else if (res.key === 'iseki:ue' && !sv.flags.E63) { if (sv.bossesDown && sv.bossesDown.monban) S.eventE63(g); else g.say([L(PICO, '門番を倒していないので、深部へは進めません。もう一度、上層で配信しましょう。')]); }
-    else if (res.key === 'iseki:oku' && sv.bossesDown && sv.bossesDown.orochi && !sv.flags.E68) S.eventE68(g, () => { g.clearChapter(4); g.persist(1); });
-    else if (res.key === 'sunadokei:street' && sv.flags.E64 && !sv.flags['cond.ryouri']) { /* 案件 ryouri は desk 側 */ }
+    if (res.key === 'iseki:ue' && !sv.flags.E63 && !(sv.bossesDown && sv.bossesDown.monban)) g.sceneLater('monbanYet');   // ほかの締めは story.js の SCENES
   },
   bossBump(g, sym, L0) {
     const sv = g.save;
@@ -222,6 +219,12 @@ export const hooks = {
   },
   home: () => ({ map: 'sinn', x: 5, y: 6, dir: 'up' }),
   previewTarget: (g, key) => key,
+  objective(g) {
+    const f = g.save.flags;
+    if (!f.E57) return ['砂の海で配信して、遺跡の案内人ガルドに認めてもらう', '砂時計の町の宿で企画会議 →「砂の海で流砂と砂嵐の配信」を選ぶ'];
+    if (!f.E63) return ['遺跡・上層の「遺跡の門番」をたおす', '砂時計の町の宿で企画会議 →「遺跡・上層でキラと同時攻略」を選ぶ(門番は中央の門)'];
+    return null;
+  },
 };
 const sigma0 = g => { const l = g.save.ch4 && g.save.ch4.race && g.save.ch4.race.lastSigma; return typeof l === 'number' ? Math.max(0.15, Math.min(0.85, (l + P.race.s0) / 2)) : P.race.s0; };
 

@@ -3,7 +3,7 @@
 import { buildMaps, installEast } from './maps.js';
 import { KIKAKU } from './kikaku.js';
 import { hooks, bgm } from './flow.js';
-import { TALK, PICO_INN } from './story.js';
+import { TALK, PICO_INN, SCENES } from './story.js';
 import { ITEMS, EQUIP } from './items.js';
 import { installTemplates } from './templates.js';
 import { ENEMIES, ART } from './enemies.js';
@@ -11,7 +11,7 @@ import { BATTLE_EXT } from './battleext.js';
 import { ODAI, ODAI_BOSS } from './odai.js';
 
 export default {
-  id: 5, name: '第5章 百層の塔', buildMaps, kikaku: KIKAKU, talk: TALK, picoInn: PICO_INN, hooks, bgm, enemies: ENEMIES, art: ART, battleExt: BATTLE_EXT,
+  id: 5, name: '第5章 百層の塔', buildMaps, kikaku: KIKAKU, talk: TALK, picoInn: PICO_INN, scenes: SCENES, hooks, bgm, enemies: ENEMIES, art: ART, battleExt: BATTLE_EXT,
   odai: ODAI, odaiBoss: ODAI_BOSS, items: ITEMS, equip: EQUIP, templates: installTemplates,
   install: MAPS => installEast(MAPS),
 };

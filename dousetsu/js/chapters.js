@@ -6,8 +6,9 @@
 //   enemies       { 敵id: 数値 }           art    { 敵id: 絵の表の 1 行 }(任意)   odai [ お題 ]   odaiBoss お題 | null
 //   items / equip { id: 定義 }(任意)       talk   { npcId: g=>… }                 picoInn [ … ]
 //   hooks         できごとの差しこみ口(HOOK_NAMES)。無ければ何も起きない。
+//   scenes        [ 締めの会話 ](scenes.js の形。精算のあとの会話・加入・章のクリアは、hooks.settled ではなくここに書く)
 //   bgm(mapId, mode, g) → 曲の名前 | undefined(undefined なら共通の曲)
-import { MAPS, ENEMIES, ODAI, ODAI_BOSSES, ITEMS, EQUIP, KIKAKU, TALK, PICO_INN, CHAPTERS, MAP_CH, BATTLE_EXT, REGULARS } from './registry.js';
+import { MAPS, ENEMIES, ODAI, ODAI_BOSSES, ITEMS, EQUIP, KIKAKU, TALK, PICO_INN, CHAPTERS, MAP_CH, BATTLE_EXT, REGULARS, SCENES } from './registry.js';
 import { ENEMY_ART } from './data/enemyart.js';
 import ch1 from './data/ch1/index.js';
 import ch2 from './data/ch2/index.js';
@@ -28,7 +29,9 @@ export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamS
   // 第5章で足した口:sleep(眠気の増え方と寝落ちを章が持つ)・restore(BREAK から戻ったとき)・tension(戦闘の始まりの能力の倍率)・battleRound(戦闘 1 ラウンドの終わり)
   'sleep', 'restore', 'tension', 'battleRound',
   // 第5章(後半):band(塔の時間帯。お題用)・battleStart は第2章から。hud は戦闘中に宵闇のルナの BAN を出す
-  'band'];
+  'band',
+  // 「いまの目標」の文(未クリアの章だけ)。[見出し, 行き方] を返す。無ければ core.js の表
+  'objective'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
@@ -46,6 +49,7 @@ export function registerChapter(ch) {
   for (const o of ch.odai || []) ODAI.push({ ...o, scope: o.scope || 'battle', needs: o.needs || [], minCh: o.minCh || ch.id });
   for (const b of [].concat(ch.odaiBoss || [])) ODAI_BOSSES.push({ ...b, minCh: b.minCh || ch.id });
   PICO_INN.push(...(ch.picoInn || []));
+  for (const s of ch.scenes || []) { if (SCENES.some(x => x.id === s.id)) throw new Error(`締めの会話 ${s.id} が重複(章 ${ch.id})`); SCENES.push({ ...s, ch: ch.id }); }
   CHAPTERS[ch.id] = ch;
   return ch;
 }

@@ -32,12 +32,6 @@ export const hooks = {
   trigger(g, ev) { if (ev === 'E09' && g.live) S.eventE09(g); if (ev === 'E10' && g.live) S.eventE10(g); },
   previewTarget: (g, key) => (g.save.flags.E13 || key === 'hajimari:none') ? 'uramori:boss' : key,
   home: () => ({ map: 'inn', x: 5, y: 6, dir: 'up' }),
-  // 精算のあと。会話のあとに旗を立てる(done は会話を終えたあとに呼ぶ)
-  settled(g, res) {
-    const sv = g.save;
-    if (res.key === 'uramori:boss' && sv.bossDown && !sv.flags.E18) S.eventE18(g, () => { sv.flags.E18 = true; g.persist(1); g.showEnding(); });
-    else if (res.key === 'hajimari:none' && !sv.flags.E13) S.eventE13(g, () => { sv.flags.E13 = true; g.persist(1); g.toast('絆 ピコ +10'); });
-  },
   // 休憩に入るとき。true で自前の会話を出す(open は休憩画面)
   breakEnter(g, L0, open) {
     const sv = g.save;

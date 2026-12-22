@@ -63,7 +63,7 @@ export class UI {
     $('dlg').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; this.snd.unlock(); this.advance(); });
     const rel = e => { if (e.type === 'pointerup' || e.type === 'pointercancel' || e.type === 'lostpointercapture') { if (this.holdPtr == null || e.pointerId === this.holdPtr) { this.hold = null; this.holdPtr = null; this.keys.clear(); } /* 指を離しただけでは、タップ移動の行き先は消さない */ } else this.releaseInput(); };
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, rel, true);
-    window.addEventListener('blur', rel); document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseInput(); }); window.addEventListener('pagehide', rel);
+    window.addEventListener('blur', rel); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.releaseInput(); this.g.autosave(); } }); window.addEventListener('pagehide', rel);
     $('stage').addEventListener('pointerdown', () => { this._skip && this._skip(); });
     $('cv').addEventListener('pointerdown', e => this.tapWorld(e));   // 画面のマスをタップすると、そこまで歩く(人や物なら、となりまで行って話す・調べる)
     document.addEventListener('keydown', e => this.onKey(e, true)); document.addEventListener('keyup', e => this.onKey(e, false));
@@ -834,7 +834,7 @@ export class UI {
       { t: '持ち物', cb: () => this.itemScreen() }, { t: 'ステータス', cb: () => this.statusScreen() }, { t: 'そうび', cb: () => this.equipScreen() }, { t: '図鑑', cb: () => this.dexScreen() }, { t: '名簿', cb: () => { this.rosterScreen(); } },
       { t: '設定', cb: () => this.settingsScreen() }, { t: '記録を書き出す', cb: () => this.exportScreen() },
     ];
-    if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.persist(1); this.toast('セーブした'); g.closeScreen(); } });
+    if (g.mode === 'OFF') rows.push({ t: 'セーブ', cb: () => { g.saveNow(); g.closeScreen(); } });
     if (g.live) rows.push({ t: '配信を閉じる', cb: () => { g.closeScreen(); g.closeMenu(); } });
     rows.push({ t: '日本語クレジット(素材)', cb: () => this.creditsScreen() });
     g.openList('メニュー', rows); this.renderScreen();
@@ -966,11 +966,12 @@ export class UI {
       <h1>同接勇者</h1><p>魔王討伐、生配信中。</p>
       <ol class="tchat" id="tchat"></ol>
       <button class="sbtn go" id="tNew"><span>はじめから</span><small>配信開始</small></button>
-      <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont"><span>つづきから</span> <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
+      <button class="sbtn ${has.ok ? '' : 'dis'}" id="tCont"><span>つづきから</span> <small>${has.ok ? `S ${has.data.sub} / ${has.data.state === 'BREAK' ? '配信中の休憩' : has.data.state === 'SETTLE' ? '配信の結果' : 'オフ'}` : has.reason === 'newer' ? '新しい版のセーブ(読めません)' : has.reason === 'broken' ? '壊れたセーブ(退避済み)' : 'セーブなし'}</small></button>
       <div class="two"><button class="sbtn sm" id="tTest">コメントの見分けテスト</button><button class="sbtn sm" id="tExp">計測の記録</button></div>
       <div class="dim keys">第1章 縦切り(遊べる試作)　矢印=移動 / Z=決定 / X=メニュー・戻る。画面のボタンだけでも遊べます。</div></div>`;
     this.titleOn = true; this.tw = { n: 3, shown: 3, cd: 9, t0: performance.now(), chatAt: 0, chat: 0 };
-    $('tNew').onclick = () => { this.snd.unlock(); el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.started = true; this.titleOn = false; this.syncMode(); this.renderDlg(); };
+    let newAsk = false;
+    $('tNew').onclick = () => { this.snd.unlock(); if (has.ok && !newAsk) { newAsk = true; $('tNew').innerHTML = '<span>もう一度おすと はじめる</span><small>前の記録は消えます</small>'; return; } el.hidden = true; el.innerHTML = ''; g.newGame('ユウ'); this.started = true; this.titleOn = false; this.syncMode(); this.renderDlg(); };
     $('tCont').onclick = () => { if (!has.ok) return; this.snd.unlock(); el.hidden = true; g.loadData(has.data); this.started = true; this.titleOn = false; this.syncMode(); if (g.screen) this.renderScreen(); };
     $('tTest').onclick = () => this.test5(); $('tExp').onclick = () => { g.save = null; this.exportTitle(); };
   }
@@ -1013,7 +1014,7 @@ export class UI {
     el.innerHTML = `<h2>配信の結果 — ${esc(r.name || '')}</h2>
       ${r.accident ? '<div class="say">配信事故。同接が半分になった。お金と道具は無事。</div>' : ''}${r.legend ? '<div class="say">伝説の負け配信。登録者が増えた(ボス初回のみ)。</div>' : ''}
       <canvas id="graph" width="360" height="120"></canvas>
-      <div class="row"><span>ピーク / 平均 / 長さ</span><b>${Math.floor(r.peak)} / ${Math.floor(r.avg)} / ${(g.live ? g.live.minutes() : 0).toFixed(1)}分</b></div>
+      <div class="row"><span>ピーク / 平均 / 長さ</span><b>${Math.floor(r.peak)} / ${Math.floor(r.avg)} / ${(r.min || 0).toFixed(1)}分</b></div>
       <div class="row"><span>アーカイブ再生</span><b>${r.A.toLocaleString()}</b></div>
       <div class="row"><span>登録者</span><b id="subn">${r.S0} → ${r.S1}</b></div>
       <div class="row"><span>チャンネル Lv</span><b>${r.lv0} → ${r.lv1}</b></div>

@@ -315,7 +315,7 @@ function miraScene(g) {
   g.say([L('通りすがりの編集者', 'どーも、通りすがりの編集者です。'), L('通りすがりの編集者', 'あんたの「99匹スライム」、あたしの切り抜きで 3 万回回ったよ。…お礼に、これ、もらってくね'),
     L(PICO, 'あっ! 名場面の候補を 持っていかれました!'), L('通りすがりの編集者', '返してほしければ、森の奥へ。')], () => {
     if (steal) { L0.clips.splice(L0.clips.indexOf(steal), 1); L0.score = Math.max(0, L0.score - steal.score); sv.miraStole = steal; } else sv.miraStole = null;
-    g.toast('名場面の候補が 盗まれた'); g.persist(1);
+    g.toast('名場面の候補が 盗まれた');
   });
 }
 
