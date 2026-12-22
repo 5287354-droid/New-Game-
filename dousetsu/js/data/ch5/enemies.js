@@ -27,7 +27,7 @@ export const ENEMIES = {
     hint: '倒しても次のラウンドに 1 体まで戻る', toreko: '' },
   mezamashi: { name: '鳴りやまない目覚まし', hp: 2000, atk: 78, mag: 60, def: 42, spd: 16, weak: { thunder: 1.5 }, coins: 420, mid: true, mercy: true, sprite: ['Boss/GiantFrog2', 'Idle.png', 40, 40, 5], scale: 4,
     hint: '3 ラウンドごとにジリリリ。HP 半分でスヌーズ(2 ラウンド眠る)', toreko: 'ジリリリを 1 回も鳴らさずに倒す→「静かな朝」' },
-  kageluna: { name: '宵闇のルナ', hp: 1400, atk: 50, mag: 84, def: 36, spd: 30, weak: { light: 1.3 }, coins: 480, mid: true, mercy: true, night: true, sprite: ['Character/Princess', 'SpriteSheet.png', 16, 28, 1], scale: 6,
+  kageluna: { name: '宵闇のルナ', hp: 1400, atk: 50, mag: 84, def: 36, spd: 30, weak: { light: 1.3 }, coins: 480, mid: true, mercy: true, night: true, sprite: ['Character/Princess', 'SpriteSheet.png', 16, 16, 1], scale: 6,
     hint: '鏡の BAN で止まる。「素顔で話す」を 3 回で説得できる', toreko: '素顔で話して説得する→「素顔」' },
   kanrinin: { name: '塔の管理人', hp: 3000, atk: 92, mag: 80, def: 44, spd: 20, weak: { fire: 1.5 }, coins: 900, boss: true, mercy: true, night: true, sprite: ['Boss/GiantBamboo', 'Idle.png', 62, 62, 6], scale: 3,
     hint: '途中で「倒す」から「耐える」に変わる。夜明けまで耐えれば朝日が来る', toreko: '耐久ラウンドの最後に てぇてぇ→「夜明けの一撃」' },
@@ -46,6 +46,6 @@ export const ART = {
   kintanu: { dir: 'Monster/GoldRacoon', file: 'SpriteSheet.png', face: 'Monster/GoldRacoon/Faceset.png' },
   yuga_b: { dir: 'Monster/ButterflyBlue', file: 'SpriteSheet.png', face: 'Monster/ButterflyBlue/Faceset.png' },
   mezamashi: { dir: 'Boss/GiantFrog2', file: 'Idle.png', boss: [40, 40, 5], face: 'Boss/GiantFrog2/Faceset.png' },
-  kageluna: { dir: 'Character/Princess', file: 'SpriteSheet.png', boss: [16, 28, 1], face: 'Character/Princess/Faceset.png', swap: 'luna_yami' },
+  kageluna: { dir: 'Character/Princess', file: 'SpriteSheet.png', boss: [16, 16, 1], face: 'Character/Princess/Faceset.png', swap: 'luna_yami' },
   kanrinin: { dir: 'Boss/GiantBamboo', file: 'Idle.png', boss: [62, 62, 6], face: 'Boss/GiantBamboo/Faceset.png' },
 };

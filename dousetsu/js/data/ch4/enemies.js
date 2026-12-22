@@ -31,5 +31,6 @@ export const ART = {
   saisei: { dir: 'Monster/Eye2', file: 'Eye2.png', face: 'Monster/Eye2/Faceset.png' },
   ougon: { dir: 'Monster/DragonYellow', file: 'SpriteSheet.png', face: 'Monster/DragonYellow/Faceset.png' },
   monban: { dir: 'Boss/DemonCyclop', file: 'Idle.png', boss: [50, 50, 5], face: 'Boss/DemonCyclop/Faceset.png' },
-  orochi: { dir: 'Boss/DragonGreen', file: 'Head.png', boss: [44, 46, 1], face: 'Boss/DragonGreen/Faceset.png', swap: 'sand_serpent', parts: ['Head.png', 'Body1.png', 'Body2.png', 'BodyEnd.png'] },
+  orochi: { dir: 'Boss/DragonGreen', file: 'Head.png', boss: [44, 46, 1], face: 'Boss/DragonGreen/Faceset.png', swap: 'sand_serpent', parts: ['Head.png', 'Body1.png', 'Body2.png', 'BodyEnd.png'], size: [75, 67],
+    coil: [[3, 46, 12], [2, 8, 22], [1, 34, 24], [1, 0, 36], [2, 42, 37], [1, 21, 40], [0, 15, 0]] },
 };

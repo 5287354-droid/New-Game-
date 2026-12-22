@@ -39,8 +39,5 @@ export const ENEMY_POOL = [['yofukuro', 'oyatsu', 'madoromi', 'yashoku'], ['yofu
 export const poolOf = zone => ENEMY_POOL[Math.min(ENEMY_POOL.length - 1, Math.floor((zone - 1) / 2))];
 export const LOOT = ['yakusou', 'kanpan', 'mizu', 'dokukeshi', 'nemuke', 'kitsuke'];
 export const BROADCAST = ['会心なし', '回復 2 倍', '敵が 2 倍', 'コメントが逆再生', '経験 1.5 倍', '眠気 2 倍', '逃げられない', '撮れ高 2 倍'];
-// 10 階ごとの床と壁の色の組(4×4 から 10 通り)
-const FL = ['#3b3a4a', '#3a4a48', '#4a3f3a', '#40384a'], WL = ['#1b1c26', '#16222a', '#241b1b', '#1f1a28'];
-export const paintOf = zone => ({ fl: FL[(zone - 1) % 4], wl: WL[Math.floor((zone - 1) / 3) % 4] });
 // 塔の数値のうち、地図づくりが使うもの(params.js の P.tower と同じ値。params の読みこみ順に頼らないよう、ここにも置く。テストで一致を確かめる)
 export const K = { retry: 20, eventP: 0.25, emerg: 0.12, side: 0.45 };

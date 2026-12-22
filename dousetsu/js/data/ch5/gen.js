@@ -2,7 +2,7 @@
 import { RNG, hashStr } from '../../rng.js';
 import { G, MapB, DIRV, DIRS } from '../../mapkit.js';
 import { cellBlocked5, pushTo5 } from './dyn.js';
-import { FLOOR_SIZE, FLOOR_TYPES, zoneOf, ADJ, poolOf, LOOT, BROADCAST, paintOf, SIDE_TYPES, sideOpen, NISSHI_ZONES, EMERG_OK, SPECIAL, floorKind, K } from './floors.js';
+import { FLOOR_SIZE, FLOOR_TYPES, zoneOf, ADJ, poolOf, LOOT, BROADCAST, SIDE_TYPES, sideOpen, NISSHI_ZONES, EMERG_OK, SPECIAL, floorKind, K } from './floors.js';
 
 const BANDS = ['yoi', 'shinya', 'ushi', 'ake', 'asa', 'hiru'];
 const key2 = (x, y) => x + ',' + y;
@@ -52,7 +52,7 @@ function vault(M, rng, rooms, doorTile) {   // 3×3 の小部屋を部屋の外�
 export function genOnce(seed, floor, type, o) {
   const zone = zoneOf(floor), [w, h] = FLOOR_SIZE[zone], rng = new RNG(seed >>> 0), tag = `${o.tag || 'x'}.${floor}`;
   const adj = ADJ[hashStr(seed + ':adj:' + floor) % ADJ.length], tdef = FLOOR_TYPES.find(t => t.id === type) || FLOOR_TYPES[0];
-  const M = new MapB('tou_f', `${floor}F ${adj}${tdef.name}`, w, h, 'tower'); M.ch5 = true; M.floor = floor; M.ftype = type; M.zone = zone; M.paint = paintOf(zone);
+  const M = new MapB('tou_f', `${floor}F ${adj}${tdef.name}`, w, h, 'tower'); M.ch5 = true; M.floor = floor; M.ftype = type; M.zone = zone;
   M.kdoor = {}; M.tdoor = {}; M.flow = {}; M.hand = {}; M.moonz = {}; M.keys = 0; M.pits = []; M.bakeKey = `tou_f:${seed}:${floor}:${type}`;
   M.g.fill(G.TWALL); M.b.fill(1);
   const pool = o.pool || poolOf(zone), used = new Set(), mark = (x, y, r = 1) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) used.add(key2(x + i, y + j)); };
@@ -103,7 +103,7 @@ export function genOnce(seed, floor, type, o) {
     const n = type === 'twin' ? 2 : 1 + rng.int(2), vs = [];
     for (let i = 0; i < n; i++) { const v = vault(M, rng, rooms, G.KDOOR); if (!v) return null; M.kdoor[key2(v.door.x, v.door.y)] = i; vs.push(v); for (const c of v.cells) used.add(key2(c.x, c.y)); mark(v.front.x, v.front.y, 0); }
     M.keys = n;
-    const keyAt = (p, i) => M.thing(p.x, p.y, { type: 'tkey', spr: 'orb', id: id('k' + i), door: i, label: type === 'twin' ? 'スイッチ' : '鍵' });
+    const keyAt = (p, i) => M.thing(p.x, p.y, { type: 'tkey', spr: type === 'twin' ? 'btn' : i ? 'keyB' : 'keyY', mark: type === 'twin' ? (i ? 'B' : 'A') : null, id: id('k' + i), door: i, label: type === 'twin' ? 'スイッチ' : '鍵' });
     // 鍵 0 は外の部屋、鍵 1 は金庫 0 の中。宝は最後の金庫の中。双子は左右でたすきがけ(右のスイッチが左の金庫を開く)
     if (type === 'twin') { const L = rooms.filter(r => center(r).x < w / 2), R = rooms.filter(r => center(r).x >= w / 2); const pl = free(1)[0]; keyAt(pl, 0); void L; void R; keyAt(free(1)[0], 1); }
     else { keyAt(free(1)[0], 0); if (n === 2) { const c = vs[0].cells[4]; keyAt(c, 1); } }
@@ -131,10 +131,10 @@ export function genOnce(seed, floor, type, o) {
     const c1 = center(upR), c2 = center(B); const mids = [{ x: c2.x, y: Math.floor((c1.y + c2.y) / 2) }, { x: Math.floor((c1.x + c2.x) / 2), y: c1.y }];
     for (let i = 0; i < 2; i++) { const p = mids[i]; if (M.g[M.i(p.x, p.y)] === G.TFLOOR && !used.has(key2(p.x, p.y)) && !M.b[M.i(p.x, p.y)]) { M.symbol({ id: id('bb' + i), x: p.x, y: p.y, enemies: ['take'], name: '竹の芽' }); M.bamboo.push(id('bb' + i)); mark(p.x, p.y, 0); } }
   }
-  if (type === 'star') { const p = free(1)[0]; M.thing(p.x, p.y, { type: 'window', spr: 'sign', id: id('win'), band: 'ushi', label: '天井の窓' }); M.spot({ id: id('star'), x: p.x, y: p.y, kind: 'view', name: '流れ星', mode: 'thing' }); }
+  if (type === 'star') { const p = free(1)[0]; M.thing(p.x, p.y, { type: 'window', spr: 'orbW', id: id('win'), band: 'ushi', label: '天井の窓' }); M.spot({ id: id('star'), x: p.x, y: p.y, kind: 'view', name: '流れ星', mode: 'thing' }); }
   if (type === 'reverse') {
     M.reverse = true; M.fake = { x: dn.x - 1, y: dn.y }; if (M.g[M.i(M.fake.x, M.fake.y)] !== G.TFLOOR) return null; M.setG(M.fake.x, M.fake.y, G.STAIRUP); mark(M.fake.x, M.fake.y, 0);
-    M.thing(dn.x, dn.y - 1 >= 1 && M.g[M.i(dn.x, dn.y - 1)] === G.TFLOOR ? dn.y - 1 : dn.y + 1, { type: 'sign', spr: 'sign', id: id('rev'), text: 'この階は、上りと下りの階段の見た目が入れかわっている。階段の札をよく見よう。' });
+    M.thing(dn.x, dn.y - 1 >= 1 && M.g[M.i(dn.x, dn.y - 1)] === G.TFLOOR ? dn.y - 1 : dn.y + 1, { type: 'sign', spr: 'sign', id: id('rev'), text: 'この階は、上りと下りの階段の見た目が入れかわっている。黒い口があいた階段が、本物の上りだ。' });
   }
   if (type === 'clock') {
     const v = vault(M, rng, rooms, G.TDOOR); if (!v) return null; const bi = rng.int(4); M.tdoor[key2(v.door.x, v.door.y)] = [BANDS[bi], BANDS[bi + 1]]; for (const c of v.cells) used.add(key2(c.x, c.y)); mark(v.front.x, v.front.y, 0); chest(v.cells[4], nChest++);
@@ -153,9 +153,9 @@ export function genOnce(seed, floor, type, o) {
   const ns = 3 + rng.int(4);
   for (let i = 0; i < ns; i++) { const p = free(1)[0]; if (!p) break; const far = Math.abs(p.x - dn.x) + Math.abs(p.y - dn.y) > 4; if (!far) continue; M.symbol({ id: id('s' + i), x: p.x, y: p.y, enemies: rng.next() < 0.3 ? [rng.pick(pool), rng.pick(pool)] : [rng.pick(pool)], name: '塔の魔物' }); }
   if (EMERG_OK(floor) && rng.next() < K.emerg) { const p = free(1)[0]; if (p) { M.setG(p.x, p.y, G.ESTAIR); M.estair = p; } }
-  if (rng.next() < K.eventP) { const p = free(1)[0]; if (p) { if (rng.next() < 0.5) M.npc({ id: 'tf.sleeper', x: p.x, y: p.y, sprite: 'Character/Villager1', dir: 'down' }); else M.thing(p.x, p.y, { type: 'counter2', spr: 'desk', id: id('vend'), label: '自販機' }); } }
+  if (rng.next() < K.eventP) { const p = free(1)[0]; if (p) { if (rng.next() < 0.5) M.npc({ id: 'tf.sleeper', x: p.x, y: p.y, sprite: 'Character/Villager1', dir: 'down' }); else M.thing(p.x, p.y, { type: 'counter2', spr: 'vend', id: id('vend'), label: '自販機' }); } }
   if (rng.next() < 0.3 && type !== 'maze') { const p = free(1)[0]; if (p) chest(p, nChest++); }
-  M.spawnCell = M.spawn; M.rooms = rooms.length; M.keepRect(0, 0, w, h);
+  M.spawnCell = M.spawn; M.rooms = rooms.length; M.roomRects = type === 'maze' ? [] : rooms; M.keepRect(0, 0, w, h);
   return M;
 }
 
@@ -239,7 +239,7 @@ export const nisshiFloor = (seed, zone) => { let f = (zone - 1) * 10 + 1 + (hash
 
 // ---------- 寄り道の小部屋(12×10 前後・手作り 12 型)----------
 export function buildSide(type, opts = {}) {
-  const w = 12, h = 10, M = new MapB('tou_side', (SIDE_TYPES.find(s => s.id === type) || {}).name || '寄り道', w, h, 'tower'); M.ch5 = true; M.side = type; M.zone = opts.zone || 1; M.paint = paintOf(M.zone);
+  const w = 12, h = 10, M = new MapB('tou_side', (SIDE_TYPES.find(s => s.id === type) || {}).name || '寄り道', w, h, 'tower'); M.ch5 = true; M.side = type; M.zone = opts.zone || 1;
   M.kdoor = {}; M.tdoor = {}; M.flow = {}; M.hand = {}; M.moonz = {}; M.bakeKey = `tou_side:${type}`;
   M.g.fill(G.TWALL); M.b.fill(1); carve(M, 1, 1, w - 2, h - 2);
   const tag = opts.tag || 'x', id = s => `ts.${tag}.${s}`;
@@ -251,16 +251,16 @@ export function buildSide(type, opts = {}) {
   switch (type) {
     case 'treasure': chest(2, 2, 0, { item: 'kanpan' }); chest(5, 2, 1, { coins: 80 }); chest(9, 2, 2, { item: 'mizu' }); break;
     case 'lair': sym(6, 3, [pool[2], pool[1]], '強敵'); sp(2, 2, 'happen', '強敵の撮れ高'); break;
-    case 'rest': M.thing(2, 2, { type: 'bedtower', spr: null, id: id('bed'), label: '仮眠ベッド' }); M.obj('bed', 2, 3); M.thing(9, 2, { type: 'counter2', spr: 'desk', id: id('vend'), label: '自販機' }); break;
+    case 'rest': M.thing(2, 2, { type: 'bedtower', spr: null, id: id('bed'), label: '仮眠ベッド' }); M.obj('bed', 2, 3); M.thing(9, 2, { type: 'counter2', spr: 'vend', id: id('vend'), label: '自販機' }); break;
     case 'night': sp(6, 2, 'view', '夜景', 'step'); break;
     case 'nagare': sp(6, 2, 'view', '流れ星', 'step'); break;
     case 'asayake': sp(6, 2, 'view', '朝焼け', 'step'); break;
     case 'tsuki': for (let x = 2; x <= 9; x += 2) { M.setG(x, 4, G.MOONF); M.moonz[x + ',4'] = 0; } sp(6, 2, 'view', '月の階の月', 'step'); break;
-    case 'uta': M.thing(6, 3, { type: 'karaoke', spr: 'sign', id: id('uta'), text: 'カラオケの機械だ。歌枠は、このあとの章の実装で遊べるようになる。' }); sp(3, 2, 'view', 'カラオケ部屋', 'step'); break;
+    case 'uta': M.thing(6, 3, { type: 'karaoke', spr: 'mike', id: id('uta'), text: 'カラオケの機械だ。歌枠は、このあとの章の実装で遊べるようになる。' }); sp(3, 2, 'view', 'カラオケ部屋', 'step'); break;
     case 'graffiti': for (let i = 0; i < 3; i++) M.thing(2 + i * 3, 2, { type: 'sign', spr: 'sign', id: id('g' + i), text: ['「ここまで来た人へ。眠くなったら寝よう」', '「3 時の鐘は聞こえた?」', '「100 階の上は、朝らしい」'][i] }); break;
-    case 'uranai': M.thing(6, 3, { type: 'tarot', spr: 'sign', id: id('tarot'), text: '占いの机だ。タロットが 1 枚伏せてある。(引く機能はルナの章の実装で)' }); break;
-    case 'nisshi': M.thing(6, 3, { type: 'nisshi', spr: 'sign', id: id('nisshi'), text: '管理人の日誌が 1 ページ、机に残っている。' }); sp(3, 2, 'hidden', '日誌のページ', 'step'); break;
-    case 'senjin': M.thing(6, 3, { type: 'sign', spr: 'sign', id: id('senjin'), text: '寝落ちした先人の配信がつけっぱなしだ。コメント欄には昔の視聴者が残っている。' }); chest(2, 2, 0, { coins: 200 }); break;
+    case 'uranai': M.thing(6, 3, { type: 'tarot', spr: 'orbW', id: id('tarot'), text: '占いの机だ。タロットが 1 枚伏せてある。(引く機能はルナの章の実装で)' }); break;
+    case 'nisshi': M.thing(6, 3, { type: 'nisshi', spr: 'nbook', id: id('nisshi'), text: '管理人の日誌が 1 ページ、机に残っている。' }); sp(3, 2, 'hidden', '日誌のページ', 'step'); break;
+    case 'senjin': M.thing(6, 3, { type: 'sign', spr: 'orbR', id: id('senjin'), text: '寝落ちした先人の配信がつけっぱなしだ。コメント欄には昔の視聴者が残っている。' }); chest(2, 2, 0, { coins: 200 }); break;
   }
   M.keepRect(0, 0, w, h); return M;
 }

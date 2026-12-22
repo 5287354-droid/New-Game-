@@ -68,5 +68,12 @@
       "SpriteSheet.png": "assets/swap/luna_yami/SpriteSheet.png",
       "Faceset.png": "assets/swap/luna_yami/Faceset.png"
     }
+  },
+  "water_dark": {
+    "name": "濃い草の縁の水(水タイルの草色を濃い草の列へ)",
+    "from": "assets/na/Backgrounds/Tilesets",
+    "files": {
+      "TilesetWater.png": "assets/swap/water_dark/TilesetWater.png"
+    }
   }
 }

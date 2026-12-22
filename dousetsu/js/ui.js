@@ -412,7 +412,7 @@ export class UI {
   draw(ts) {
     const g = this.g; this.renderShare();
     if (!g.save || g.mode === 'TITLE') { this.rd.ctx.fillStyle = '#000'; this.rd.ctx.fillRect(0, 0, this.rd.W, this.rd.H); return; }
-    if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
+    if (g.battle || this.vs.showing) { this.rd.reserve = Math.ceil(($('blog').offsetHeight + 10) / this.rd.s); /* ログの帯だけ確保(高さ固定)。お題の札は上にかさねる */ this.rd.drawBattle(g, this.vs, ts); this.renderEnemyBars(); const bg = this.rd.big ? '1' : '0'; if ($('app').dataset.big !== bg) $('app').dataset.big = bg; /* 大きいボスの並べ方(ゲージの場所を変える) */ } else { this.rd.drawWorld(g, ts); if (this.ebm) this.clearEnemyBars(); if ($('app').dataset.b === '1') { $('app').dataset.b = '0'; this.blogClear(); } }   // 戦闘が終わったら実況の帯を必ず消す
   }
   // ----- 第4章:シェアの帯(上の帯のすぐ下。1 行 18px)・鉢合わせの 2 択・料理台。どれも画面の下 60% に出す(片手) -----
   renderShare() {
@@ -555,8 +555,8 @@ export class UI {
   }
   // 第3章のボス:方角の札(前・左・右・うしろ)。駅のサイン調の小さな札。照らした札・手が光った札・姿の見える札だけ明るい
   renderDirCards(b, box) {
-    const e = b.enemies.find(x => x.id === 'utsuranai'); if (!e) return; const POS = [[50, 12], [14, 33], [86, 33], [50, 57]];
-    let wrap = box.querySelector('.dirs'); if (!wrap) { wrap = document.createElement('div'); wrap.className = 'dirs'; wrap.innerHTML = b.dirs.map((n, i) => `<span class="dcard" style="left:${POS[i][0]}%;top:${POS[i][1]}%"><b>${n}</b><i></i></span>`).join(''); box.appendChild(wrap); }
+    const e = b.enemies.find(x => x.id === 'utsuranai'); if (!e) return; const POS = [[50, 12], [14, 33], [86, 33], [50, 80]];
+    let wrap = box.querySelector('.dirs'); if (!wrap) { wrap = document.createElement('div'); wrap.className = 'dirs'; wrap.innerHTML = b.dirs.map((n, i) => `<span class="dcard" style="left:${POS[i][0]}%;top:${i === 3 ? 'min(80%, calc(100% - 62px))' : POS[i][1] + '%'}"><b>${n}</b><i></i></span>`).join(''); box.appendChild(wrap); }
     [...wrap.children].forEach((c, i) => {
       const on = (e.fixed && e.dirIdx === i) || (e.lit && e.dirIdx === i), glow = e.glow === i, no = b.checked && b.checked.has(i) && e.dirIdx !== i;
       c.classList.toggle('on', !!on); c.classList.toggle('glow', glow && !on); c.classList.toggle('no', !!no); c.querySelector('i').textContent = on ? '姿' : no ? '×' : glow ? '手' : '';
@@ -815,7 +815,7 @@ export class UI {
     }
     vs.acting = null; await this.beat(150);
   }
-  flPos(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; }
+  flPos(b, key) { const e = b.enemies.find(x => x.key === key) || b.allies.find(x => x.id === key); if (!e) return { x: this.rd.W / 2, y: this.rd.H / 2 }; return e.side === 'enemy' ? { x: e.__cx || this.rd.W / 2, y: this.rd.big && e.__top != null ? e.__top + 40 : (e.__top != null ? e.__top : (e.__base || 80) - 40) - 18 } : { x: e.__x || 60, y: (e.__y || 120) - 16 * (this.rd.bs || 3) - 18 }; }
   // 同接の増減の理由(Live.log の増えた分)を短く出す
   flushVWhy() {
     const L = this.g.live; if (!L) return; const lg = L.log; if (this.vlogN == null || this.vlogLive !== L || lg.length < this.vlogN) { this.vlogN = lg.length; this.vlogLive = L; return; }

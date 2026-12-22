@@ -22,6 +22,8 @@ export function charPath(sprite, file = 'SpriteSheet.png') {
   if (String(sprite).startsWith('swap:')) { const k = sprite.slice(5), sw = SWAP[k]; if (sw && sw.files && sw.files[file]) return sw.files[file]; return `Actor/${SWAP_BASE[k]}/${file}`; }
   return `Actor/${sprite}/${file}`;
 }
+// 大きいボスの絵の、まわりの余白をのぞいた枠 [x0, y0, x1, y1](Idle の全コマの和)。戦闘の倍率と足もとは、この枠で決める
+const INK = { 'Boss/GiantBamboo': [7, 5, 55, 57], 'Boss/GiantRacoon': [2, 4, 57, 55], 'Boss/GiantRacoonGold': [2, 4, 57, 55], 'Boss/DemonCyclop': [5, 10, 44, 43], 'Boss/GiantSpirit': [4, 3, 45, 48], 'Boss/GiantSlime': [7, 23, 55, 46], 'Boss/GiantFrog2': [3, 7, 37, 33] };
 // 敵 id の絵: { path(BASE からの相対), fw, fh, n, boss, facePath }
 export function enemyArt(id, fallback) {
   const a = ENEMY_ART[id]; if (!a) { const [dir, file, fw, fh, n] = fallback; return { path: `Actor/${dir}/${file}`, fw: fw || 16, fh: fh || 16, n: n || 2, boss: !!fw, facePath: null }; }
@@ -29,9 +31,9 @@ export function enemyArt(id, fallback) {
   const sw = a.swap && SWAP[a.swap];
   if (sw && sw.files && sw.files[a.file]) { path = sw.files[a.file]; if (sw.files['Faceset.png']) facePath = sw.files['Faceset.png']; }
   const [fw, fh, n] = a.boss || [16, 16, 2];
-  const out = { path, fw, fh, n, boss: !!a.boss, facePath, vert: !!a.vert, swapped: !!(sw && sw.files && sw.files[a.file]) };
-  // 部品(頭・胴・尾)を横にならべて長い体にする絵(第4章の大蛇)。parts = 部品の絵のパス、pw = 全体の幅(部品の幅の合計は assets の実寸:44+31+31+29)
-  if (a.parts) { out.parts = a.parts.map(f => (sw && sw.files && sw.files[f]) || `Actor/${a.dir}/${f}`); out.pw = a.pw || 135; }
+  const out = { path, fw, fh, n, boss: !!a.boss, facePath, ink: INK[a.dir] || [0, 0, fw, fh], vert: !!a.vert, swapped: !!(sw && sw.files && sw.files[a.file]) };
+  // 部品(頭・胴・尾)を重ねて、とぐろを巻いた体にする絵(第4章の大蛇)。parts = 部品の絵のパス、coil = [部品の番号, x, y](奥から順)、size = 全体の大きさ
+  if (a.parts) { out.parts = a.parts.map(f => (sw && sw.files && sw.files[f]) || `Actor/${a.dir}/${f}`); out.coil = a.coil; out.ink = [0, 0, ...a.size]; }
   return out;
 }
 // 画像の置き場: swap のパスは dousetsu/ からの相対(BASE を付けない)、元素材は BASE(assets/na/)つき
