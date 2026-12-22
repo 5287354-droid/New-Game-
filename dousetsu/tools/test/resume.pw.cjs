@@ -24,6 +24,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await page.tap('#sOk'); await until(() => window.__g.dlg && !document.getElementById('dlg').hidden, '締めの会話');
   await page.tap('#dlg'); await wait(200); await again(); await until(() => window.__g.sceneOn && window.__g.dlg && !document.getElementById('dlg').hidden && document.getElementById('dtext').textContent, '会話の途中で読み直すと、同じ会話が画面に出る');
   await ev(() => { const g = window.__g; for (let i = 0; i < 20 && g.dlg; i++) g.advance(0); }); await until(() => window.__g.mode === 'END' && document.getElementById('eCont'), 'エンディングの画面');
+  await again(); await until(() => window.__g.mode === 'END' && document.getElementById('eCont'), 'エンディングで読み直すと、同じ画面から続く'); await page.tap('#eCont'); await until(() => window.__g.mode === 'OFF' && window.__g.dlg, 'エンディングを閉じる');
   await again(); await until(() => window.__g.mode === 'OFF' && window.__g.save.chapters.unlocked === 2 && window.__g.dlg, 'エンディングで読み直しても、第2章が開いている'); ok(await ev(() => !!window.__g.save.devices.mic), '定番マイク');
   await ev(() => { const g = window.__g; for (let i = 0; i < 60 && g.dlg; i++) g.advance(0); }); ok(await ev(() => window.__g.save.party.some(p => p.id === 'chip')), 'チップが加入');
   // 記録があるときの「はじめから」は、もう一度聞く

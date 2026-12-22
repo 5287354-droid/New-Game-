@@ -159,5 +159,5 @@ export const HELP_LINES = {};
 // 精算のあとの会話(scenes.js の形)
 export const SCENES = [
   { id: 'E13', need: (sv, did) => did('hajimari:none') && !sv.bossDown, play: (g, next) => eventE13(g, () => { g.toast('絆 ピコ +10'); next(); }) },
-  { id: 'E18', need: sv => !!sv.bossDown, play: eventE18, clears: 1, after: g => g.showEnding() },
+  { id: 'E18', need: sv => !!sv.bossDown, play: eventE18, clears: 1 },
 ];

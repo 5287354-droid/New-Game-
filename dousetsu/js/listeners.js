@@ -45,7 +45,7 @@ export function fxMap(sv) {
 // 加入の条件(auto:'rule')。物語で入る人(auto:'story')は、各章の場面が g.joinRegular を呼ぶ。ch 3 以降で中身が未実装の条件は `flags['cond.<id>']` を見る
 const flag = id => g => !!g.save.flags['cond.' + id];
 const chOk = n => g => g.unlockedCh() >= n;
-const seenSpot = id => g => Object.values(g.save.spots || {}).some(a => a.includes(id));
+const seenSpot = id => g => [g.save.spots, g.save.spotsEver].some(m => Object.values(m || {}).some(a => a.includes(id)));   // spots は配信ごとに空にしてよい。全体の記録は spotsEver
 const hash3 = (g, salt, m) => hashStr(`${g.save.seed}:${g.save.streams.count}:${salt}`) % m;
 export const JOIN_RULES = {
   'tsuri-oji': seenSpot('v.nakasu'),

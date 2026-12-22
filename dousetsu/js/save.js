@@ -4,6 +4,7 @@ import { ensureListeners } from './listeners.js';
 import { ensureTrend } from './edit.js';
 import { ensureCrew } from './crew.js';
 import { ensureDesk } from './desk.js';
+import { ensureChoiceQ } from './choice.js';
 
 export const SLOTS = [1, 2, 3];
 export const keyOf = n => KEY_PREFIX + 'slot' + n;
@@ -34,9 +35,30 @@ export function newSave(name = 'ユウ', seed = 123456789) {
     // v5(EXPANSION §3):コラボ配信者。加入の記録・ペア会話の聞いた数・仲間専用装備の入手・出た配信の数
     crew: { joined: {}, talks: {}, innTalk: {}, granted: {}, streams: {} },
   };
-  ensureListeners(sv); ensureTrend(sv);
+  ensureListeners(sv); ensureTrend(sv); ensureFun(sv);
   return sv;
 }
+
+// 「単調さを直す」で足した項目を整える(セーブ版は上げない。newSave と loadData から呼ぶ。何度呼んでも同じ)
+//   spotsEver  { 企画: [撮れ高id] } これまでに撮った全部(spots は配信ごとに空にしてよい)
+//   intro      { at, n, all, seen } 第1章のあとに 1 つずつ開く機能。all = 全部開いている
+//   kanban     null | { ch, temp:'sei'|'dou'|'wara', kind, name, score } チャンネルの看板
+//   chapterEnd 0 | 章番号 見ている途中の、章の終わりの画面     choiceQ [{ id, ctx }] 選択の待ち行列(choice.js)
+export const INTRO = ['desk', 'mods', 'types', 'sponsor', 'cast'];
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), nat = x => (Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
+export function ensureFun(sv) {
+  const cleared = (sv.chapters && sv.chapters.cleared) || [];
+  const ev = sv.spotsEver = isObj(sv.spotsEver) ? sv.spotsEver : {};
+  for (const src of [ev, isObj(sv.spots) ? sv.spots : {}]) for (const [k, a] of Object.entries(src)) if (Array.isArray(a)) ev[k] = [...new Set([...(Array.isArray(ev[k]) ? ev[k] : []), ...a])]; else if (src === ev) delete ev[k];
+  const it = isObj(sv.intro) ? sv.intro : {}, at = Number.isFinite(it.at) && it.at >= 0 ? it.at : null;
+  // at は「順番に開く仕組み」が、第1章のクリアのときに入れる。クリアずみなのに at が無い = 仕組みより前から遊んでいる人。全部開いたままにする
+  sv.intro = { at, n: nat(it.n), all: !!it.all || (cleared.includes(1) && at == null), seen: isObj(it.seen) ? it.seen : {} };
+  const k = sv.kanban; sv.kanban = isObj(k) && ['sei', 'dou', 'wara'].includes(k.temp) ? { ch: nat(k.ch), temp: k.temp, kind: String(k.kind || ''), name: String(k.name || ''), score: nat(k.score) } : null;
+  const n = nat(sv.chapterEnd); sv.chapterEnd = cleared.includes(n) ? n : 0;
+  ensureChoiceQ(sv); return sv;
+}
+export const introOpen = (sv, id) => !!(sv.intro && (sv.intro.all || sv.intro.seen[id]));
+export const everGot = (sv, spotId) => [sv.spotsEver, sv.spots].some(m => Object.values(m || {}).some(a => a.includes(spotId)));
 
 // 版の移行:旧版 → 新版を 1 段ずつ。版を上げるときは段を足し、tools/test に「旧版を読んで遊べる」テストを足す
 export function migrate(o) {
@@ -131,6 +153,7 @@ export class Store {
   meta() { try { const o = JSON.parse(this.get(KEY_PREFIX + 'meta')); if (o && o.v === 1) return o; } catch (e) { /* */ } return { v: 1, lastSlot: 1, settings: { speed: 'normal', textSize: 'm', mute: false, oneHand: false, flow: 'normal' } }; }
   setMeta(patch) { const m = this.meta(); const prev = m.settings; Object.assign(m, patch); if (patch.settings) m.settings = { ...prev, ...patch.settings }; this.set(KEY_PREFIX + 'meta', JSON.stringify(m)); return m; }
   telemetry() { try { const a = JSON.parse(this.get(KEY_PREFIX + 'telemetry')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  addTelemetry(e) { const a = this.telemetry(); a.push({ t: Date.now(), ...e }); while (a.length > 200) a.shift(); this.set(KEY_PREFIX + 'telemetry', JSON.stringify(a)); }
+  addTelemetry(e) { const a = this.telemetry(); a.push({ t: Date.now(), ...e }); while (a.length > 200) { const c = a.filter(x => x.type === 'choice').length > 100 ? a.findIndex(x => x.type === 'choice') : 0; a.splice(c, 1); }   // 選択の記録が多いときは、そこから古い順に消す(配信・戦闘の記録を押し出さない)
+    this.set(KEY_PREFIX + 'telemetry', JSON.stringify(a)); }
   clearTelemetry() { this.set(KEY_PREFIX + 'telemetry', '[]'); }
 }

@@ -13,6 +13,7 @@ export const CHAPTERS = {};      // 章番号 → 章データ
 export const MAP_CH = {};        // 地図 id → その地図をつくった章の番号(いまの章 g.cur() を、居る場所から決める)
 export const BATTLE_EXT = {};    // 敵 id → 戦闘の特別ルール(章のデータが足す。battle.js が引く)
 export const SCENES = [];        // 締めの会話(scenes.js の形)。章の並び順に出る
+export const CHOICES = {};       // 選択の表 id → 中身(choice.js の形)。章の choices と registerChoices が足す
 export const SLOT_NAME = { w: '武器', a: '防具', x: '飾り' };
 // 常連(§4.7)。第2章以降の常連は、章の登録(chapters.js)が regulars を足す
 export const REGULARS = {

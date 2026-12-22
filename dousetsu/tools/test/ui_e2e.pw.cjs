@@ -114,7 +114,7 @@ async function handleUi(s, pol) {
     if (s.choices.length) { let i = pol.choice ? pol.choice(s.choices) : 0; if (i < 0) i = 0; return tapAt('#dchoices button', i, `選択肢「${s.choices[i]}」`); }
     return tapAt('#dtext', 0, '会話を進める(画面をタップ)');
   }
-  if (s.screen === 'happen') return tapAt('#hsheet [data-h]', 0, 'ハプニングの選択肢');   // 配信中のハプニング(下のシート)は 1 つ目を選ぶ
+  if (s.screen === 'happen' || s.screen === 'choice') return tapAt('#hsheet [data-h]', 0, 'ハプニングの選択肢');   // 配信中のハプニング(下のシート)は 1 つ目を選ぶ
   if (s.battle) return false;
   if (s.screen === 'settle' && s.sOk) {
     const need = await page.evaluate(() => [...document.querySelectorAll('#screen .stars')].map((g, i) => g.querySelector('button.on') ? -1 : i).filter(i => i >= 0));
@@ -168,7 +168,7 @@ async function drive(label, done, act, { timeout = 120, pol = {} } = {}) {
     // 操作のあいだ(モードが同じまま)に、同じ曲が頭から鳴り直したら不具合。モードの切り替えによる曲の頭出しは仕様なので除く
     // 見えているのに押せない・画面が残る・会話が隠れる
     const H = s.hit, names = { dtext: '会話の画面', choice: '会話の選択肢', sBack: 'もどるボタン', sOk: 'OKボタン', tNew: 'はじめからボタン', bA: '調べる/話すボタン', padU: '十字キー', row: '一覧の項目' };
-    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false && !s.frozen && s.screen !== 'happen', 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
+    for (const k of Object.keys(names)) await persist('hit:' + k, H[k] === false && !s.frozen && !['happen', 'choice'].includes(s.screen), 1200, `${names[k]}が別の要素に隠れていて押せない`, '見えているものは押せる', s, 'hidden');
     await persist('frozen', !!s.frozen, 6000, '回線落ちの暗転が明けない', '暗転は数秒で明ける', s, 'frozen');   // 回線落ち(ハプニング)の 3 秒は仕様
     await persist('residue', !s.screen && !s.dlg && s.scrVis && (s.mode === 'OFF' || s.mode === 'LIVE_FIELD'), 1500, '何も開いていないのに画面の表示が残っている', '閉じた画面は消える', s, 'residue');
     await persist('dlgHidden', !!s.dlg && !s.dlgVis && !s.anim && s.mode !== 'LIVE_BATTLE', 1500, '会話があるのに表示されていない', '会話が見える', s, 'dlghidden');

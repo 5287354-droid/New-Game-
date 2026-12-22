@@ -9,7 +9,9 @@ export class Live {
   constructor({ V0, Vmax, vfloor, key, dungeon, ch = 1, night = false }) {
     this.key = key; this.dungeon = dungeon; this.ch = ch; this.night = night;
     this.vfloor = vfloor; this.Vmax = Vmax; this.V = Math.max(vfloor, V0);
+    this.Vmax0 = Vmax;   // 配信を始めたときの上限(伸びた分は、精算で 3 割だけ数える)
     this.heat = 0; this.clock = 0; this.graph = [this.V]; this.nextSample = 10;
+    this.areaCnt = 0; this.safeUntil = 0;   // areaCnt = Vcnt の面積 / safeUntil = この時刻まで同接が減らない(切り抜きの届け先)
     this.area = 0; this.peak = this.V; this.score = 0; this.clips = [];
     this.kessoku = false; this.boredom = 0; this.steps = 0; this.recommended = false;
     this.coinsIn = 0; this.coinsSpent = 0; this.torekoCount = 0; this.odaiDone = 0; this.odaiFail = 0; this.odaiFailStreak = 0;
@@ -20,6 +22,10 @@ export class Live {
     this.updateKessoku();
   }
   u() { return Math.max(this.V, 0.1 * this.Vmax, 5); }
+  // 精算で数える同接:始めの上限までは全部、こえた分は 3 割(FUN §2.3)
+  cntOf(V) { return Math.min(V, this.Vmax0) + 0.3 * Math.max(0, V - this.Vmax0); }
+  avgCnt() { return this.clock > 0 ? this.areaCnt / this.clock : this.cntOf(this.V); }
+  peakCnt() { return this.cntOf(this.peak); }
   mv() { return mvOf(this.V); }
   mheat() { return 1 + this.heat / P.heatDiv; }
   updateKessoku() {
@@ -47,7 +53,7 @@ export class Live {
     return this.V - before;
   }
   gainRaw(amt, why = '') { if (this.frozen) return 0; const b = this.V; this._commit(this.V + amt); this.log.push(['+', why, +(this.V - b).toFixed(2)]); return this.V - b; }
-  lose(frac, why = '') { if (this.frozen) return 0; if (this.vMul > 1) frac = Math.min(0.9, frac * this.vMul); const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
+  lose(frac, why = '') { if (this.frozen || this.clock < this.safeUntil) return 0; if (this.vMul > 1) frac = Math.min(0.9, frac * this.vMul); const b = this.V; this._commit(this.V - frac * this.V); this.log.push(['-', why, +(this.V - b).toFixed(2)]); return b - this.V; }
   addHeat(d) {
     if (this.frozen) return;
     if (d > 0 && this.dev && devOn(this, 'facecam')) d *= P.desk.facecam.heat;   // 顔出しカメラ:熱量の上がり ×1.5
@@ -59,7 +65,7 @@ export class Live {
     let left = sec;
     while (left > 0) {
       const d = Math.min(left, this.nextSample - this.clock > 0 ? this.nextSample - this.clock : 10);
-      this.area += this.V * d; this.clock += d; left -= d;
+      this.area += this.V * d; this.areaCnt += this.cntOf(this.V) * d; this.clock += d; left -= d;
       if (this.clock >= this.nextSample - 1e-9) { this.graph.push(this.V); this.nextSample += 10; if (this.graph.length > 360) this.compress(); }
     }
     if (!this.longWarned && this.clock >= P.longWarn) this.longWarned = true;

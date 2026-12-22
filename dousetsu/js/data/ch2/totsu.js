@@ -189,7 +189,7 @@ export function resolve(g, card, id, after) {
     card.revealed = card.real === 'bake' ? 'bake' : 'real'; g.sfx('bonus'); g.setScreen({ ...g.screen, scans: e ? e.scan : 0, konoha: sv.items.konoha || 0 }); return;
   }
   if (card.ctx === 'boss') return resolveBoss(g, card, id, after);
-  const prac = card.practice;
+  const prac = card.practice, ci = ['tt-accept', 'tt-refuse', 'tt-expose', 'tt-fight'].indexOf(id); if (!prac && ci >= 0) g.chose('totsu', Math.min(ci, 2), 3);
   if (id === 'tt-accept') {
     if (card.real === 'troll' || card.real === 'binjo') return fightCard(g, card, prac, after);
     if (card.real === 'neta') { const lines = [L(card.name, 'あのね、この先のスポットはね…')]; const rest = (g.M().spots || []).filter(s => s.mode !== 'event' && !(g.spotsGot() || []).includes(s.id)); if (rest.length && !prac) { const s = rest[0]; lines.push(L(PICO, `ネタバレです…「${s.name}」が、${s.x < sv.pos.x ? '西' : '東'}${s.y < sv.pos.y ? '北' : '南'}のほうにあるそうです。`)); L0.addHeat(-3); } return finish(g, card, lines, after); }

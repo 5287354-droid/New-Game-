@@ -7,6 +7,8 @@ const jobs = [
   ['到達性ソルバー', 'solver.test.mjs'], ['ソルバー(負例)', 'solver.neg.test.mjs'], ['単体(お題・同接・精算)', 'unit.test.mjs'], ['セーブ', 'save.test.mjs'], ['締め・加入・自動保存(1 枚ごとに読み直す。全章)', 'scenes.test.mjs'], ['コラボ(編成・交代・ファン・魅了・てぇてぇ・加入)', 'collab.test.mjs'], ['拡張段1(常連・ハプニング・編集・型)', 'exp.test.mjs'], ['章の土台・装備・塩対応・序盤', 'chapters.test.mjs'], ['拡張段3(配信デスク・機材26種・シナジー16組・案件)', 'desk.test.mjs'], ['Service Worker', 'sw.test.mjs'], ['敵の絵の表・設定', 'art.test.mjs'], ['第1〜4章の景色', 'scenery.test.mjs'], ['メニュー全項目・道具(Playwright)', 'menu.pw.cjs'], ['タップ移動(Playwright)', 'tapmove.pw.cjs'], ['閉じて開きなおす(精算・締め・エンディング・はじめから。Playwright)', 'resume.pw.cjs'],
   ...['good', 'normal', 'turtle', 'lazy', 'noodai'].flatMap(s => [1, 2, 3].map(seed => [`自動プレイ ${s} seed${seed}`, 'autoplay.test.mjs', s, String(seed)])),
 ];
+jobs.push(['選択の口(待ち行列・表・数え上げ・案内板・章の口)', 'choice.test.mjs']);
+jobs.push(['選択の測り器(初配信・塔 1→30F)', '../sim/choice_meter.mjs', '--quick']);
 jobs.push(['第2章ソルバー(81通り)','solver2.test.mjs']);
 jobs.push(['第3章ソルバー(穴・はしご・トロッコ8通り・炎上)','solver3.test.mjs']);
 jobs.push(['第3章の動き(燃料・穴・灯り台・トロッコ・セーブ)','ch3play.test.mjs']);

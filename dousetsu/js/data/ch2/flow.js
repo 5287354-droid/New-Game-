@@ -17,7 +17,7 @@ const boardPick = (g, begin) => {
     { t: '「どなたでも歓迎!」 凸 ×1.3 / 良い凸 −10 / 化け狸 +5 / 悪い凸 +5 / 格 ×1.1', cb: pick('all') },
     { t: '「ふつうに凸待ち」 いつもどおり', cb: pick('normal') },
     { t: '「常連さん限定」 凸 ×0.6 / 良い凸 +15 / 化け狸 −10 / 悪い凸 −5 / 格 ×0.9', cb: pick('regular') },
-  ], PICO_);
+  ], PICO_, 'totsu.board');
 };
 const PICO_ = 'ピコ';
 
