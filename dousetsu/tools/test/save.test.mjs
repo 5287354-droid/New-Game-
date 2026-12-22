@@ -131,7 +131,7 @@ t('新しいゲーム:机は空・保存は 3 枠・第1章クリアで 3×2 と
 
 // ---- 第4章(CH4 §11):セーブ版は上げない。ensureCh4 で項目を整える ----
 import { ensureCh4 } from '../../js/data/ch4/ensure.js';
-import { modSlots } from '../../js/listeners.js';
+import { modSlots, JOIN_RULES } from '../../js/listeners.js';
 t('第4章:SAVE_V は 6 のまま。第3章の終わりの v6 セーブ(ch4 なし)を読むと ch4 が補われ、砂時計の町に立てる', () => {
   assert.equal(SAVE_V, 6);
   const st = spy(); const g = makeGame(31, st); g.save.chapters = { unlocked: 4, cleared: [1, 2, 3] }; g.save.pos = { map: 'sunadokei', x: 26, y: 40, dir: 'up' }; delete g.save.ch4; assert.ok(g.persist(1));
@@ -184,4 +184,51 @@ t('第5章:BREAK 中の stream.tower の往復で、同じ種の同じ階が作�
   const M1 = genFloor(T2.seed, 37, { tag: T2.tag }); assert.equal(Buffer.from(M1.g).toString('hex'), Buffer.from(M0.g).toString('hex')); assert.deepEqual(M1.symbols, M0.symbols);
 });
 t('第5章:dousetsu: 以外のキーを触らない', () => { const st = spy(); const g = makeGame(45, st); g.save.pos = { map: 'yofuke', x: 46, y: 43, dir: 'up' }; ensureCh5(g.save); g.persist(1); new Game({ store: new Store(st), now: () => 0 }).store.load(1); for (const k of st._keys) assert.ok(k.startsWith('dousetsu:'), '接頭辞 ' + k); });
+
+// ---- 「単調さを直す」第0歩(FUN §5・§9):版は 6 のまま。ensureFun で項目を整える ----
+import { ensureFun, introOpen, INTRO, everGot } from '../../js/save.js';
+const FUN_KEYS = ['spotsEver', 'intro', 'kanban', 'chapterEnd', 'choiceQ'];
+t('第0歩:各章のあとの昔の v6 セーブを読んでも、消える機能が無い。撮れ高の記録も引きつぐ', () => {
+  assert.equal(SAVE_V, 6);
+  for (const cleared of [[1], [1, 2], [1, 2, 3], [1, 2, 3, 4]]) {
+    const st = memStorage(), g = makeGame(50, st), sv = g.save; sv.chapters = { unlocked: cleared.length + 1, cleared }; sv.spots = { 'hajimari:none': ['v.cat', 'v.nakasu'] }; sv.mods = ['haha']; sv.kikakuType = { a: { id: 'vote' } }; sv.devices = { mic: true }; sv.flags.E02 = true; assert.ok(g.persist(1));
+    const raw = new Store(st).load(1).data; for (const k of FUN_KEYS) delete raw[k];
+    const h = makeGame(51); h.loadData(raw); const s = h.save;
+    for (const id of INTRO) assert.ok(introOpen(s, id), `${cleared.length} 章のあと:${id}`); assert.equal(s.intro.at, null);
+    assert.deepEqual(s.spotsEver, { 'hajimari:none': ['v.cat', 'v.nakasu'] }); assert.ok(everGot(s, 'v.cat') && !everGot(s, 'v.bell')); assert.deepEqual(s.mods, ['haha']); assert.deepEqual(s.kikakuType, { a: { id: 'vote' } }); assert.ok(s.devices.mic);
+    h.dlg = null; h.setScreen(null); h.setMode('OFF'); h.openPlan(); for (const re of [/^デスク/, /^モデレーター|^企画の型/, /^スポンサー/, /^出演/]) assert.ok(h.screen.rows.some(r => re.test(r.t)), String(re));
+  }
+});
+t('第0歩:これから第1章をクリアする人は、クリアの前は「開いた」にならない。順番の仕組み(at)がある記録は、勝手に全部開かない', () => {
+  const sv = newSave(); assert.ok(INTRO.every(id => !introOpen(sv, id)));
+  sv.chapters.cleared.push(1); sv.intro.at = 2; sv.intro.seen = { desk: 1 }; ensureFun(sv); assert.ok(introOpen(sv, 'desk') && !introOpen(sv, 'mods'));
+  const g = makeGame(52); g.autoDialog(); g.clearChapter(1); assert.ok(INTRO.every(id => introOpen(g.save, id)), '仕組みが入る前にクリアした人は、全部開いたまま');
+});
+t('第0歩:ensureFun は 2 回呼んでも同じ。壊れた形を直す', () => {
+  const sv = newSave(); sv.chapters.cleared = [1]; sv.kanban = { ch: 1, temp: 'dou', kind: 'crit', name: '会心', score: 40 }; sv.chapterEnd = 1; ensureFun(sv); const j = JSON.stringify(sv); ensureFun(sv); assert.equal(JSON.stringify(sv), j); assert.equal(sv.kanban.temp, 'dou'); assert.equal(sv.chapterEnd, 1);
+  for (const bad of [[], 'x', 5, null, { a: 3 }]) { const o = newSave(); for (const k of FUN_KEYS) o[k] = bad; ensureFun(o); assert.deepEqual(o.spotsEver, {}); assert.equal(o.kanban, null); assert.equal(o.chapterEnd, 0); assert.deepEqual(o.choiceQ, []); assert.equal(o.intro.n, 0); }
+});
+t('第0歩:撮れ高を取ると spotsEver にも残り、配信ごとの一覧を空にしても、常連の条件と「はじめて」の判定に使える', () => {
+  const g = makeGame(53); g.autoDialog(); g.startStream('hajimari:none'); g.autoDialog(); g.takeSpotIf(g.spotById('v.nakasu')); g.autoDialog(); assert.deepEqual(g.save.spotsEver['hajimari:none'], ['v.nakasu']); g.save.spots = {}; assert.ok(everGot(g.save, 'v.nakasu')); assert.ok(JOIN_RULES['tsuri-oji'](g));
+});
+t('第0歩:BREAK の往復で Vmax0・Vcnt の面積が残る。Vmax0 の無い途中セーブも読める', () => {
+  const st = memStorage(), g = makeGame(54, st); g.autoDialog(); g.startStream('hajimari:none'); g.autoDialog(); const L = g.live; assert.equal(L.Vmax0, L.Vmax); g.advClock(30); L.Vmax = Math.floor(L.Vmax * 1.25); L.V = L.Vmax; g.advClock(30);
+  assert.equal(L.cntOf(L.Vmax), L.Vmax0 + 0.3 * (L.Vmax - L.Vmax0)); assert.ok(L.avgCnt() < L.avg()); g.enterBreak(MAPS.uramori.safehouses[0], true); g.persist(1);
+  const raw = new Store(st).load(1).data, h = makeGame(55); h.loadData(JSON.parse(JSON.stringify(raw))); assert.equal(h.live.Vmax0, L.Vmax0); assert.equal(h.live.avgCnt(), L.avgCnt());
+  delete raw.live.Vmax0; delete raw.live.areaCnt; const k = makeGame(56); k.loadData(raw); assert.equal(k.live.Vmax0, L.Vmax); assert.equal(k.live.avgCnt(), L.avg());
+});
+t('第0歩:checkpoint(配信の途中の保存)は、塔の同じ階・同じ眠気から続く。会話や画面のあいだは書かない', () => {
+  const st = memStorage(), g = makeGame(57, st); g.autoDialog(); const sv = g.save; Object.assign(sv.flags, { E02: true, E13: true, odaiFirst: true, tutBattle: true, E72: true, E74: true }); sv.chapters = { unlocked: 5, cleared: [1, 2, 3, 4] }; sv.ch5.relay = 30; sv.ch5.best = 30;
+  g.startStream('tou:shinya'); g.autoDialog(); g.live.sleep = 58; g.say(['x']); assert.equal(g.checkpoint(), false); g.autoDialog(); assert.equal(g.checkpoint(), true); assert.equal(g.mode, 'LIVE_FIELD');
+  const h = makeGame(58); h.loadData(new Store(st).load(1).data); assert.equal(h.mode, 'BREAK'); assert.equal(h._tower.floor, 30); assert.equal(h.live.sleep, g.live.sleep); h.resumeLive(); assert.equal(h.mode, 'LIVE_FIELD'); assert.deepEqual(h.save.pos, g.save.pos);
+});
+t('第0歩:章の終わりの画面で閉じると、同じ画面から始まり、「もどる」と消える。クリアは 1 回だけ', () => {
+  const st = memStorage(), g = makeGame(59, st); g.autoDialog(); g.save.bossDown = true; g.save.flags.E18 = true; g.showChapterEnd(1); assert.equal(g.screen.n, 1);
+  const h = makeGame(60, st); h.loadData(new Store(st).load(1).data); assert.equal(h.mode, 'END'); assert.equal(h.screen.type, 'ending'); assert.deepEqual(h.save.chapters, { unlocked: 2, cleared: [1] }); assert.equal(h.store.telemetry().filter(e => e.type === 'ch1clear').length, 1);
+  h.setMode('OFF'); h.setScreen(null); h.afterEnding(); const k = makeGame(61, st); k.loadData(new Store(st).load(1).data); assert.equal(k.mode, 'OFF'); assert.equal(k.save.chapterEnd, 0);
+});
+t('第0歩:切り抜きの届け先(nextV0Mul・nextClip)は、次の配信 1 回だけに効く', () => {
+  const g = makeGame(62); g.autoDialog(); g.save.sub = 400; const a = g.estimate('hajimari:none').V0; g.save.nextV0Mul = 1.25; g.save.nextClip = { to: 'core', title: 'x', safeSec: 180 }; const b = g.estimate('hajimari:none').V0; assert.ok(b > a * 1.2);
+  g.startStream('hajimari:none'); g.autoDialog(); assert.equal(Math.floor(g.live.V), b); assert.equal(g.live.lose(0.5), 0); g.live.clock = 181; assert.ok(g.live.lose(0.1) > 0); assert.equal(g.save.nextV0Mul, 1); assert.equal(g.save.nextClip, null); assert.equal(g.live.fromClip.to, 'core');
+});
 console.log(`save: ${n} tests PASS`);

@@ -234,10 +234,23 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await page.tap(mode === 'pick' ? '#hsheet .ho' : '#hSkip'); await wait(150);
     ok(await ev(() => !window.__g.screen && document.getElementById('hsheet').hidden), `ハプニングのシートが閉じる(${mode})`);
   }
+  // 選択のシート(choice.js):積む → 会話のあいだは出ない → 会話が終わると画面の下に出る → メニューは重ならない → 本物のタップで選ぶ
+  await ev(async () => { const C = await import('/js/choice.js'), g = window.__g; C.registerChoices({ 'pw.a': { q: 'どちら?', name: 'ためし', options: [{ t: 'A', s: '得 1', run: h => { h.__picked = 'A'; } }, { t: 'B', s: '得 2', run: h => { h.__picked = 'B'; } }] } }); window.__ui.vs.showing = false; window.__ui.vs.last = null; /* 前の項目が戦闘を途中で消しているので、後始末 */ g.say(['会話中']); g.openChoice('pw.a'); }); await wait(300);
+  ok(await ev(() => window.__g.dlg && !window.__g.screen && document.getElementById('hsheet').hidden), '会話のあいだは、選択のシートが出ない');
+  await ev(() => window.__g.autoDialog(() => 0, () => -1)); await ev(() => { const g = window.__g; if (!g.screen) g.openChoice('pw.a'); delete g.__picked; }); await wait(600);
+  ok(await ev(() => window.__g.screen && window.__g.screen.type === 'choice' && !document.getElementById('hsheet').hidden && document.getElementById('screen').hidden && !document.getElementById('hSkip')), '会話が終わると、選択のシートが出る');
+  ok(await ev(() => { window.__ui.openMenu(); return window.__g.screen.type === 'choice'; }), '選択のシートの上に、メニューは重ならない');
+  await page.locator('#hsheet .ho').nth(1).tap(); await wait(200); ok(await ev(() => window.__g.__picked === 'B' && !window.__g.screen && document.getElementById('hsheet').hidden && window.__g.canAct()), '2 つ目をタップすると 2 つ目が選ばれ、歩ける');
+  // 案内板の受け皿(type:'board')
+  await ev(() => { const g = window.__g; g.setScreen({ type: 'board', title: '8F の案内板', sub: '1:10 深夜', cards: [{ t: '表階段', gain: '9F', risk: 1 }, { t: '宝物庫', gain: '銭 80', zz: 9, from: '1:10', to: '1:19', risk: 2, hidden: ['time'] }], pick: i => { g.__card = i; }, back: () => g.closeScreen() }); }); await wait(100);
+  ok(await ev(() => /眠気 \+9  \?→\?  危険 ★★/.test(document.getElementById('screen').textContent) && document.querySelectorAll('#screen [data-i]').length === 2), '案内板の札が 2 行で出る'); await page.locator('#screen [data-i]').nth(1).tap(); await wait(100); ok(await ev(() => window.__g.__card === 1 && !window.__g.screen), '案内板の札を選べる');
   // 切り抜き編集: 配信を閉じる → 精算 → 編集する → おまかせ → もどる → 精算
   await ev(() => { const g = window.__g, L0 = g.live; for (let i = 0; i < 5; i++) L0.addClip('crit', 30 + i * 9, { kind: 'crit', name: 'c' + i, V: 20 }); g.settleRes = null; g.closeMenu(); for (let i = 0; i < 40 && !(g.screen && g.screen.type === 'settle'); i++) { g.autoDialog(); } window.__ui.renderAll(); });
   ok(await ev(() => !!document.getElementById('sEdit')), '精算に「切り抜きを編集する」がある'); await page.tap('#sEdit'); await wait(150);
   ok(await ev(() => window.__g.screen.type === 'edit' && document.querySelectorAll('#screen .cc').length >= 3), '切り抜き編集の画面(候補)が開く');
+  // 流行りの印:候補の札(tagsOf)と、今週の流行りが合うカードにだけ付く(前は c.tags を見ていて、1 枚も付かなかった)
+  ok(await ev(async () => { const { tagsOf } = await import('/js/edit.js'), g = window.__g, ed = g.settleRes.edit, tr = ed.trend.tags, good = ed.good; ed.trend.tags = ['絶景', '負け']; ed.good = [{ kind: 'spot.view', score: 40, frame: { name: '見晴らし' } }, { kind: 'crit', score: 30, frame: { name: '会心' } }, { kind: 'closewin', score: 20, frame: {} }];
+    window.__ui.editSt = null; window.__ui.renderScreen(); const got = [...document.querySelectorAll('#screen .cgrid .cc')].map(b => b.classList.contains('tg')).join(); const want = ed.good.map(c => ed.trend.tags.some(t => tagsOf(c).has(t))).join(); ed.trend.tags = tr; ed.good = good; window.__ui.editSt = null; window.__ui.renderScreen(); return got === want && want === 'true,false,true'; }), '流行りの場面に印がつく');
   await page.tap('#screen .cc'); await wait(80); await page.tap('#eAuto'); await wait(80); await page.tap('#eOk'); await wait(150);
   ok(await ev(() => window.__g.screen.type === 'settle' && window.__g.settleRes.clips.length >= 1), '「決める」で精算に戻り、切り抜きが作りなおされる');
   await page.tap('#sEdit'); await wait(100); await page.tap('#sBack'); await wait(100); ok(await ev(() => window.__g.screen.type === 'settle'), '編集の「もどる」で精算に戻れる');

@@ -7,8 +7,10 @@
 //   items / equip { id: 定義 }(任意)       talk   { npcId: g=>… }                 picoInn [ … ]
 //   hooks         できごとの差しこみ口(HOOK_NAMES)。無ければ何も起きない。
 //   scenes        [ 締めの会話 ](scenes.js の形。精算のあとの会話・加入・章のクリアは、hooks.settled ではなくここに書く)
+//   choices       { 選択id: 中身 }(choice.js の形。出すときは openChoice(g, id, ctx))
 //   bgm(mapId, mode, g) → 曲の名前 | undefined(undefined なら共通の曲)
 import { MAPS, ENEMIES, ODAI, ODAI_BOSSES, ITEMS, EQUIP, KIKAKU, TALK, PICO_INN, CHAPTERS, MAP_CH, BATTLE_EXT, REGULARS, SCENES } from './registry.js';
+import { registerChoices } from './choice.js';
 import { ENEMY_ART } from './data/enemyart.js';
 import ch1 from './data/ch1/index.js';
 import ch2 from './data/ch2/index.js';
@@ -33,7 +35,12 @@ export const HOOK_NAMES = ['newGame', 'goal', 'needPermit', 'planPick', 'streamS
   // 「いまの目標」の文(未クリアの章だけ)。[見出し, 行き方] を返す。無ければ core.js の表
   'objective',
   // 第5章:sideHint(階段の人のタップ:いまの階の案内板の札)
-  'sideHint'];
+  'sideHint',
+  // 「単調さを直す」第0歩で足した口(呼ぶのは core.js。使い方は docs/dousetsu/FUN.md §9)
+  //   choice(g,{id,i,n}) 選んだあと / spotMul(g,spot,L0) 撮れ高の同接の倍率 / spotTaken(g,spot,{n,combo}) / vFull(g,L0) 上限の 97% に着いた / battleEnd(g,結果,b,sym) 勝ち・負け・にげたの全部
+  //   pledge(g) 宣言・予告の進み { t, n, of } / chapterEnd(g,n) 章の終わりの画面に足すデータ / kanban(g,看板) 配信の始まりに看板があるとき / boardCards(g,cards) 案内板の札を足す・変える
+  //   clockFace(g) 時計盤 { long, short, open } / sleepBar(g) 眠気の棒 { zz, marks, lose }
+  'choice', 'spotMul', 'spotTaken', 'vFull', 'battleEnd', 'pledge', 'chapterEnd', 'kanban', 'boardCards', 'clockFace', 'sleepBar'];
 
 export function registerChapter(ch) {
   if (!ch || !Number.isInteger(ch.id) || ch.id < 1) throw new Error('章の id が正しくない');
@@ -52,6 +59,7 @@ export function registerChapter(ch) {
   for (const b of [].concat(ch.odaiBoss || [])) ODAI_BOSSES.push({ ...b, minCh: b.minCh || ch.id });
   PICO_INN.push(...(ch.picoInn || []));
   for (const s of ch.scenes || []) { if (SCENES.some(x => x.id === s.id)) throw new Error(`締めの会話 ${s.id} が重複(章 ${ch.id})`); SCENES.push({ ...s, ch: ch.id }); }
+  registerChoices(ch.choices);
   CHAPTERS[ch.id] = ch;
   return ch;
 }

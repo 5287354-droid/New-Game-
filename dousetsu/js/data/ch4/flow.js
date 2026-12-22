@@ -56,8 +56,9 @@ function openClash(g, r, id) {
   const show = () => g.setScreen({
     type: 'clash', id, name: JIN_NAME[id], low: true,
     yieldNote: 'キラの陣になる。評判 +3、キラ推しの親密度 +10(シェアは動かない)', fightNote: '守りの魔物とキラと一緒に戦う。勝つと陣を取れる(シェア +8%)',
-    onYield: () => { const c = clashResolve(r, id, 'yield'); void c; g.fieldEvent('clash.yield'); g.closeScreen(); news(g, r, `キラ「どうぞ〜」(目は笑っていない)`, ''); g.toast('陣を譲った'); applySigma(g, r); },
+    onYield: () => { g.chose('clash', 0, 2); const c = clashResolve(r, id, 'yield'); void c; g.fieldEvent('clash.yield'); g.closeScreen(); news(g, r, `キラ「どうぞ〜」(目は笑っていない)`, ''); g.toast('陣を譲った'); applySigma(g, r); },
     onFight: () => {
+      g.chose('clash', 1, 2);
       g.closeScreen(); g.save.guest = { name: 'キラ', kind: 'kira', real: 'kira', left: 99, hp: null, who: 'kira' }; const p = g.save.pos, rng = new RNG(hashStr(`${g.save.seed}:${id}:guard`) || 1);
       g.startBattle({ id: 'clash.' + id + '.' + g.save.streams.count, x: p.x, y: p.y, enemies: rng.pick(GUARD), name: '陣の守り', clash: id });
     },
@@ -239,6 +240,7 @@ export function openCookOrSay(g) {
   st.remove = i => { st.pot.splice(i, 1); };
   st.guess = () => (st.pot.length === 3 && st.aji ? guess(st.pot) : st.pot.length === 3 ? '?' : '');
   st.decide = () => {
+    g.chose('cook', 0, 2);
     const rng = new RNG(hashStr(`${sv.seed}:${sv.streams.count}:cook:${[...st.pot].sort().join(',')}`) || 1);
     const dish = dishOf(st.pot, { aji: st.aji, cam: st.cam, ring: st.ring, r: rng.next() });
     for (const id of st.pot) { sv.ch4.ingr[id] = Math.max(0, (sv.ch4.ingr[id] || 0) - 1); if (!sv.ch4.ingr[id]) delete sv.ch4.ingr[id]; sv.ch4.cooked.used[id] = 1; }

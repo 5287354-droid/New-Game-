@@ -16,7 +16,8 @@ import * as LS from './listeners.js';
 import { happenPick } from './happen.js';
 import { REG_DEF } from './data/regulars.js';
 import { typeLabel } from './types.js';
-import { TITLES, kindName, evalPlan, autoPlan } from './edit.js';
+import { TITLES, kindName, evalPlan, autoPlan, tagsOf } from './edit.js';
+import { boardLines } from './choice.js';
 import * as DK from './desk.js';
 import { P as PP } from './params.js';
 import { INGR, TASTES } from './data/ch4/cook.js';
@@ -52,6 +53,7 @@ const FLOWNAME = { off: 'オフ', few: '少なめ', normal: 'ふつう', many: '
 
 export class UI {
   constructor(game, sound) {
+    game.choiceReady = () => !this.animating && !this.vs.showing && !this.frozen && !this.titleOn;   // 選択のシートを出してよい瞬間
     this.g = game; this.snd = sound; this.rd = new Renderer($('cv')); this.animating = false; this.bs = null; this.vs = { shake: {}, fx: [], floaters: [], dying: new Map(), last: null, showing: false };
     this.hold = null; this.lastHud = 0; this.lastT = performance.now(); this.menu = 'main'; this.cur = 0; this.pend = null; this.settings = game.store.meta().settings; if (!FLOWNAME[this.settings.flow]) this.settings.flow = 'normal'; this.flowAcc = 0; this.flowN = 0; this.keys = new Set();
     this.apoTimer = null; this.started = false; this.lastLiveV = 0; this.pv = null; this.pheat = 0; this.ghosts = []; this.seen = new Map(); this.ghostFor = null; this.pendingEnd = null; this.moveAt = 0; this.shots = { n: 0 };
@@ -186,16 +188,18 @@ export class UI {
     }
     if (live && L.songOn && !(T && (T.id === 'song' || T.song))) th += '<b>歌枠</b>';
     { const r = live && g._tower && g._tower.rule; if (r && r.name) th += `<span class="okite ${r.on ? '' : 'bad'}">掟:${esc(r.name)}${r.on ? '' : '(破った)'}</span>`; }   // 塔の管理人の放送
+    { const p = live && g.pledge(); if (p) th += `<span class="g"><i style="width:${p.of ? Math.min(100, 100 * p.n / p.of) : 0}%"></i></span><span>${esc(p.t)}${p.of ? ` ${p.n}/${p.of}` : ''}</span>`; }   // 宣言・予告の進み
     if (th !== this._th) { this._th = th; tb.innerHTML = th; tb.hidden = !th; }
   }
   // ハプニングのシート(画面の下半分。上は配信が見える)
   renderHappen(s) {
     const g = this.g, el = $('hsheet'), sc = $('screen'); sc.hidden = true; el.hidden = false;
     const po = s.poll; const pct = i => po ? Math.round(po.shares[i] * 100) : 0;
-    const opts = s.options.map((o, i) => `<button class="sbtn ho${po && i === po.maj ? ' maj' : ''}" data-h="${i}" data-sh="${po ? po.shares[i] : 0}"><span>${esc(o.t)}</span>${o.s ? `<small>${esc(o.s)}</small>` : ''}${po ? `<span class="pc">0%</span><i class="bar" style="width:0"></i>` : ''}</button>`).join('');
-    el.innerHTML = `<div class="hh"><b>${s.kind === 'bad' ? '▼ ハプニング' : s.kind === 'good' ? '▲ ハプニング' : '◆ ハプニング'}</b><span>${esc(s.name)}</span></div><div class="hq">${esc(s.q)}</div>${po ? '<div class="tm"><i id="hTm" style="width:100%"></i></div>' : ''}${opts}<button class="sbtn skip" id="hSkip" style="justify-content:center">${esc(s.backLabel)}</button>`;
-    el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { this.snd.sfx('accept'); happenPick(g, +b.dataset.h); this.renderAll(); });
-    $('hSkip').onclick = () => { this.snd.sfx('cancel'); s.back(); this.renderAll(); };
+    const cho = s.type === 'choice', t0 = performance.now(), opts = s.options.map((o, i) => `<button class="sbtn ho${o.ok === false ? ' dis' : ''}${po && i === po.maj ? ' maj' : ''}" data-h="${i}" data-sh="${po ? po.shares[i] : 0}"><span>${esc(o.t)}</span>${o.s ? `<small>${esc(o.s)}</small>` : ''}${po ? `<span class="pc">0%</span><i class="bar" style="width:0"></i>` : ''}</button>`).join('');
+    el.innerHTML = `<div class="hh"><b>${cho ? '◆ 選択' : s.kind === 'bad' ? '▼ ハプニング' : s.kind === 'good' ? '▲ ハプニング' : '◆ ハプニング'}</b><span>${esc(s.name)}</span></div><div class="hq">${esc(s.q)}</div>${po ? '<div class="tm"><i id="hTm" style="width:100%"></i></div>' : ''}${opts}${s.back ? `<button class="sbtn skip" id="hSkip" style="justify-content:center">${esc(s.backLabel)}</button>` : ''}`;
+    el.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { if (cho) { if (performance.now() - t0 < 250) return; if (!g.choicePick(+b.dataset.h)) return this.snd.sfx('cancel'); this.snd.sfx('accept'); return this.renderAll(); }   // 出た瞬間の続けタップで選ばせない
+      this.snd.sfx('accept'); happenPick(g, +b.dataset.h); this.renderAll(); });
+    if (s.back) $('hSkip').onclick = () => { if (cho && performance.now() - t0 < 250) return; this.snd.sfx('cancel'); s.back(); this.renderAll(); };
     this.tickHappenSheet();
   }
   tickHappenSheet() {
@@ -325,7 +329,7 @@ export class UI {
     const st = this.editSt = this.editSt || { slots: [...(ed.plan ? ed.plan.slots : [])], title: ed.plan ? ed.plan.title : 'shoujiki', pick: 0 };
     clearTimeout(this.editT); this.editT = setTimeout(() => { if (g.screen && g.screen.type === 'edit') { this.editSt = null; g.screen.back(); this.renderAll(); } }, 30000);   // 30 秒で、おまかせの結果のまま閉じる
     const plan = { slots: st.slots.filter(i => i != null), title: st.title }; const ev = evalPlan(ed.good, plan, ed.trend, ed.rec);
-    const cc = ed.good.map((c, i) => { const used = st.slots.includes(i); const tg = ed.trend.tags.some(t => (c.tags || []).includes(t)); return `<button class="sbtn cc${used ? ' used' : ''}${tg ? ' tg' : ''}" data-c="${i}"><em>${esc(kindName(c))}</em><b>${Math.round(c.score)}</b></button>`; }).join('');
+    const cc = ed.good.map((c, i) => { const used = st.slots.includes(i); const tg = ed.trend.tags.some(t => tagsOf(c).has(t)); return `<button class="sbtn cc${used ? ' used' : ''}${tg ? ' tg' : ''}" data-c="${i}"><em>${esc(kindName(c))}</em><b>${Math.round(c.score)}</b></button>`; }).join('');
     const sl = Array.from({ length: ed.nslots || PP.edit.slots }, (_, i) => { const ci = st.slots[i]; const c = ci != null ? ed.good[ci] : null; return `<button class="sbtn${st.pick === i ? ' on' : ''}" data-s="${i}">${i === 0 ? 'サムネ ' : ''}${c ? `${esc(kindName(c))}<b>${Math.round(c.score)}</b>` : '(空き)'}</button>`; }).join('');
     const ti = Object.entries(TITLES).map(([id, t]) => `<button class="sbtn${st.title === id ? ' on' : ''}" data-t="${id}">${esc(t.name)}<small>${esc(t.ex)}</small></button>`).join('');
     const bad = ed.bad.map(c => `<span class="dim">必ず入る:${esc(kindName(c))}</span>`).join('');
@@ -414,6 +418,7 @@ export class UI {
       if (dir && ts - this.moveAt > 125) { this.moveAt = ts; this.tryMove(dir); }
       else if (!dir && this.path && ts - this.moveAt > 125 && !g.busy() && !this.animating) { this.moveAt = ts; this.stepPath(); }
       if (g.live && !this.animating) g.tickFeed(dt);
+      if (g.pumpChoice()) { this.releaseInput(); this.renderAll(); }   // 会話も戦闘も画面も無くなった瞬間に、待っている選択を 1 枚
       if (g.mode === 'BREAK') g.tickBreak(dt);
       this.draw(ts);
       if (ts - this.lastHud > 100) { this.flushVWhy(); this.tickFlow((ts - this.lastHud) / 1000); this.lastHud = ts; this.renderHud(); }
@@ -928,7 +933,8 @@ export class UI {
   }
   // ----- メニュー・画面 -----
   openMenu() {
-    const g = this.g; if (g.mode === 'END') { g.setScreen({ type: 'ending' }); return; }   // エンディングの画面から開いた記録・設定は、開いた元(エンディング)へもどる
+    const g = this.g; if (g.mode === 'END') { g.endScreen(); return; }   // エンディングの画面から開いた記録・設定は、開いた元(エンディング)へもどる
+    if (g.screen && ['happen', 'choice', 'board'].includes(g.screen.type)) return;   // 選ぶシートの上にメニューを重ねない(重ねると、選ばないままシートが消えた)
     const inMenu = !!g.screen && !g.dlg && !g.battle && (g.mode === 'OFF' || g.mode === 'LIVE_FIELD');   // 画面の「もどる」からも開き直せる
     if (!g.canAct() && !inMenu) return;
     const ob = g.objective && g.objective();
@@ -947,8 +953,8 @@ export class UI {
     const g = this.g, s = g.screen, el = $('screen');
     if (!s && this.titleOn) return;   // タイトルは同じ要素を使う
     if (!s) { el.hidden = true; el.innerHTML = ''; const hs = $('hsheet'); if (hs) hs.hidden = true; this.renderCtl(); return; }
-    if (s.type !== 'happen') { const hs = $('hsheet'); if (hs) hs.hidden = true; }
-    if (s.type === 'happen') { this.renderHappen(s); return; }
+    if (s.type !== 'happen' && s.type !== 'choice') { const hs = $('hsheet'); if (hs) hs.hidden = true; }
+    if (s.type === 'happen' || s.type === 'choice') { this.renderHappen(s); return; }
     el.hidden = false; el.classList.toggle('low', !!s.low);   // 下 60% の高さのシート(片手で届く。第4章の鉢合わせ・料理台)
     const back = s.back ? `<button class="sbtn" id="sBack" style="justify-content:center">${esc(s.backLabel || 'もどる')}</button>` : '';
     const note = this.screenNote && performance.now() - this.screenNote.at < 6000 ? `<div class="say note">${esc(this.screenNote.t)}</div>` : '';
@@ -957,7 +963,8 @@ export class UI {
       el.innerHTML = `<h2>${esc(s.title)}</h2>${note}${s.type === 'break' ? '<div class="dim">配信は止まっています(休憩中の静止画)。長く休むと同接が減ります。</div>' : ''}${s.type === 'list' && s.sub ? `<div class="dim">${esc(s.sub)}</div>` : ''}${s.type === 'plan' ? `<div class="dim">旬度の棒は、その企画の鮮度。同じ企画を続けると下がります。上限 = 登録者 × 旬度。</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
       el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = s.rows[+b.dataset.i]; if (r.ok === false) return this.snd.sfx('cancel'); this.snd.sfx('accept'); this.screenNote = null; r.cb && r.cb(); this.renderAll(); });
       const bb = $('sBack'); if (bb) bb.onclick = () => { s.back(); this.renderAll(); };
-    } else if (s.type === 'settle') this.renderSettle(s.res);
+    } else if (s.type === 'board') this.renderBoard(s, back);
+    else if (s.type === 'settle') this.renderSettle(s.res);
     else if (s.type === 'apology') this.renderApology(s.apo);
     else if (s.type === 'ending') this.renderEnding();
     else if (s.type === 'mods') this.renderMods(s);
@@ -985,7 +992,15 @@ export class UI {
       <div class="tsub"><button class="sbtn mini ${s.scans > 0 ? '' : 'dis'}" data-t="tt-scan" id="tt-scan">ピコの身元確認(MP5・あと${s.scans}回)</button>${s.konoha > 0 ? `<button class="sbtn mini" data-t="tt-leaf" id="tt-leaf">狸よけの葉(${s.konoha})</button>` : ''}</div></div>`;
     el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { if (b.classList.contains('dis')) return this.snd.sfx('cancel'); this.snd.sfx('accept'); g.screen.act(b.dataset.t); this.renderAll(); });
   }
-  setCustom(html, bind, back) { const g = this.g; g.setScreen({ type: 'custom', html, bind, back: back === undefined ? (() => g.mode === 'END' ? g.setScreen({ type: 'ending' }) : this.openMenu()) : back }); }
+  // 塔の案内板の受け皿:いまは一覧の形で、1 行目 = 札の名前と得るもの、2 行目 = 払うもの
+  renderBoard(s, back) {
+    const el = $('screen'), g = this.g; el.classList.add('low');
+    const rows = s.cards.map((c, i) => { const [a, b] = boardLines(c); return `<button class="sbtn ${c.ok === false ? 'dis' : ''}" data-i="${i}"><span>${esc(a)}${b ? `<br><small>${esc(b)}</small>` : ''}</span></button>`; }).join('');
+    el.innerHTML = `<h2>${esc(s.title || '案内板')}</h2>${s.sub ? `<div class="dim">${esc(s.sub)}</div>` : ''}<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>${back}`;
+    el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const ok = g.boardPick(+b.dataset.i); this.snd.sfx(ok ? 'accept' : 'cancel'); if (ok) this.renderAll(); });
+    const bb = $('sBack'); if (bb) bb.onclick = () => { s.back(); this.renderAll(); };
+  }
+  setCustom(html, bind, back) { const g = this.g; g.setScreen({ type: 'custom', html, bind, back: back === undefined ? (() => g.mode === 'END' ? g.endScreen() : this.openMenu()) : back }); }
   itemScreen() {
     const g = this.g, sv = g.save; const its = Object.entries(sv.items).filter(([, n]) => n > 0);
     g.openList('持ち物', its.length ? its.map(([id, n]) => ({ t: ITEMS[id].name, s: `× ${n}`, cb: () => this.itemTarget(id) })) : [{ t: '(なにもない)', ok: false }], { back: () => this.openMenu() });
@@ -1191,7 +1206,7 @@ export class UI {
   }
   renderEnding() {
     const g = this.g, sv = g.save, el = $('screen');
-    el.innerHTML = `<div class="title"><div class="dim">第1章 おわり</div><h1>同接 3 → ${Math.floor(sv.streams.history.reduce((m, h) => Math.max(m, h.peak), 0))}</h1><p>見られているあいだだけ、勇者は強い。</p></div>
+    el.innerHTML = `<div class="title"><div class="dim">第${(g.screen && g.screen.n) || 1}章 おわり</div><h1>同接 3 → ${Math.floor(sv.streams.history.reduce((m, h) => Math.max(m, h.peak), 0))}</h1><p>見られているあいだだけ、勇者は強い。</p></div>
       <div class="row"><span>チャンネル Lv</span><b>${g.lv}</b></div><div class="row"><span>登録者</span><b>${sv.sub}</b></div><div class="row"><span>配信回数</span><b>${sv.streams.count}</b></div>
       <div class="say">宿屋の掲示板の「みてる」の主は、まだ分からない。(つづく)</div>
       <button class="sbtn" id="eExp">計測の記録を書き出す</button><button class="sbtn" id="eCont" style="justify-content:center">村にもどる(自由に遊ぶ)</button>`;

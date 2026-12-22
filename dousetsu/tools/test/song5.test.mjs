@@ -87,10 +87,10 @@ t('掟 8 種:どれも表にあり、守ると効き、破ると消える。上�
   rule('会心なし'); let b = fight(g); assert.ok(b.tn.ally.crit < -1); for (let i = 0; i < 60; i++) assert.equal(b.damage(b.allies[0], b.enemies[0], { pw: 100, kind: 'phys' }).crit, false); const atk0 = b.enemies[0].atk; g.battle = null; g.setMode('LIVE_FIELD');
   rule('回復 2 倍'); b = fight(g); assert.ok(b.tn.ally.heal >= 1 && b.enemies[0].atk > atk0); g.battle = null;
   rule('逃げられない'); b = fight(g); assert.equal(g.battleSubmit('yu', { cmd: 'flee' }), false, '逃げる命令が通らない'); g.battle = null;
-  rule('敵が 2 倍'); const sym = { id: 'a', enemies: ['madoromi', 'oyatsu'] }; g.cur().hooks.bossBump(g, sym, L); assert.equal(sym.enemies.length, 3); g.cur().hooks.bossBump(g, sym, L); assert.equal(sym.enemies.length, 3); assert.equal(sym.en0.length, 2);
+  rule('敵が 2 倍'); const sym = { id: 'a', enemies: ['madoromi', 'oyatsu'] }; for (let i = 0; i < 2; i++) { const r = g.cur().hooks.bossBump(g, sym, L); assert.equal(r.enemies.length, 3); assert.equal(sym.enemies.length, 2, '地図の元データは書きかえない(何度入り直しても増えつづけない)'); }
   rule('眠気 2 倍'); L.sleep = 0; g.advClock(60); const z2 = L.sleep; g._tower.rule = null; L.sleep = 0; g.advClock(60); assert.ok(Math.abs(z2 - 2 * L.sleep) < 0.3, `${z2} / ${L.sleep}`);
   rule('撮れ高 2 倍'); const s0 = L.score; L.addClip('happen', 20, {}); assert.equal(L.score - s0, 40); rule('経験 1.5 倍'); assert.equal(L.vMul, 1.5);
-  const zz = L.sleep; assert.ok(breakRule(g)); assert.equal(ruleOf(g), null); assert.equal(L.vMul, 1); assert.ok(L.sleep > zz); assert.equal(breakRule(g), false); const s2 = { id: 'b', enemies: ['madoromi'] }; g.cur().hooks.bossBump(g, s2, L); assert.deepEqual(s2.enemies.slice(1), ['take']); g.cur().hooks.bossBump(g, s2, L); assert.equal(s2.enemies.length, 1, '怒りは 1 回だけ');
+  const zz = L.sleep; assert.ok(breakRule(g)); assert.equal(ruleOf(g), null); assert.equal(L.vMul, 1); assert.ok(L.sleep > zz); assert.equal(breakRule(g), false); const s2 = { id: 'b', enemies: ['madoromi'] }; assert.deepEqual(g.cur().hooks.bossBump(g, s2, L).enemies.slice(1), ['take']); assert.equal(g.cur().hooks.bossBump(g, s2, L), false, '怒りは 1 回だけ'); assert.equal(s2.enemies.length, 1);
   const kept = g.save.ch5.rules.kept; goFloor(g, 34); assert.equal(g.save.ch5.rules.kept, kept, '破った階はごほうびなし'); g._tower.rule = null; announce(g, '会心なし', 34); g.advance(0); goFloor(g, 33); assert.equal(g.save.ch5.rules.kept, kept, '下りたら無し');
   g._tower.rule = '会心なし'; goFloor(g, 35); assert.ok(!g._tower.rule || g._tower.rule.floor === 35, '古い途中セーブの形でも落ちない');
 });

@@ -105,6 +105,7 @@ function openBoard(g) {
     if (c.id === 'emerg') { const to = skipTarget(f); return { t: `非常階段:${to}F へ`, s: '2 階とばす(何もない)', cb: () => { g.closeScreen(); g.fieldEvent('floor.emerg'); goFloor(g, to); } }; }
     const d = sideDef(c.type); return { t: `[${c.icon || d.icon}] ${c.name}`, s: (c.id === 'timed' ? `いまだけ(${C.BAND_NAME[band]})/` : '') + '寄り道(配信時計 +2 分)', cb: () => { g.closeScreen(); if (f === 2) g.save.flags.E73b = true; enterSide(g, c.type); } };
   });
+  rows.forEach((r, i) => { const cb = r.cb; r.cb = () => { g.chose('board', i, rows.length); cb(); }; });   // どの札を選んだかを数える
   g.setScreen({ type: 'list', title: `${f}F の案内板`, rows, low: true, back: () => { g.closeScreen(); back1(g); }, sub: `${C.clockStr(tt)} ${C.BAND_NAME[band]}` });
   void L0;
 }
@@ -159,7 +160,7 @@ export const hooks = {
     if (!isTowerKey(key)) return false;
     g._planStart = 0;
     if (key === 'tou:okujo' || !(sv.flags.E74 || sv.ch5.best >= 30)) { begin(); return true; }   // 開始時刻の選択は E74(10F)のあとに解禁
-    g.setScreen({ type: 'list', title: '塔の配信を始める時刻', low: true, sub: '時刻で、眠気もテンションも同接も変わる', back: () => g.closeScreen(), rows: P.tower.starts.map(([at, zz], i) => ({ t: `${C.clockStr(at)} から`, s: zz ? `眠気 ${zz} から始まる(${['', '宵をとばす', 'いきなり丑三つ'][i]})` : 'ふつうの始まり(眠気 0)', cb: () => { g._planStart = i; g.closeScreen(); begin(); } })) });
+    g.setScreen({ type: 'list', title: '塔の配信を始める時刻', low: true, sub: '時刻で、眠気もテンションも同接も変わる', back: () => g.closeScreen(), rows: P.tower.starts.map(([at, zz], i) => ({ t: `${C.clockStr(at)} から`, s: zz ? `眠気 ${zz} から始まる(${['', '宵をとばす', 'いきなり丑三つ'][i]})` : 'ふつうの始まり(眠気 0)', cb: () => { g.chose('tower.start', i, P.tower.starts.length); g._planStart = i; g.closeScreen(); begin(); } })) });
     return true;
   },
   warpBlocked(g, w) {
@@ -346,7 +347,7 @@ const TAROT = [
 function karaoke(g, t) {
   const L0 = g.live, sv = ensureCh5(g.save), so = sv.ch5.song, on = songLive(L0), place = t.id, rows = [];
   if (!so.unlocked) return g.say([L('', 'カラオケの機械だ。電源が 入っていない。「歌の階で 電源を 入れてください」と 書いてある。')]);
-  if (L0 && !on) rows.push({ t: 'この配信を 歌枠にする', s: '戦闘中、味方の技に 輪が出る。完璧で威力 ×1.15、5 連続でサビ', cb: () => { L0.songOn = 1; g.closeScreen(); g.sfx('live'); g.toast('この配信は 歌枠になった'); zatsu(g, '歌枠きた!'); g.emit('listener', {}); } });
+  if (L0 && !on) rows.push({ t: 'この配信を 歌枠にする', s: '戦闘中、味方の技に 輪が出る。完璧で威力 ×1.15、5 連続でサビ', cb: () => { g.chose('karaoke', 0, 2); L0.songOn = 1; g.closeScreen(); g.sfx('live'); g.toast('この配信は 歌枠になった'); zatsu(g, '歌枠きた!'); g.emit('listener', {}); } });
   const first = L0 && !(L0.soloDone || {})[place];
   rows.push({ t: `1 曲 歌う${first ? '' : '(練習)'}`, s: first ? '16 拍。出来で 同接・熱量・祈り銭・名場面。眠気も さめる' : '16 拍。何度でも 練習できる', cb: () => { g.closeScreen(); g.songSolo(place); } });
   return g.setScreen({ type: 'list', title: `カラオケの機械(完璧 ${so.perfect} 回・最高の連続 ${so.best})`, low: true, rows, back: () => g.closeScreen() });

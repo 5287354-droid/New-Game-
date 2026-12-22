@@ -254,3 +254,41 @@
 2. 寝落ちの代償は、前の中継から後の、いちばん高い名場面 1 枚が消える(物語の場面とその晩最初の寝落ちの場面は残る)
 3. 上限が伸びた分は精算で 3 割だけ数える
 4. 第1章の自動プレイの記録は、意図した変更に合わせて取りなおしてよい(差分は残す)
+
+## 8. 直す前の測定値
+`node tools/sim/choice_meter.mjs`(64 本・約 30 秒。`--quick` `--json` `ch1` `tower`)。bot の配信の中央値。時間は配信時計。締めのあいさつは数えない。「道・場所」= お題とハプニングを除いた選択。塔は歌枠の解禁ずみ(まだの人は、毎回「歌の階」の札が足される)。
+| 測った所 | 長さ | 選択(道・場所) | 最初(道・場所) | 最長の空き(道・場所) | 張りつき/97% 以上の合計 |
+|---|---|---|---|---|---|
+| 初配信 ふつう | 7:30 | 7(**0**) | 0:36(なし) | 1:39、最大 3:13(**7:30**) | **2:08**/2:20 |
+| 初配信 うまい | 7:38 | 7(**0**) | 0:36(なし) | 1:39、最大 3:13(**7:38**) | 1:52/2:20 |
+| 初配信 お題を受けない・なまけ | 7:30 | 4(**0**) | 0:36(なし) | 4:13、最大 5:49(**7:30**) | 2:20/2:20 |
+| 塔 1→30F いつも本階段 | 20:38 | 19(15) | 0:20(0:41) | 4:49、最大 7:50(4:49) | 0/0 |
+| 塔 1→30F いつも寄り道 | 60:42 | 41(32) | 0:20(0:41) | 6:25、最大 8:40(6:34) | 0/0 |
+| 塔 1→30F 半々 | 39:48 | 31(25) | 0:20(0:41) | 4:13、最大 6:29(4:19) | 0/0 |
+
+- 塔のほか:札が 1 枚だけの案内板 46%/28%/34%。30F での眠気 19/36/47。寝落ちした率 0%/25%/0%。1 分あたりの選択 0.92/0.68/0.78(合格線 1.0)。
+- §0 の「初配信の選択 0 回」は道・場所の選択のこと。お題とハプニングを足すと 4〜7 回ある。§0 の眠気「4」は見積りで、測ると 19(25F の針を待つ時間が入る)。
+
+## 9. 第0歩の口
+**選択**(`js/choice.js`)。章の `index.js` の `choices: { id: {…} }`(章の外なら `registerChoices`)に書き、`g.openChoice(id, ctx)` で積む。会話・戦闘・画面・ハプニングの無い瞬間に 1 枚ずつ出る。`ctx` はただのデータだけ(保存に入る)。
+`{ q, name, options:[{ t, s, ok?, run(g, ctx, i) }], deflt, skip, skipLabel, need(g, ctx), once:'stream'|'save', prio, where:'live'|'off' }`。`q` と `options` は関数でもよい。
+- 数える:`g.chose(id, i, n, run?)` → `tel('choice', {id, clock, i, n})`(n = 札の数)。`g.ask(文, 札, だれ, id)` は id を渡すと数える。ある id:`board odai odai.field okite ransack reform totsu totsu.board clash cook karaoke tower.start shibari.boss closing happen:◯◯`。✂ は丙が `g.chose('clip', 0, 2)`。
+- 自動プレイ:`g.autoDialog(会話の選び方, s => 番号)`。省くと `deflt`。手で選ぶのは `g.choicePick(i)`。
+
+**案内板**:`g.setScreen({ type:'board', title, sub, cards, pick(i, card), back })`。札 `{ t, gain, zz:9, from:'1:10', to:'1:19', risk:1〜3, hidden:true|['time','zz','risk'], ok?, cb? }`。選ぶのは `g.boardPick(i)`(板を閉じてから `cb` か `pick` を呼び、数える)。丙は `ui.js` の `renderBoard` を描きかえる(文は `boardLines(card)`)。いまの塔はまだ `list`。甲が切りかえるとき `ch5play.test.mjs` の `type === 'list'` も直す。
+
+**章の口**(`hooks` に書く。呼ぶのは `core.js`)
+| 口 | いつ・何を返すか |
+|---|---|
+| `choice(g,{id,i,n})` / `battleEnd(g,'win'…,b,sym)` | 選んだあと / 勝ち・負け・にげたの全部(ここで会話は出さない。`openChoice` はよい) |
+| `spotMul(g,spot,L0)` / `spotTaken(g,spot,{n,combo})` | 撮れ高の同接の倍率 / 取ったあと |
+| `vFull(g,L0)` | 上限の 97% に着いた。同じ上限では 1 回(塔は時間帯で上限が変わるので、何度も来る) |
+| `pledge(g)` | 宣言・予告の進み `{t, n, of}`。もう配信の帯に出る。甲・乙が返し、丙が飾る |
+| `boardCards(g,cards)` / `kanban(g,k)` | 札を足す・変える / 看板があるとき、配信の始まりに 1 回 |
+| `chapterEnd(g,n)` | 章の終わりの画面に足すデータ(`g.screen` に入る) |
+| `clockFace(g)` → `{long, short, open}`、`sleepBar(g)` → `{zz, marks, lose}` | 甲が返し、丙が `g.clockFace()` `g.sleepBar()` で描く(まだだれも描いていない) |
+
+**章の終わり**:クリアは `g.clearChapter(n)` だけ(台帳 `SCENES` の `clears` が呼ぶ。`flow.js` には無い)。画面は `g.showChapterEnd(n)`。いま出るのは第1章だけで、`core.js` の `END_SCREEN` に章番号を足すと出る。閉じるときは `afterEnding()`。
+**セーブ**(`save.js` の `ensureFun`):`spotsEver`(`everGot(sv, id)`)、`intro {at,n,all,seen}`(`introOpen(sv, id)`。**乙は第1章クリアのとき、`clearChapter` の `ensureFun` より前に `at` を入れる**。`at` が無いクリアずみの人は全部開き)、`kanban {ch, temp:'sei'|'dou'|'wara', kind, name, score}`、`chapterEnd`。
+**配信**:`L0.Vmax0`、`L0.cntOf(V)`・`avgCnt()`・`peakCnt()`(= Vcnt。丙の `settle.js` が使う。いまはまだ使っていない)。切り抜きの届け先は `sv.nextV0Mul`(次の 1 回の初期同接)と `sv.nextClip {to, title, safeSec, choice}`(始まると `L0.fromClip`。`safeSec` 秒は同接が減らない。`choice` のシートを積む)。
+**塔の保存**:`g.checkpoint()` で、小屋の外でも途中を保存(会話・画面のあいだは false)。次に開くと「休憩中」から、同じ階・同じ眠気で続く。`_tower` は丸ごと入る。

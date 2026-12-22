@@ -20,13 +20,15 @@ import { RULES as LS_RULES, typesFor, typeG, typeLabel, hkeyOf, newTypeState, ru
 import { ensureTrend } from './edit.js';
 import { clipChance, updateFlaming, shopMul, apologyChoices, apologyDelta, apologyVerdict } from './flame.js';
 import { odaiById, OdaiInst, rewardOf } from './odai.js';
-import { newSave } from './save.js';
+import { newSave, ensureFun, everGot } from './save.js';
+import { openChoice, pumpChoice, resolveChoice, dropLive } from './choice.js';
 import * as CR from './crew.js';
 import * as DK from './desk.js';
 import { sceneOf, dueScenes, repairScenes } from './scenes.js';
 
 export { KIKAKU };
 const L = (who, t) => ({ who, t }); const PICO = 'ピコ';
+const END_SCREEN = new Set([1]);   // クリアすると「章の終わり」の画面が出る章
 const SAVE_NG = 'セーブできなかった。端末の空き容量や、ブラウザの設定(シークレット モードなど)を確かめてください';
 const WATER = ['hajimari', 'uramori', 'kitsunezaka', 'mayoi_mae'];   // 釣りおじ(モデ)の効く水辺のマップ
 
@@ -44,7 +46,14 @@ export class Game {
   sfx(n) { this.emit('sfx', n); }
   toast(t) { this.emit('toast', t); }
   // 画面(list/plan/settle/ending…)を変える入口はここ 1 本。必ず 'screen' を emit する(UI は毎回描き直す)
-  setScreen(s) { this.screen = s; this.emit('screen', s); return s; }
+  // 案内板 { type:'board', title, sub, cards:[{ t, gain, zz, from, to, risk, hidden, ok?, cb? }], pick?(i, card), back } は、ここで章の口 boardCards を通す
+  setScreen(s) { this.screen = s; this.boardHook(s); this.emit('screen', s); return s; }
+  boardHook(s) { if (s && s.type === 'board' && !s.ready) { s.ready = true; s.cards = hook(this.cur(), 'boardCards', this, s.cards) || s.cards; } }
+  // 札を選ぶ(UI もテストも同じ入口)。板を閉じてから、札の cb か、板の pick(i, 札) を呼ぶ
+  boardPick(i) {
+    const s = this.screen, c = s && s.type === 'board' && s.cards[i]; if (!c || c.ok === false) return false;
+    this.closeScreen(); this.chose(s.id || 'board', i, s.cards.length, () => (c.cb ? c.cb() : s.pick && s.pick(i, c))); return true;
+  }
   setMode(m) { this.mode = m; this.emit('mode', m); this.emit('bgm', this.bgmKey()); }
   bgmKey() {
     switch (this.mode) {
@@ -99,9 +108,11 @@ export class Game {
   }
   cur() { return this.live && KIKAKU[this.live.key] ? chapterOfKikaku(this.live.key) : (this.save && chapterOfMap(this.save.pos.map)) || chapterOf(this.save.ch || 1) || chapterOf(1); }
   unlockedCh() { return Math.max(1, (this.save.chapters && this.save.chapters.unlocked) || 1); }
+  // 章をクリアにする、ただ 1 つの場所(台帳の clears も showChapterEnd も、ここを通る)
   clearChapter(n) {
     const c = this.save.chapters || (this.save.chapters = { unlocked: 1, cleared: [] });
     if (!c.cleared.includes(n)) c.cleared.push(n);
+    ensureFun(this.save);   // 順番に開く仕組み(intro.at)がまだ無いうちは、クリアした時点で全部開いている扱い
     this.deskGrow(n);
     const next = n + 1; if (chapterOf(next) && c.unlocked < next) { c.unlocked = next; this.toast(`第${next}章が開いた!メニューの「いまの目標」と、点滅する矢印が行き先`); hook(chapterOf(next), 'unlocked', this); }
     return c;
@@ -112,6 +123,19 @@ export class Game {
     if (n === 1) this.getDevice('mic');
     if (d.w * d.h > d0) this.toast(`配信デスクが ${d.w}×${d.h} に広がった`);
   }
+  // ---------- 選択(choice.js) ----------
+  openChoice(id, ctx) { return openChoice(this, id, ctx); }
+  pumpChoice() { return pumpChoice(this); }
+  choicePick(i) { return resolveChoice(this, i); }
+  // 選んだことを 1 回数える。id 種類 / i 何番 / n 札の数 / run 選んだ中身。前からある選択(案内板・お題・掟・ハプニング…)も、みなここを通す
+  chose(id, i, n, run = null) {
+    const ch = this.cur(); this.tel('choice', { id, clock: this.live ? Math.floor(this.live.clock) : null, i, n });
+    if (run) run(); hook(ch, 'choice', this, { id, i, n });
+  }
+  // 章が画面に出したいもの:宣言・予告の進み / 時計盤 / 眠気の棒(無ければ null)
+  pledge() { return (this.live && hook(this.cur(), 'pledge', this)) || null; }
+  clockFace() { return (this.live && hook(this.cur(), 'clockFace', this)) || null; }
+  sleepBar() { return (this.live && hook(this.cur(), 'sleepBar', this)) || null; }
   getDevice(id) { if (!DK.giveDevice(this.save, id)) return false; this.toast(`機材「${DK.DEVICES[id].name}」を手に入れた`); this.sfx('up'); return true; }
   // 配信中の機材の効果(0/1)。機材トラブルで止まっているものは効かない
   // 案件(スポンサー)の数え上げ:できごと ev が起きるたびに呼ぶ。そろったら機材がもらえる
@@ -135,25 +159,29 @@ export class Game {
   healAll() { for (const p of this.save.party) { const s = statsFor(p, this.lv); p.hp = s.hp; p.mp = s.mp; } }
   loadData(data) {
     this.save = data; this.rng = new RNG(data.rngState || data.seed); this.feed = new Feed(new RNG((data.seed ^ 0x5bd1e995) >>> 0));
-    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.sceneOn = null; this.settleRes = null; this.setScreen(null); this.initParty(false); this.syncChapters(); ensureCh3(this.save); ensureCh4(this.save); ensureCh5(this.save); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); this.repairFlags(); CR.grantGear(this, true);
-    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); this.cleared = new Set(data.stream && data.stream.cleared || []); this._race = (data.stream && data.stream.race) || null; this._tower = (data.stream && data.stream.tower) || null; hook(this.cur(), 'restore', this); this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
+    this.cleared = new Set(); this.live = null; this.battle = null; this.dlg = null; this.sceneOn = null; this.settleRes = null; this.setScreen(null); this.choiceOn = null; this.initParty(false); this.syncChapters(); ensureCh3(this.save); ensureCh4(this.save); ensureCh5(this.save); LS.ensureListeners(this.save); CR.ensureCrew(this.save); DK.ensureDesk(this.save); this.repairFlags(); CR.grantGear(this, true);
+    if (data.state === 'BREAK' && data.live) { this.live = Object.assign(new Live({ V0: 1, Vmax: 1, vfloor: 1, key: data.live.key, dungeon: data.live.dungeon }), data.live); if (data.live.Vmax0 == null) { this.live.Vmax0 = this.live.Vmax; this.live.areaCnt = this.live.area; }   // Vmax0 の無い記録
+      this.cleared = new Set(data.stream && data.stream.cleared || []); this._race = (data.stream && data.stream.race) || null; this._tower = (data.stream && data.stream.tower) || null; hook(this.cur(), 'restore', this); this.enterBreak((this.M().safehouses || []).find(s => s.id === (data.stream && data.stream.hut)) || null, true); }
     else if (data.state === 'SETTLE' && data.settle && data.settle.res && KIKAKU[data.settle.res.key]) { this.settleRes = data.settle.res; this.setMode('SETTLE'); this.setScreen({ type: 'settle', res: this.settleRes }); }   // 精算の画面で閉じた:同じ画面から続ける(結果はもう入っている)
-    else { this.save.state = 'OFF'; this.setMode('OFF'); }
+    else { this.save.state = 'OFF'; dropLive(this); this.setMode('OFF'); }
     this.emit('map', this.save.pos.map);
-    if (this.mode === 'OFF') { this.queueDue(); this.idle(); }   // 済んでいない締め・手紙・仲間の加入を続きから
+    if (this.mode === 'OFF' && this.save.chapterEnd) this.showChapterEnd(this.save.chapterEnd, true);   // 章の終わりの画面で閉じた:同じ画面から
+    else if (this.mode === 'OFF') { this.queueDue(); this.idle(); }   // 済んでいない締め・手紙・仲間の加入を続きから
   }
   // 保存。配信中(休憩と精算のほか)は書かない:途中から始める手だてが無く、小屋のセーブや配信前の保存を消してしまうため
-  persist(slot = 1) {
-    const sv = this.save, brk = this.mode === 'BREAK', stl = this.mode === 'SETTLE' && !!this.settleRes;
+  persist(slot = 1, at = null) {
+    const sv = this.save, brk = this.mode === 'BREAK' || !!at, stl = this.mode === 'SETTLE' && !!this.settleRes;
     if (this.live && !brk && !stl) return false;
     sv.rngState = this.rng.state; sv.state = brk ? 'BREAK' : stl ? 'SETTLE' : 'OFF';
     sv.live = brk && this.live ? JSON.parse(JSON.stringify(this.live)) : null;
     sv.settle = stl ? { res: this.settleRes } : null;
-    sv.stream = brk ? { cleared: [...this.cleared], hut: this.hutId, ...(this._tower ? { tower: JSON.parse(JSON.stringify(this._tower)) } : {}), ...(this._race ? { race: JSON.parse(JSON.stringify(this._race, (k, v) => (k === 'path' ? undefined : v))) } : {}) } : null;
+    sv.stream = brk ? { cleared: [...this.cleared], hut: at ? null : this.hutId, ...(this._tower ? { tower: JSON.parse(JSON.stringify(this._tower)) } : {}), ...(this._race ? { race: JSON.parse(JSON.stringify(this._race, (k, v) => (k === 'path' ? undefined : v))) } : {}) } : null;
     const pos = sv.pos; if (stl) sv.pos = this.homeOf(this.settleRes.key);   // 精算のあとは宿へ戻るので、宿を書く
     const ok = this.store.save(slot, sv); sv.pos = pos;
     this.emit('saved', ok); if (ok) this._saveNg = false; return ok;
   }
+  // 配信の途中の保存(塔の中継など)。次に開くと「休憩中」の画面から、いまの場所・眠気・階のまま続く。会話・戦闘・画面のあいだは書かない
+  checkpoint() { return !!this.live && this.mode === 'LIVE_FIELD' && !this.battle && !this.dlg && !this.screen && this.persist(1, 'field'); }
   // 「セーブする」を選んだとき:できたかどうかを、そのまま伝える
   saveNow() { const ok = this.persist(1); this.toast(ok ? 'セーブした' : SAVE_NG); return ok; }
   // 自動保存:配信していないとき、町の移動・買い物・会話の終わりなどで呼ぶ。会話の途中では書かない(終わったときに書く)
@@ -175,33 +203,34 @@ export class Game {
     s.play(this, () => {
       if (this.sceneOn !== token) return; this.sceneOn = null;
       if (!s.repeat) sv.flags[s.id] = true; if (s.clears) this.clearChapter(s.clears);
-      q.splice(q.indexOf(s.id), 1); this.persist(1); if (s.after) s.after(this);
+      q.splice(q.indexOf(s.id), 1); this.persist(1); if (s.after) s.after(this); if (s.clears && END_SCREEN.has(s.clears)) this.showChapterEnd(s.clears);
     });
     return true;
   }
   // 会話も画面も無くなったとき、順に出すもの:済んでいない締め → 手紙 → 仲間の加入
-  idle() { return !!this.dlg || this.runTodo() || this.maybeLetter() || CR.checkCrewJoins(this); }
+  idle() { return !!this.dlg || this.runTodo() || this.maybeLetter() || CR.checkCrewJoins(this) || this.pumpChoice(); }
 
   // ---------- 会話 ----------
   say(lines, cb = null) {
     const ls = lines.map(l => typeof l === 'string' ? { who: '', t: l } : l);
     this.dlg = { lines: ls, i: 0, cb, choices: null }; this.emit('dlg', this.dlg);
   }
-  ask(prompt, choices, who = '') { this.dlg = { lines: [{ who, t: prompt }], i: 0, cb: null, choices }; this.emit('dlg', this.dlg); }
+  // id を渡すと、選んだことを数える(得と損のある分かれ道だけ。「はい/やめる」の確認には付けない)
+  ask(prompt, choices, who = '', id = null) { this.dlg = { lines: [{ who, t: prompt }], i: 0, cb: null, choices, id }; this.emit('dlg', this.dlg); }
   advance(ci = 0) {
     const d = this.dlg; if (!d) return;
     if (d.choices && d.i >= d.lines.length - 1) {
-      const c = d.choices[Math.max(0, Math.min(ci, d.choices.length - 1))]; this.dlg = null; this.emit('dlg', null);
-      if (c && c.cb) c.cb(); this.autosave(); return;
+      const k = Math.max(0, Math.min(ci, d.choices.length - 1)), c = d.choices[k]; this.dlg = null; this.emit('dlg', null);
+      if (d.id) this.chose(d.id, k, d.choices.length, c.cb); else if (c && c.cb) c.cb(); this.autosave(); this.pumpChoice(); return;
     }
     d.i++; if (this.live && this.mode.startsWith('LIVE')) { this.advClock(3); this.live.boredom = 0; }
     if (d.i >= d.lines.length) { this.dlg = null; this.emit('dlg', null); if (d.cb) d.cb(); this.autosave(); this.idle(); } else this.emit('dlg', d);
   }
   // 自動プレイ用:会話を最後まで送る。ハプニングの選ぶシートも、そのまま流す(標準の答え)で閉じる
-  autoDialog(policy = () => 0) {
+  autoDialog(policy = () => 0, pick = s => s.deflt) {
     let n = 0;
-    while ((this.dlg || (this.screen && this.screen.type === 'happen')) && n++ < 200) {
-      if (this.dlg) this.advance(this.dlg.choices ? policy(this.dlg) : 0); else happenPick(this, this.screen.deflt);
+    while ((this.dlg || (this.screen && ['happen', 'choice'].includes(this.screen.type))) && n++ < 200) {
+      if (this.dlg) this.advance(this.dlg.choices ? policy(this.dlg) : 0); else if (this.screen.type === 'choice') { if (!this.choicePick(pick(this.screen))) this.choicePick(this.screen.deflt); this.pumpChoice(); } else happenPick(this, this.screen.deflt);
     }
   }
   busy() { return !!(this.dlg || this.screen || this.battle || this.mode === 'TITLE' || this.mode === 'SETTLE' || this.mode === 'ACCIDENT' || this.mode === 'APOLOGY' || this.mode === 'BREAK' || this.mode === 'END'); }
@@ -244,6 +273,7 @@ export class Game {
     const dp = this.devPlan(key);   // 机に置いた機材:同接の上限・初期同接に効くもの(翻訳字幕機・予約投稿ボット・生活音マイク+防音パネル・予約投稿+告知スタンド)
     let vm = 1; if (DK.devOn(dp, 'honyaku')) vm *= P.desk.honyaku.vmax; if (DK.synOn(dp, 11) && KIKAKU[key].night) vm *= DK.sm(dp, P.desk.ambient.vmax);
     let v0m = 1; if (DK.devOn(dp, 'yoyaku')) { v0m *= P.desk.yoyaku.v0; if (DK.synOn(dp, 9)) v0m *= DK.sm(dp, P.desk.yoyaku.syn); }
+    if (sv.nextV0Mul > 0) v0m *= sv.nextV0Mul;   // 切り抜きの届け先(次の 1 回だけ。startStream で 1 に戻る)
     const Vmax = Math.floor(calcVmax({ S: sv.sub, ch: KIKAKU[key].ch, H, flaming: sv.flaming, gmul: (hook(chapterOfKikaku(key), 'gmul', this, key) || 1) * typeG(type) }) * vm * (hook(chapterOfKikaku(key), 'vmul', this, key) || 1));
     const clipD = sv.clips.reduce((a, c) => a + c.D, 0);
     const V0 = calcV0({ vfloor: this.vfloorNow(), S: sv.sub, H, clipD, thanks: sv.thanks, accident: sv.nextAccident, VmaxNext: Vmax, mul: v0m });
@@ -267,6 +297,8 @@ export class Game {
     if (type.id === 'endure') { L0.sleep = 0; L0.sleepAt = P.types.endure.sleepEvery; }
     if (type.id === 'vote') { L0.voteLeft = P.types.vote.polls; L0.voteStep = 15; }
     if (L0.fxBase.kirin) L0.Vmax = Math.floor(L0.Vmax * 1.05);
+    L0.Vmax0 = L0.Vmax;   // 始めの上限。ここから先に伸びた分は、精算で 3 割だけ数える(live.cntOf)
+    L0.fromClip = sv.nextClip || null; sv.nextClip = null; sv.nextV0Mul = 1; if (L0.fromClip && L0.fromClip.safeSec) L0.safeUntil = L0.fromClip.safeSec;   // 前の切り抜きから持ちこすもの
     if (L0.dev.honyaku) sv.flags['cond.kirin'] = true;          // 翻訳字幕機を机に置いて配信すると、きりん(海外勢)が来る条件
     this.hrng = new RNG(hashStr(`${sv.seed}:${sv.streams.count}:happen`) || 1);
     this.cleared = new Set(); this.fieldOdai = null; this.gtags = new Map(); this.vHist = []; this.calls = { active: null, done: new Set() }; this.nextSkip = 0; this.nextStun = 0;
@@ -276,6 +308,8 @@ export class Game {
     this.setScreen(null); this.setMode('LIVE_FIELD'); this.emit('map', sv.pos.map); this.sfx('live'); this.emit('live', true);
     this.tel('streamStart', { key, V0: est.V0, Vmax: est.Vmax, type: typeLabel(type) });
     hook(chapterOfKikaku(key), 'streamStart', this, key);
+    if (sv.kanban) hook(chapterOfKikaku(key), 'kanban', this, sv.kanban);
+    if (L0.fromClip && L0.fromClip.choice) this.openChoice(L0.fromClip.choice, L0.fromClip);
     if (sv.streams.count > 0) rollHappen(this, 'start');   // 最初の配信は筋書きどおり(ハプニングなし)
   }
   bossWon(key) { const k = KIKAKU[key]; return !!(k && k.boss && this.live && this.live.bossBeat === (k.bossId || 'doutou')); }   // この配信で倒したか(前に倒したことがあるだけでは「勝ち」にしない)
@@ -286,7 +320,7 @@ export class Game {
     const L0 = this.live;
     if (L0 && L0.type && L0.type.id === 'endure' && !this.endureMet(L0, res)) ch.push({ t: 'ギブアップする(登録者の伸び ×0.8)', cb: () => this.doSettle('thanks', res, null, { giveup: true }) });
     if (fromBreak && this._breakOpen) ch.push({ t: 'もう少し休む', cb: () => this._breakOpen() });
-    this.ask('締めのあいさつを選んでください', ch, 'ピコ');
+    this.ask('締めのあいさつを選んでください', ch, 'ピコ', 'closing');
   }
   // 「ありがとう」のときは、名前を呼ぶ人を 1 人えらべる(親密度 +5)
   closing(id, res) {
@@ -294,7 +328,7 @@ export class Game {
     if (id !== 'thanks' || !L0) return this.doSettle(id, res);
     const cands = [...new Set([...LS.validMods(sv), ...Object.keys(L0.affGain || {})])].filter(i => i !== 'nanashi' && LS.isJoined(sv, i)).slice(0, 5);
     if (!cands.length) return this.doSettle(id, res);
-    this.ask('ありがとうのとき、だれかの名前を呼ぶ?', [{ t: 'みんなに(だれも呼ばない)', cb: () => this.doSettle(id, res) }, ...cands.map(i => ({ t: `${LS.nameOf(i)} さん`, cb: () => { this.affinity(i, P.listen.thanksI, 'thanks'); this.doSettle(id, res); } }))], 'ピコ');
+    this.ask('ありがとうのとき、だれかの名前を呼ぶ?', [{ t: 'みんなに(だれも呼ばない)', cb: () => this.doSettle(id, res) }, ...cands.map(i => ({ t: `${LS.nameOf(i)} さん`, cb: () => { this.affinity(i, P.listen.thanksI, 'thanks'); this.doSettle(id, res); } }))], 'ピコ', 'closing.name');
   }
   endureMet(L0, result) {
     const goal = L0.type && L0.type.goal;
@@ -306,7 +340,7 @@ export class Game {
   }
   doSettle(closing, result = 'close', legend = null, extra = {}) {
     const L0 = this.live; if (!L0) return;
-    const sv = this.save, key = L0.key;
+    const sv = this.save, key = L0.key; dropLive(this);
     const lv0 = this.lv;
     hook(chapterOfKikaku(key), 'streamEnd', this, L0, closing, result);
     // 企画の型の精算(§2.1)
@@ -359,10 +393,18 @@ export class Game {
   }
   // エンディングの「つづける」のあと:次の章への行き先をピコが言う(第2章は E19 の予告がそれ)
   afterEnding() {
+    if (this.save.chapterEnd) { this.save.chapterEnd = 0; this.persist(1); }
     this.queueDue(); if (this.runTodo()) return;
     const ob = this.objective(); if (ob) this.say([L(PICO, ob.t + '。'), L(PICO, ob.s + '。')]);
   }
-  showEnding() { this.clearChapter(1); this.persist(1); this.setMode('END'); this.setScreen({ type: 'ending' }); this.tel('ch1clear', { sub: this.save.sub, streams: this.save.streams.count }); }
+  // 章の終わりの画面(どの章も、ここから)。出す前に保存するので、閉じても同じ画面から続く。again = 読み直して、もう一度出すとき
+  showChapterEnd(n, again = false) {
+    const sv = this.save; if (!((sv.chapters && sv.chapters.cleared) || []).includes(n)) this.clearChapter(n);
+    sv.chapterEnd = n; this.persist(1); this.setMode('END'); this.endScreen();
+    if (!again) this.tel(n === 1 ? 'ch1clear' : 'chclear', { n, sub: sv.sub, streams: sv.streams.count });
+  }
+  endScreen() { const n = this.save.chapterEnd || 1, c = chapterOf(n); return this.setScreen({ type: 'ending', n, name: c ? c.name : `第${n}章`, ...(hook(c, 'chapterEnd', this, n) || {}) }); }
+  showEnding() { this.showChapterEnd(1); }
   // 配信中に町(配信の範囲外)へ出ようとしたとき
   confirmClose(back) {
     this.ask('配信を閉じますか?', [{ t: '閉じる', cb: () => this.closeMenu() }, { t: 'まだ配信する', cb: () => { back && back(); } }], 'ピコ');
@@ -395,7 +437,8 @@ export class Game {
     }
     return false;
   }
-  walk(dir) {
+  walk(dir) { const r = this._walk(dir); this.pumpChoice(); return r; }
+  _walk(dir) {
     if (!this.canAct()) return { moved: false, reason: 'busy' };
     const sv = this.save, p = sv.pos, M = this.M(); p.dir = dir;
     const [dx, dy] = DIRV[dir]; let nx = p.x + dx, ny = p.y + dy;
@@ -438,6 +481,7 @@ export class Game {
       for (const t of Object.values(M.things)) if (t.type === 'chest' && Math.abs(t.x - p.x) + Math.abs(t.y - p.y) <= 1 && !(this.save.ransacked[M.id] || []).includes(t.id)) fo.passed.add(M.id + ':' + t.id);
       if (fo.passed.size >= fo.need) this.clearFieldOdai(); else if (--fo.left <= 0) this.failFieldOdai();
     }
+    if (L0.V >= 0.97 * L0.Vmax && L0.fullAt !== L0.Vmax) { L0.fullAt = L0.Vmax; hook(chapterOfKikaku(L0.key), 'vFull', this, L0); }   // 上限ごとに 1 回
     this.vHist.push(L0.V); if (this.vHist.length > 12) this.vHist.shift();
   }
   // 塩対応(§6.2):村人の呼びかけ(npc.call)を、話しかけずに離れたら「無視」。映ったとき B+2 R-1、ただし塩対応が受けて同接 +3%。
@@ -518,13 +562,14 @@ export class Game {
     return this.takeSpot(s, list);
   }
   takeSpot(s, list) {
-    const L0 = this.live, d = P.spot[s.kind]; list.push(s.id);
+    const L0 = this.live, d = P.spot[s.kind], was = everGot(this.save, s.id); list.push(s.id);
+    { const ev = this.save.spotsEver || (this.save.spotsEver = {}), a = ev[L0.key] || (ev[L0.key] = []); if (!a.includes(s.id)) a.push(s.id); }
     if (L0.steps - L0.lastSpotStep <= P.comboSteps + (this.fx('combo80') ? 20 : 0) && L0.spots.length) L0.combo++; else L0.combo = 0;
     L0.comboMax = Math.max(L0.comboMax, L0.combo);
     let mul = 1; const fo = this.fieldOdai;
     if (fo && fo.cond === 'reach' && (fo.spotKind === s.kind) && fo.left > 0) { mul = 1.5; this.clearFieldOdai(); }
-    const vmul = (s.kind === 'view' && this.fx('view13') ? 1 + 0.3 * this.fx('view13') : 1) * (this.dv('cam360') ? P.desk.cam360.spot : 1);
-    const first = !Object.values(this.save.spots).some(a => a.includes(s.id) && a !== list) && L0.type && L0.type.id === 'shoken';
+    const vmul = (s.kind === 'view' && this.fx('view13') ? 1 + 0.3 * this.fx('view13') : 1) * (this.dv('cam360') ? P.desk.cam360.spot : 1) * (hook(chapterOfKikaku(L0.key), 'spotMul', this, s, L0) || 1);
+    const first = !was && L0.type && L0.type.id === 'shoken';
     L0.gainU((d.v[0] * mul + P.comboV * L0.combo) * vmul, d.v[1] * mul, { why: 'spot.' + s.kind });
     L0.addHeat(d.heat + P.comboHeat * L0.combo); L0.addClip('spot.' + s.kind, d.score + (first ? P.types.shoken.firstScore : 0), { kind: s.kind, name: s.name, V: Math.floor(L0.V) });
     L0.boredom = 0; L0.lastSpotStep = L0.steps; L0.afterSpotUntil = L0.steps + 10; L0.spots.push(s.id);
@@ -536,12 +581,14 @@ export class Game {
     LS.checkJoins(this);
     for (const dd of Object.values(DK.DEVICES)) if (dd.how.k === 'spot' && ((dd.how.spot && dd.how.spot === s.id) || (dd.how.combo && L0.combo >= dd.how.combo && L0.ch >= dd.ch))) this.getDevice(dd.id);   // 寄り道の置き場(隠し部屋・寄り道コンボ)
     rollHappen(this, 'spot', { trip: L0.combo >= 1 || s.kind === 'hidden' || s.kind === 'rare', spotDef: d });
+    hook(chapterOfKikaku(L0.key), 'spotTaken', this, s, { n: list.length, combo: L0.combo });
     if (!this.save.flags.E08) { this.save.flags.E08 = true; this.say([L(PICO, '撮れ高スポットです! 寄り道するほど同接が伸びます。60歩以内に次のスポットを取ると「寄り道コンボ」。')]); }
     return true;
   }
   // ---------- 調べる ----------
   facing() { const p = this.save.pos, [dx, dy] = DIRV[p.dir]; return [p.x + dx, p.y + dy]; }
-  interact() {
+  interact() { const r = this._interact(); this.pumpChoice(); return r; }
+  _interact() {
     if (!this.canAct()) return false;
     const M = this.M(), [x, y] = this.facing();
     const sym = this.symbolAt(M.id, x, y); if (sym) { this.bump(sym); return true; }
@@ -702,7 +749,7 @@ export class Game {
       { t: sv.bond.pico >= 20 ? 'ピコに見張ってもらう' : '(ピコの見張りは 絆 20 から)', cb: () => take(sv.bond.pico >= 20 ? { pico: true } : {}) },
       { t: 'やめる', cb: () => {} },
     ];
-    this.ask(t.type === 'chest' ? '宝箱をあける?' : 'タンスを あける?', t.type === 'chest' ? [{ t: 'あける', cb: () => take({}) }, { t: 'やめる', cb: () => {} }] : opts);
+    this.ask(t.type === 'chest' ? '宝箱をあける?' : 'タンスを あける?', t.type === 'chest' ? [{ t: 'あける', cb: () => take({}) }, { t: 'やめる', cb: () => {} }] : opts, '', t.type === 'chest' ? null : 'ransack');
   }
   // 漁る行動(タンス・壺)の切り抜かれ率への機材の倍率:360度カメラ ×1.3(背を向けても映る)/ 遅延配信モジュール ×0.6(+ボイスチェンジャーで ×0.8)
   ransackMul() {
@@ -800,6 +847,7 @@ export class Game {
     // 章のしめくくりの旗から、クリアの記録を直す(以前は第1章のエンディング直後に保存されず、読み直すと第2章が開かないことがあった)
     repairScenes(this.save);
     for (const n of c.cleared) if (chapterOf(n + 1) && c.unlocked < n + 1) c.unlocked = n + 1;
+    ensureFun(this.save);
     if (c.cleared.includes(1)) DK.giveDevice(this.save, 'mic');   // 旗から直した人にも、第1章の終わりの「定番マイク」を渡す
   }
   // 旗を立てる所が無かった物:宝物庫の宝箱を開けた人に「砂除けの陣羽織」
@@ -886,7 +934,7 @@ export class Game {
     // 縛り:ボス戦だけは、縛りを外すか聞く(外すと縛り失敗)
     if (L0.type && L0.type.id === 'shibari' && L0.shibariOk && !L0.shibariAsked && sym.enemies.some(e => ENEMIES[e] && ENEMIES[e].boss)) {
       L0.shibariAsked = true;
-      return this.ask('ボス戦です。縛り(' + typeLabel(L0.type) + ')を外しますか?', [{ t: '縛りのまま挑む', cb: () => this.startBattle(sym) }, { t: '縛りを外す(縛り失敗:上乗せなし・同接 −10%)', cb: () => { this.shibariFail(); this.startBattle(sym); } }], 'ピコ');
+      return this.ask('ボス戦です。縛り(' + typeLabel(L0.type) + ')を外しますか?', [{ t: '縛りのまま挑む', cb: () => this.startBattle(sym) }, { t: '縛りを外す(縛り失敗:上乗せなし・同接 −10%)', cb: () => { this.shibariFail(); this.startBattle(sym); } }], 'ピコ', 'shibari.boss');
     }
     this.startBattle(sym);
   }
@@ -942,6 +990,7 @@ export class Game {
     const gone = this.feed.tick(dt, ctx);
     for (const it of gone) { if (this.battle) this.battle.onFeedGone(it, 'expire'); else if (it.kind === 'odai' && this.fieldOdai && this.fieldOdai.itemId === it.id) this.fieldOdai = null; }
     const L0 = this.live;
+    this.pumpChoice();
     for (const e of this.feed.drainEvents()) if (e.type === 'spawn' && e.item.regId) { (L0.modSeen || (L0.modSeen = {}))[e.item.regId] = 1; if (L0.kessoku) L0.kessokuSeen[e.item.regId] = 1; }
   }
   // コメントのタップ(戦闘中も探索中も)
@@ -953,7 +1002,7 @@ export class Game {
     if (it.callout) { this.toast(trustText(this, it)); return { k: 'none' }; }   // 第3章:名札のタップで信用度
     if (it.kind === 'arashi' && it.reg) return this.tapReform(it);
     if (this.battle) {
-      const r = this.battle.tap(id); if (r && r.k === 'hint' && r.text) this.toast(r.text); if (r && r.k === 'spoil') this.toast(r.text); if (r && r.k === 'haha') this.toast('ははの「読む」:みんなの HP が回復'); this.emit('tap', r);
+      const r = this.battle.tap(id); if (r && r.k === 'odai') this.chose('odai', 0, 2); if (r && r.k === 'hint' && r.text) this.toast(r.text); if (r && r.k === 'spoil') this.toast(r.text); if (r && r.k === 'haha') this.toast('ははの「読む」:みんなの HP が回復'); this.emit('tap', r);
       if (it.kind === 'regular' && r && r.k !== 'none' && r.k !== 'gone') this.affinity(it.regId, P.listen.tapI, 'tap');
       return r;
     }
@@ -962,7 +1011,7 @@ export class Game {
     if (it.kind === 'ouen') { this.live.addHeat(3); this.feed.remove(id, 'read'); if (it.tutorial) this.toast('熱量 +3'); return { k: 'read' }; }
     if (it.kind === 'arashi' && !it.owner && this.dv('voice')) return this.voiceRead(it);
     if (it.kind === 'arashi') { this.feed.remove(id, 'block'); this.live.blocks++; if (this.live.blocks > P.blockFree) { this.save.rep = Math.max(-100, this.save.rep - P.blockCostR); this.flameUp(P.blockCostB); this.toast('器が小さい… 評判 -2 / 炎上度 +3'); this.afterFlame(); return { k: 'block.cost' }; } return { k: 'block' }; }
-    if (it.kind === 'odai' && it.odai.field) { const fo = this.acceptFieldOdai(it); return { k: 'odai', field: fo }; }
+    if (it.kind === 'odai' && it.odai.field) { const fo = this.acceptFieldOdai(it); this.chose('odai.field', 0, 2); return { k: 'odai', field: fo }; }
     return { k: 'none' };
   }
   // ボイスチェンジャー:荒らしを「声を変えて読む」。ブロックに数えず、荒らしは祈り銭になって消える
@@ -978,7 +1027,7 @@ export class Game {
       { t: '読み返して、返事をする(熱量 −2 / 更生 +10)', cb: () => this.reformPick(it.id, 'read') },
       { t: 'ブロックする(更生 −10)', cb: () => this.reformPick(it.id, 'block') },
       { t: 'そのまま流す', cb: () => {} },
-    ], 'ピコ');
+    ], 'ピコ', 'reform');
     void L0; return { k: 'reform.ask' };
   }
   reformPick(itemId, how) {
@@ -1096,7 +1145,7 @@ export class Game {
     const res = b.result; const sum = b.summary();
     L0.kills = (L0.kills || 0) + b.enemies.filter(e => !e.boss && !e.alive).length;
     this.tel('battle', { ...sum, V: Math.floor(L0.V), heat: Math.floor(L0.heat), kessoku: L0.kessoku, odaiStars: b.odaiAll.map(o => o.star), odaiStatus: b.odaiAll.map(o => o.status), clock: L0.clock });
-    this.battleEnd = { res, sum, sym, log };
+    this.battleEnd = { res, sum, sym, log }; hook(chapterOfKikaku(L0.key), 'battleEnd', this, res, b, sym);
     if (res === 'win') {
       CR.pairWin(sv, [...b.fieldIds]);   // 同じ戦闘に出て勝つと、ペアの仲 +1(§3.5)
       this.cleared.add(sym.id); hook(this.cur(), 'battleWon', this, sym, b);

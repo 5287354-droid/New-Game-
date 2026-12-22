@@ -31,7 +31,7 @@ export function announce(g, name, floor) {
   g.ask(`『……こちら、塔の管理人。${floor} 階の掟は「${name}」。』\n(${eff})`, [
     { t: `守って登る(上の階へ抜けると 同接 +${Math.round(R5.V * 100)}%・${reward(floor)}銭)`, cb: () => keep(g) },
     { t: `放送を乗っ取って 掟を破る(熱量 +${R5.breakHeat}・名場面/眠気 +${R5.breakZZ}・竹が怒る)`, cb: () => breakRule(g) },
-  ], '管理人の放送');
+  ], '管理人の放送', 'okite');
 }
 export function keep(g) {
   const r = g._tower && g._tower.rule, L = g.live; if (!r || !L) return;

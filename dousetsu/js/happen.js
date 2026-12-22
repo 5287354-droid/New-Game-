@@ -112,9 +112,9 @@ function sheet(g, o) {
   h.active = { id: o.id, options: opts, deflt, poll: o.poll || null, left: o.sec || 0, total: o.sec || 0 };
   g.setScreen({ type: 'happen', id: o.id, name: HAPPEN[o.id].name, kind: HAPPEN[o.id].kind, q: o.q, options: opts, deflt, poll: o.poll || null, left: o.sec || 0, total: o.sec || 0, back: () => happenPick(g, deflt), backLabel: o.backLabel || 'そのまま流す' });
 }
-export function happenPick(g, i) {
+export function happenPick(g, i, auto = false) {   // auto = 時間切れ(選んだ数に入れない)
   const L0 = g.live, h = L0 && hstate(L0), a = h && h.active; if (!a) return false;
-  h.active = null; g.closeScreen();
+  h.active = null; g.closeScreen(); if (!auto && g.chose) g.chose('happen:' + a.id, i, a.options.length);
   const opt = a.options[Math.max(0, Math.min(i, a.options.length - 1))];
   const fn = RESOLVE[a.id]; if (fn) fn(g, L0, opt, i, a);
   return true;
@@ -123,7 +123,7 @@ export function happenTick(g, dt) {
   const L0 = g.live; if (!L0) return;
   const h = L0.hp; if (!h || !h.active || !h.active.poll) return;
   const a = h.active; a.left -= dt; if (g.screen && g.screen.type === 'happen') g.screen.left = a.left;
-  if (a.left <= 0) happenPick(g, a.poll.timeoutIdx);
+  if (a.left <= 0) happenPick(g, a.poll.timeoutIdx, true);
 }
 
 // ---- 効果 ----
