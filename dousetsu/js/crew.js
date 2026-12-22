@@ -133,9 +133,8 @@ export function checkCrewJoins(g) {
   const map = sv.pos.map, inInn = map === 'inn' || map === 'kinn' || map === 'ginn' || map === 'sinn' || map === 'yinn';
   const cleared = (sv.chapters && sv.chapters.cleared) || [];
   const scene = id => {
-    sv.flags['crew.' + id] = true;
     const lines = JOIN_TEXT[id].map(([who, t]) => ({ who, t }));
-    g.say(lines, () => { joinCrew(g, id); g.persist(1); });
+    g.say(lines, () => { sv.flags['crew.' + id] = true; joinCrew(g, id); g.persist(1); });   // 旗は加入と同時に(先に立てると、会話の途中で保存されたとき二度と入らない)
     return true;
   };
   if (inInn && cleared.includes(1) && !hasCrew(sv, 'chip') && !sv.flags['crew.chip']) return scene('chip');                                   // 第1章の終わりの宿(ボス戦には出ない)

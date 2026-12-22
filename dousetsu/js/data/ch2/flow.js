@@ -25,7 +25,13 @@ export const hooks = {
   footprints: g => footprints(g),
   unlocked: () => {},
   e19: g => { const sv = g.save; if (!sv.flags.E19 && !g.dlg && !g.live) S.eventE19(g); },
-  goal(g) { const sv = g.save; if (g.live || sv.flags.E20 || sv.pos.map !== 'kitsunezaka') return null; return { map: 'kitsunezaka', x: 38, y: 8 }; },
+  goal(g) { if (g.live || g.save.flags.E20 || g.unlockedCh() !== 2 || !g.chapterReached(2)) return null; return g.routeTo('kitsunezaka', 38, 8); },
+  objective(g) {
+    const f = g.save.flags;
+    if (!f.E20) return ['凸待ちの練習をする', 'きつね坂の宿場の東の高台「凸待ち広場」で、切り株を調べる(点滅する矢印が行き先)'];
+    if (!f.E27) return ['迷いの森で凸待ちをして、化け比べの大狸をたおす', 'きつね坂の宿で企画会議 →「迷いの森で凸待ち」を選ぶ(大狸は森の北の広場)'];
+    return null;
+  },
   gmul(g, key) { if (key === 'kitsunezaka:street') return P.totsu.streetG; const b = g._board || (g.live && g.live.ext && g.live.ext.board) || 'normal'; return (P.totsu.board[b] || P.totsu.board.normal).G; },
   planPick(g, key, begin) {
     const sv = g.save;
@@ -71,7 +77,7 @@ export const hooks = {
       case 'sdoor': return useShortcut(g, t);
       case 'ltansu': return g.say([L('', 'タンスを あけると、中身は 木の葉だった…。')]);
       case 'purse': { if (sv.quests.kpurse !== 'taken') return g.say([L('', '草かげに、小さな財布が落ちている。(持ち主が分からない)')]); sv.quests.kpurse = 'got'; (sv.ransacked[M.id] || (sv.ransacked[M.id] = [])).push(t.id); g.toast('財布を 拾った'); return g.say([L('', '財布を 拾った。看板娘のものかもしれない。')]); }
-      case 'part': { const q = sv.quests, done = (sv.ransacked[M.id] || (sv.ransacked[M.id] = [])); if (q.kmill !== 'taken') return g.say([L('', '木の部品が落ちている。(水車の部品かもしれない)')]); if (done.includes(t.id)) return g.say([L('', '(もう 拾った)')]); done.push(t.id); q.kparts = (q.kparts || 0) + 1; g.toast(`水車の部品 ${q.kparts}/3`); return; }
+      case 'part': { const q = sv.quests, done = (sv.ransacked[M.id] || (sv.ransacked[M.id] = [])); if (q.kmill !== 'taken') return g.say([L('', '木の部品が落ちている。(水車の部品かもしれない)')]); if (done.includes(t.id)) return g.say([L('', '(もう 拾った)')]); done.push(t.id); q.kparts = (q.kparts || 0) + 1; g.toast(`水車の部品 ${q.kparts}/3`); g.autosave(); return; }
       case 'tboard': { if (t.id === 'kinn.board') return g.say([L('', sv.flags.E34 ? (sv.regulars.nanashi && sv.regulars.nanashi.promise >= 2 ? '(掲示板に、小さな字で 1 行。「おかえり」)' : '(掲示板には、何も書いていない)') : '(掲示板:「まいごになっても、もどってきて」と、小さな字)')]); return g.say([L('掲示板', TXT.tboard)]); }
       default: {
         const sp = M.spots.find(s => s.x === t.x && s.y === t.y && s.mode === 'thing');
@@ -85,6 +91,11 @@ export const hooks = {
   bossBump(g, sym, L0) {
     if (sym.id === 'm.boss' && L0.key !== 'mayoi:mid') { g.say([L('ピコ', '化け比べの広場です。今日の企画は「迷いの森で凸待ち」。出直しましょう。')]); return true; }
     if (sym.id === 'o.boss' && L0.key !== 'mayoi:boss') { g.say([L('ピコ', '凸待ちの主の気配です。今日の企画では挑めません。「凸待ちの主・大狸」の企画で来ましょう。')]); return true; }
+    const bid = { 'm.boss': 'tanuki_m', 'o.boss': 'tanuki_b' }[sym.id];
+    if (bid && g.save.bossesDown && g.save.bossesDown[bid] && !L0.rematchOk) {   // 倒したあとに受け直した配信:再戦するか聞く
+      g.ask(bid === 'tanuki_m' ? '化け比べの広場に、また大狸が来ている。もう一度 化け比べをする?' : '森の奥で、大狸が待っている。もう一度 会いにいく?', [{ t: '再戦する', cb: () => { L0.rematchOk = true; g.bump(sym); } }, { t: 'やめておく', cb: () => {} }], PICO_);
+      return true;
+    }
     return false;
   },
   bossIntro(g, b) { if (b.enemies.some(e => e.id === 'tanuki_m')) S.eventE27intro(g); else if (b.enemies.some(e => e.id === 'tanuki_b')) S.eventE33intro(g, b); },
@@ -110,8 +121,6 @@ export const hooks = {
   settled(g, res) {
     const sv = g.save;
     if (res.key === 'kitsunezaka:street' && !sv.regulars.sanpo) { g.joinRegular('sanpo'); }
-    if (res.key === 'mayoi:mid' && sv.flags.E27 && !sv.flags.E29) { S.eventE29(g, () => g.persist(1)); return; }
-    if (res.key === 'mayoi:boss' && sv.bossesDown && sv.bossesDown.tanuki_b && !sv.flags.E34) S.eventE34(g, () => { g.clearChapter(2); g.persist(1); });
   },
   previewTarget: (g, key) => key,
   happenCall: g => phoneCard(g),

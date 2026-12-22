@@ -67,8 +67,8 @@ t('深部:砂の柱で水位が変わる(区画 A↔B)。8 通りのどれでも
   sv.pos = { map: 'iseki_oku', x: 20, y: 11, dir: 'up' }; g.interact(); pass(g); assert.equal(sv.ch4.sand.P1, 1); assert.equal(g.isBlocked(O, 18, 19), true); assert.equal(g.isBlocked(O, 44, 19), false);
   // 流砂の滝:落ちると下の段へ。戻れない(上へは進まない)
   sv.pos = { map: 'iseki_oku', x: 30, y: 29, dir: 'down' }; g.walk('down'); assert.equal(sv.pos.y, 31); for (let i = 0; i < 12; i++) { pass(g); g.walk('down'); } assert.ok(sv.pos.y >= 41, '滝を落ちきる ' + sv.pos.y);
-  // 保存して読みなおしても、柱の状態が残る
-  g.persist(1); const g2 = makeGame(12, g.__storage); const r = g2.store.load(1); assert.ok(r.ok); g2.loadData(r.data); assert.equal(g2.save.ch4.sand.P1, 1);
+  // 配信を閉じて保存し、読みなおしても、柱の状態が残る(配信中の保存は書かない)
+  assert.equal(g.persist(1), false); pass(g); g.doSettle('thanks'); g.finishSettle(); const g2 = makeGame(12, g.__storage); const r = g2.store.load(1); assert.ok(r.ok); g2.loadData(r.data); assert.equal(g2.save.ch4.sand.P1, 1);
 });
 t('料理台:料理配信の型はガルドの案内(E58)のあとだけ。小屋は休憩にならず HP 30% 戻る。1 配信 1 回', () => {
   const g = setup(6), sv = g.save; const types = () => g.kikakuList() && require_types(g);

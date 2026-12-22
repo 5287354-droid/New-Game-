@@ -131,6 +131,11 @@ function handleEvents(g, evs) {
 export const towerSkip = (g, min) => { const T = g._tower, L0 = g.live; if (T && L0) handleEvents(g, C.skip(T.clk, L0.clock, min)); };
 export const towerBand = g => (g._tower && g.live ? C.bandOf(ttNow(g)) : 'yoi');
 // ---------- フック ----------
+// 宵闇のルナの戦いのために変えた出演を、もとに戻す(勝っても負けても。負けは streamEnd で)
+function restoreCast(g) {
+  for (const [id, on, bench] of g._castSnap || []) { const p = member(g.save, id); if (p) { p.on = on; p.bench = bench; } }
+  g._castSnap = null;
+}
 export const hooks = {
   planPick(g, key, begin) {
     const sv = g.save; ensureCh5(sv);
@@ -215,17 +220,11 @@ export const hooks = {
   },
   restore(g) { const T = g._tower; if (T) { for (const id of FLOOR_MAPS) if (MAPS[id]) MAPS[id].zzNow = 0; } },
   streamEnd(g, L0) {
-    const T = g._tower, sv = g.save; ensureCh5(sv);
+    const T = g._tower, sv = g.save; ensureCh5(sv); restoreCast(g);
     if (T) { if (!T.falls && sv.ch5.promise && !sv.flags.promise5 && T.maxFloor - T.startFloor >= 5) { sv.flags.promise5 = true; promiseKept(g); }
       sv.ch5.best = Math.max(sv.ch5.best, T.maxFloor); if (T.maxFloor >= 100 && T.startFloor <= 1) L0.addClip('happen', P.tower.allNightP, { kind: 'ichiya', name: '一夜百層', V: Math.floor(L0.V) }); }
     for (const id of FLOOR_MAPS) if (MAPS[id]) MAPS[id].zzNow = 0;
     g._tower = null;
-  },
-  settled(g, res) {
-    const sv = g.save; ensureCh5(sv); const key = res && res.key; if (!isTowerKey(key) && key !== 'yofuke:street') return;
-    if (sv.bossesDown && sv.bossesDown.kanrinin && !sv.flags.E88) return S.eventE88(g, () => { g.clearChapter(5); g.persist(1); });
-    if (sv.flags.E81 && !sv.flags.E82 && sv.ch5.best >= 50) return S.eventE82(g);
-    if (sv.flags.E76 && !sv.flags.E77) return S.eventE77(g);
   },
   band: g => towerBand(g),
   bossBump(g, sym, L0) {
@@ -235,10 +234,10 @@ export const hooks = {
       return false;
     }
     // 朝・昼は夜の魔物が朝活ウーパーに入れかわる。眠気 90 以上だと、たまに黄金の寝落ちタヌキ
-    const bd = towerBand(g); sym.enemies = sym.enemies.map(id => ((bd === 'asa' || bd === 'hiru') && ENEMIES[id] && ENEMIES[id].night && !ENEMIES[id].mid ? 'upa' : id));
-    if (!sym.enemies.includes('upa') && sym.enemies.length && !sym.enemies.some(e => ENEMIES[e] && (ENEMIES[e].boss || ENEMIES[e].mid))) { const m = g.M(); if (((g.live.sleep || 0) >= 90 || (bd === 'ushi' && m && m.id === 'tou_50')) && g.rng.next() < 0.3) sym.enemies = ['kintanu']; }
-    if (M75(g) && sym.enemies.length && !sym.enemies.some(e => ENEMIES[e].boss || ENEMIES[e].mid)) sym.enemies = sym.enemies.map(() => 'yumeupa');
-    return false;
+    const bd = towerBand(g); let en = sym.enemies.map(id => ((bd === 'asa' || bd === 'hiru') && ENEMIES[id] && ENEMIES[id].night && !ENEMIES[id].mid ? 'upa' : id));
+    if (!en.includes('upa') && en.length && !en.some(e => ENEMIES[e] && (ENEMIES[e].boss || ENEMIES[e].mid))) { const m = g.M(); if (((g.live.sleep || 0) >= 90 || (bd === 'ushi' && m && m.id === 'tou_50')) && g.rng.next() < 0.3) en = ['kintanu']; }
+    if (M75(g) && en.length && !en.some(e => ENEMIES[e].boss || ENEMIES[e].mid)) en = en.map(() => 'yumeupa');
+    return en.join() === sym.enemies.join() ? false : { ...sym, enemies: en };   // 地図の元データは書きかえない(次の配信の夜に、もとの敵へ戻る)
   },
   bossIntro(g, b) { if (b.enemies.some(e => e.id === 'kanrinin')) S.eventE87intro(g); },
   afterBoss(g, bid) {
@@ -254,7 +253,7 @@ export const hooks = {
   battleWon(g, sym, b) {
     const sv = g.save; if (!sym) return; ensureCh5(sv);
     if (sym.id === 't25.boss') (sv.bossesDown || (sv.bossesDown = {})).mezamashi = true;
-    if (sym.id === 't50.luna') { (sv.bossesDown || (sv.bossesDown = {})).kageluna = true; sv.flags.E81 = true; if (g._castSnap) { for (const [id, on, bench] of g._castSnap) { const p = sv.party.find(x => x.id === id); if (p) { p.on = on; p.bench = bench; } } g._castSnap = null; } }
+    if (sym.id === 't50.luna') { (sv.bossesDown || (sv.bossesDown = {})).kageluna = true; sv.flags.E81 = true; restoreCast(g); }
     if (b && sv.flags['luna.awake']) for (const o of b.odaiAll || []) if (o.cat === 'predict' && o.status === 'cleared') { sv.ch5.predict++; if (sv.ch5.predict >= 3) sv.flags['cond.hoshiyomi'] = true; }
   },
   fieldOdai(g) {
@@ -290,7 +289,7 @@ export const hooks = {
       case 'spring': g.healAll(); g.sfx('heal'); return g.say([L('', '泉の水で、HP と MP が戻った。')]);
       case 'stage': {
         if (!T || !L0) return g.say([L('', '月の舞台だ。')]);
-        if (sv.bossesDown && sv.bossesDown.kageluna && sv.flags.E82) return g.say([L('', '月の舞台だ。もう 影は いない。')]);
+        if (sv.bossesDown && sv.bossesDown.kageluna) return g.say([L('', '月の舞台だ。もう 影は いない。')]);
         const sym = { id: 't50.luna', x: t.x, y: t.y, enemies: ['kageluna', 'yuga_b', 'yuga_b'], name: '宵闇のルナ' };
         return S.eventE81(g, () => { if (!hasCrew(sv, 'luna')) { joinCrew(g, 'luna', { quiet: true }); sv.flags['crew.luna'] = true; g.toast('ルナが 仲間に加わった'); }
           g._castSnap = sv.party.map(p => [p.id, p.on, p.bench]); const lu = member(sv, 'luna'); if (lu && !lu.on) { const ons = onIds(sv).filter(i => i !== 'yu'); if (onIds(sv).length >= 3) { const out = member(sv, ons[ons.length - 1]); if (out) { out.on = false; out.bench = true; } } lu.on = true; lu.bench = false; }

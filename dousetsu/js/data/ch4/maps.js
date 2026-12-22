@@ -188,6 +188,7 @@ function buildUe() {
   M.thing(9, 13, { type: 'lever', spr: null, id: 'bridge', lv: 'bridge' });
   M.thing(9, 11, { type: 'lever', spr: null, id: 'L1', lv: 'L1' }); M.thing(33, 30, { type: 'lever', spr: null, id: 'L2', lv: 'L2' }); M.thing(46, 12, { type: 'lever', spr: null, id: 'L3', lv: 'L3' });
   M.thing(8, 44, { type: 'lever', spr: null, id: 'treasure', lv: 'treasure' });
+  M.thing(50, 42, { type: 'chest', spr: 'chest', id: 'ue.haori', loot: { flag: 'got.haori' } });   // 宝物庫:ガルドの「砂除けの陣羽織」
   // 食材 6(寄り道の先に多く)
   ingr(M, 8, 45, 'kinoko', '遺跡キノコ'); ingr(M, 5, 43, 'hoshiniku', '干し肉'); ingr(M, 17, 24, 'ganen', '岩塩'); ingr(M, 50, 44, 'sumitsu', '砂蜜'); ingr(M, 45, 22, 'saboten', 'サボテンの実'); ingr(M, 22, 4, 'tougarashi', '砂唐辛子');
   // 敵(仮)・撮れ高 12
