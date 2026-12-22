@@ -9,6 +9,7 @@ import { MAPS } from '../../js/maps.js';
 import { KIKAKU, CHAPTERS, chapterIds, chapterOf, hook } from '../../js/chapters.js';
 import { SCENES, ENEMIES } from '../../js/registry.js';
 import { CREW_EQUIP } from '../../js/data/crew.js';
+import { SPONSORS } from '../../js/data/devices.js';
 import { joinCrew, member } from '../../js/crew.js';
 import { ensureCh3 } from '../../js/data/ch3/ensure.js';
 import { ensureCh4 } from '../../js/data/ch4/ensure.js';
@@ -160,7 +161,7 @@ t('第5章のボス戦の始まりの会話と、締めの最初の台詞が出�
 t('夜景の地図:配信中の塔のどの階でも使えて、1 個だけ減る', () => { const g = setup5(41), sv = g.save; openStream(g, 'tou:yoi', 3); for (const f of [3, 10, 25, 50, 75]) { goFloor(g, f); toEnd(g); sv.items.yakeimap = 2; assert.equal(g.useItemField('yakeimap', 'yu'), true, f + 'F'); assert.equal(sv.items.yakeimap, 1); assert.match(g.dlg.lines[0].t, /宝が \d+ か所/); toEnd(g); } });
 t('旗で手に入る仲間専用装備には、旗を立てる所がある', () => {
   const src = []; const walk = d => { for (const f of fs.readdirSync(d)) { const p = d + '/' + f; fs.statSync(p).isDirectory() ? walk(p) : src.push(fs.readFileSync(p, 'utf8')); } }; walk(new URL('../../js', import.meta.url).pathname); const all = src.join('\n');
-  for (const e of Object.values(CREW_EQUIP)) if (e.grant.kind === 'flag' && e.grant.flag !== 'got.lunamic') { const f = e.grant.flag; assert.ok(all.includes(`flags['${f}'] = true`) || all.includes(`loot: { flag: '${f}' }`), f); }   // got.lunamic(月のマイク)は歌枠の実装が立てる
+  for (const e of Object.values(CREW_EQUIP)) if (e.grant.kind === 'flag') { const f = e.grant.flag; assert.ok(Object.values(SPONSORS).some(s => s.flag === f) || all.includes(`flags['${f}'] = true`) || all.includes(`loot: { flag: '${f}' }`), f); }
 });
 t('砂除けの陣羽織:宝物庫の宝箱から。扉のレバーを倒して、本当に歩いて取れる。読み直しても残る', () => {
   const g = at(4, 83); g.save.flags.E57 = true; joinCrew(g, 'gard', { quiet: true }); g.startStream('iseki:ue'); toEnd(g); g._race.gates.treasure = 1; const c = Object.values(MAPS.iseki_ue.things).find(x => x.id === 'ue.haori');
