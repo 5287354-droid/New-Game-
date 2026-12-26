@@ -92,6 +92,10 @@ test('お題: 場ごとに 1 つ、その場でできる物だけ。できたら
       assert.ok(o);
       if (o.id === 'usu') assert.ok(g.state.paperOpen);
       if (o.kind) {
+        // 客がさわぎを起こすと、その間は場の時計が止まり別の生き物が来る。終われば必ず戻る
+        for (let i = 0; i < 40 && g.state.sawagi; i++) run(g, 1);
+        assert.ok(!g.state.sawagi);
+        run(g, 0.5);
         assert.ok(g.state.creatures.filter((c) => c.kind === o.kind && !c.leave).length >= Math.min(o.need, 2), `${set} ${v} ${o.kind}`);
         if (o.id === 'school') assert.ok(g.state.creatures.filter((c) => c.kind === o.kind).length >= o.need);
       }

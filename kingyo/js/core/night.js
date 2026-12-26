@@ -159,7 +159,8 @@ export function trim(G) {
   for (let i = G.queue.length - 1; i >= 0 && over > 0; i--) if (counts(G.queue[i].kind)) { G.queue.splice(i, 1); over--; }
   if (over > 0) {
     const free = all.filter((c) => !c.special && c.kind !== 'tsuki');
-    const rank = (c) => (SPECIES[c.kind].small ? 2 : c.kind === 'wakin' ? 1 : 0);
+    const wanted = st.odai && !st.odai.done ? st.odai.kind : null;   // お題の生き物は最後まで残す
+    const rank = (c) => (c.kind === wanted ? -1 : SPECIES[c.kind].small ? 2 : c.kind === 'wakin' ? 1 : 0);
     free.sort((p, q) => rank(q) - rank(p));
     for (const c of free.slice(0, over)) sendAway(c);
   }

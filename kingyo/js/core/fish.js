@@ -102,16 +102,17 @@ function sense(c, dt, ctx) {
     const toward = d > 1e-3 ? (vx * dx + vz * dz) / d : 0;
     // 寄ってくる: 前からは少しでも。横(斜め後ろ)からは、速さの差があるときだけ
     const closing = d > 1e-3 ? ((vx - (c.vx || 0)) * dx + (vz - (c.vz || 0)) * dz) / d : 0;
-    const need = ang < 1.25 ? A.approach : lat * 0.85;
+    const need = ang < 1.6 ? A.approach : lat * 0.85;
     if (visible) {
       if (e < react * 2) {                          // 落ち着きをなくす(ひれを張る)
         calm = false;
         c.alert = Math.max(c.alert, Math.min(0.62, (react * 2 - e) / react * 0.62));
         c.scareX = p.x; c.scareZ = p.z;
       }
-      if (e < react && toward > A.approach && closing > need && !(c.tiredT > 0 && hyp(vx, vz) < 2.2)) {
+      const lead = 1 + Math.min(1.2, Math.max(0, closing - 1) * 0.3);   // 速く迫る物には早めに気づく
+      if (e < react * lead && toward > A.approach && closing > need && !(c.tiredT > 0 && hyp(vx, vz) < 2.2)) {
         c.alarm += dt;
-        if (c.alarm >= A.delay * sp.delay / Math.sqrt(ease)) bolt(c, rng, Math.atan2(dx, dz));
+        if (c.alarm * lead >= A.delay * sp.delay / Math.sqrt(ease)) bolt(c, rng, Math.atan2(dx, dz));
       } else {
         c.alarm = Math.max(0, c.alarm - dt);
         if (e < react * 0.8) c.avoid = Math.atan2(dx, dz);   // 止まっているポイはよけて通る
