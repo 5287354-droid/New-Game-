@@ -7,6 +7,22 @@ import { T, TITLE, NAMES } from './text.js';
 
 export const nameOf = (kind) => SPECIES[kind]?.name ?? NAMES[kind] ?? kind;
 
+// 桶へ引くとやめられる、の絵
+const bucketGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
+<rect x="46" y="2" width="90" height="36" rx="3" fill="#1c5a6c" stroke="#7a3e1e" stroke-width="4"/>
+<circle cx="98" cy="17" r="10" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
+<circle cx="24" cy="46" r="13" fill="#15465a" stroke="#8a5424" stroke-width="5"/>
+<path d="M88 26C74 46 58 50 45 48" fill="none" stroke="#d8432a" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
+<path d="M50 41l-9 7 10 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.toBucket));
+
+// 後ろからそっと寄せる、の絵。金の扇 = 見えるところ、紙 = 後ろから
+const behindGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
+<path d="M98 31L111 3A32 32 0 0 1 111 59Z" fill="#e9b44c" opacity=".35"/>
+<path d="M76 31c8-10 22-10 30 0-8 10-22 10-30 0z M78 31l-12-9c2 6 2 12 0 18z" fill="#e8401c"/>
+<circle cx="99" cy="28" r="2" fill="#221a18"/>
+<circle cx="26" cy="31" r="15" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
+<path d="M45 31h14m-6-6 7 6-7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.fromBehind));
+
 export function titleScreen(app) {
   return el('div', { class: 'screen title' },
     el('h1', { class: 'logo' }, TITLE),
@@ -23,14 +39,17 @@ export function seatScreen(app) {
   const open = unlockedSets(app.save);
   if (!open.includes(app.prefs.set)) app.prefs.set = open[open.length - 1];
   let seat = app.prefs.seat;
+  const setNote = el('p', { class: 'set-note' }, T.setNote[app.prefs.set]);
 
   const sets = el('div', { class: 'set-row' }, ...CORE.unlock.map((u) => {
     const ok = open.includes(u.id);
     const b = fuda(u.name, () => {
-      if (!ok) return;
+      if (!ok || app.prefs.set === u.id) return;
       app.prefs.set = u.id; app.savePrefs();
       sets.querySelectorAll('.fuda').forEach((n) => n.classList.toggle('on', n.dataset.id === u.id));
-    }, 'set' + (ok ? '' : ' locked') + (u.id === app.prefs.set ? ' on' : ''));
+      setNote.textContent = T.setNote[u.id];
+      app.previewSet();
+    }, 'set set-' + u.id + (ok ? '' : ' locked') + (u.id === app.prefs.set ? ' on' : ''));
     b.dataset.id = u.id;
     if (!ok) b.append(el('small', {}, T.locked + (u.need - app.save.bankTotal)));
     return b;
@@ -39,21 +58,20 @@ export function seatScreen(app) {
   const story = el('div', { class: 'story' });
   const seats = app.save.seats.map((s, i) => {
     const moons = el('div', { class: 'moons' }, ...(s.moon ? Array.from({ length: s.moon }, () => el('i', { html: fishSvg('#e9b44c', 26) })) : [el('small', {}, T.noMoon)]));
-    return el('button', { class: 'seat s' + i, type: 'button', onclick: () => { if (seat === i) return go(); app.audio.play('ui_tap'); pick(i); } }, el('b', {}, T.seatNames[i]), moons);
+    return el('button', { class: 'seat s' + i, type: 'button', onclick: () => { app.audio.play('ui_tap'); pick(i); } }, el('b', {}, T.seatNames[i]), moons);
   });
   function pick(i) {
     seat = i;
     seats.forEach((b, j) => b.classList.toggle('on', j === i));
     story.replaceChildren(paper('note', el('p', {}, app.save.seats[i].story)));
   }
-  function go() { app.prefs.seat = seat; app.savePrefs(); app.audio.play('ui_ok'); app.startNight(seat, app.prefs.set); }
+  function go() { app.prefs.seat = seat; app.savePrefs(); app.startNight(seat, app.prefs.set); }
 
   const tank = el('div', { class: 'tankmap' }, el('div', { class: 'water', html: ['18% 22%', '62% 38%', '35% 63%', '70% 76%'].map((p, i) => `<i style="left:${p.split(' ')[0]};top:${p.split(' ')[1]};transform:rotate(${i * 77}deg)">${fishSvg(i === 2 ? '#2a1c24' : '#e8401c', 26)}</i>`).join('') }), ...seats);
   root.append(
-    el('h2', {}, T.pickSet), sets,
+    el('h2', {}, T.pickSet), sets, setNote,
     el('h2', {}, T.pickSeat), tank, story,
-    el('p', { class: 'small-note' }, T.pickHint),
-    el('div', { class: 'row' }, fuda(T.back, () => app.show('title'), 'small')));
+    el('div', { class: 'row seat-go' }, fuda(T.back, () => app.show('title'), 'small'), fuda(T.start, go, 'main')));
   pick(seat);
   return root;
 }
@@ -75,6 +93,7 @@ export function pauseScreen(app) {
       fuda(T.resume, () => app.closePause(), 'main'),
       fuda(s.sound ? T.soundOn : T.soundOff, () => { s.sound = !s.sound; app.persist(); app.applySound(); draw(); }),
       el('h3', {}, T.howto),
+      el('div', { class: 'guides' }, behindGuide(), bucketGuide()),
       el('div', { class: 'row' }, ...[false, true].map((b) => fuda(b ? T.modeButton : T.modeRelease, () => { s.button = b; app.persist(); app.play.settings(); draw(); }, 'small' + (s.button === b ? ' on' : '')))),
       fuda(T.quit, () => { asked = true; app.lock(600); draw(); }, 'small quit'));
   }
@@ -111,6 +130,7 @@ export function settingsScreen(app) {
       el('h3', {}, T.volume), vol,
       el('div', { class: 'row' }, fuda(s.sound ? T.soundOn : T.soundOff, () => { s.sound = !s.sound; app.persist(); app.applySound(); draw(); }, 'small')),
       ...choice(T.control, [[false, T.modeRelease], [true, T.modeButton]], () => s.button, (b) => { s.button = b; app.persist(); }),
+      el('div', { class: 'guides' }, behindGuide(), bucketGuide()),
       ...choice(T.lefty, [[true, T.on], [false, T.off]], () => p.lefty, (b) => { p.lefty = b; app.savePrefs(); }),
       ...choice(T.quality, ['auto', 'high', 'mid', 'low'].map((q) => [q, T.q[q]]), () => p.quality, (q) => { p.quality = q; app.savePrefs(); app.applyQuality(); }),
       el('div', { class: 'row erase' }, fuda(erase === 3 ? T.erased : T.erase, () => {
@@ -134,9 +154,15 @@ export function resultScreen(app, { result, fresh }) {
   const parts = [];
   const add = (n) => { n.classList.add('step'); n.style.animationDelay = parts.length * 0.32 + 's'; parts.push(n); return n; };
 
-  add(el('div', {}, el('h2', {}, T.board), el('p', { class: 'lead' }, result.early ? T.resultEarly : T.resultEnd)));
+  const banked = result.banked !== false, take = banked ? result.coins : 0;
+  add(el('div', {}, el('h2', {}, T.board), el('p', { class: 'lead' }, !banked ? T.watched : result.early ? T.resultEarly : T.resultEnd)));
   add(el('div', { class: 'earned' }, el('span', {}, T.tookHome), el('div', { class: 'earned-row', html: coinSvg(34) }, num)));
-  add(el('div', { class: 'best' }, best ? [el('span', {}, T.best), el('b', {}, nameOf(best.kind)), best.iro ? el('em', {}, T.iroMark) : null] : el('p', {}, T.nothing)));
+  if (result.unlocked.length) add(el('div', { class: 'news unlock' }, el('h3', {}, T.newSet), el('p', {}, result.unlocked.map((id) => CORE.unlock.find((u) => u.id === id).name).join('・'))));
+  const next = CORE.unlock.find((u) => u.need > app.save.bankTotal);
+  if (next) add(el('p', { class: 'next-set' }, T.nextSet(next.name, next.need - app.save.bankTotal)));
+  if (result.odaiTotal || result.odai != null) add(el('div', { class: 'odai-result' }, el('p', {}, T.odaiResult(result.odai ?? 0, result.odaiTotal ?? 8)), result.odaiBonus ? el('p', { class: 'bonus' }, T.odaiBonus(result.odaiBonus)) : null));
+  if (best) add(el('div', { class: 'best' }, el('span', {}, T.best), el('b', {}, nameOf(best.kind)), best.iro ? el('em', {}, T.iroMark) : null));
+  else if (banked) add(el('div', { class: 'best' }, el('p', {}, T.nothing)));
   if (app.saveFailed) add(el('p', { class: 'save-fail' }, T.saveFail));
   if (result.caught.length) {
     const count = new Map();
@@ -145,12 +171,17 @@ export function resultScreen(app, { result, fresh }) {
       el('figure', {}, el('img', { src: app.portrait.thumb(c.kind, { iro: c.iro }), alt: nameOf(c.kind) }), el('figcaption', {}, '×' + n))))));
   }
   if (fresh.length) add(el('div', { class: 'news' }, el('h3', {}, T.newZukan), el('p', {}, fresh.map(nameOf).join('・'))));
-  if (result.unlocked.length) add(el('div', { class: 'news unlock' }, el('h3', {}, T.newSet), el('p', {}, result.unlocked.map((id) => CORE.unlock.find((u) => u.id === id).name).join('・'))));
 
   // 金魚鉢へ入れる
   const picker = el('div', { class: 'picker', hidden: true });
   function openPicker() {
-    const list = result.caught.filter((c) => !c.kogani);
+    const groups = new Map();
+    for (const c of result.caught) {
+      if (c.kogani) continue;
+      const k = c.kind + (c.iro ? '*' : '');
+      (groups.get(k) ?? groups.set(k, []).get(k)).push(c);
+    }
+    const list = [...groups.values()].flatMap((g) => g.sort((a, b) => b.size - a.size).slice(0, 3));
     const msg = el('p', {}, app.save.hachi.length >= 8 ? T.bowlFull : T.bowlPick);
     const items = list.map((c) => {
       const b = el('button', { type: 'button', class: c.inBowl ? 'done' : '' }, el('img', { src: app.portrait.thumb(c.kind, { iro: c.iro }), alt: nameOf(c.kind) }), el('small', {}, nameOf(c.kind)));
@@ -180,7 +211,7 @@ export function resultScreen(app, { result, fresh }) {
     if (!root.isConnected) return;
     start ??= t;
     const u = skip ? 1 : Math.min(1, Math.max(0, (t - start - 320) / 900));
-    num.textContent = Math.round(result.coins * u);
+    num.textContent = Math.round(take * u);
     if (u < 1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

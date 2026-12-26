@@ -17,6 +17,36 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - `endNight()`: 夜を切り上げる。早じまい(`early`)ではなく普通の結果になり、残りの銭は貯金へ。`night_end` が次の drainEvents に入る。終了後は false。`debug.endNight` は使わずこれを使う。
 - 描く側は state を読むだけ(書かない)。
 
+## 第二稿の口(設計 11〜16 章)— 画面班・水の班・描画班・音班はここを先に読む
+
+### 紙えらび
+- `game.setPaper('nami'|'atsu'|'usu')` → true/false。水の外(phase が `up` か `cool`)でだけ替わる。`atsu`/`usu` が未開放、銭が足りない(atsu は 3)なら false。
+- `state.paper`(いまの紙 id)/ `state.paperOpen`(厚紙・薄紙が出ているか。はじめての夜は 3 つ目の場から)。表は `tuning.js` の `PAPERS[id]={name,cost,strength,wet,mult}`。
+- すくうと `PAPERS[id].cost` 枚減る(満月中は 0、紙の効果も薄紙の 2 倍も無し)。銭が足りなくなると自動で nami に戻る。`poi.strength` は紙こみ。紙を替えても濡れは残る。
+- events: `paper_open {}` / `paper_change {id, reason:'set'|'coins'}`。`scoop` に `paper, cost` が足された。`catch` に `paper, doubled`。(前からある `paper {kigen}` は新しい紙が出た合図のまま)
+### お題
+- `state.odai` = null か `{id, kind|null, n, need, done}`。`state.odaiDone`(今夜できた数)/ `state.odaiTotal`(8)。
+- id: `kind`(kind を need 匹)/ `double`(いっぺんに need 匹)/ `fuchi`(ふち受けで 1)/ `usu`(薄紙で 1)/ `streak`(破らずに need 回すくえる)/ `school`(kind を need 匹いっぺんに。めだか・鬼火めだか)
+- events: `odai_new {odai}` / `odai_done {id, kind, count, coins:5}`。8 つそろうと番付で +30(`result.odaiBonus`、`result.odai` は数)。`night_end` の result に入る。
+### ふち受け
+- `catch` に `fuchi:true|false`(true なら coins に +1 が入っている)。すくった全部が中心から 0.6R 以上。満月中は無し。
+### 縁日ごとの違い
+- `state.venueSet`('natsu'|'yoimiya'|'kawadoko'|'yako')。`state.venue.id` は場所(yoi hitomoshi koji kaze chozu hasu mizukagami hanabi。同じ場所が 2 回出る縁日がある)。`state.venue.variant` = null | 'night'(手水鉢の夜)| 'strong'(強い流れ)| 'shingetsu'(新月の水鏡)| 'aobi'(青い花火)。`state.venue.total`=8。
+- `state.nushi.variant` = 'nishiki'|'gin'|'ougon'|'ryu'。
+- 新しい kind: `hakuko`(白狐・宵宮)`ayu` `ebi`(川床。ebi は back で後ろへ跳ぶ)`hone`(骨金魚)`onibi`(鬼火めだか。小魚の群れ、3 匹で 2 枚)(夜行)。図鑑は 25 種(SPECIES 24 + nushi)。`save.zukan.nushi.variants[]` に見た主の種類。
+### 飾り(保存)
+- `save.js`: `buyKazari(save,id)`(bank から引く。bankTotal は減らない。買うと置かれる)/ `placeKazari(save,id,on,x)`(x は -1..1、省略可)。`save.kazari = [{id,on,x}]`。表は `KAZARI`(`{id:{name,price}}`)。id: mizukusa 40, biidama 60, taikobashi 120, suzu 90, toro 180, tsukiishi 300。呼んだら `store()`。
+### 伝える(hint)
+- event `hint {id}`。一夜に各 1 回まで出る。「生涯で 1 回」は画面班が保存で管理。id: `cancel`(4 秒以上入れたまま)`lantern3` `moon`(`left`: あと何匹。今夜最初の月の金魚)`beat`(拍で上げてすくえた)`demekin_back` `ranchu_heavy`
+- `nushi_hit` に `left`(あと何回)が足された。`by` が 'you' なら金、客なら生成り。
+
+## 第三稿の口(設計 17〜19 章)— 描画班・画面班・音班
+- `state.poi.sag`(0..1: 紙に乗っている重み ÷ 丈夫さ。水の中で滑らかに追従、上げる 0.18 秒の間は保持、水の外は 0)/ `state.poi.sagAt {x,z}`(重みの中心。ポイ中心からの相対、半径 1 の単位)。紙のたわみに使う。
+- `catch.ushiro`(後ろ寄せ成立。重さ 25% 引き。小さく「おみごと」)。`result.ushiro` は今夜の回数。
+- `tear` に `hole {x,z}`(いちばん重い所。半径 1 の単位。何も乗らずに破れた時は null)、`load`(重さ÷丈夫さ。1 前後で破れ、大きいほど大きく裂ける)、`wet`(0..1)、`paper`、`lost[] {id,kind,size,seed,iro,x,z,kogani,rx,rz}`(紙に乗っていた魚。rx,rz は紙の中の位置)。穴と裂けは hole から輪へ広げる。
+- `creatures[]`: `on`(紙の上)/ `ride`, `settle`(秒。ride/settle が 1 で抜け出す)/ `mode` に `ride`(紙の上で落ち着いている)`fidget`(そわそわ。抜ける直前)/ `fleeT>0` の間は `mode:'flee'`(蹴り出し 0.35 秒→滑って止まる。ざりがに・えびは 'back')/ `tiredT>0` 疲れて鈍い。`alert` 0.2〜0.6 は「ひれを張る・尾が速くなる」の表現に使う。
+- 当たりは第二稿までと同じ「見えている位置」。ポイが底へ沈む見た目は描画側だけ(core の判定は変えていない)。
+
 ## state
 **当たりは「見えている位置」**: 判定は生き物を `scoop.js` の `seen(c)`(カメラ高さ 37・真下 z=8.5 からポイの面 y=-0.255 へ写した位置)に直してから行う。描画はそのまま state の座標でよい。画面に当たりの手引きを出す時は `preview()`(`{creatures, nushi, risk}`)か `seen(c)` を使う。主は向き h にそった線分(−1.9〜2.2)まで 1.0 以内。`result.banked` が false(1 回もすくっていない夜)は貯金・夜数に入らない。
 
@@ -79,4 +109,4 @@ wakin medaka demekin ryukin shubunkin ranchu chobi tosakin tsuki kani namazu kam
 
 ## 保存 `kingyo.v1`
 `{v, bank, bankTotal, nights, best, zukan{kind:{n,max,iro,seen}}, hachi[≤8 {kind,seed,size,iro}], seats[4]{moon,story}, settings{button,sound}, tutorial}`
-縁日は bankTotal 0 / 250 / 640 / 1180 で開く(`tuning.js` の unlock に名前)。`tutorial` と `settings` は画面班が書いて store する。
+縁日は bankTotal 0 / 300 / 780 / 1400 で開く(`tuning.js` の unlock に名前)。`tutorial` と `settings` は画面班が書いて store する。

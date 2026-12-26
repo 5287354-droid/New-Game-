@@ -2,11 +2,11 @@
 // どこで失敗しても例外は外へ出さない(音が出ないだけ)。
 import { SR, peak, mulberry } from './dsp.js';
 import { SFX, renderSfx } from './sfx.js';
-import { LOOPS, AMBIENCE, renderLoop } from './ambience.js';
+import { LOOPS, AMBIENCE, VENUE_AMBIENCE, ambienceFor, renderLoop } from './ambience.js';
 import { compile, noteBuffer, noteKey, putNote, PARTS, SCENE_MUSIC, TRACKS } from './music.js';
 import { EVENT_SOUNDS } from './events.js';
 
-export { EVENT_SOUNDS, SFX, LOOPS, AMBIENCE, TRACKS, SCENE_MUSIC };
+export { EVENT_SOUNDS, SFX, LOOPS, AMBIENCE, VENUE_AMBIENCE, TRACKS, SCENE_MUSIC };
 
 const AHEAD = 0.25;            // 何秒先まで予約するか
 const MUSIC_VOL = 0.55, AMB_VOL = 0.75, SFX_VOL = 1;
@@ -34,8 +34,8 @@ function panner(ctx, pan, dest) {
 
 // 1 曲ぶんの予約係。origin = 1 小節目の頭(ctx の時刻)
 export class Track {
-  constructor(ctx, id, out, rev, origin) {
-    this.ctx = ctx; this.score = compile(id); this.origin = origin; this.i = 0; this.loop = 0; this.live = new Set();
+  constructor(ctx, id, out, rev, origin, set = 'natsu') {
+    this.ctx = ctx; this.set = set; this.score = compile(id, set); this.origin = origin; this.i = 0; this.loop = 0; this.live = new Set();
     this.gain = ctx.createGain(); this.gain.connect(out);
     this.send = ctx.createGain(); this.send.connect(rev);
     this.gain.gain.value = this.send.gain.value = this.score.gain;
@@ -92,7 +92,7 @@ function setTimeoutSafe(f, ms) { if (typeof setTimeout === 'function') { const h
 export function createAudio({ base = '', context = null } = {}) {
   let ctx = context, master, comp, buses = {}, rev, ducker;
   let muted = false, volume = 1;
-  let track = null, over = null, scene = null, musicScene = null, ambScene = null, baseScene = 'title';
+  let track = null, over = null, musicScene = null, ambScene = null, baseScene = 'title', venueSet = 'natsu', kazariSuzu = false;
   let amb = { loops: new Map(), calls: [] }, waterNodes = null, waterSpeed = 0, timer = 0;
   const sfxCache = new Map(), loopCache = new Map(), last = new Map(), files = { sfx: {}, loops: {} };
   const rng = mulberry((Date.now() & 0xffffff) || 1);
@@ -169,7 +169,7 @@ export function createAudio({ base = '', context = null } = {}) {
     else {
       loopCache.set(key, toBuffer(ctx, data));
       const s = ambScene;
-      if (s && AMBIENCE[s]?.loops[key] && !amb.loops.has(key)) startLoops(AMBIENCE[s]);
+      if (s) { const d = ambienceFor(s, venueSet); if (d.loops[key] && !amb.loops.has(key)) startLoops(d); }
     }
   }
   // 使う前に裏で全部作っておく
@@ -180,12 +180,19 @@ export function createAudio({ base = '', context = null } = {}) {
       worker.onmessage = safe((e) => received(e.data));
       worker.onerror = safe(() => { worker.terminate(); worker = null; const s = ambScene; ambScene = null; setAmbience(s); });
     } catch { worker = null; return; }
-    const first = ['poi_in', 'scoop', 'drip', 'plop', 'tear', 'chime', 'coin', 'paper'];
-    const sfx = (n) => { for (let v = 0; v < SFX[n].n; v++) ask('sfx', n + ':' + v, [n, v]); };
+    const first = ['poi_in', 'scoop', 'drip', 'plop', 'tear_s', 'tear_m', 'tear_l', 'chime', 'coin', 'paper'];
+    const sfx = (n) => { for (let v = 0; v < (SFX[n]?.n || 0); v++) ask('sfx', n + ':' + v, [n, v]); };
     first.forEach(sfx);
     for (const n of Object.keys(LOOPS)) ask('loop', n, [n]);
     Object.keys(SFX).forEach(sfx);
-    for (const id of Object.keys(TRACKS)) for (const e of compile(id).events) ask('note', noteKey(e.inst, e.m, e.d), [e.inst, e.m, e.d]);
+    askNotes();
+  }
+  function askNotes() {
+    if (!worker) return;
+    for (const id of Object.keys(TRACKS)) {
+      const sc = compile(id, venueSet);
+      for (const e of [...sc.pickup, ...sc.events]) ask('note', noteKey(e.inst, e.m, e.d), [e.inst, e.m, e.d]);
+    }
   }
 
   function play(name, { pan = 0, vol = 1, rate = 1, delay = 0, jitter = true } = {}) {
@@ -216,16 +223,16 @@ export function createAudio({ base = '', context = null } = {}) {
   function setMusic(sceneId) {
     musicScene = sceneId;
     if (!ready()) return;
-    const id = sceneId == null ? null : (SCENE_MUSIC[sceneId] || (TRACKS[sceneId] ? sceneId : 'ennichi'));
-    if (track && track.score.id === id) return;
+    const id = sceneId == null ? null : (sceneId in SCENE_MUSIC ? SCENE_MUSIC[sceneId] : TRACKS[sceneId] ? sceneId : 'ennichi');
+    if (track && track.score.id === id && track.set === venueSet) return;
     const t = ctx.currentTime, quick = id === 'mikoshi' || id === 'gassho';
     if (track) track.stop(t, quick ? 0.35 : 1.6);
     track = null;
     if (!id) return;
     const sc = compile(id);
     // 拍を合わせる曲は、遅れなく今から(神輿は 1 拍の呼び込みのあとに頭)
-    const origin = id === 'mikoshi' ? t + sc.spb : id === 'gassho' ? t : t + 0.12;
-    track = new Track(ctx, id, buses.music, buses.musicRev, origin);
+    const origin = id === 'mikoshi' ? t + 0.6 : id === 'gassho' ? t : t + 0.12;       // 神輿は最初の「わっしょい」が 0.6 秒後
+    track = new Track(ctx, id, buses.music, buses.musicRev, origin, venueSet);
     if (quick) track.fadeIn(t, 0.02); else track.fadeIn(t, 1.6);
     track.schedule(t + AHEAD);
   }
@@ -244,7 +251,8 @@ export function createAudio({ base = '', context = null } = {}) {
     if (!ready()) { ambScene = sceneId; return; }
     if (sceneId === ambScene && amb.loops.size) return;
     ambScene = sceneId;
-    const def = AMBIENCE[sceneId] || (sceneId == null ? { loops: {}, calls: [] } : AMBIENCE.yoi);
+    const def = ambienceFor(sceneId, venueSet);
+    const calls = sceneId === 'hachi' && kazariSuzu ? [...def.calls, ['kazari_suzu', 6, 0.8]] : def.calls;
     const t = ctx.currentTime;
     for (const [name, node] of amb.loops) {
       if (def.loops[name]) continue;
@@ -253,7 +261,7 @@ export function createAudio({ base = '', context = null } = {}) {
       amb.loops.delete(name);
     }
     startLoops(def);
-    amb.calls = def.calls.map(([name, every, vol]) => ({ name, every, vol, at: t + every * (0.2 + rng()) }));
+    amb.calls = calls.map(([name, every, vol]) => ({ name, every, vol, at: t + every * (0.2 + rng()) }));
   }
 
   function startLoops(def) {
@@ -351,9 +359,36 @@ export function createAudio({ base = '', context = null } = {}) {
     return Promise.resolve(p).then(() => true, () => false);
   }
 
+  // 逃げる魚の水の音。近い時だけ、続けては鳴らさない
+  let fledAt = -9;
+  const fleeing = new Set();
+  function flee(e, dist = 0) {
+    if (!ready() || ctx.currentTime - fledAt < 0.22) return;
+    fledAt = ctx.currentTime;
+    play('dart', { pan: Math.max(-0.8, Math.min(0.8, (e?.x || 0) / 4.5)), vol: Math.max(0.35, 1 - dist / 4) });
+  }
+  // 毎フレーム state を渡す: ポイの近くで逃げだした生き物がいれば鳴らす
+  function observe(state) {
+    const p = state?.poi;
+    if (!p) return;
+    const seenIds = new Set();
+    for (const c of state.creatures || []) {
+      if (c.mode !== 'flee') continue;
+      seenIds.add(c.id);
+      if (fleeing.has(c.id)) continue;
+      const d = Math.hypot(c.x - p.x, c.z - p.z);
+      if (p.phase === 'water' && d < 2.4) flee(c, d);
+    }
+    fleeing.clear();
+    for (const id of seenIds) fleeing.add(id);
+  }
+
   const api = {
     combo: 0,
-    unlock: () => { try { return unlock(); } catch { ctx = context; master = null; return Promise.resolve(false); } },
+    tornAt: -1,
+    flee: safe(flee),
+    observe: safe(observe),
+    unlock: () => { try { return unlock(); } catch (err) { if (globalThis.KINGYO_AUDIO_DEBUG) console.warn('unlock', err); worker?.terminate(); worker = null; pending.clear(); ctx = context; master = null; return Promise.resolve(false); } },
     play: safe(play),
     music: safe(setMusic),
     ambience: safe(setAmbience),
@@ -363,10 +398,31 @@ export function createAudio({ base = '', context = null } = {}) {
     syncBeat: safe(syncBeat),
     beatAt: safe(beatAt),
     // 場が変わる: 曲と環境音をまとめて
-    setScene: safe((id) => { baseScene = id; scene = id; setMusic(id); setAmbience(id); }),
+    setScene: safe((id) => { baseScene = id; setMusic(id); setAmbience(id); }),
+    // 縁日 'natsu'|'yoimiya'|'kawadoko'|'yako'(state.venueSet)
+    setVenueSet: safe((id) => {
+      const next = VENUE_AMBIENCE[id] ? id : 'natsu';
+      if (next === venueSet) return;
+      venueSet = next;
+      if (!ready()) return;
+      askNotes();
+      const m = musicScene, s = ambScene;
+      ambScene = null;
+      if (m != null) setMusic(m);
+      if (s != null) setAmbience(s);
+    }),
+    // 鉢の飾り(save.kazari)。沈んだ鈴が置いてあれば、鉢の画面でときどき鳴る
+    setKazari: safe((list) => {
+      kazariSuzu = !!list?.some((k) => k.id === 'suzu' && k.on !== false);
+      if (ambScene === 'hachi') { ambScene = null; setAmbience('hachi'); }
+    }),
     resumeScene: safe(() => { setMusic(baseScene); setAmbience(baseScene); }),
     // core の出来事を 1 つ渡す
-    handle: safe((e) => { if (e?.type === 'scene_change') baseScene = e.id; EVENT_SOUNDS[e?.type]?.(api, e); }),
+    handle: safe((e, state) => {
+      if (state?.venueSet) api.setVenueSet(state.venueSet);
+      if (e?.type === 'scene_change') baseScene = e.id;
+      EVENT_SOUNDS[e?.type]?.(api, e);
+    }),
     setMuted: safe((m) => { muted = !!m; if (ready()) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03); }),
     setVolume: safe((v) => { volume = Math.max(0, Math.min(1, +v || 0)); if (ready()) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03); }),
     suspend: safe(() => { if (ctx && !context) ctx.suspend().catch(() => {}); }),

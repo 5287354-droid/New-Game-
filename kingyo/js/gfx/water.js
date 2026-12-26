@@ -79,6 +79,7 @@ export function createSurface(theme, shared, venue, fxU) {
     uMoon: { value: 0 }, uLit: { value: 0 },
     uPoi: { value: new THREE.Vector4(0, 0, 0, 0) }, // x, z, 影の濃さ, ぼけ
     uCalm: { value: new THREE.Vector3(0, 0, 0) },     // 沈んだポイの上は屈折を弱める(紙の状態が読めるように)
+    uCalmG: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(0, 0, 0)) },   // 客のポイの上も(輪の形がぐにゃりと崩れないように)
     uGold: { value: col(theme.fish.goldLight) },
   };
   const STYLE_VENUE = style === 0 ? VENUE_GLSL + CAUSTIC_TEX : '';
@@ -86,7 +87,7 @@ export function createSurface(theme, shared, venue, fxU) {
     uniform float uTime, uAbsorb, uDistort, uGloss, uLanPow, uMoon, uLit;
     uniform sampler2D tUnder, tDepth, tWave; uniform vec2 uRes, uVis, uNearFar;
     uniform vec3 uDeep, uMid, uLine, uInk, uLan, uLanCore, uKey, uKeyDir, uSky, uGold;
-    uniform vec4 uPoi; uniform vec3 uCalm;
+    uniform vec4 uPoi; uniform vec3 uCalm, uCalmG[4];
     uniform float uTaps, uRain, uFlash, uSun, uFrog, uMiko, uFull, uBeatAge, uBeatPow; uniform vec3 uRimC;
     uniform vec4 uFw[3]; uniform vec3 uFwC[3];
     varying vec3 vW;
@@ -155,7 +156,9 @@ export function createSurface(theme, shared, venue, fxU) {
       vec2 fine = vnoise4(p*5.0+vec2(t*0.9,t*0.4)).rg - vnoise4(p*5.0-vec2(t*0.7,-t*0.8)+9.1).ba;
       vec2 uv = gl_FragCoord.xy / uRes;
       vec2 off = vec2(slope.x, -slope.y) * (uDistort*16.0) / uVis;
-      off *= 1.0 - 0.72*uCalm.z*(1.0 - smoothstep(1.0, 1.7, length(p - uCalm.xy - vec2(0.0, max(p.y-uCalm.y,0.0)*0.6))));
+      float calm = uCalm.z*(1.0 - smoothstep(1.1, 1.8, length(p - uCalm.xy - vec2(0.0, max(p.y-uCalm.y,0.0)*0.6))));
+      for(int i=0;i<4;i++) calm = max(calm, uCalmG[i].z*(1.0 - smoothstep(1.0, 1.6, length(p - uCalmG[i].xy))));
+      off *= 1.0 - min(calm*0.95, 0.97);       // 輪が水面をまたいでも、上と下がずれない
       vec2 ruv = clamp(uv + off, vec2(0.002), vec2(0.998));
       float surfZ = 1.0/gl_FragCoord.w;
       float th = viewZ(texture2D(tDepth, ruv).x) - surfZ;
@@ -175,6 +178,7 @@ export function createSurface(theme, shared, venue, fxU) {
     #else
       int v = venueAt(p, t);
     #endif
+      if(v == 8 && length(p) > 3.75) discard;              // 金魚鉢は丸い水面
       // under の alpha は「主役」(生き物・ポイ)。底は暗く、主役は色を保つ
       float fm = smoothstep(0.02, 0.85, us.a);
       vec2 lq = (p - vec2(0.0, 0.6))*vec2(0.25, 0.155);
@@ -182,7 +186,7 @@ export function createSurface(theme, shared, venue, fxU) {
       vec3 lampT = mix(uVLampE[v], uVLampC[v], lamp);
       float fog = 1.0 - exp(-0.55*th);
       vec3 waterCol = mix(uVMid[v], uVDeep[v], smoothstep(0.3, 2.2, th));
-      vec3 floorC = mix(under, waterCol, fog*uVFog[v]) * lampT * 0.90;
+      vec3 floorC = mix(under, waterCol, fog*uVFog[v]) * lampT * uTint * 0.90;
       // 暗い夜空の映り: うねる所が黒くつやめく
       float dk = fbm(p*vec2(0.62,0.40) + slope*4.0 + vec2(t*0.035, -t*0.055));
       floorC *= 1.0 - smoothstep(0.46, 0.78, dk)*0.30;
@@ -206,6 +210,9 @@ export function createSurface(theme, shared, venue, fxU) {
           inside = min(inside, smoothstep(0.2, 0.9, s.a));
         }
         float selfDark = 1.0 - smoothstep(0.018, 0.09, lum);
+        // 破れた穴ごしには、逆光のふちを出さない(水色の線に見えるので)
+        float rimOff = step(1.1, uCalm.z)*(1.0 - smoothstep(0.9, 1.35, length(p - uCalm.xy)));
+        around *= 1.0 - rimOff; selfDark *= 1.0 - rimOff;
         c += uRimC * around * (1.0-fm) * 0.36;
         c += uRimC * selfDark * fm * (1.0-inside) * 0.30;
       }
@@ -218,8 +225,10 @@ export function createSurface(theme, shared, venue, fxU) {
         float rip = 0.62 + 0.38*sin(yy*8.0 + 4.0*vnoise(p*vec2(0.8,2.0) + t*0.2));
         float red = exp(-pow((yy + 3.3)/1.15, 2.0));
         float vio = exp(-pow((yy + 1.2)/1.6, 2.0));
-        c += (vec3(0.80,0.185,0.035)*red + vec3(0.130,0.055,0.190)*vio) * rip * open * 0.90;
-        c += vec3(0.55,0.30,0.06)*exp(-pow((yy + 4.1)/0.45, 2.0)) * rip * open * 0.6;
+        vec3 bandC = vec3(0.80,0.185,0.035)*red + vec3(0.130,0.055,0.190)*vio;
+        if(uFest == 3) bandC = vec3(0.04,0.30,0.42)*red + vec3(0.20,0.03,0.36)*vio;      // 夜行の空は青緑と紫
+        c += bandC * rip * open * 0.90;
+        c += vec3(0.55,0.30,0.06)*exp(-pow((yy + 4.1)/0.45, 2.0)) * rip * open * 0.6 * (uFest == 3 ? 0.15 : 1.0);
       } else if(v == 2){   // 金魚小路: 金のきらめき
         vec2 gp = p*2.2 + slope*2.0; vec2 gi = floor(gp); float h = hash12(gi);
         if(h > 0.90){ vec2 q = fract(gp) - 0.5; float tw = max(sin(t*2.2 + h*60.0), 0.0);
@@ -252,6 +261,53 @@ export function createSurface(theme, shared, venue, fxU) {
         if(h > 0.78){ vec2 q = fract(gp) - 0.5; float tw = max(sin(t*1.3 + h*70.0), 0.0);
           vec3 hue = 0.5 + 0.5*cos(6.2831*(vec3(0.0,0.33,0.67) + h*7.3));
           c += hue*hue*exp(-(q.x*q.x*14.0 + q.y*q.y*80.0))*tw*0.55*open; }
+      }
+
+      if(v == 8){          // 金魚鉢: 月明かりと、夜空の映り
+        float sheen = fbm(p*vec2(0.45,0.75) + slope*3.5 + vec2(t*0.025, -t*0.018));
+        c += vec3(0.055,0.105,0.230)*smoothstep(0.48,0.80,sheen)*open;
+        c += vec3(0.16,0.24,0.42)*smoothstep(0.35, 1.0, length(p - vec2(0.7,0.9))/3.75)*smoothstep(0.55,0.75,sheen)*open;
+        vec2 gp = p*3.0 + slope*2.0; vec2 gi = floor(gp); float h = hash12(gi+11.0);
+        if(h > 0.95){ vec2 q = fract(gp) - 0.5; c += vec3(0.7,0.85,1.2)*exp(-dot(q,q)*220.0)*(0.6+0.4*sin(t*2.0+h*80.0))*0.8*open; }
+      }
+
+      // ---- 縁日ごとの映り込み ----
+      if(uFest == 1){        // 神社の宵宮: 水に揺れる朱の鳥居
+        vec2 q = p - vec2(0.0, -2.3) + vec2(slope.x*1.8 + 0.07*sin(p.y*6.0 + t*1.7), slope.y*0.9);
+        if(abs(q.x) < 2.8 && q.y > -2.6 && q.y < 2.8){
+          float ax = abs(q.x);
+          float kasa = max(ax - 2.35, abs(q.y + 1.80 + 0.055*q.x*q.x - 0.12) - 0.17);    // 笠木(はしが反る)
+          float nuki = max(ax - 1.95, abs(q.y + 1.05) - 0.095);
+          float post = max(abs(ax - 1.45) - (0.15 + 0.012*q.y), max(-1.8 - q.y, q.y - 2.6));
+          float mid = max(ax - 0.11, abs(q.y + 1.42) - 0.30);
+          float m = 1.0 - smoothstep(-0.04, 0.07, min(min(kasa, nuki), min(post, mid)));
+          float band = vnoise(vec2(q.x*1.6, q.y*9.0 - t*1.4));
+          m *= (0.45 + 0.55*smoothstep(0.10, 0.36, band)) * (1.0 - smoothstep(1.2, 2.6, q.y)*0.85);
+          c = mix(c, vec3(0.90,0.060,0.012)*(0.75 + 0.6*band), m*0.82*open);
+          c += vec3(0.25,0.03,0.0)*exp(-dot(q*vec2(0.55,0.7), q*vec2(0.55,0.7)))*0.25*open;
+        }
+      } else if(uFest == 2){ // 川床: いつも右から左へ流れる筋と、青竹の照り
+        float x = p.x + t*1.15;
+        float n = vnoise(vec2(x*0.55, p.y*3.3 + 1.5*vnoise(vec2(x*0.4, p.y*0.7)) + slope.y*3.0));
+        float ln = pow(1.0 - abs(n*2.0 - 1.0), 12.0) * smoothstep(0.35, 0.8, vnoise(vec2(x*0.9, p.y*1.3 + 7.0)));
+        c += vec3(0.32,0.66,0.46)*ln*0.22*open;
+        c += vec3(0.02,0.07,0.035)*smoothstep(3.0, 4.0, abs(p.x))*open;
+      } else if(uFest == 3){ // 夜行: 紫の靄と、水の下をさまよう鬼火
+        float veil = fbm(p*vec2(0.38,0.62) + vec2(t*0.045 + 0.25*sin(p.y*0.8 + t*0.3), -t*0.03) + slope*2.0);
+        c = mix(c, vec3(0.085,0.040,0.215), smoothstep(0.48,0.76,veil)*0.55*(1.0 - fm*0.8));
+        c += vec3(0.10,0.20,0.34)*smoothstep(0.66,0.80,veil)*0.5*open;
+        for(int i=0;i<4;i++){
+          float fi = float(i);
+          vec2 o = vec2(2.7*sin(t*(0.11+0.03*fi) + fi*2.4), 4.6*sin(t*(0.083+0.017*fi) + fi*4.1 + 1.0));
+          vec2 q = p - o + slope*2.0;
+          q.y *= q.y > 0.0 ? 1.8 : 0.75;               // 上(奥)へ尾を引く
+          q.x += 0.10*sin(q.y*9.0 - t*6.0 + fi)*smoothstep(0.0, -0.8, q.y);
+          float d2 = dot(q,q);
+          if(d2 < 2.0){
+            float fl = 0.75 + 0.25*sin(t*9.0 + fi*3.0);
+            c += (vec3(0.10,0.34,0.95)*exp(-d2*5.5)*0.65 + vec3(0.75,0.95,1.0)*exp(-d2*55.0)*0.8)*fl*open;
+          }
+        }
       }
 
       // ---- 提灯や灯籠の映り込み: 光の柱が、横のさざなみでちぎれる ----
@@ -369,14 +425,15 @@ export function createSurface(theme, shared, venue, fxU) {
         water += vec3(0.50,0.30,0.06) * exp(-pow((rr-0.3-uBeatAge*5.0)/0.14, 2.0)) * exp(-uBeatAge*2.2) * uBeatPow * 0.6;
         c = mix(c, water + c*vec3(0.22,0.14,0.12), uMiko*0.86*(1.0-fm*0.96));
         // 子ガニや魚のまわりに、影と金色のふちを付けて浮かせる
-        float nb = 0.0;
+        float nb = 0.0;          // まわりの平均 = ふちほど濃く、外へなめらかに消える
         for(int i=0;i<6;i++){
           float g = float(i)*1.0472;
-          nb = max(nb, texture2D(tUnder, ruv + vec2(cos(g), sin(g))*0.070/uVis).a);
+          nb += texture2D(tUnder, ruv + vec2(cos(g), sin(g))*0.052/uVis).a;
         }
+        nb /= 6.0;
         float shadowA = texture2D(tUnder, ruv + vec2(-0.16, 0.20)/uVis).a;
         c *= 1.0 - 0.55*smoothstep(0.3, 0.9, shadowA)*(1.0-fm)*uMiko;
-        c = mix(c, vec3(1.15,0.86,0.42), smoothstep(0.45, 0.95, nb)*(1.0-fm)*0.58*uMiko);
+        c += vec3(0.42,0.27,0.09) * smoothstep(0.02, 0.55, nb)*(1.0-fm)*uMiko;
       }
     #endif
     #if MK == -1 || MK == 5
@@ -420,6 +477,7 @@ export function createSurface(theme, shared, venue, fxU) {
       float rad = (v == 2) ? 1.15 : 0.05;
       vec2 bq = abs(p) - vec2(4.0, 6.5) + rad;
       edge = -(min(max(bq.x,bq.y),0.0) + length(max(bq,0.0)) - rad);
+      if(v == 8) edge = 3.75 - length(p);
       float lip = edge + 0.022*sin((p.x+p.y)*4.0 + t*2.2) + slope.x*0.3;
       c *= mix(0.45 + 0.55*smoothstep(0.0, 0.65, edge), 1.0, fm*0.5);
       c += mix(uKey, lanC, 0.35) * (1.0-smoothstep(0.010, 0.048, lip)) * (0.05 + 0.45*smoothstep(0.35,0.8,vnoise(p*1.6+t*0.35)));
@@ -517,9 +575,15 @@ export function createSurface(theme, shared, venue, fxU) {
       c = mix(c, vec3(1.0), (1.0-smoothstep(0.012, 0.04, abs(lip)))*0.8);
     #endif
 
-      // ---- 水に映る月 ----
+      // ---- 水に映る月 ----(金魚鉢では「月の石」を置いた時だけ)
+    #if STYLE == 0
+      if(v != 8 || uMoon > 0.5)
+    #endif
       {
         vec2 q = p - mix(vec2(1.35, -3.35), vec2(0.6, -2.7), uFull);
+      #if STYLE == 0
+        if(v == 8) q = p - vec2(0.75, 0.55);
+      #endif
         float br = sin(q.y*10.0 + t*1.5 + slope.x*9.0 + 1.6*sin(q.y*3.3 - t*0.9));
         q.x += slope.x*0.35 + (0.020*sin(q.y*9.0 + t*2.0) + 0.014*sin(q.y*23.0 - t*2.6)) * (0.5 + abs(q.y));
         q.y += slope.y*0.2;
@@ -527,6 +591,9 @@ export function createSurface(theme, shared, venue, fxU) {
         float m = moonMask(q, R, uMoon, aa);
         float disc = 1.0 - smoothstep(R-aa, R+aa, d);
         vec3 moonC = uGold*1.25;
+      #if STYLE == 0
+        if(uFest == 3) moonC = vec3(0.45,1.0,0.92);
+      #endif
       #if STYLE == 1
         float tear = smoothstep(0.955, 0.985, br) * step(R*0.2, abs(q.y));
         float ringW = 0.028;
@@ -544,6 +611,7 @@ export function createSurface(theme, shared, venue, fxU) {
         face = mix(face, vec3(0.66,0.72,0.86)*(1.0 - 0.45*mare), uFull);
         float glow = exp(-max(d-R,0.0)*2.3) * (1.0 - disc*0.8);
         vec3 glowC = mix(vec3(0.95,0.78,0.42), vec3(0.55,0.72,1.0), uFull);
+        if(uFest == 3){ face = mix(vec3(0.62,0.95,0.90), vec3(0.20,0.40,0.52), mare); glowC = vec3(0.30,0.85,0.90); }   // この世でない月
         c += glowC * (glow*(0.030 + 0.042*uMoon + 0.10*uFull) + exp(-max(d-R,0.0)*9.0)*(1.0-disc)*0.05*uMoon);
         c += glowC * disc * (1.0-m) * 0.030;                      // 地球照
         c = mix(c, face, m*mix(brk, 1.0, 0.7*uFull)*0.95);
@@ -589,6 +657,7 @@ export function createSurface(theme, shared, venue, fxU) {
   // 次に作るもの: 今の場 → 次の場 → 残り。さわぎ無しが先
   function nextKey() {
     const v0 = venue.uniforms.uVB.value;
+    if (v0 === 8 && !ready.has(64)) return [8, 0];
     for (const [dv, mks] of [[0, [0]], [1, [0]], [0, [5, 4, 1, 2, 3]], [1, [5, 4, 1, 2, 3]], [2, [0, 5, 4, 1, 2, 3]], [3, [0, 5, 4, 1, 2, 3]], [4, [0, 5, 4, 1, 2, 3]], [5, [0, 5, 4, 1, 2, 3]], [6, [0, 5, 4, 1, 2, 3]], [7, [0, 5, 4, 1, 2, 3]]]) {
       const v = (v0 + dv) % 8;
       for (const mk of mks) if (!ready.has(v * 8 + mk)) return [v, mk];

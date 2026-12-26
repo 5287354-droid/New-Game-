@@ -49,6 +49,8 @@ try {
   await unlocked();
   await page.locator('.seat.s2').click();
   await page.locator('.seat.s2').click();
+  ok(await screen() === 'seats', '席を 2 回たたいても始まらない');
+  await click('はじめる');
   await until(() => document.body.dataset.screen === 'play' && window.__kingyo.game);
   ok(await page.evaluate(() => window.__kingyo.game.state.seat === 2), '選んだ席で始まる');
 
@@ -138,7 +140,7 @@ try {
   await click('とじる');
   await click('もどる');
   await click('金魚鉢');
-  ok(await screen() === 'hachi', '金魚鉢');
+  ok(await screen() === 'hachi' && await page.evaluate(() => window.__kingyo.stage.venue === 'hachi'), '金魚鉢は本物の水の画面');
   await click('もどる');
   await click('設定');
   await unlocked();
@@ -159,13 +161,34 @@ try {
   const multi = await page.evaluate(async () => {
     const out = [];
     for (const count of [4, 5]) {
-      window.__kingyo.app.play.event({ type: 'catch', count, coins: 1, x: 0, z: 0 });
+      window.__kingyo.app.play.event({ type: 'catch', count, coins: 1, x: 0, z: 0, creatures: Array.from({ length: count }, (_, i) => ({ kind: i ? 'wakin' : 'demekin' })) });
       await new Promise((ok) => setTimeout(ok, 200));
       out.push([...document.querySelectorAll('.float.multi')].at(-1)?.textContent);
     }
     return out.join();
   });
   ok(multi === '四匹,大漁', '四匹と大漁 (' + multi + ')');
+  const words = await page.evaluate(async () => {
+    const play = window.__kingyo.app.play, last = (sel) => [...document.querySelectorAll(sel)].at(-1);
+    play.event({ type: 'catch', count: 2, coins: 2, x: 0, z: 0, creatures: Array.from({ length: 7 }, () => ({ kind: 'medaka' })) });
+    await new Promise((ok) => setTimeout(ok, 200));
+    const a = last('.float.multi').textContent;
+    play.event({ type: 'tear', x: 0, z: 0, reason: 'center', lost: Array.from({ length: 4 }, () => ({ kind: 'wakin' })) });
+    const b = last('.float.reason').textContent;
+    play.event({ type: 'tear', x: 0, z: 0, reason: 'wet', lost: [{ kind: 'demekin' }, { kind: 'demekin' }] });
+    const c = last('.float.reason').textContent;
+    play.event({ type: 'sawagi_start', kind: 'kaeru' });
+    const r = last('.banner span').offsetWidth;
+    return [a, b, c, r <= innerWidth].join();
+  });
+  ok(words === 'めだか七匹,乗せすぎ,重い,true', '数の呼び方・破れた理由・大文字の幅 (' + words + ')');
+
+  const praise = await page.evaluate(async () => {
+    window.__kingyo.app.play.event({ type: 'catch', count: 1, coins: 2, x: 0, z: 0, fuchi: true, ushiro: true, creatures: [{ kind: 'wakin' }] });
+    await new Promise((ok) => setTimeout(ok, 200));
+    return [...document.querySelectorAll('.float.fuchi')].at(-1)?.textContent;
+  });
+  ok(praise === 'おみごと  ふち受け +1', '後ろ寄せとふち受けは 1 つに (' + praise + ')');
 
   // 出る時はふわっと、消える時は沈んでから外す。reset で飛んでいる子も残らない
   await until(() => window.__kingyo.game.state.creatures.length > 0);
@@ -186,6 +209,49 @@ try {
     return [kept, shrunk, !g.parent].join();
   });
   ok(faded === 'true,true,true', '消える子は縮んでから外す (' + faded + ')');
+
+  // 紙えらび・お題・おやじの一言
+  await page.evaluate(() => { const s = window.__kingyo.game.state; s.paperOpen = true; s.coins = 20; });
+  await page.locator('.paper-pick').waitFor({ state: 'visible' });
+  await unlocked();
+  const pick = await page.locator('.paper-pick').boundingBox();
+  await page.touchscreen.tap(pick.x + pick.width / 2, pick.y + pick.height / 2);
+  const chosen = await page.evaluate(() => window.__kingyo.game.state.paper);
+  ok(pick.width >= 56 && pick.height >= 56 && chosen !== 'nami', `束をたたくと紙が替わる (${chosen} ${Math.round(pick.width)}x${Math.round(pick.height)})`);
+  await until(() => window.__kingyo.game.state.odai && !document.querySelector('.odai').hidden);
+  ok((await page.locator('.odai').innerText()).length > 3, 'お題の貼り紙');
+  await page.evaluate(() => { const p = window.__kingyo.app.play; p.event({ type: 'odai_done', coins: 5 }); p.event({ type: 'hint', id: 'beat' }); p.event({ type: 'hint', id: 'beat' }); });
+  ok(await page.locator('.odai .stamp').isVisible() && await page.evaluate(() => window.__kingyo.app.prefs.hints.filter((h) => h === 'beat').length === 1), '判子と、一度きりの一言');
+
+  // すくっていない夜の番付、鉢えらび(種ごと 3 匹まで・できたは画面の中)
+  await page.evaluate(() => { const g = window.__kingyo.game; g.debug.stats.scoops = 0; g.endNight(); });
+  await until(() => document.body.dataset.screen === 'result');
+  ok((await page.locator('.result-scroll').innerText()).includes('今夜は、ながめて帰った') && await page.locator('.big-num').innerText() === '0' && await page.locator('.next-set').count() <= 1, 'すくわない夜の番付');
+  await page.evaluate(() => { window.__kingyo.app.startNight(0, 'natsu'); });
+  await until(() => window.__kingyo.game);
+  await page.evaluate(() => { const g = window.__kingyo.game; g.debug.stats.scoops = 1; for (let i = 0; i < 90; i++) g.state.caught.push({ id: i, kind: i % 2 ? 'wakin' : 'medaka', seed: i + 1, size: 1 + (i % 5) / 100, iro: false, x: 0, z: 0, kogani: false }); g.endNight(); });
+  await until(() => document.body.dataset.screen === 'result');
+  await click('金魚鉢へ入れる');
+  const done = await center('できた');
+  ok(await page.locator('.picker .pick button').count() === 6 && done.y < page.viewportSize().height, '鉢えらびは種ごと 3 匹まで');
+  await click('できた');
+
+  // 飾りを貯金で買う
+  await page.evaluate(() => { const a = window.__kingyo.app; a.save.bank = 100; a.leaveResult('hachi'); });
+  await click('飾り');
+  await unlocked();
+  await page.locator('.shop li[data-id=mizukusa] .fuda').click();
+  const k = await saved();
+  ok(k.bank === 60 && k.kazari.length === 1 && k.kazari[0].on, '飾りを買うと置かれる');
+  await click('とじる');
+  await click('もどる');
+
+  // 縁日を選ぶと後ろの水槽も替わる
+  await page.evaluate(() => { window.__kingyo.app.save.bankTotal = 5000; window.__kingyo.app.show('seats'); });
+  await click('神社の宵宮');
+  ok(await page.evaluate(() => window.__kingyo.app.prefs.set === 'yoimiya'), '縁日を選ぶ');
+  await page.evaluate(() => { const a = window.__kingyo.app; a.prefs.set = 'natsu'; a.startNight(0, 'natsu'); });
+  await until(() => window.__kingyo.game);
 
   // 画質の自動調整(切りかえは波の瞬間だけ)
   const q2 = await page.evaluate(async () => {
@@ -208,12 +274,13 @@ try {
   ok(q2 === 'mid,mid,high,high,high,mid,mid,mid,low,mid', '画質の自動調整 (' + q2 + ')');
 
   // 夜の途中で WebGL を失っても記録が残る
+  const before2 = await saved();
   await page.evaluate(() => { window.__kingyo.game.state.coins = 70; window.__kingyo.game.debug.stats.scoops = 1; window.__kingyo.stage.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
   await until(() => window.__kingyo.app.screen === 'lost');
   const after = await saved();
-  ok(after.bank === 70 && after.nights === 1, `WebGL を失っても残る (銭 ${after.bank} 夜 ${after.nights})`);
+  ok(after.bank === before2.bank + 70 && after.nights === before2.nights + 1, `WebGL を失っても残る (銭 ${after.bank} 夜 ${after.nights})`);
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
-  ok((await saved()).bank === 70, '二重に貯金しない');
+  ok((await saved()).bank === before2.bank + 70, '二重に貯金しない');
 
   // 書き残せない時は番付で一言
   await page.goto(url + '?seed=3&quality=low&mute=1');

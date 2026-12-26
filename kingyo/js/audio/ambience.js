@@ -1,6 +1,6 @@
 // 環境音。敷きっぱなしのループ(LOOPS)と、ときどき鳴る音(場面ごとの表)
 import { SR, buf, mix, noise, filter, percEnv, fade, mulberry, level, seamless, ping } from './dsp.js';
-import { odaiko, shime, kane, fue, voice } from './instruments.js';
+import { odaiko, shime, kane, fue, voice, kagura, yobue } from './instruments.js';
 
 const XF = 0.8;
 
@@ -91,7 +91,53 @@ function waterFast() {
   return out;
 }
 
+// ---- 縁日ごとの空気 ----
+function miya() {                                                 // 遠くの神楽鈴と笛
+  const sec = 16 + XF, out = buf(sec), k = kagura();
+  for (let t = 0.3; t < sec - 0.8; t += 1.6) { mix(out, k, t, 0.5); mix(out, k, t + 0.8, 0.25); }
+  [[81, 0.5, 2.4], [83, 3.2, 0.7], [86, 4.0, 2.6], [83, 6.8, 0.7], [81, 7.6, 3], [79, 11.2, 0.7], [76, 12, 2.8]]
+    .forEach(([m, t, d]) => mix(out, fue(m, d), t, 0.35));
+  const far = filter(out, 'lp', 3200), wet = Float32Array.from(far);
+  for (const [dt, g] of [[0.11, 0.45], [0.23, 0.3], [0.41, 0.18]]) mix(wet, far, dt, g);
+  return wet;
+}
+function seseragi() {                                             // 川のせせらぎ
+  const sec = 10 + XF, rng = mulberry(208), out = buf(sec);
+  mix(out, filter(filter(noise(sec, rng), 'hp', 350), 'lp', 3200), 0, 0.16);
+  for (let i = 0; i < 1100; i++) {
+    const f = rng.range(380, 2200);
+    mix(out, ping(0.07, f, 0.011, { f1: f * rng.range(1.2, 1.9), glide: 0.025 }), rng.range(0, sec), rng.range(0.03, 0.3));
+  }
+  return out;
+}
+function unari() {                                                // 低いうなり(こわすぎないように、和音で)
+  const sec = 12 + XF, out = buf(sec);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, w = 2 * Math.PI * t;
+    out[i] = (Math.sin(w * 73.4) + 0.7 * Math.sin(w * 73.65) + 0.5 * Math.sin(w * 110) + 0.2 * Math.sin(w * 146.9)) * (0.75 + 0.25 * Math.sin(w / 6));
+  }
+  return out;
+}
+function sakaLoop() {                                             // 遠くの逆さの笛
+  const sec = 18 + XF, out = buf(sec);
+  [[69, 1, 2.2], [70, 5.5, 1.6], [74, 9, 2.6], [63, 14, 2]].forEach(([m, t, d]) => mix(out, yobue(m, d), t, 1));
+  const wet = Float32Array.from(out);
+  for (const [dt, g] of [[0.19, 0.5], [0.37, 0.35], [0.61, 0.2]]) mix(wet, out, dt, g);
+  return wet;
+}
+function hachiWater() {                                           // 鉢: 静かな水
+  const sec = 9 + XF, rng = mulberry(209), out = buf(sec);
+  mix(out, filter(noise(sec, rng), 'lp', 420), 0, 0.12);
+  for (let i = 0; i < 26; i++) {
+    const f = rng.range(420, 1500);
+    mix(out, ping(0.15, f, 0.025, { f1: f * 1.7, glide: 0.05 }), rng.range(0, sec), rng.range(0.1, 0.5));
+  }
+  return out;
+}
+
 export const LOOPS = {
+  miya: { db: -30, make: miya }, seseragi: { db: -27, make: seseragi }, unari: { db: -28, make: unari },
+  sakabue: { db: -33, make: sakaLoop }, hachi: { db: -30, make: hachiWater },
   crowd: { db: -27, make: crowd }, faraway: { db: -26, make: faraway }, insects: { db: -31, make: insects },
   rain: { db: -23, make: rain }, breeze: { db: -31, make: breeze },
   water_slow: { db: -21, make: waterSlow }, water_fast: { db: -18, make: waterFast },
@@ -116,5 +162,23 @@ export const AMBIENCE = {
   kame: { loops: { breeze: 1.2, insects: 0.7 }, calls: [['furin', 4, 0.8], ['drip', 3, 0.8]] },
   kaeru: { loops: { insects: 0.5 }, calls: [['kaeru', 2.4, 0.5]] },
   mikoshi: { loops: { crowd: 1.4 }, calls: [] },
+  hachi: { loops: { hachi: 1, insects: 0.35 }, calls: [['drip', 7, 0.7], ['suzumushi', 9, 0.6]] },
   result: { loops: { insects: 1, faraway: 0.5, breeze: 0.6 }, calls: [['suzumushi', 4, 1], ['furin', 10, 0.8]] },
 };
+
+// 縁日ごとの空気: 場面の敷き方に重ねる。mute は元の音の倍率
+export const VENUE_AMBIENCE = {
+  yoimiya: { loops: { miya: 1 }, mute: { faraway: 0.3, crowd: 0.7 }, calls: [['kagura', 11, 0.7]] },
+  kawadoko: { loops: { seseragi: 1, breeze: 1 }, mute: { crowd: 0.45, faraway: 0.5 }, calls: [['furin', 9, 0.6], ['kaeru', 14, 0.5]] },
+  yako: { loops: { unari: 1, sakabue: 1 }, mute: { crowd: 0.2, faraway: 0.15, insects: 0.6 }, calls: [['sakabue', 17, 0.7], ['drip', 8, 0.6]] },
+};
+const PLAIN = new Set(['title', 'result', 'hachi']);
+export function ambienceFor(scene, set) {
+  const def = AMBIENCE[scene] || (scene == null ? { loops: {}, calls: [] } : AMBIENCE.yoi);
+  const v = VENUE_AMBIENCE[set];
+  if (!v || scene == null || PLAIN.has(scene)) return def;
+  const loops = {};
+  for (const [n, g] of Object.entries(def.loops)) loops[n] = g * (v.mute[n] ?? 1);
+  for (const [n, g] of Object.entries(v.loops)) loops[n] = Math.max(loops[n] || 0, g);
+  return { loops, calls: [...def.calls, ...v.calls] };
+}

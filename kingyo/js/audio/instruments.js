@@ -154,3 +154,32 @@ export function croak(f, pulses, rate, seed = 1) {
   }
   return out;
 }
+
+// 神楽鈴: 小さな鈴がたくさん振れる しゃん
+export function kagura() {
+  const rng = mulberry(61), out = buf(0.7);
+  for (let i = 0; i < 26; i++) {
+    const f = rng.range(3600, 7200);
+    mix(out, modal(0.3, f, [[1, 1, 0.05], [1.47, 0.5, 0.035]]), 0.22 * rng() ** 1.6, rng.range(0.2, 1));
+  }
+  return fade(out, 0.001, 0.1);
+}
+export function shizuku() {                                     // 曲に混ぜるしずく
+  const out = buf(0.35);
+  mix(out, ping(0.2, 880, 0.035, { f1: 1700, glide: 0.06 }), 0, 1);
+  mix(out, ping(0.2, 1320, 0.03, { f1: 2500, glide: 0.06 }), 0.09, 0.45);
+  return out;
+}
+// 逆さの笛: ふくらんで、ふっと切れる。ゆっくり下がる
+export function yobue(m, dur) {
+  const rng = mulberry(m * 7 + 5), f = mtof(m), sec = dur + 0.15, out = buf(sec);
+  let p = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, u = t / sec;
+    p += TAU * f * (1.012 - 0.012 * u + 0.004 * Math.sin(TAU * 3.8 * t)) / SR;
+    out[i] = (Math.sin(p) + 0.12 * Math.sin(2 * p) + 0.06 * Math.sin(3 * p)) * Math.pow(u, 1.6) * Math.min(1, (sec - t) / 0.04);
+  }
+  const br = filter(noise(sec, rng), 'bp', Math.min(9000, f * 2), 3);
+  for (let i = 0; i < br.length; i++) br[i] *= (i / br.length) ** 1.6 * Math.min(1, (br.length - i) / (0.04 * SR));
+  return mix(out, br, 0, 0.3);
+}

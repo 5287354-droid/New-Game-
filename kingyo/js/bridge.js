@@ -8,7 +8,7 @@ import { SPECIES } from './core/species.js';
 // 手前の桶の中(tub.js の桶に合わせる): 水面の高さと半径
 const BOWL_WATER = 0.12, BOWL_R = 1.09, BOWL_MAX = 10;
 
-const FALLBACK = { dojo: ['namazu', 0.62], otama: ['medaka', 0.8], kogani: ['kani', 0.6], fuku: ['kame', 1.25], nushi: ['ryukin', 3.2] };
+const FALLBACK = { hakuko: ['wakin', 1], ayu: ['wakin', 1], ebi: ['kani', 0.6], hone: ['wakin', 1], onibi: ['medaka', 1], dojo: ['namazu', 0.62], otama: ['medaka', 0.8], kogani: ['kani', 0.6], fuku: ['kame', 1.25], nushi: ['ryukin', 3.2] };
 const RIVAL = { yuta: { color: 0x40c060, from: 'left' }, fumi: { color: 0x9a78d8, from: 'right' }, kitsune: { color: 0xf0ece0, from: 'back' } };
 const FW = [0xff5030, 0x50c0ff, 0xffd040, 0x70ff90, 0xff60d0];
 const MOOD = { namazu: 'yuudachi', kame: 'hirune', kaeru: 'gassho' };
@@ -28,8 +28,9 @@ export function createBridge(stage, theme) {
   const flying = new Set();      // 桶へ飛んでいる最中
   const leaving = [];            // 客にすくわれた子
   const dying = [];              // 水槽から消える途中の子
+  const held = [];               // すくった子。紙の上ではねるのを見せてから桶へ飛ばす
   const bowl = [];               // 桶の中で泳いでいる子(すくうほど、にぎやかになる)
-  let guests = [], nushi = null, lastVenue = '', lastStones = null, lastLeaves = null;
+  let guests = [], nushi = null, lastSet = '', lastVenue = '', lastStones = null, lastLeaves = null;
   let mood = null, full = false, swayT = 0, time = 0, tearUntil = 0, depth = 0, restT = 0;
 
   function drop(m) { stage.removeCreature(m); m.dispose(); }
@@ -89,6 +90,10 @@ export function createBridge(stage, theme) {
   ring.renderOrder = 4; ring.visible = false;
   stage.poi.top.parent?.add(ring);
 
+  function toBucket(m, c, delay) {
+    const fx = stage.fx;
+    if (fx?.flyToBowl) { flying.add(m); fx.flyToBowl(m, { delay, onLand: () => { if (flying.delete(m)) { m.dispose(); addToBowl(c); } } }); } else { drop(m); addToBowl(c); }
+  }
   function addToBowl(c) {
     while (bowl.length >= BOWL_MAX) drop(bowl.shift().m);
     const m = makeModel(theme, c);
@@ -123,12 +128,14 @@ export function createBridge(stage, theme) {
     leaving.length = 0;
     for (const d of dying) drop(d.m);
     dying.length = 0; born.clear();
+    for (const h of held) drop(h.m);
+    held.length = 0;
     stage.fx?.clear?.();
     for (const f of bowl) drop(f.m);
     bowl.length = 0; bowlCount = 0; ring.visible = false;
     if (nushi) { drop(nushi); nushi = null; }
     stage.setMood?.(null); mood = null; full = false;
-    lastVenue = ''; lastStones = lastLeaves = null; tearUntil = 0; depth = 0; swayT = 0;
+    lastSet = ''; lastVenue = ''; lastStones = lastLeaves = null; tearUntil = 0; depth = 0; swayT = 0;
     restT = 0;
     stage.lanternSway?.(0);
     buildGuests();
@@ -143,7 +150,12 @@ export function createBridge(stage, theme) {
       m.group.position.set(c.x, c.y, c.z);
       m.group.rotation.y = c.h;
       appear(m, dt);
-      m.update(dt, { speed: c.speed, turn: c.turn, alert: c.alert });
+      m.update(dt, { speed: c.speed, turn: c.turn, alert: c.alert, mode: c.mode });
+    }
+    for (let i = held.length - 1; i >= 0; i--) {
+      const h = held[i];
+      h.m.update(dt, { speed: 3.5, turn: Math.sin(time * 28 + i) * 4, alert: 1 });
+      if ((h.t -= dt) <= 0) { held.splice(i, 1); toBucket(h.m, h.c, 0); }
     }
     for (const [id, m] of live) if (!seen.has(id)) { live.delete(id); born.delete(m); dying.push({ m, t: 0, y: m.group.position.y, s: m.group.scale.x }); }
     for (let i = dying.length - 1; i >= 0; i--) {
@@ -192,13 +204,20 @@ export function createBridge(stage, theme) {
     const p = state.poi;
     const active = p.phase !== 'up';
     if (active) restT = 0.9; else restT = Math.max(0, restT - dt);
+    if (time < tearUntil) restT = 0;                 // 破れた紙は、垂れたまま消える(直った紙を見せない)
     const want = p.phase === 'water' ? 0.85 : 0;
     depth += (want - depth) * Math.min(1, dt * (want ? 18 : 14));
+    // 上げる間と、乗った魚を見せる間は、紙を水面のすぐ上で止める。
+    // 浅すぎると舞台が魚を下ろし、また飛び立つ時の跳ね(高さ 0.35)が紙より下になって、魚がすけて見える
+    if (p.phase === 'lift' || held.length || flying.size) depth = Math.max(depth, 0.2);
+    if (p.phase === 'water') tearUntil = 0;           // 次の 1 枚を入れた
     const torn = time < tearUntil;
+    // 深さは水の側の poi に任せる(0.85 = 魚の下)。たわみは芯の値(紙の半径を 1 とした位置)を水槽の位置で渡す
     stage.poi.set({
-      x: p.x, z: p.z, depth, wet: torn ? 0.6 : p.wet, broken: torn ? 1 : 0, moon: state.moonT > 0 ? 1 : 0,
+      x: p.x, z: p.z, depth, wet: p.wet, broken: torn ? 1 : 0, moon: state.moonT > 0 ? 1 : 0,
+      sag: p.sag > 0.01 ? p.sag : null, sagAt: p.sag > 0.01 ? { x: p.x + p.sagAt.x, z: p.z + p.sagAt.z } : null,
       // 手を離してしばらくしたら片づける(手前の替えのポイが次の 1 枚)
-      tilt: p.phase === 'water' ? 0 : 0.14, visible: !hide && (active || restT > 0),
+      tilt: p.phase === 'water' ? 0 : 0.14, visible: !hide && (active || restT > 0 || torn),
     });
     ring.visible = !hide && (active || restT > 0);
     ring.position.set(p.x, 0.05, p.z);
@@ -207,7 +226,9 @@ export function createBridge(stage, theme) {
 
   function world(state) {
     const v = state.venue;
-    if (v.id !== lastVenue) { stage.setVenue?.(v.id, { instant: !lastVenue }); lastVenue = v.id; }
+    if (state.venueSet !== lastSet) { stage.setFestival?.(state.venueSet); lastSet = state.venueSet; }
+    const where = v.id + (v.variant ?? '');
+    if (where !== lastVenue) { stage.setVenue?.(v.id, { instant: !lastVenue, variant: v.variant ?? null }); lastVenue = where; }
     if (v.stones !== lastStones) { lastStones = v.stones; stage.setStones?.(v.stones); }
     if (v.leaves !== lastLeaves) { lastLeaves = v.leaves; stage.setPads?.(v.leaves); }
     const base = state.mikoshi ? 'mikoshi' : state.sawagi ? MOOD[state.sawagi.kind] : null;
@@ -246,10 +267,10 @@ export function createBridge(stage, theme) {
         case 'catch':
           e.creatures.forEach((c, i) => {
             let m = live.get(c.id);
-            if (m) { live.delete(c.id); settle(m); }
-            else { m = makeModel(theme, c); m.group.position.set(c.x, -0.5, c.z); stage.addCreature(m); }
-            if (fx?.flyToBowl) { flying.add(m); fx.flyToBowl(m, { delay: i * 0.08, onLand: () => { if (flying.delete(m)) { m.dispose(); addToBowl(c); } } }); } else { drop(m); addToBowl(c); }
+            if (m) { live.delete(c.id); settle(m); held.push({ m, c, t: 0.42 + i * 0.04 }); }
+            else { m = makeModel(theme, c); m.group.position.set(c.x, -0.5, c.z); stage.addCreature(m); toBucket(m, c, i * 0.08); }
           });
+          stage.poi.carry?.(held.map((h) => h.m));   // すくった子は必ず紙の上に
           if (e.moon || e.count >= 3) fx?.gold(e.x, e.z, 22, 1.2);
           break;
         case 'rival_catch': {
@@ -266,7 +287,12 @@ export function createBridge(stage, theme) {
           break;
         }
         case 'rival_tear': { const g = guests.find((q) => q.id === e.by); if (g) g.broken = 0.9; fx?.tear(e.x, e.z); break; }
-        case 'tear': tearUntil = time + 0.5; fx?.tear(e.x, e.z); break;
+        case 'tear':
+          tearUntil = time + 1.15;                    // 裂けて垂れるのを見せてから次の紙
+          stage.poi.set({ x: e.x, z: e.z });
+          stage.poi.tear?.({ hole: e.hole ? { x: e.x + e.hole.x, z: e.z + e.hole.z } : null, load: e.load, wet: e.wet, seed: 1 + Math.random() * 40 });
+          fx?.tear(e.x, e.z);
+          break;
         case 'near_miss': {
           let near = null, nd = 9;
           for (const c of state.creatures) { const d = Math.hypot(c.x - e.x, c.z - e.z); if (d < nd) { nd = d; near = c; } }

@@ -3,7 +3,9 @@ import * as THREE from '../../vendor/three.min.js';
 import { SHARED } from './shared.js';
 import { createSim, createSurface } from './water.js';
 import { createTub } from './tub.js';
-import { createPoi } from './poi.js';
+import { createPoi, PAPER_TYPES } from './poi.js';
+import { createHachi, HACHI, KAZARI_IDS } from './hachi.js';
+import { OWN } from './guest.js';
 import { createDrops } from './fx.js';
 import { createPost } from './post.js';
 import { createVenueState, VENUE_IDS } from './venue.js';
@@ -13,7 +15,7 @@ import { createActions } from './actions.js';
 import { createCaustics } from './caustics.js';
 import { makeCreature } from './creatures/index.js';
 
-export { VENUE_IDS };
+export { VENUE_IDS, KAZARI_IDS };
 const FOV = 28, TILT = 12 * Math.PI / 180, NEAR = 10, FAR = 120;
 const POI_COLOR = { real: 0xff4f74, print: 0xd8432a, candy: 0x2f9be0 };
 const QUALITY = {
@@ -51,46 +53,214 @@ export function createStage(canvas, theme, opts = {}) {
   let sim = createSim(renderer, Q.sim);
   const surface = createSurface(theme, SHARED, venue, fxU);
   const tub = createTub(theme, SHARED, { get texture() { return sim.texture; } }, venue);
-  const poiObj = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR[theme.style]);
+  const poiObj = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR[theme.style], { camera });
   const drops = createDrops(theme);
   const post = createPost(renderer, theme);
   const particles = createParticles(SHARED, venue);
   const decor = createDecor(theme, SHARED, venue, tub.uniforms, particles);
   const caustics = theme.style === 'real' ? createCaustics(renderer, SHARED) : null;
-  // 夜店の小物: 手前右に重ねた替えのポイ(画面の文字が乗るので端に寄せる)
+  const causU = { value: null };
+  const hachi = createHachi(SHARED, causU);
+  const inHachi = () => venue.uniforms.uVB.value === 8;
+
+  // 夜店の小物: 手前右に、紙のちがう 3 本を 1 本ずつ立てかける。いまの 1 本が大きく前に出る
   const spares = [];
+  let paperNow = 'nami', paperList = [...PAPER_TYPES];
+  const spareGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `varying vec2 vUv; void main(){ float d = length(vUv-0.5)*2.0; float a = max(1.0-d,0.0);
+      gl_FragColor = vec4(vec3(1.0,0.66,0.28)*a*a*0.55, 0.0); }`,
+  }));
+  spareGlow.renderOrder = -6; spareGlow.position.y = -0.2;
   if (theme.style === 'real') {
-    for (let i = 0; i < 3; i++) {
+    PAPER_TYPES.forEach((id, i) => {
       const sp = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR.real);
-      sp.reseed(9 + i * 5.3); sp.set({ x: 0, z: 0, depth: 0.55 });
+      sp.reseed(9 + i * 5.3); sp.setPaper(id); sp.set({ x: 0, z: 0, depth: 0.65 });
       const holder = new THREE.Group();
-      holder.add(sp.top); holder.scale.setScalar(0.56);
-      holder.position.set(2.45 + i * 0.16, 0.02 + i * 0.09, 8.45 - i * 0.05); holder.rotation.y = 0.95 - i * 0.22;
-      spares.push({ sp, holder });
-    }
+      holder.add(sp.top);
+      spares.push({ id, sp, holder });
+    });
   }
+  function layoutSpares() {
+    spares.forEach((s, i) => {
+      const on = s.id === paperNow, x = 1.62 + i * 0.98;
+      s.holder.visible = paperList.includes(s.id);
+      s.holder.scale.setScalar(on ? 0.56 : 0.40);
+      s.holder.position.set(x, on ? 0.30 : 0.02, on ? 8.12 : 8.48);
+      s.holder.rotation.y = 0.30 - i * 0.14;
+      s.sp.setDim(on ? 1.06 : 0.66);
+      if (on) spareGlow.position.set(x, -0.2, 8.12);
+    });
+    spareGlow.visible = spares.length > 0;
+  }
+  layoutSpares();
 
   // 自分のポイの輪は、神輿や葉の下に入っても必ず見えるように、上からもう一度うすく描く
   const ghostMat = new THREE.MeshBasicMaterial({ color: opts.poiColor ?? POI_COLOR[theme.style], transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
   const ghost = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 80).rotateX(Math.PI / 2), ghostMat);
   ghost.renderOrder = 30; ghost.visible = false;
   const hv = new THREE.Vector3();
+  // 紙の上を泳ぐ魚: 影を紙に落とし、重さと重心を数える。上げる時は、その魚を紙で受けて一緒に運ぶ
+  const fv = new THREE.Vector3(), fd = new THREE.Vector3(), onPaper = [];
+  const pool = Array.from({ length: 24 }, () => ({ c: null, x: 0, z: 0, sx: 0, sz: 0, dx: 0, dz: 0, half: 1, d: 0, len: 0 }));
+  const carried = new Map();      // model → {x, z(紙の座標), h, t}
+  const dropped = [];             // 紙から外れて、本来の所へ戻る途中 {c, from, t}
+  let prevDepth = 0, carryOn = false, upT = 0, dripT = 0, wasUp = true;
+  function paperFish() {
+    onPaper.length = 0;
+    const s = poiObj.state, y = poiObj.y, g = poiObj.under, L = theme.key.dir;
+    if (!s.visible || y > -0.6 || carryOn || poiObj.tearing) return;      // 水に沈んでいる時だけ
+    g.updateMatrixWorld(true);
+    const cam = camera.position;
+    for (const [c, m] of creatures) {
+      const p = c.group.position;
+      if (m.flying || p.y < y - 0.1 || p.y > 0.1 || Math.abs(p.x - s.x) > 2.4 || Math.abs(p.z - s.z) > 2.4 || onPaper.length >= pool.length) continue;
+      const f = pool[onPaper.length];
+      // 目から見て紙のどこに重なるか
+      fv.copy(p).sub(cam).multiplyScalar((cam.y - y) / (cam.y - p.y)).add(cam);
+      g.worldToLocal(fv).multiplyScalar(1 / 0.95);
+      f.x = fv.x; f.z = fv.z; f.d = Math.hypot(fv.x, fv.z); f.c = c; f.len = m.len * c.group.scale.x;
+      if (f.d > 1.5) continue;
+      // 影: 灯りの向きにそって紙の面まで
+      const k = Math.max(0, p.y - y) / L[1] * 0.8, h = c.group.rotation.y;
+      fv.set(p.x - L[0] * k, y, p.z - L[2] * k);
+      g.worldToLocal(fv).multiplyScalar(1 / 0.95);
+      f.sx = fv.x; f.sz = fv.z;
+      fd.set(p.x - L[0] * k + Math.sin(h) * 0.5, y, p.z - L[2] * k + Math.cos(h) * 0.5);
+      g.worldToLocal(fd).multiplyScalar(1 / 0.95);
+      const l = Math.hypot(fd.x - f.sx, fd.z - f.sz) || 1;
+      f.dx = (fd.x - f.sx) / l; f.dz = (fd.z - f.sz) / l;
+      f.half = f.len * 0.46 / (0.95 * g.scale.x);
+      onPaper.push(f);
+    }
+    onPaper.sort((a, b) => a.d - b.d);
+  }
+  const onHit = (f) => f.d <= 0.90;      // core の当たり(0.85R)と同じ範囲(紙の座標 = R/0.95)
+  /** 乗っている魚をポイに付ける。list を渡さなければ、紙の当たりの範囲の魚 */
+  function carry(list) {
+    const g = poiObj.under;
+    g.updateMatrixWorld(true);
+    const models = list ?? onPaper.filter(onHit).map((f) => f.c);
+    for (const c of models) {
+      if (!creatures.has(c) || carried.has(c)) continue;
+      const p = c.group.position, cam = camera.position, y = poiObj.y;
+      fv.copy(p).sub(cam).multiplyScalar((cam.y - y) / (cam.y - p.y)).add(cam);
+      g.worldToLocal(fv);
+      const r = Math.hypot(fv.x, fv.z);
+      if (r > 0.72) { fv.x *= 0.72 / r; fv.z *= 0.72 / r; }
+      carried.set(c, { x: fv.x, z: fv.z, t: 0, ph: Math.random() * 6.28, set: null, live: false });
+    }
+    carryOn = carried.size > 0;
+  }
+  function release(only) {
+    const h = poiObj.tearing ? poiObj.holeAt : null;           // 破れた時は、穴を通って落ちる
+    const via = h ? poiObj.paperPoint(h.x, h.z, 0.1) : null;
+    for (const [c, o] of carried) {
+      if (only && !only(o)) continue;
+      carried.delete(c);
+      const m = creatures.get(c); if (m && !m.flying) dropped.push({ c, from: c.group.position.clone(), via, t: 0, pitch: c.group.rotation.x, dir: Math.random() < 0.7 ? 1 : -1 });
+    }
+    carryOn = carried.size > 0; if (!carryOn) upT = 0;
+  }
+  // 呼ぶ側が位置を入れた後、描く前に上書きする
+  function moveCarried(dt) {
+    const s = poiObj.state, y = poiObj.y, g = poiObj.top;
+    const falling = s.depth < prevDepth - 0.004 && prevDepth > 0.55 && s.visible;
+    if (falling && !carryOn && !(s.broken > 0)) carry();
+    if (poiObj.tearing && poiObj.tearAge > 0.46 && carried.size) release();                  // 破れた: 穴からするりと落ちる
+    if (carried.size) {
+      g.updateMatrixWorld(true);
+      upT = s.depth < 0.1 ? upT + dt : 0;
+      // 呼ぶ側が位置を入れ続けている子(すくえていない子)は 0.3 秒で下ろす。
+      // 位置を入れなくなった子は、桶へ飛び立つ(flyToBowl)まで紙に乗せておく
+      if (!s.visible || s.depth > prevDepth + 0.02 || upT > 1.6) release();
+      else if (upT > 0.3 && !(poiObj.tearing && poiObj.tearAge <= 0.46)) release((o) => o.live || !o.set);
+      for (const [c, o] of carried) {
+        const m = creatures.get(c);
+        if (!m || m.flying) { carried.delete(c); continue; }
+        o.t += dt;
+        const p = c.group.position, lift = y + 0.16;
+        if (o.set && p.distanceToSquared(o.set) > 1e-6) o.live = true;
+        if (lift < p.y) continue;                        // 紙がまだ届いていない
+        const flop = Math.min(1, Math.max(0, y + 0.1) * 3);          // 水から出たら紙の上ではねる
+        fv.set(o.x, 0, o.z); g.localToWorld(fv);
+        p.set(fv.x, lift + Math.abs(Math.sin(o.t * 19 + o.ph)) * 0.16 * flop, fv.z);
+        c.group.rotation.y += Math.sin(o.t * 27 + o.ph) * 0.45 * flop;
+        (o.set ??= new THREE.Vector3()).copy(p);
+      }
+      carryOn = carried.size > 0;
+    }
+    for (let i = dropped.length - 1; i >= 0; i--) {
+      const d = dropped[i], p = d.c.group.position;
+      d.t += dt / (d.via ? 0.40 : 0.28);
+      // 穴からは頭(ときどき尾)を先に、するりと
+      d.c.group.rotation.x = d.t < 1 && d.via ? d.pitch + d.dir * 1.15 * Math.sin(Math.min(1, d.t) * Math.PI) : d.pitch;
+      if (d.t >= 1 || !creatures.has(d.c)) { if (d.via && creatures.has(d.c)) { drops.burst(d.via.x, d.via.z, 0.05, 0.3, null, 0.05, 0.6); sim.add(d.via.x, d.via.z, 0.35, -0.007); } dropped.splice(i, 1); continue; }
+      if (d.via && d.t < 0.45) { p.lerpVectors(d.from, d.via, d.t / 0.45); continue; }
+      const a = d.via || d.from, t = d.via ? (d.t - 0.45) / 0.55 : d.t;
+      p.set(a.x + (p.x - a.x) * t, a.y + (p.y - a.y) * t * t, a.z + (p.z - a.z) * t);
+    }
+    // 水面を切る: ざっと
+    const up = y > 0;
+    if (up && !wasUp && s.visible) { drops.burst(s.x, s.z, carryOn ? 0.35 : 0.15, 1.0, null, 0.05, 0.55); sim.add(s.x, s.z, -1.0, 0.008); sim.add(s.x, s.z, 0.6, -0.008); }
+    wasUp = up;
+    prevDepth = s.depth;
+    // 飛び立った子が紙の下にすけないように、飛んでいる間も「乗せている」扱い
+    let flyingFish = false;
+    for (const m of creatures.values()) if (m.flying) { flyingFish = true; break; }
+    poiObj.setCarrying(carryOn || flyingFish);
+  }
+  // 重さと重心、破れた紙のしずく
+  function poiLoad(dt) {
+    paperFish();
+    poiObj.setFish(onPaper);
+    let n = 0, x = 0, z = 0, top = 0;
+    for (const f of onPaper) if (onHit(f)) { const w = f.len * f.len * 0.55 + 0.12; n += w; if (w > top) { top = w; x = f.x; z = f.z; } }
+    if (!carryOn && !poiObj.tearing) poiObj.setLoad(n, x, z);        // 穴はいちばん重い魚の真下
+    else if (poiObj.tearing) poiObj.setLoad(0);
+    poiObj.update();
+    for (const g of guests) g.update();
+    dripT -= dt;
+    if (poiObj.tearing && poiObj.tearAge > 0.45 && poiObj.tearAge < 2.0 && poiObj.state.visible && poiObj.y > 0 && dripT <= 0) {
+      dripT = 0.07 + Math.random() * 0.12;
+      const d = poiObj.dripPoint(), g = poiObj.top;
+      if (d) { g.updateMatrixWorld(true); fv.set(d.x * 0.95, d.y * 0.95 - 0.03, d.z * 0.95); g.localToWorld(fv); drops.drip(fv.x, fv.y, fv.z); }
+    }
+  }
+  // 生き物の体の長さ(模型の胴の奥行き)。群れの子は形を持たないので小さめの決め打ち
+  function bodyLength(c) {
+    let len = 0;
+    c.group.traverse((o) => {
+      if (!o.isMesh || o.renderOrder !== 0 || o.geometry.type === 'PlaneGeometry') return;
+      o.geometry.boundingBox || o.geometry.computeBoundingBox();
+      const b = o.geometry.boundingBox;
+      len = Math.max(len, (b.max.z - b.min.z) * (o.parent === c.group ? o.scale.z : o.parent.scale.z * o.scale.z));
+    });
+    return len || 0.55;
+  }
   function updateOwnPoi() {
     const s = poiObj.state, g = poiObj.top;
     const miko = mood.mikoshi > 0.01;
     ghost.visible = s.visible && (miko || decor.padsOver(s.x, s.z));
+    // 水の中のポイは魚の下なので、輪の写しは水の上の物(葉・神輿)の上にだけ描く
     if (ghost.visible) { ghost.position.copy(g.position); ghost.quaternion.copy(g.quaternion); ghost.scale.copy(g.scale); }
     decor.hole.set(0, 0, 0);
-    if (!miko || !s.visible) return;
+    OWN.value.set(0, 0, 0);
+    if (!s.visible) return;
     const W = post.target.width, H = post.target.height;
-    hv.set(s.x, poiObj.y, s.z).project(camera);
+    const oy = Math.max(poiObj.y, -0.255);
+    hv.set(s.x, oy, s.z).project(camera);
     const x = (hv.x * 0.5 + 0.5) * W, y = (hv.y * 0.5 + 0.5) * H;
-    hv.set(s.x + 1.2, poiObj.y, s.z).project(camera);
-    decor.hole.set(x, y, Math.abs((hv.x * 0.5 + 0.5) * W - x));
+    hv.set(s.x + 1.2, oy, s.z).project(camera);
+    const r = Math.abs((hv.x * 0.5 + 0.5) * W - x) / 1.2;
+    OWN.value.set(x, y, r * (1 + Math.max(0, poiObj.y) * 0.09));
+    if (miko) decor.hole.set(x, y, r * 1.2);
   }
 
-  scene.add(...tub.under, poiObj.under);
-  above.add(ghost, surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, ...spares.map((s) => s.holder));
+  poiObj.carry = carry;       // 乗った魚をポイに付けて運ぶ: poi.carry([creature, ...])。呼ばなくても自動で付く
+  scene.add(...tub.under, poiObj.under, hachi.under);
+  above.add(ghost, surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, spareGlow, hachi.above, ...spares.map((s) => s.holder));
 
   let underRT = null;
   const creatures = new Map();
@@ -187,6 +357,8 @@ export function createStage(canvas, theme, opts = {}) {
       if (g.parent !== host) host.add(g);
       const sp = m.init ? Math.hypot(p.x - m.x, p.z - m.z) / Math.max(dt, 1e-3) : 0;
       m.cool -= dt;
+      // ポイに乗っている・こぼれている魚は、水面をまたいでも大きなしぶきを立てない(ポイの側で水を切る)
+      if (carried.has(c) || dropped.some((d) => d.c === c)) { m.x = p.x; m.y = p.y; m.z = p.z; m.init = true; continue; }
       if (m.init && (m.y > 0) !== (p.y > 0)) splash(p.x, p.z, 0.25);
       else if (p.y > -0.6 && sp > 1.6 && m.cool <= 0) { ripple(p.x, p.z, Math.min(0.5, sp * 0.07)); m.cool = 0.16; }
       m.x = p.x; m.y = p.y; m.z = p.z; m.init = true;
@@ -210,7 +382,12 @@ export function createStage(canvas, theme, opts = {}) {
     const k = (y + 2) / L[1];
     tub.uniforms.uPoi.value.set(s.x - L[0] * k * 0.6, s.z - L[2] * k * 0.6, s.visible ? 0.30 * (1 - s.broken * 0.7) * (1 - s.wet * 0.5) : 0, 0.10 + Math.max(0, y) * 0.2);
     const up = Math.max(0, Math.min(1, y / 0.5));
-    surface.uniforms.uCalm.value.set(s.x, s.z, s.visible && y < 0 ? 1 : 0);
+    surface.uniforms.uCalm.value.set(s.x, s.z, s.visible ? (poiObj.tearing ? 1.32 : y < 0.15 ? 1 : 0) : 0);
+    const gs = [...guests];
+    surface.uniforms.uCalmG.value.forEach((v, i) => {
+      const g = gs[i];
+      if (g) v.set(g.state.x, g.state.z, g.state.visible && g.y < 0.15 ? 1 : 0); else v.z = 0;
+    });
     // 影は手前左へ大きくずらして、高さが分かるようにする
     surface.uniforms.uPoi.value.set(s.x - Math.max(0, y) * 0.75, s.z + Math.max(0, y) * 0.65, s.visible ? 0.44 * up * (1 - s.broken * 0.6) : 0, 0.08 + Math.max(0, y) * 0.14);
   }
@@ -285,6 +462,8 @@ export function createStage(canvas, theme, opts = {}) {
       const front = venue.front;                        // 大波が水も押す
       if (Math.abs(front) < 6.4) for (let i = 0; i < 6; i++) sim.add(-3.4 + i * 1.35 + rand(-0.3, 0.3), front + rand(-0.2, 0.2), 0.45, 0.022);
     }
+    moveCarried(dt);
+    poiLoad(dt);
     const speed = poiForces(poiObj, dt);
     for (const g of guests) poiForces(g, dt);
     creatureForces(dt);
@@ -299,7 +478,11 @@ export function createStage(canvas, theme, opts = {}) {
     tub.sway(Math.max(lanternSway, mood.mikoshi));
     tub.update(dt);
     surface.uniforms.uLit.value = tub.uniforms.uLit.value;
-    surface.uniforms.uMoon.value = moon;
+    const home = inHachi();
+    hachi.show(home);
+    spares.forEach((s) => { s.holder.visible = !home && paperList.includes(s.id); });
+    spareGlow.visible = !home && spares.length > 0;
+    surface.uniforms.uMoon.value = home ? (hachi.kazari.includes('tsukiishi') ? 3 : 0) : moon;
   }
 
   function draw() {
@@ -311,7 +494,7 @@ export function createStage(canvas, theme, opts = {}) {
     if (caustics) {
       const u = venue.uniforms;
       caustics.render(u.uVA.value === 3 || u.uVB.value === 3);
-      tub.uniforms.tCaus.value = surface.uniforms.tCaus.value = caustics.texture;
+      tub.uniforms.tCaus.value = surface.uniforms.tCaus.value = causU.value = caustics.texture;
     }
     surface.select();
     renderer.setRenderTarget(underRT);
@@ -381,7 +564,7 @@ export function createStage(canvas, theme, opts = {}) {
   const api = {
     scene, camera, renderer, poi: poiObj, fx: actions.fx, splash, ripple, resize,
     addCreature(c) {
-      creatures.set(c, { x: 0, y: 0, z: 0, cool: 0, init: false, flying: false });
+      creatures.set(c, { x: 0, y: 0, z: 0, cool: 0, init: false, flying: false, len: bodyLength(c) });
       scene.add(c.group); if (c.shadow) scene.add(c.shadow);
       keepAlpha(c.group); keepAlpha(c.shadow);
     },
@@ -437,6 +620,13 @@ export function createStage(canvas, theme, opts = {}) {
       if (onProgress) { listeners.add(onProgress); onProgress(progress); }
       return warming.finally(() => listeners.delete(onProgress));
     },
+    /** 縁日: 'natsu' | 'yoimiya' | 'kawadoko' | 'yako'。提灯・台・映り込み・水の色が替わる(場とは独立) */
+    setFestival(id) { venue.setFestival(id); tub.setFestival(venue.festivalIndex); },
+    get festival() { return venue.festival; },
+    /** 金魚鉢の飾り: ['mizukusa','biidama','hashi','tourou','suzu','tsukiishi'] の中から */
+    setKazari(ids) { hachi.setKazari(ids); },
+    /** 金魚鉢の形(setVenue('hachi') の時): 中心 x,z・水面の半径 r・泳げる半径 swim と深さ */
+    get hachi() { return HACHI; },
     setVenue(id, o) { venue.set(id, !!o?.instant); decor.syncVenue(); },
     get venue() { return venue.id; },
     /** id: yuudachi/hirune/gassho/mikoshi は入れ替わり、mangetsu は重なる。null で全部消す */
@@ -457,7 +647,24 @@ export function createStage(canvas, theme, opts = {}) {
     },
     firework(x = rand(-2.5, 2.5), z = rand(-4, 3), color = 0xff8040) {
       const slot = fxU.uFw.value.reduce((a, v, i, l) => ((v.w <= 0 ? 9 : v.z) > (l[a].w <= 0 ? 9 : l[a].z) ? i : a), 0);
+      if (venue.uniforms.uFest.value === 3) color = [0x3a86ff, 0x60e0ff, 0x8a6cff, 0x40ffd0][(Math.random() * 4) | 0];   // 夜行は青い花火
       fxU.uFw.value[slot].set(x, z, 0, 1); fxU.uFwC.value[slot].set(color);
+    },
+    /** 紙: 'nami' | 'atsu' | 'usu'。手元のポイと、手前右の立てかけが替わる */
+    setPaper(id) { if (!PAPER_TYPES.includes(id)) return; paperNow = id; poiObj.setPaper(id); layoutSpares(); },
+    get paper() { return paperNow; },
+    /** 立てかけに並べる紙(はじめの夜は ['nami'] だけ、など) */
+    setPaperChoices(list) { paperList = PAPER_TYPES.filter((id) => list.includes(id) || id === paperNow); layoutSpares(); },
+    /** 立てかけの画面上の位置(CSS px、canvas の左上が 0)。[{id, x, y(輪の中心), r(輪の半径), rect:{x,y,w,h}(柄まで含む押せる四角), selected}] */
+    paperSpots() {
+      return spares.filter((s) => s.holder.visible).map((s) => {
+        s.holder.updateMatrixWorld(true);
+        const at = (x, z) => { hv.set(x, 0, z); s.sp.top.localToWorld(hv).project(camera); return { x: (hv.x * 0.5 + 0.5) * width, y: (0.5 - hv.y * 0.5) * height }; };
+        const c = at(0, 0), e = at(1, 0), tip = at(0, 3.08);
+        const r = Math.hypot(e.x - c.x, e.y - c.y);
+        const w = 0.98 * r / s.holder.scale.x / s.sp.top.scale.x;       // となりと重ならない幅
+        return { id: s.id, x: c.x, y: c.y, r, rect: { x: c.x - w / 2, y: c.y - r - 6, w, h: tip.y - c.y + r + 12 }, selected: s.id === paperNow };
+      });
     },
     lanternSway(k) { lanternSway = k; },
     setPads(list) { decor.setPads(list); },
@@ -477,8 +684,8 @@ export function createStage(canvas, theme, opts = {}) {
       for (const c of [...creatures.keys()]) this.removeCreature(c);
       for (const g of guests) g.dispose();
       for (const c of warmModels) c.dispose();
-      sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); drops.dispose(); post.dispose();
-      particles.dispose(); decor.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
+      sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); spareGlow.geometry.dispose(); spareGlow.material.dispose(); drops.dispose(); post.dispose();
+      particles.dispose(); decor.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
       underRT?.depthTexture?.dispose(); underRT?.dispose(); renderer.dispose();
     },
   };

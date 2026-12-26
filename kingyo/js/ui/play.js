@@ -1,8 +1,24 @@
 // 夜(遊ぶ画面): HUD、指、手ごたえ。文字は少なく、置く場所は決まっている。
 import * as THREE from '../../vendor/three.min.js';
 import { T as CORE } from '../core/tuning.js';
+import { SPECIES } from '../core/species.js';
 import { el, fuda, coinSvg } from './dom.js';
-import { T } from './text.js';
+import { T, NAMES, kanji } from './text.js';
+
+const PAPER_ORDER = ['nami', 'atsu', 'usu'];
+const nameOfKind = (k) => SPECIES[k]?.name ?? NAMES[k] ?? k;
+export function odaiText(o) {
+  const n = kanji(o.need);
+  switch (o.id) {
+    case 'kind': return `${nameOfKind(o.kind)}を${n}匹`;
+    case 'school': return `${nameOfKind(o.kind)}を${n}匹いっぺんに`;
+    case 'double': return `いっぺんに${n}匹`;
+    case 'fuchi': return 'ふちで受けて一匹';
+    case 'usu': return '薄紙で一匹';
+    case 'streak': return `破らずに${n}回`;
+    default: return '';
+  }
+}
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -19,7 +35,12 @@ export function createPlay(app) {
   const word = el('div', { class: 'guide word', hidden: true });
   const hint = el('div', { class: 'guide line', hidden: true });
   const layer = el('div', { class: 'fxlayer' });
-  root.append(layer, noren, el('div', { class: 'topbar' }, clock, rest), coins, scoopBtn, word, hint);
+  // 右下の束 = 紙えらび。見た目は水槽の側の束がそのまま、ここは押せる場所だけ
+  const paperBtn = el('button', { class: 'paper-pick', type: 'button', 'aria-label': T.paperSwap, hidden: true });
+  // お題の貼り紙と判子
+  const odaiLine = el('span'), odaiNum = el('small'), stamp = el('b', { class: 'stamp', hidden: true }, T.stamp);
+  const odaiBox = el('div', { class: 'odai', hidden: true }, el('em', {}, T.odai), odaiLine, odaiNum, stamp);
+  root.append(layer, noren, el('div', { class: 'topbar' }, clock, rest), odaiBox, coins, scoopBtn, paperBtn, word, hint);
 
   const v = new THREE.Vector3();
   function toScreen(x, z, y = 0) {
@@ -27,7 +48,110 @@ export function createPlay(app) {
     return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
   }
 
-  let finger = null, shownCoins = 0, pileN = -1, hintT = 0, fails = 0, norenT = 0, first = false, coinTimers = [];
+  let paperId = '', odaiKey = '', stampT = 0, finger = null, shownCoins = 0, pileN = -1, hintT = 0, fails = 0, norenT = 0, first = false, coinTimers = [];
+
+  paperBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const g = app.game;
+    if (!g || app.opt.auto || g.state.over) return;
+    const cur = g.state.paper ?? 'nami', i = PAPER_ORDER.indexOf(cur);
+    if (g.state.poi.phase === 'water' || g.state.poi.phase === 'lift') return say(T.paperWait, 1.6);
+    // たたいた 1 本に替える。いまの 1 本をたたいたら次の紙
+    const hit = (app.stage.paperSpots?.() ?? []).sort((a, b) => Math.abs(a.x - e.clientX) - Math.abs(b.x - e.clientX))[0];
+    if (hit && hit.id !== cur) { if (!g.setPaper(hit.id)) say(T.paperPoor, 2); return; }
+    for (let k = 1; k < 3; k++) if (g.setPaper(PAPER_ORDER[(i + k) % 3])) return;
+    say(T.paperPoor, 2);
+  });
+  const paperSay = (id) => say(T.papers[id].join('  '), 2.4);
+
+  function placePaperBtn() {
+    const spots = app.stage.paperSpots?.() ?? [];
+    if (!spots.length) return;
+    const x0 = Math.min(...spots.map((s) => s.rect.x)), x1 = Math.max(...spots.map((s) => s.rect.x + s.rect.w));
+    const y0 = Math.min(...spots.map((s) => s.rect.y)), y1 = Math.max(...spots.map((s) => s.rect.y + s.rect.h));
+    const w = Math.max(64, x1 - x0), top = Math.max(y0, toScreen(0, 6.5).y + 8), h = Math.max(64, Math.min(innerHeight, y1) - top);
+    Object.assign(paperBtn.style, { left: Math.max(0, Math.min(innerWidth - w, (x0 + x1 - w) / 2)) + 'px', width: w + 'px', top: Math.min(top, innerHeight - h) + 'px', height: h + 'px' });
+  }
+
+  // おやじの一言は生涯に 1 回ずつ
+  function oyaji(id, left = 2) {
+    const seen = (app.prefs.hints ||= []), line = T.hints[id];
+    if (!line || seen.includes(id)) return;
+    seen.push(id); app.savePrefs();
+    say(`${T.oyaji}「${typeof line === 'function' ? line(left) : line}」`, 3.5);
+  }
+  // はじめて逃げられた時: 入れた拍子に散ったのか、正面から見られたのか
+  const heads = new Map();       // id → 逃げる前の向き
+  function watchFlee(s) {
+    const p = s.poi;
+    for (const c of s.creatures) {
+      const fled = c.mode === 'flee' || c.mode === 'back';
+      const h = heads.get(c.id);
+      if (fled && h !== undefined && h !== null && p.phase === 'water' && !app.opt.auto && Math.hypot(c.x - p.x, c.z - p.z) < 2.6) {
+        const a = Math.atan2(p.x - c.x, p.z - c.z) - h;
+        if (p.t < 0.5) oyaji('drop');
+        else if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.8) oyaji('front');
+      }
+      heads.set(c.id, fled ? null : c.h);
+    }
+  }
+
+  // 端末の形に合わせて、下の台と上のふちの置き場所を決める
+  function layout() {
+    if (!app.stage.camera) return;
+    const bowlR = toScreen(-1.2, 8.55, 0.1).x, spares = toScreen(1.15, 8.3, 0.1).x, lan = toScreen(3.6, -8, 0.6);
+    const lefty = !!app.prefs.lefty, button = !!app.save.settings.button;
+    const gap = spares - bowlR;
+    coins.classList.remove('flat');
+    coins.style.left = (bowlR + spares) / 2 + 'px';
+    if (button) {
+      const size = Math.round(Math.min(gap >= 146 ? 96 : 80, Math.max(68, gap - 8)));
+      Object.assign(scoopBtn.style, { width: size + 'px', height: size + 'px', right: 'auto' });
+      if (gap >= size + 66) {
+        const x = lefty ? bowlR + 2 : spares - size - 2;
+        scoopBtn.style.left = x + 'px'; scoopBtn.style.bottom = '';
+        coins.style.left = (lefty ? (x + size + spares) / 2 : (bowlR + x) / 2) + 'px';
+      } else {                       // せまい画面は、銭を下の 1 行にしてボタンを上に
+        scoopBtn.style.left = (bowlR + spares - size) / 2 + 'px';
+        scoopBtn.style.bottom = 'calc(var(--sb) + 30px)';
+        coins.classList.add('flat');
+      }
+    }
+    placePaperBtn();
+    // 「休む」が 5 つ目の提灯にかかる時は下げる
+    rest.style.marginTop = lan.x + 16 > innerWidth - 56 ? lan.y + 18 + 'px' : '';
+    odaiBox.style.top = lan.y + 20 + 'px';
+    odaiBox.style.left = Math.max(8, toScreen(-4, -6.5).x) + 'px';
+  }
+
+  function drawOdai(o) {
+    const key = o ? o.id + o.kind + o.need : '';
+    if (key !== odaiKey && stampT <= 0) {
+      odaiKey = key; stamp.hidden = true;
+      if (o) { odaiLine.textContent = odaiText(o); odaiBox.classList.remove('in'); void odaiBox.offsetWidth; odaiBox.classList.add('in'); }
+    }
+    odaiBox.hidden = !odaiKey;
+    if (o && key === odaiKey) {
+      const num = o.need > 1 && (o.id === 'kind' || o.id === 'streak') ? `${Math.min(o.n, o.need)}/${o.need}` : '';
+      if (odaiNum.textContent !== num) odaiNum.textContent = num;
+    }
+  }
+
+  // 破れた理由はいちばん効いたものを 1 つだけ
+  function tearReason(e) {
+    const lost = e.lost ?? [];
+    if (lost.length >= 4) return 'over';
+    if (lost.some((c) => (SPECIES[c.kind]?.weight ?? 0) >= 0.48)) return 'heavy';
+    return e.reason;
+  }
+  // まとめてすくった時の大きな字。小魚だけなら名前と数
+  function multiText(list) {
+    const n = list?.length ?? 0;
+    if (n < 2) return '';
+    const sp = SPECIES[list[0].kind];
+    if (sp?.small && list.every((c) => c.kind === list[0].kind)) return sp.name + kanji(n) + '匹';
+    return n >= 5 ? T.multi[5] : T.multi[n];
+  }
 
   // ---- 指 ----
   function target(e) {
@@ -78,6 +202,8 @@ export function createPlay(app) {
   function banner(text, cls = '') {
     root.querySelectorAll('.banner').forEach((b) => b.remove());
     const n = el('div', { class: 'banner ' + cls }, el('span', {}, text));
+    // 字の大きさは文字数と幅で決めて、端が切れないように
+    n.style.fontSize = Math.floor(Math.min(84, (Math.min(innerWidth, 560) - 36) / (text.length * 1.08))) + 'px';
     layer.append(n);
     setTimeout(() => n.remove(), 1100);
     app.slow(0.3);
@@ -123,13 +249,17 @@ export function createPlay(app) {
       first = !app.save.tutorial;
       shownCoins = app.game.state.coins;
       noren.hidden = hint.hidden = word.hidden = true;
+      paperId = ''; odaiKey = ''; stampT = 0; heads.clear(); stamp.hidden = odaiBox.hidden = paperBtn.hidden = true;
+      app.stage.setPaper?.('nami');
       layer.replaceChildren();
       this.settings();
     },
     settings() {
       scoopBtn.hidden = !app.save.settings.button;
       root.classList.toggle('lefty', !!app.prefs.lefty);
+      layout();
     },
+    layout,
     release() { finger = null; },
     event(e) {
       const g = app.game, s = g.state;
@@ -141,20 +271,32 @@ export function createPlay(app) {
         case 'catch':
           if (first) { first = false; app.save.tutorial = true; app.persist(); word.hidden = true; }
           setTimeout(() => {
-            const n = e.count >= 2 ? Math.min(5, e.count) : 0;
-            if (n) float(T.multi[n], e.x, e.z - 1.6, 'multi', 1100);
+            const many = multiText(e.creatures);
+            if (many) float(many, e.x, e.z - 1.6, 'multi', 1100);
+            // 後ろ寄せとふち受けは 1 つにまとめる
+            const praise = [e.ushiro ? T.omigoto : '', e.fuchi ? T.fuchi + ' +1' : ''].filter(Boolean).join('  ');
+            if (praise) float(praise, e.x, e.z + 1.1, 'fuchi', 1100);
             float(e.coins > 0 ? '+' + e.coins : '・', e.x, e.z, 'gain');
           }, 120);
           break;
         case 'coin': flyCoins(e.n, e.x, e.z); break;
         case 'tear':
-          if (navigator.userActivation?.hasBeenActive !== false && !app.opt.auto) navigator.vibrate?.(35);
+          if (navigator.userActivation?.hasBeenActive !== false && !app.opt.auto) navigator.vibrate?.(18);
           fails++;
+          if (T.reasons[tearReason(e)]) float(T.reasons[tearReason(e)], e.x, e.z, 'reason', 1300);
           break;
         case 'miss': fails++; break;
-        case 'near_miss': if (T.reasons[e.reason]) float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
-        case 'moon':
-          if (e.n === 1 && !app.prefs.moonHint) { app.prefs.moonHint = true; app.savePrefs(); say(T.hintMoon); }
+        case 'near_miss': if (e.reason === 'edge' || e.reason === 'slip') float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
+        case 'hint': oyaji(e.id, e.left); break;
+        case 'paper_open': say(T.paperOpen, 4); break;
+        case 'paper_change': if (e.reason === 'coins') say(T.paperBack, 2.4); else paperSay(e.id); break;
+        case 'odai_done':
+          stampT = 1.5; stamp.hidden = false;
+          if (odaiNum.textContent) odaiNum.textContent = '';
+          float('+' + e.coins, 0, -5, 'gain', 1100);
+          break;
+        case 'nushi_hit':
+          if (e.left > 0) float(T.left + kanji(e.left), e.x, e.z, 'nushi-left' + (e.by === 'you' ? ' you' : ''), 1200);
           break;
         case 'moon_full': banner(T.big.moon, 'gold'); break;
         case 'sawagi_start': banner(T.big[e.kind]); break;
@@ -183,6 +325,13 @@ export function createPlay(app) {
       if (coinNum.textContent !== String(shownCoins)) coinNum.textContent = shownCoins;
       drawPile(shownCoins);
       if (norenT > 0 && (norenT -= dt) <= 0) noren.hidden = true;
+      if (stampT > 0) stampT -= dt;
+      drawOdai(s.odai ?? null);
+      watchFlee(s);
+      paperBtn.hidden = !s.paperOpen || !!app.opt.auto;
+      const paper = s.paper ?? 'nami';
+      const choices = s.paperOpen ? PAPER_ORDER : ['nami'], key = paper + choices.length;
+      if (key !== paperId) { paperId = key; app.stage.setPaperChoices?.(choices); app.stage.setPaper?.(paper); placePaperBtn(); }
       if (hintT > 0) hintT -= dt;
       // はじめての夜のひとこと(最初の 1 匹をすくうまで)。大文字の演出中は隠す
       let w = '';

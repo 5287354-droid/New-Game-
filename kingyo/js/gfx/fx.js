@@ -31,7 +31,7 @@ export function createDrops(theme) {
   let next = 0;
   return {
     points, material: mat,
-    burst(x, z, power, spread = 0.9, color, y0 = 0.05) {
+    burst(x, z, power, spread = 0.9, color, y0 = 0.05, sizeK = 1) {
       if (color != null) tc.set(color); else tc.copy(white);
       const n = Math.round(10 + power * 30);
       for (let i = 0; i < n; i++) {
@@ -41,9 +41,15 @@ export function createDrops(theme) {
         tint.set([tc.r, tc.g, tc.b], k * 3);
         const v = (0.4 + Math.random() * 1.6) * (0.5 + power);
         vel.set([Math.cos(a) * v, 1.5 + Math.random() * 3.5 * power, Math.sin(a) * v], k * 3);
-        size[k] = 0.09 + Math.pow(Math.random(), 2.5) * 0.28 * (0.5 + power);
+        size[k] = (0.09 + Math.pow(Math.random(), 2.5) * 0.28 * (0.5 + power)) * sizeK;
         life[k] = 1;
       }
+    },
+    /** しずく 1 滴 */
+    drip(x, y, z) {
+      const k = next; next = (next + 1) % N;
+      pos.set([x, y, z], k * 3); vel.set([0, -0.2, 0], k * 3); tint.set([1, 1, 1], k * 3);
+      size[k] = 0.06 + Math.random() * 0.06; life[k] = 1;
     },
     update(dt, onLand) {
       for (let k = 0; k < N; k++) {

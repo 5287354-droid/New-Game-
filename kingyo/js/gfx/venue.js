@@ -2,7 +2,8 @@
 // 場の替わり目は「大きな波」: 波の手前(uFront より +z)が次の場。
 import * as THREE from '../../vendor/three.min.js';
 
-export const VENUE_IDS = ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi'];
+export const VENUE_IDS = ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi', 'hachi'];
+const HACHI_I = 8;
 const ALIAS = { komichi: 'koji', tsukubai: 'chozu' };
 export const venueIndex = (id) => VENUE_IDS.indexOf(ALIAS[id] ?? id);
 
@@ -16,6 +17,16 @@ const T = [
   [0x03180c, 0x0f3a1e, 0.62, [1.00, 1.08, 0.84], [0.24, 0.36, 0.30], 0xb8d858, 0xf0ffb0, 0.26, 3, 0xb8d890, 0.10, 0x46441f], // hasu
   [0x010208, 0x030818, 0.90, [1.00, 1.00, 1.05], [0.70, 0.72, 0.90], 0x6070c0, 0xd0e0ff, 0.00, 0, 0x6070a0, 0.00, 0x04050b], // mizukagami
   [0x040a22, 0x0e1e4c, 0.66, [1.05, 1.02, 1.05], [0.34, 0.34, 0.60], 0xff8a40, 0xffe0b0, 0.45, 3, 0x90a8ff, 0.14, 0x1c3050], // hanabi
+  [0x06182e, 0x1c5a74, 0.16, [1.02, 1.08, 1.16], [0.55, 0.62, 0.90], 0x000000, 0x000000, 0.00, 0, 0xbcd8ff, 0.20, 0x8aa0b0], // hachi(金魚鉢)
+];
+
+// 縁日ごとの色(設計 14 章)。場の数字 T に混ぜる: [混ぜる色, 割合]。夏祭りはそのまま
+export const FESTIVAL_IDS = ['natsu', 'yoimiya', 'kawadoko', 'yako'];
+const FEST = [
+  {},
+  { deep: [0x1a0c1c, 0.30], mid: [0x3a3050, 0.25], lan: [0xffe6c8, 0.85], core: [0xffffff, 0.8], lanI: 0.85, lampC: [1.06, 1.02, 1.02], tint: [1.04, 0.96, 0.94] },
+  { deep: [0x043028, 0.45], mid: [0x22806a, 0.45], lan: [0xa8f070, 0.80], core: [0xf4ffd0, 0.7], lanI: 0.70, lampC: [0.98, 1.12, 1.04], fog: -0.08, tint: [0.92, 1.08, 1.00] },
+  { deep: [0x160630, 0.82], mid: [0x3c1a78, 0.70], lan: [0x4a9cff, 0.92], core: [0xdaf6ff, 0.95], lanI: 1.10, lampC: [0.86, 0.84, 1.18], lampE: [0.32, 0.20, 0.62], caus: [0x8a6cff, 0.75], fog: 0.10, tint: [0.70, 0.56, 1.10] },
 ];
 
 export function createVenueState() {
@@ -28,10 +39,36 @@ export function createVenueState() {
     uVLan: { value: T.map((t) => col(t[5])) }, uVCore: { value: T.map((t) => col(t[6])) },
     uVLanI: { value: T.map((t) => t[7]) }, uVLanN: { value: T.map((t) => t[8]) },
     uVCaus: { value: T.map((t) => col(t[9]).multiplyScalar(t[10])) }, uVFloor: { value: T.map((t) => col(t[11])) },
+    uFest: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
   };
+  const mixC = (c, m) => (m ? c.lerp(col(m[0]), m[1]) : c);
+  let fest = 0;
+  // 金魚鉢は縁日の外(うち)なので、縁日の色は掛けない
+  const applyFest = () => {
+    const i = uniforms.uVB.value === HACHI_I ? 0 : fest;
+    uniforms.uFest.value = i; uniforms.uTint.value.set(...(FEST[i].tint ?? [1, 1, 1]));
+  };
+  function setFestival(id) {
+    fest = Math.max(0, FESTIVAL_IDS.indexOf(id));
+    const f = FEST[fest], u = uniforms;
+    applyFest();
+    T.slice(0, HACHI_I).forEach((t, k) => {
+      mixC(u.uVDeep.value[k].set(t[0]), f.deep);
+      mixC(u.uVMid.value[k].set(t[1]), f.mid);
+      u.uVFog.value[k] = Math.max(0, Math.min(0.9, t[2] + (f.fog ?? 0)));
+      u.uVLampC.value[k].set(...t[3]).multiply(new THREE.Vector3(...(f.lampC ?? [1, 1, 1])));
+      u.uVLampE.value[k].set(...t[4]); if (f.lampE) u.uVLampE.value[k].lerp(new THREE.Vector3(...f.lampE), 0.6);
+      mixC(u.uVLan.value[k].set(t[5]), f.lan);
+      mixC(u.uVCore.value[k].set(t[6]), f.core);
+      u.uVLanI.value[k] = t[7] * (f.lanI ?? 1);
+      mixC(u.uVCaus.value[k].set(t[9]), f.caus).multiplyScalar(t[10]);
+    });
+  }
   let trans = 0; // 0 = 替わり目でない
   return {
-    uniforms,
+    uniforms, setFestival,
+    get festival() { return FESTIVAL_IDS[fest]; },
+    get festivalIndex() { return fest; },
     get id() { return VENUE_IDS[uniforms.uVB.value]; },
     get index() { return uniforms.uVB.value; },
     get progress() { return trans; },
@@ -39,7 +76,8 @@ export function createVenueState() {
     set(id, instant) {
       const i = venueIndex(id);
       if (i < 0 || (i === uniforms.uVB.value && !instant)) return false;
-      if (instant) { uniforms.uVA.value = uniforms.uVB.value = i; uniforms.uFront.value = -100; trans = 0; return false; }
+      // 金魚鉢との行き来は、大波を使わず切り替える
+      if (instant || i === HACHI_I || uniforms.uVB.value === HACHI_I) { uniforms.uVA.value = uniforms.uVB.value = i; uniforms.uFront.value = -100; trans = 0; applyFest(); return false; }
       uniforms.uVA.value = uniforms.uVB.value; uniforms.uVB.value = i; trans = 1e-6; uniforms.uFront.value = 11;
       return true;
     },
@@ -54,9 +92,9 @@ export function createVenueState() {
 }
 
 export const VENUE_GLSL = /* glsl */`
-uniform int uVA, uVB; uniform float uFront;
-uniform vec3 uVDeep[8], uVMid[8], uVLampC[8], uVLampE[8], uVLan[8], uVCore[8], uVCaus[8], uVFloor[8];
-uniform float uVFog[8], uVLanI[8], uVLanN[8];
+uniform int uVA, uVB, uFest; uniform float uFront; uniform vec3 uTint;
+uniform vec3 uVDeep[9], uVMid[9], uVLampC[9], uVLampE[9], uVLan[9], uVCore[9], uVCaus[9], uVFloor[9];
+uniform float uVFog[9], uVLanI[9], uVLanN[9];
 float frontDist(vec2 p, float t){ return p.y + 0.45*sin(p.x*1.45 + t*4.0) + 0.18*sin(p.x*3.7 - t*6.0) - uFront; }
 int venueAt(vec2 p, float t){ return frontDist(p, t) > 0.0 ? uVB : uVA; }
 `;

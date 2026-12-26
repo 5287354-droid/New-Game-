@@ -196,6 +196,8 @@ export function buildKogani({ eyeScale = 1, q = 1 } = {}) {
     }));
   }
   b.closed(rings, [0, 0.16, 0], [0, -0.06, 0], (i, j, p) => ({ fx: [PART.SHELL, 0, 0, 0], uv: [p[0] / hw, p[2] / hl], aux: p[1] }));
+  // 甲羅の下の暗いふち(固まっても 1 匹ずつ分かる)。fx の 2 番目 = 1 が目印
+  b.ball([0, -0.012, -0.004], [hw * 1.24, 0.02, hl * 1.27], null, [PART.SHELL, 1, 0, 0], null, 5, 18);
   for (const side of [-1, 1]) {
     for (let k = 0; k < 3; k++) {
       const z = 0.04 - k * 0.085, ph = k * Math.PI + (side > 0 ? Math.PI : 0);
@@ -349,4 +351,71 @@ export function buildMikoshi({ q = 1 } = {}) {
   }
   const body = b.build();
   return { body, fins: null, nose: 1.4, len: 3 };
+}
+
+// 川えび: 透ける体、節のある腹、長い腕とひげ。前 +Z。
+// 基本は伸びた形で、aDelta が「腹を丸めて水を蹴る」形
+export function buildEbi({ eyeScale = 1, q = 1 } = {}) {
+  const draw = (b, curl) => {
+    // 腹を丸める: 付け根より後ろほど下へ巻きこむ
+    const bend = p => {
+      const d = Math.max(0, -p[2]);
+      if (!curl || d === 0) return p;
+      const R = 0.24, a = d / R;
+      return [p[0], (p[1] + R) * Math.cos(a) - R, -(p[1] + R) * Math.sin(a)];
+    };
+    const L = 0.48, M = b.n(18, 10), N = b.n(40, 24);
+    const rings = [], zs = [];
+    for (let i = 1; i < N; i++) {
+      const t = i / N, z = 0.3 - t * (0.3 + L);
+      // 頭胸部はなめらか、腹は 6 つの節
+      const head = z > 0;
+      const base = head ? 0.098 * Math.pow(Math.sin(Math.PI * Math.min(1, (0.3 - z) / 0.42)), 0.6) : 0.092 * (1 - 0.62 * (-z / L));
+      const seg = head ? 1 : 0.86 + 0.2 * Math.pow(Math.abs(Math.sin(Math.PI * (-z / L) * 6)), 0.45);
+      zs.push(z);
+      rings.push(Array.from({ length: M }, (_, j) => {
+        const a = j / M * Math.PI * 2;
+        return bend([Math.cos(a) * base * seg, Math.sin(a) * base * seg * 0.9, z]);
+      }));
+    }
+    b.closed(rings, [0, 0, 0.31], bend([0, 0, -L - 0.02]), i => ({ fx: [PART.SHELL, 0, 0, 0], uv: [i < 0 ? 0.3 : i >= zs.length ? -L : zs[i], 0], aux: 0 }));
+    // 額の角
+    b.tube([[0, 0.05, 0.22], [0, 0.075, 0.36], [0, 0.11, 0.48]], t => 0.022 * (1 - t) + 0.003, t => 0.026 * (1 - t) + 0.003, 6, 6, () => [PART.SHELL, 0, 0, 0]);
+    // 尾の扇
+    for (const [dx, len] of [[0, 0.17], [0.075, 0.15], [-0.075, 0.15]]) {
+      const pts = [[dx * 0.2, 0, -L + 0.02], [dx * 0.7, 0, -L - len * 0.55], [dx, 0, -L - len]].map(bend);
+      b.paddle(pts, t => 0.012 + 0.04 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.1)), () => 0.007, 7, 8, t => [PART.SKIN, t, 0, 0]);
+    }
+    for (const side of [-1, 1]) {
+      // 長い腕と、はさみ
+      const ph = side > 0 ? 0 : 2.4;
+      b.tube([[side * 0.06, -0.03, 0.14], [side * 0.22, -0.02, 0.26], [side * 0.2, 0, 0.5]], () => 0.017, () => 0.015, 10, 6, t => [PART.CLAW, t * 0.5, side, ph]);
+      b.tube([[side * 0.2, 0, 0.5], [side * 0.15, 0, 0.68]], t => 0.026 - 0.006 * t, () => 0.018, 6, 7, t => [PART.CLAW, 0.5 + 0.3 * t, side, ph]);
+      for (const k of [-1, 1]) b.tube([[side * 0.15, 0, 0.67], [side * 0.15 + k * 0.028, 0, 0.73], [side * 0.14 + k * 0.006, 0, 0.79]],
+        t => 0.012 * (1 - t) + 0.003, t => 0.01 * (1 - t) + 0.002, 5, 5, t => [PART.CLAW, 0.8 + 0.2 * t, side, ph]);
+      // 歩く脚
+      for (let k = 0; k < 4; k++) {
+        const z = 0.13 - k * 0.055, lp = k * 1.7 + (side > 0 ? Math.PI : 0);
+        b.tube([[side * 0.06, -0.04, z], [side * 0.17, -0.03, z + 0.02 - k * 0.012], [side * 0.22, -0.13, z - k * 0.025]],
+          t => 0.011 * (1 - t) + 0.004, t => 0.01 * (1 - t) + 0.003, 6, 5, t => [PART.LEG, t, side, lp]);
+      }
+      // 腹の遊泳脚
+      for (let k = 0; k < 4; k++) {
+        const z = -0.05 - k * 0.09;
+        b.tube([bend([side * 0.05, -0.05, z]), bend([side * 0.115, -0.09, z - 0.045])],
+          t => 0.012 * (1 - t) + 0.004, () => 0.005, 3, 5, t => [PART.LEG, t * 0.7, side, k * 1.3]);
+      }
+      // ひげ: 長いのが後ろへ流れ、短いのが前へ
+      b.tube([[side * 0.035, 0.04, 0.29], [side * 0.3, 0.08, 0.48], [side * 0.46, 0.09, 0.18], [side * 0.42, 0.07, -0.42]],
+        t => 0.0085 * (1 - t) + 0.003, t => 0.007 * (1 - t) + 0.0025, 24, 4, t => [PART.BARBEL, t, side, 0]);
+      b.tube([[side * 0.02, 0.05, 0.3], [side * 0.08, 0.1, 0.55], [side * 0.16, 0.12, 0.72]],
+        t => 0.007 * (1 - t) + 0.0025, () => 0.004, 10, 4, t => [PART.BARBEL, t, side, 2]);
+      b.tube([[side * 0.05, 0.05, 0.23], [side * 0.1, 0.085, 0.27]], () => 0.016, () => 0.016, 3, 6, () => [PART.SHELL, 0, side, 0]);
+      const r = 0.034 * eyeScale;
+      b.ball([side * 0.11, 0.092, 0.28], [r, r, r], null, [PART.EYE, 0, side, 0], [side * 0.5, 0.8, 0.3], 8, 10);
+    }
+  };
+  const b = new Builder(q), other = new Builder(q);
+  draw(b, false); draw(other, true); b.morph(0, other);
+  return { body: b.build(), fins: null, nose: 0.3, len: 0.8 };
 }

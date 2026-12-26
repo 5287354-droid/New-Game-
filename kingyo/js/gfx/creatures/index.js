@@ -1,11 +1,11 @@
 // 金魚夜行の生き物。使い方は ../shared.js の取り決めのとおり。
 // 呼ぶ側は、group の位置と向きを決めてから update() を呼ぶ(影はその時の位置に落ちる)。
-// めだか・おたま・子ガニは群れ用: 同じ親(scene)にいる仲間をまとめて InstancedMesh で描く。
+// めだか・鬼火めだか・おたま・子ガニ・どじょうは群れ用: 同じ親(scene)にいる仲間をまとめて InstancedMesh で描く。
 // 使い方は同じだが、消すときは必ず dispose() を呼ぶこと。
 import * as THREE from '../../../vendor/three.min.js';
 import { SHARED } from '../shared.js';
 import { buildFish } from './fish.js';
-import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi } from './others.js';
+import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi, buildEbi } from './others.js';
 import { VERT, BODY_FRAG, FIN_FRAG, OUTLINE_FRAG, SHADOW_VERT, SHADOW_FRAG, HALO_VERT, HALO_FRAG } from './shaders.js';
 
 // pat: シェーダーの模様番号 / beat: [止まっているときの振り, 速さ 1 あたりの追加](Hz)
@@ -31,11 +31,19 @@ const MOTION = {
   otama:     { pat: 16, beat: [2.2, 2.0], amp: 1.5, k: 6.0, ruffle: 0.015, rays: 7, swarm: true },
   fuku:      { pat: 17, beat: [0.35, 0.85], leg: true, ruffle: 0.15, build: buildKame, halo: { color: 'gold', r: 1.5, a: 0.55, z: 0 } },
   nushi:     { pat: 18, detail: 'high', beat: [0.22, 0.32], amp: 0.85, k: 4.2, ruffle: 0.16, rays: 24, halo: { color: 'gold', r: 3.4, a: 0.16, z: 0 } },
+  hakuko:    { pat: 22, beat: [0.75, 1.0], amp: 0.85, k: 4.4, ruffle: 0.055, rays: 15, halo: { color: 0xf4f8ff, r: 1.15, a: 0.16, z: -0.2 } },
+  ayu:       { pat: 23, beat: [1.0, 1.5], amp: 0.9, k: 5.4, ruffle: 0.01, rays: 12 },
+  ebi:       { pat: 24, beat: [0.8, 1.6], leg: true, ruffle: 0.035, build: buildEbi, curl: true },
+  hone:      { pat: 25, beat: [0.6, 0.85], amp: 0.8, k: 4.0, ruffle: 0.13, rays: 16, halo: { color: 0x3a6cff, r: 1.25, a: 0.3, z: -0.15 } },
+  onibi:     { pat: 26, beat: [1.6, 1.8], amp: 0.6, k: 4.2, ruffle: 0.035, rays: 6, size: 1.35, swarm: true, halo: { color: 0x3f7dff, r: 0.42, a: 0.55, z: -0.08 } },
   dojo:      { pat: 20, beat: [1.2, 1.6], amp: 1.45, k: 7.6, ruffle: 0.01, rays: 7, swarm: true },
   mikoshi:   { pat: 19, detail: 'high', beat: [0.7, 1.2], leg: true, ruffle: 0.13, build: buildMikoshi, halo: { color: 'lantern', r: 2.7, a: 0.3, z: 0 } },
-  kogani:    { pat: 5, beat: [1.2, 2.2], leg: true, ruffle: 0.07, build: buildKogani, size: 0.82, swarm: true },
+  kogani:    { pat: 21, beat: [1.2, 2.2], leg: true, ruffle: 0.07, build: buildKogani, size: 0.82, swarm: true },
 };
 export const KINDS = Object.keys(MOTION);
+// 夜の主の 3 変化: makeCreature('nushi', theme, { variant })
+export const NUSHI_VARIANTS = ['sanshoku', 'hakugin', 'ogon', 'ryu'];
+const NUSHI_HALO = { hakugin: 0xbcd4ff, ryu: 0x7a4cff };
 // 福亀の字の書体。差し替えたいときは createStage の前にここを変える
 export const FUKU = { font: '900 200px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif', char: '福' };
 
@@ -47,7 +55,7 @@ function getGeometry(kind, style, q) {
   const key = kind + ':' + eyeScale + ':' + q;
   let g = cache.get(key);
   if (!g) {
-    const build = MOTION[kind].build;
+    const build = MOTION[kind]?.build;
     g = build ? build({ eyeScale, q }) : buildFish(kind, { eyeScale, q });
     g.users = 0; g.key = key;
     cache.set(key, g);
@@ -101,7 +109,7 @@ function makeUniforms(kind, theme, geo, rand) {
     uPhase: { value: rand() * 6.28 }, uAmp: { value: 0.5 * (M.amp ?? 0) }, uTurn: { value: 0 }, uKick: { value: 0 },
     uNose: { value: geo.nose }, uLen: { value: geo.len }, uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
     uSeedPh: { value: rand() * 6.28 }, uSeed: { value: new THREE.Vector3(rand() * 20, rand() * 20, rand() * 20) },
-    uKind: { value: M.pat }, uRays: { value: M.rays ?? 1 },
+    uKind: { value: M.pat }, uVar: { value: 0 }, uRays: { value: M.rays ?? 1 },
     uTex: { value: kind === 'fuku' ? fukuTexture() : (blankTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1)) },
     cRed: tint(F.red, 1), cRedDark: tint(F.redDark, 1), cWhite: col(F.white), cBlack: col(F.black),
     cGold: tint(F.gold, 0.5), cGoldLight: col(F.goldLight), cYellow: tint(F.yellow, 1), cBlue: col(F.blue),
@@ -138,10 +146,10 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
   };
   const inner = new THREE.Group(), shadow = new THREE.Group();
 
-  const clear = kind === 'medaka' && style !== 1;
-  mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: BODY_FRAG, transparent: clear }, { uAlpha: { value: clear ? 0.9 : 1 } }), inner, 0);
+  const clear = (kind === 'medaka' || kind === 'ebi' || kind === 'hone' || kind === 'onibi') && style !== 1;
+  mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: BODY_FRAG, transparent: clear }, { uAlpha: { value: clear && (kind === 'medaka' || kind === 'onibi') ? 0.9 : 1 } }), inner, 0);
   if (style === 1) {
-    const small = kind === 'medaka' || kind === 'otama' ? 0.4 : 1;
+    const small = kind === 'medaka' || kind === 'otama' || kind === 'onibi' ? 0.4 : 1;
     mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: OUTLINE_FRAG, side: THREE.BackSide, defines: { OUTLINE: 1 } },
       { uOutline: { value: (theme.inkWidth ?? 0.028) * small * 0.66 } }), inner, 0);
   }
@@ -158,7 +166,7 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     return m;
   };
-  const sa = theme.shadow.alpha * (kind === 'medaka' || kind === 'otama' ? 0.65 : 1);
+  const sa = theme.shadow.alpha * (kind === 'medaka' || kind === 'otama' ? 0.65 : kind === 'ebi' || kind === 'hone' ? 0.6 : kind === 'onibi' ? 0.25 : 1);
   const cast = (g, m, order) => {
     const x = mesh(g, m, shadow, order);
     x.frustumCulled = false;
@@ -169,6 +177,23 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
   // ふちのぼけ(群れは小さいので省く)
   if (theme.shadow.blur > 0 && !capacity) cast(shade.body, sm(THREE.FrontSide, sa, theme.shadow.blur * 0.32), -2);
   return { inner, shadow, materials, meshes };
+}
+
+// まわりの灯り。color: 'gold' | 'lantern' | 色の数値
+function makeHalo(theme, u, H) {
+  haloGeo ||= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0, F = theme.fish;
+  const color = typeof H.color === 'number' ? H.color : H.color === 'lantern' ? (style === 2 ? F.red : theme.lanterns.color)
+    : style === 0 || style === 2 ? F.gold : F.goldLight;
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: SHARED.uTime, uSeedPh: u.uSeedPh, uRing: { value: style === 1 ? 1 : 0 }, uR: { value: H.r },
+      uColor: col(color), uAlpha: { value: style === 1 ? 0.8 : style === 2 ? 0.7 : H.a },
+    },
+    vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false,
+    blending: style === 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  return { material };
 }
 
 // 泳ぎの数字を進める
@@ -218,6 +243,17 @@ function joinHerd(parent, kind, theme) {
     const sg = { body: copy(shade.body), fins: copy(shade.fins) };
     const u = makeUniforms(kind, theme, g, rng(MOTION[kind].pat * 101 + 7));
     const m = makeMeshes(kind, theme, g, sg, u, CAPACITY);
+    const M = MOTION[kind];
+    if (M.halo) {
+      const hm = makeHalo(theme, u, M.halo).material;
+      // 舞台の keepAlpha が届かないので、ここで「描いた先の alpha を変えない」にする
+      Object.assign(hm, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor,
+        blendDst: theme.style === 'print' || theme.style === 'candy' ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor,
+        blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+      const x = new THREE.InstancedMesh(haloGeo, hm, CAPACITY);
+      x.frustumCulled = false; x.count = 0; x.renderOrder = -1; x.position.set(0, -0.05, 0);
+      m.inner.add(x); m.meshes.push(x); m.materials.push(hm);
+    }
     const root = new THREE.Group();
     root.add(m.inner, m.shadow);
     parent.add(root);
@@ -300,19 +336,23 @@ function iroOf(theme) {
   return t;
 }
 
+// variant: 夜の主の変化(NUSHI_VARIANTS)
 // detail: 'high' は図鑑の大写し用(夜の主と神輿はいつも細かい)。
 // update の opts.beat(0..1)は神輿の拍: はずんで、はさみを振り上げる
-export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false } = {}) {
+export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false, variant = 'sanshoku' } = {}) {
   if (iro) theme = iroOf(theme);
   const M = MOTION[kind];
   if (!M) throw new Error('unknown creature: ' + kind);
   if (M.swarm) return makeSwarmer(kind, theme, seed, size);
   const high = (detail ?? M.detail) === 'high';
-  const geo = getGeometry(kind, theme.style, high ? Q_HIGH : Q_LOW);
-  const shade = getGeometry(kind, theme.style, Q_SHADOW);
+  const vi = kind === 'nushi' ? Math.max(0, NUSHI_VARIANTS.indexOf(variant)) : 0;
+  const shape = vi === 3 ? 'nushi_ryu' : kind;
+  const geo = getGeometry(shape, theme.style, high ? Q_HIGH : Q_LOW);
+  const shade = getGeometry(shape, theme.style, Q_SHADOW);
   const rand = rng(seed + M.pat * 101);
   const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0;
   const u = makeUniforms(kind, theme, geo, rand);
+  u.uVar.value = vi;
   const { inner: body, shadow, materials } = makeMeshes(kind, theme, geo, shade, u, 0);
 
   const group = new THREE.Group();
@@ -325,22 +365,11 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
 
   // 灯り
   if (M.halo) {
-    haloGeo ||= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    const print = style === 1, H = M.halo;
-    const F = theme.fish;
-    const color = H.color === 'lantern' ? (style === 2 ? F.red : theme.lanterns.color) : style === 0 || style === 2 ? F.gold : F.goldLight;
-    const hm = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: SHARED.uTime, uSeedPh: u.uSeedPh, uRing: { value: print ? 1 : 0 },
-        uColor: col(color), uAlpha: { value: print ? 0.8 : style === 2 ? 0.7 : H.a },
-      },
-      vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false,
-      blending: style === 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
-    });
-    materials.push(hm);
-    const h = new THREE.Mesh(haloGeo, hm);
-    h.renderOrder = -1; h.scale.setScalar(H.r); h.position.set(0, -0.3, H.z);
-    inner.add(h);
+    const tone = NUSHI_HALO[variant], h = makeHalo(theme, u, tone ? { ...M.halo, color: tone } : M.halo);
+    materials.push(h.material);
+    const mesh = new THREE.Mesh(haloGeo, h.material);
+    mesh.renderOrder = -1; mesh.position.set(0, -0.3, M.halo.z);
+    inner.add(mesh);
   }
 
   const anim = makeAnim(M, rand);
@@ -349,6 +378,11 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
     anim.step(dt, o);
     u.uPhase.value = anim.phase; u.uAmp.value = anim.amp; u.uTurn.value = anim.turn;
     u.uRuffle.value = anim.ruffle; u.uKick.value = M.kick ? anim.kick : 0;
+    if (M.curl) {
+      // えび: 速いときや驚いたときに、腹を丸めて水を蹴る
+      const burst = Math.max(0, Math.min(1, ((o.speed ?? 0) - 0.6) / 1.4 + (o.alert ?? 0)));
+      u.uKick.value = burst * Math.pow(0.5 + 0.5 * Math.sin(anim.phase * 1.5), 2);
+    }
     if (kind === 'mikoshi') {
       // わっしょい: 拍ではずんで、左右に一度ずつ傾き、はさみを振り上げる
       const b = anim.beat;

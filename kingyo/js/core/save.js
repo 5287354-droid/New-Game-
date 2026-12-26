@@ -13,9 +13,27 @@ export const SEAT_STORIES = [
 export function defaultSave() {
   return {
     v: 1, bank: 0, bankTotal: 0, nights: 0, best: 0, zukan: {}, hachi: [],
-    seats: SEAT_STORIES.map((story, i) => ({ moon: [1, 0, 2, 0][i], story })),
-    settings: { button: false, sound: true }, tutorial: false,
+    seats: SEAT_STORIES.map((story, i) => ({ moon: [2, 0, 2, 1][i], story })),
+    settings: { button: false, sound: true }, tutorial: false, kazari: [],
   };
+}
+
+// 鉢の飾り(設計 15 章)。貯金(bank)で買う。縁日の開き方は累計 bankTotal なので遅れない
+export const KAZARI = {
+  mizukusa: { name: '水草', price: 40 }, biidama: { name: 'ビー玉', price: 60 }, taikobashi: { name: '赤い太鼓橋', price: 120 },
+  toro: { name: '石灯籠', price: 180 }, suzu: { name: '沈んだ鈴', price: 90 }, tsukiishi: { name: '月の石', price: 300 },
+};
+const NUSHI = ['nishiki', 'gin', 'ougon', 'ryu'];
+export function buyKazari(save, id) {
+  if (!Object.hasOwn(KAZARI, id) || save.kazari.some((k) => k.id === id) || save.bank < KAZARI[id].price) return false;
+  save.bank -= KAZARI[id].price; save.kazari.push({ id, on: true, x: 0 });
+  return true;
+}
+export function placeKazari(save, id, on = true, x) {
+  const k = save.kazari.find((q) => q.id === id);
+  if (!k) return false;
+  k.on = !!on; if (Number.isFinite(x)) k.x = Math.min(1, Math.max(-1, x));
+  return true;
 }
 
 const num = (v, d = 0, lo = 0, hi = 1e9) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
@@ -34,9 +52,19 @@ export function sanitize(raw) {
     if (!Object.hasOwn(SPECIES, k) && k !== 'nushi') continue;
     const e = obj(z);
     d.zukan[k] = { n: int(e.n, 0, 0, 1e9), max: num(e.max, 0, 0, 3), iro: !!e.iro, seen: true };
+    if (k === 'nushi' && Array.isArray(e.variants)) d.zukan[k].variants = NUSHI.filter((x) => e.variants.includes(x));
   }
   if (Array.isArray(s.hachi)) d.hachi = s.hachi.filter((c) => c && Object.hasOwn(SPECIES, c.kind)).slice(0, 8).map(creatureRec);
   if (Array.isArray(s.seats)) d.seats.forEach((seat, i) => { const e = obj(s.seats[i]); seat.moon = int(e.moon, seat.moon, 0, 2); });
+  if (Array.isArray(s.kazari)) {
+    for (const k of s.kazari) {
+      const e = obj(k);
+      if (!Object.hasOwn(KAZARI, e.id) || d.kazari.some((q) => q.id === e.id)) continue;
+      d.kazari.push({ id: e.id, on: e.on !== false, x: num(e.x, 0, -1, 1) });
+    }
+  }
+  // 画面班が足した tutorial まわりの欄は、そのまま持ち越す
+  for (const [k, v] of Object.entries(s)) if (!(k in d) && k !== '__proto__') d[k] = v;
   const st = obj(s.settings);
   d.settings.button = st.button === true;
   d.settings.sound = st.sound !== false;

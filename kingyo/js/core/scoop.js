@@ -48,15 +48,17 @@ export function survey(poi, creatures, loadScale = 1) {
     if (d > T.poi.reach * R) { if (d < 1.3 * R) edge.push(c); continue; }
     const v = creatureVel(c);
     const rel = hyp(v.x - (poi.vx || 0), v.z - (poi.vz || 0));
-    const l = loadOf(creatureWeight(c), d, rel, R) * loadScale;
+    // 後ろ寄せ: 後ろから紙に乗せ、同じ向きに動きながら上げる
+    const ushiro = !!(c.on && c.fromBack && (poi.vx || 0) * Math.sin(c.h) + (poi.vz || 0) * Math.cos(c.h) > T.alert.ushiroSpeed);
+    const l = loadOf(creatureWeight(c), d, rel, R) * loadScale * (ushiro ? T.alert.ushiro : 1);
     load += l; relMax = Math.max(relMax, rel); closeMax = Math.max(closeMax, closeness(d, R));
-    hits.push({ c, d, rel, load: l });
+    hits.push({ c, d, rel, load: l, ushiro, rx: (q.x - poi.x) / R, rz: (q.z - poi.z) / R });
   }
   return { hits, edge, load, relMax, closeMax };
 }
 
 // 実際の「上げ」。rng を使うのは すり抜け と 破れ の 2 つだけ。
-export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = false, loadScale = 1 }) {
+export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = false, loadScale = 1, paperStrength = 1 }) {
   const pre = survey(poi, creatures, loadScale);
   const slipped = [];
   if (!unbreakable) {
@@ -66,29 +68,36 @@ export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = fa
   }
   const caughtHits = pre.hits.filter((h) => !slipped.includes(h.c));
   const load = caughtHits.reduce((s, h) => s + h.load, 0);
-  const S = strength(kigen, wet);
+  const S = strength(kigen, wet) * paperStrength;
   const p = unbreakable ? 0 : tearChance(load, S);
   const torn = caughtHits.length > 0 && !unbreakable && rng() < p;
   let reason = null;
   if (torn) reason = wet > 0.45 ? 'wet' : pre.relMax > 1.8 ? 'speed' : pre.closeMax > 0.45 ? 'center' : 'heavy';
   else if (!caughtHits.length) reason = slipped.length ? 'slip' : pre.edge.length ? 'edge' : 'empty';
+  const heavy = caughtHits.reduce((a, h) => (!a || h.load > a.load ? h : a), null);
   return {
+    ushiro: !torn && caughtHits.some((h) => h.ushiro),
+    hole: heavy ? { x: heavy.rx, z: heavy.rz } : null, ratio: load / Math.max(0.05, S), hits: caughtHits,
     caught: torn ? [] : caughtHits.map((h) => h.c),
     lost: torn ? caughtHits.map((h) => h.c) : [],
+    fuchi: !torn && isFuchi(caughtHits, poi.r ?? T.poi.R),
     slipped, edge: pre.edge, torn, p, load, strength: S, reason,
     nearMiss: (torn && p < T.nearMissP) || (!torn && !caughtHits.length && slipped.length > 0),
   };
 }
 
-// 銭と数え方。small は 3 匹で 1 匹・1 枚。carry は端数の持ちこし。
+// 銭と数え方。small は 3 匹で 1 匹と数え、銭は「species の value」を 3 匹ぶんで受け取る。
+// carry は端数(銭の 1/3 単位)の持ちこし。
 export function payout(caught, carry = 0, valueOf = (c) => c.value ?? SPECIES[c.kind].value) {
-  let coins = 0, small = 0, big = 0;
+  let coins = 0, small = 0, units = carry, big = 0;
   for (const c of caught) {
-    if (SPECIES[c.kind].small) small++; else { big++; coins += valueOf(c); }
+    if (SPECIES[c.kind].small) { small++; units += valueOf(c); } else { big++; coins += valueOf(c); }
   }
-  const s = carry + small;
-  coins += Math.floor(s / 3);
+  coins += Math.floor(units / 3);
   const count = big + Math.floor(small / 3);
   const bonus = count >= 5 ? T.multiBonus[5] : (T.multiBonus[count] || 0);
-  return { coins: coins + bonus, bonus, count, carry: s % 3 };
+  return { coins: coins + bonus, bonus, count, carry: units % 3 };
 }
+
+// ふち受け: すくった全部が、ふち(0.6R 以上)だったか
+export const isFuchi = (hits, R = T.poi.R) => hits.length > 0 && hits.every((h) => h.d >= T.fuchi.ring * R);

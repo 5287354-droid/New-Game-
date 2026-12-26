@@ -111,7 +111,8 @@ uniform vec3 uSeed;
 uniform vec3 cRed, cRedDark, cWhite, cBlack, cGold, cGoldLight, cYellow, cBlue;
 uniform vec3 uKeyDir, uKeyCol, uRimCol, uSky, uGround, uWater, uCausCol, uInk;
 uniform float uKeyPow, uRimPow, uAbsorb, uCausPow, uCausScale, uCausSpeed, uCausSharp, uGrain;
-uniform int uKind;
+uniform int uKind, uVar;
+float gAlpha = 1.0;      // 模様が決める透け具合
 varying vec3 vObj, vN, vW;
 varying vec2 vUv;
 varying vec4 vFx;
@@ -147,7 +148,7 @@ vec3 albedo(vec3 p, out vec3 glow){
   float tip = part > 9.5 ? vUv.y : 0.0;
   vec3 c;
   bool shrine = uKind == 19 && part > 5.5 && part < 6.5;
-  int kd = uKind == 19 && !shrine ? 5 : uKind;      // 大ガニの体は提灯ガニと同じ色
+  int kd = uKind == 19 && !shrine || uKind == 21 ? 5 : uKind;      // 大ガニの体は提灯ガニと同じ色
   if(shrine){
     int m = int(vAux + 0.5);
     c = m == 1 ? cBlack*0.3 : m == 2 ? mix(cGold, cGoldLight, 0.12) : m == 5 ? cWhite : m == 4 ? mix(cRed, cRedDark, 0.25) : cRed;
@@ -393,6 +394,156 @@ vec3 albedo(vec3 p, out vec3 glow){
       if(part > 10.5 && part < 11.5) c = mix(c, cBlack*0.65, 1.0 - cut(tip + (noise(p*6.0)-0.5)*0.2, 0.34));
     }
     if(part > 1.5 && part < 2.5) c = mix(cRed, cGoldLight, vFx.y);
+    if(uVar == 1){          // 白銀の丹頂: 頭に朱の丸が 1 つ
+      vec3 silver = mix(cWhite, vec3(0.74, 0.82, 0.95), 0.45);
+      c = mix(cWhite, silver, back*0.55 + noise(p*5.0 + uSeed)*0.3);
+      float maru = (1.0 - cut(length(vec2(p.x, p.z - (uNose - 0.6))), 0.27))*step(part, 0.5)*step(0.0, p.y);
+      c = mix(c, mix(cRed, cRedDark, 0.15), maru);
+      if(part > 9.5) c = mix(silver, cWhite, tip);
+      if(part > 1.5 && part < 2.5) c = silver;
+      glow = silver*0.1*(1.0 - maru);
+    } else if(uVar == 2){   // 黄金
+      c = mix(cGold, mix(cGold, cRedDark, 0.3), back*0.5*noise(p*3.0 + uSeed));
+      c = mix(c, cGoldLight, belly*0.6 + (1.0 - cut(abs(p.x), 0.03))*back*0.35);
+      if(part > 9.5) c = mix(cGold, mix(cGoldLight, cWhite, 0.3), tip);
+      if(part > 1.5 && part < 2.5) c = mix(cGold, cGoldLight, vFx.y);
+      glow = c*0.14;
+    } else if(uVar == 3){   // 黒い竜
+      vec3 ink = mix(cBlack*0.55, vec3(0.05, 0.06, 0.16), 0.5);
+      c = mix(ink, ink*2.0, noise(p*4.0 + uSeed)*0.5);
+      c = mix(c, mix(cGold, cBlack, 0.55), belly);
+      if(part > 9.5){
+        c = mix(ink, mix(cBlack, vec3(0.3, 0.16, 0.45), 0.6), smoothstep(0.2, 0.75, tip));
+        c = mix(c, cGold, smoothstep(0.8, 0.97, tip + (noise(p*9.0) - 0.5)*0.15));
+        if(part > 11.5 && part < 12.5) c = mix(mix(cBlack, cRedDark, 0.6), mix(cRed, cGold, smoothstep(0.55, 0.95, tip)), smoothstep(0.15, 0.6, tip));
+      }
+      if(part > 1.5 && part < 2.5) c = mix(cGold*0.8, cGoldLight, vFx.y);
+      if(part > 5.5 && part < 6.5){ c = mix(cGold, cGoldLight, 0.5*step(0.5, fract(vUv.x*11.0))); glow = cGold*0.18; }
+    }
+  } else if(kd == 22){    // 白狐: 白銀の体に、朱の狐面
+    vec3 silver = mix(cWhite, vec3(0.78, 0.83, 0.9), 0.4);
+    c = mix(cWhite, silver, back*0.6 + 0.35*noise(p*26.0 + uSeed)*back);
+    if(part < 0.5){
+      vec2 m = vec2(abs(p.x), s);
+      // 目尻の隈取り: 目の後ろから外へ、はね上がる筋
+      vec2 a0 = vec2(0.052, 0.085), a1 = vec2(0.082, 0.2), a2 = vec2(0.158, 0.285);
+      vec2 pm = vec2(m.x, m.y*0.94);
+      float line = 9.0;
+      for(float i = 0.0; i <= 1.0; i += 0.125){
+        vec2 b = mix(mix(a0, a1, i), mix(a1, a2, i), i);
+        float wd = 0.041*sin(3.14159*(0.14 + 0.78*i));
+        line = min(line, length(pm - vec2(b.x, b.y*0.94)) - wd);
+      }
+      // 額の印: しずくと、その下の 2 つの点
+      vec2 f = vec2(m.x, (s - 0.16)*0.94);
+      float drop = length(vec2(f.x*(1.7 + 7.0*max(-f.y, 0.0)), f.y*0.85)) - 0.046;
+      float dots = length(vec2(m.x - 0.034, (s - 0.235)*0.94)) - 0.014;
+      // 鼻先の朱
+      float nose = length(vec2(m.x*1.6, (s - 0.01)*0.94)) - 0.038;
+      float mk = 1.0 - cut(min(min(line, drop), min(dots, nose)), 0.0);
+      mk *= step(0.0, p.y);
+      c = mix(c, mix(cRed, cRedDark, 0.25), mk);
+      // 印のふちに金
+      float rim = (1.0 - cut(abs(drop - 0.012), 0.004))*step(0.0, p.y);
+      c = mix(c, cGold, rim);
+      glow = cRed*mk*0.12;
+    }
+    if(part > 9.5){
+      float fur = (noise(p*vec3(38.0, 20.0, 9.0)) - 0.5)*0.2;
+      bool tail = part < 10.5;
+      float t = tail ? vFx.y : tip;
+      float red = smoothstep(tail ? 0.66 : 0.62, tail ? 0.76 : 0.92, t + fur);
+      c = mix(mix(cWhite, silver, 0.25), mix(cRed, cRedDark, 0.2), red);
+      if(tail && part < 10.5){          // 毛の流れ
+        float strand = noise(vec3(vUv.y*46.0 + sin(vUv.x*20.0), vUv.x*5.0, 2.0));
+        c *= 0.93 - 0.26*cut(strand, 0.55)*(1.0 - 0.4*red);
+      }
+      if(tail) c = mix(c, cGold, (1.0 - cut(abs(t + fur - 0.67), 0.018))*0.7);
+    }
+    if(part > 5.5 && part < 6.5){      // 耳: 白に、内と先が朱
+      c = mix(cWhite, mix(cRed, cRedDark, 0.2), smoothstep(0.3, 0.55, vFx.y));
+    }
+    glow += silver*0.07;
+  } else if(kd == 23){    // 鮎: 背は深い緑、わきは銀、胸に黄色の斑
+    vec3 olive = mix(mix(cYellow, cBlue, 0.6), cBlack, 0.34)*vec3(0.5, 1.2, 0.72);
+    vec3 silver = mix(cWhite, cBlue, 0.22);
+    c = mix(silver, mix(silver, olive, 0.82), smoothstep(0.01, 0.055, p.y));
+    c = mix(c, olive*0.85, back * smoothstep(0.09, 0.02, abs(p.x))*0.9);
+    c = mix(c, olive*0.6, cut(noise(p*vec3(34.0,30.0,18.0)+uSeed), 0.66)*back*0.5);
+    float spot = length(vec2((abs(p.x) - 0.092)/0.03, (s - 0.31)/0.06));
+    float y = (1.0 - smoothstep(0.6, 1.25, spot))*step(part, 0.5);
+    c = mix(c, mix(cYellow, vec3(1.0, 0.92, 0.25), 0.6), y);
+    float line = (1.0 - smoothstep(0.004, 0.012, abs(abs(p.x) - 0.062 - 0.02*(0.5 - abs(s - 0.5)))))*smoothstep(0.34, 0.45, s)*step(part, 0.5)*step(0.0, p.y);
+    c = mix(c, cWhite, line*0.55);
+    glow = cYellow*y*0.35 + silver*line*0.12;
+    if(part > 9.5){
+      c = mix(mix(olive, cWhite, 0.35), mix(cYellow, cWhite, 0.15), smoothstep(0.35, 0.9, tip));
+      if(part > 10.5 && part < 11.5) c = mix(cYellow, cWhite, 0.35);
+    }
+  } else if(kd == 24){    // 川えび: 透ける体
+    vec3 amber = mix(mix(cWhite, mix(cYellow, cRed, 0.25), 0.55), cBlack, 0.2);
+    c = amber;
+    c = mix(c, mix(cBlack, cRedDark, 0.5), cut(noise(p*48.0 + uSeed), 0.73)*0.65);
+    gAlpha = 0.78;
+    if(part > 4.5 && part < 5.5){
+      float seg = abs(sin(3.14159 * max(-vUv.x, 0.0)/0.48*6.0));
+      float band = (1.0 - smoothstep(0.08, 0.3, seg))*step(vUv.x, -0.02);
+      c = mix(c, cWhite, band*0.75); gAlpha = mix(gAlpha, 0.95, band);
+      float gut = (1.0 - cut(abs(p.x), 0.016))*step(p.y, 0.12);
+      c = mix(c, mix(cRedDark, cBlack, 0.4), gut*0.8); gAlpha = mix(gAlpha, 0.95, gut);
+      float liver = 1.0 - smoothstep(0.5, 1.1, length(vec2(p.x/0.05, (p.z - 0.1)/0.08)));
+      c = mix(c, mix(cRed, cYellow, 0.5), liver*0.8);
+    }
+    if(part > 1.5 && part < 4.5){ c = mix(amber, mix(cRed, cYellow, 0.35), 0.4*step(0.5, fract(vFx.y*5.0))); gAlpha = 0.92; }
+    if(part > 5.5){ c = mix(amber, mix(cBlue, cWhite, 0.3), smoothstep(0.5, 0.9, vFx.y)); gAlpha = 0.7; }
+    if(part > 0.5 && part < 1.5) gAlpha = 1.0;
+    glow = amber*0.12;
+  } else if(kd == 25){    // 骨金魚: 墨色に透ける体の中に、白く光る骨
+    vec3 ink = mix(cBlack, vec3(0.16, 0.22, 0.42), 0.55);
+    c = mix(ink, ink*1.7, noise(p*7.0 + uSeed + vec3(0.0, 0.0, uTime*0.12))*0.6);
+    vec3 bone = vec3(0.86, 0.95, 1.0);
+    float pulse = 0.85 + 0.15*sin(uTime*1.7 + uSeedPh - s*5.0);
+    gAlpha = 0.6;
+    if(part < 0.5){
+      float ax = abs(p.x), top = step(-0.02, p.y);
+      // 背骨: 節のつながり
+      float vert = abs(fract(s*17.0) - 0.5);
+      float spine = (1.0 - cut(ax - 0.009*smoothstep(0.2, 0.42, vert) - 0.014*smoothstep(0.95, 0.4, s), 0.0))*step(0.3, s)*step(s, 0.99)*(1.0 - cut(vert, 0.43));
+      // あばら: 背骨から外へ、後ろへ弓なりに
+      float t = s - 2.3*ax*ax - 0.12*ax;
+      float rib = 1.0 - cut(abs(fract(t*11.5 + 0.2) - 0.5), 0.13);
+      float reach = 0.2*sin(3.14159*clamp((t - 0.27)/0.48, 0.0, 1.0));
+      rib *= (1.0 - cut(ax, reach))*step(0.31, t)*step(t, 0.72)*step(0.012, ax);
+      // 頭の骨: 丸い頭蓋と、目のまわりの輪
+      vec2 h = vec2(p.x, p.z - (uNose - uLen*0.14));
+      float skull = length(h*vec2(1.25, 1.0)) - 0.1;
+      float cap = (1.0 - cut(skull, 0.0))*0.55 + (1.0 - cut(abs(skull), 0.009));
+      cap *= 1.0 - (1.0 - cut(abs(p.x), 0.006))*step(h.y, 0.04);
+      float orbit = 1.0 - cut(abs(length(vec2(ax - 0.125, p.z - (uNose - uLen*0.15))) - 0.082), 0.011);
+      // 尾の骨: 扇の形
+      float fan = (1.0 - cut(abs(fract(atan(p.x, uNose - uLen*0.86 - p.z)*4.0) - 0.5), 0.12))*step(0.87, s);
+      float b = clamp(max(max(spine, rib), max(max(cap, orbit), fan*0.8)), 0.0, 1.0)*top;
+      c = mix(c, bone, b);
+      gAlpha = mix(gAlpha, 1.0, b);
+      glow = vec3(0.45, 0.7, 1.0)*b*0.75*pulse;
+    } else if(part > 9.5){
+      // 破れた薄絹: すじと、ふちの青白さ
+      float r = 1.0 - cut(abs(fract(vUv.x*7.0 + 0.5) - 0.5), 0.06);
+      c = mix(ink*1.5, mix(bone, ink, 0.35), smoothstep(0.55, 1.0, tip)*0.8);
+      c = mix(c, bone, r*(1.0 - tip)*0.75);
+      glow = vec3(0.35, 0.55, 1.0)*(r*(1.0 - tip)*0.4 + tip*0.1)*pulse;
+    }
+  } else if(kd == 26){    // 鬼火めだか
+    float flick = 0.8 + 0.2*sin(uTime*11.0 + uSeedPh*7.0)*sin(uTime*7.3 + uSeedPh);
+    c = mix(vec3(0.16, 0.5, 1.0), vec3(0.72, 0.95, 1.0), smoothstep(0.5, 0.08, s));
+    c = mix(c, vec3(0.16, 0.2, 0.85), smoothstep(0.45, 0.95, s));
+    c = mix(c, vec3(0.9, 1.0, 1.0), (1.0 - smoothstep(0.006, 0.02, abs(p.x)))*smoothstep(0.62, 0.3, s));
+    glow = c*0.2*flick;
+    if(part > 9.5){
+      float t = part < 10.5 ? vFx.y : tip;
+      c = mix(vec3(0.75, 0.93, 1.0), mix(vec3(0.18, 0.4, 1.0), vec3(0.45, 0.2, 0.85), smoothstep(0.55, 1.0, t)), smoothstep(0.05, 0.5, t));
+      glow = c*0.3*flick;
+    }
   } else {                   // なまず
     vec3 base = mix(mix(cBlack, cYellow, 0.3), cBlue, 0.36) * vec3(0.72, 1.06, 0.8);
     float v = fbm(p*vec3(6.0,5.0,4.2) + uSeed);
@@ -407,6 +558,20 @@ vec3 albedo(vec3 p, out vec3 glow){
     if(part > 1.5 && part < 2.5) c = mix(base*0.55, base*1.25, vFx.y);
     if(part > 9.5) c = mix(base*0.7, base*1.1, tip) * (0.8 + 0.4*cut(noise(p*11.0+uSeed), 0.55));
   }
+  if(uKind == 21){      // 子ガニ: 明るい金の甲羅と、下の暗いふち
+    if(part > 4.5 && part < 5.5){
+      if(vFx.y > 0.5){ c = mix(cBlack, cRedDark, 0.3)*0.5; glow = vec3(0.0); }
+      else {
+        vec2 u = vUv;
+        float r = length(u);
+        float rib = 1.0 - cut(abs(fract(u.y*2.4 + 0.5) - 0.5), 0.09);
+        c = mix(mix(cGold, cGoldLight, 0.55), cGold, smoothstep(0.1, 0.8, r));
+        c = mix(c, mix(cRed, cGold, 0.35), rib*0.8);
+        c = mix(c, cRed, smoothstep(0.82, 0.93, r));
+        glow = c*0.22;
+      }
+    } else if(part > 2.5 && part < 4.5){ c = mix(c, cGold, 0.25); glow += c*0.08; }
+  }
   return c;
 }
 
@@ -420,11 +585,19 @@ vec3 eyeColor(out float pupil){
   if(uKind == 10) iris = mix(cBlack, cBlue, 0.35);
   if(uKind == 12) iris = mix(cGold, cYellow, 0.5);
   if(uKind == 17) iris = cGoldLight;
+  if(uKind == 22) iris = mix(cGold, cYellow, 0.3);
   if(uKind == 14) return cBlack*0.3;
-  float thr = uKind == 19 ? -0.2 : uKind == 1 || uKind == 10 ? 0.55 : uKind == 4 ? 0.28 : uKind == 5 ? -0.2 : uKind == 7 ? 0.45 : 0.42;
+  if(uKind == 25 || uKind == 26){       // 青い火の目
+    float f = 0.8 + 0.2*sin(uTime*9.0 + uSeedPh)*sin(uTime*5.3);
+    pupil = 0.0;
+    if(uKind == 26) return cut(a, 0.45) > 0.5 ? vec3(0.04, 0.08, 0.3) : vec3(0.8, 0.95, 1.0);
+    return mix(vec3(0.01, 0.02, 0.16), mix(vec3(0.0, 0.32, 1.0), vec3(0.55, 0.95, 1.0), smoothstep(0.72, 0.98, a))*f, smoothstep(0.0, 0.4, a));
+  }
+  if(uKind == 18 && uVar == 3){ pupil = (1.0 - cut(abs(a - 0.8), 0.2))*0.0 + cut(a, 0.82); return mix(mix(cGold, cGoldLight, smoothstep(0.3, 0.8, a)), cBlack*0.2, pupil); }
+  float thr = uKind == 21 ? -0.2 : uKind == 19 ? -0.2 : uKind == 1 || uKind == 10 ? 0.55 : uKind == 4 ? 0.28 : uKind == 5 ? -0.2 : uKind == 7 ? 0.45 : 0.42;
   pupil = cut(a, thr);
   vec3 c = mix(iris, cBlack*0.25, pupil);
-  if(a < -0.15 && uKind != 5 && uKind != 19) c = mix(cBlack, iris, 0.3);
+  if(a < -0.15 && uKind != 5 && uKind != 19 && uKind != 21) c = mix(cBlack, iris, 0.3);
   return c;
 }
 `;
@@ -460,19 +633,20 @@ void main(){
   float pupil = 0.0;
   if(isEye > 0.5){ alb = eyeColor(pupil); glow *= 0.0; }
 
-  bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || uKind == 18;
+  bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || uKind == 18 || uKind == 22 || uKind == 23;
   bool goldfish = uKind < 4 || (uKind >= 8 && uKind <= 11);
   bool shellFish = uKind == 6 || uKind == 17;
   bool fishBody = part < 0.5 && scaled;
   vec2 sc = vec2(0.0); float scFade = 0.0;
   if(fishBody){
-    float size = uKind == 2 ? 0.064 : uKind == 4 || uKind == 13 ? 0.022 : uKind == 9 ? 0.075 : uKind == 18 ? 0.19 : 0.057;
+    float size = uKind == 2 ? 0.064 : uKind == 4 || uKind == 13 || uKind == 23 ? 0.024 : uKind == 9 ? 0.075 : uKind == 18 ? 0.19 : 0.057;
     vec2 q = vUv / size;
     // (ここで q 全体を伸び縮みさせると、大きな魚でうろこが波模様にゆがむので、しない)
     sc = scaleCell(q);
     scFade = smoothstep(uLen*0.25, uLen*0.36, vUv.x) * smoothstep(uLen*1.02, uLen*0.85, vUv.x);
     scFade *= 1.0 - smoothstep(0.35, 0.9, length(fwidth(q)));
-    if(uKind == 4) scFade *= 0.3;
+    if(uKind == 4 || uKind == 23) scFade *= 0.35;
+    if(uKind == 22) scFade *= 0.7;
   }
 
   // 背びれの付け根の筋
@@ -537,11 +711,18 @@ void main(){
     float sr = (uNose - vObj.z)/uLen;
     float wave = pow(0.5 + 0.5*sin(sr*7.0 - uTime*1.6), 6.0);
     float net = smoothstep(0.5, 0.98, r2) * scFade * smoothstep(0.0, 0.5, N.y);
-    col += cGold * net * (0.14 + 0.55*wave + 0.3*pow(max(dot(Ns, H), 0.0), 5.0));
+    vec3 netCol = uVar == 1 ? vec3(0.45, 0.62, 0.95) : cGold;
+    float netK = uVar == 2 ? 1.6 : uVar == 1 ? 0.55 : uVar == 3 ? 0.75 : 1.0;
+    if(uVar == 2) netCol = cGoldLight;
+    col += netCol * net * (0.14 + 0.55*wave + 0.3*pow(max(dot(Ns, H), 0.0), 5.0)) * netK;
   }
   if(isEye > 0.5){
     col = alb * (0.45 + 0.7*max(dot(N,L),0.0)) + uRimCol*fr*0.6;
+    if(uKind == 25 || uKind == 26) col = alb*1.15;                       // 火の目は自分で光る
+    if(uKind == 18 && uVar == 3) col = alb*(0.95 + 0.25*max(dot(N,L),0.0));
   }
+  if(uKind == 25 || uKind == 24) col += (uKind == 25 ? vec3(0.3, 0.5, 1.0) : vec3(0.85, 0.95, 1.0)) * fr * (uKind == 25 ? 0.55 : 0.4);
+  if(uKind == 26 && isEye < 0.5) col = alb*(0.8 + 0.2*N.y) + glow*0.2;
   if(uKind == 19 && part > 5.5 && part < 6.5){
     int m = int(vAux + 0.5);
     vec3 R = reflect(-V, N);
@@ -625,12 +806,12 @@ void main(){
   col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.4, 0.0, 0.3));
 #endif
   // 目の白いハイライト
-  if(isEye > 0.5){
+  if(isEye > 0.5 && uKind != 25){
     float h1 = cut(dot(N, normalize(vec3(0.28,1.0,-0.3) + V*0.9)), 0.968);
     float h2 = cut(dot(N, normalize(vec3(-0.5,0.9,0.45) + V)), 0.99);
     col = mix(col, vec3(1.0), max(h1, h2*0.6));
   }
-  gl_FragColor = vec4(col, uAlpha);
+  gl_FragColor = vec4(col, uAlpha*gAlpha);
   #include <colorspace_fragment>
 }
 `;
@@ -714,6 +895,18 @@ void main(){
   alpha *= mix(0.6, 1.0, side) * smoothstep(1.0, 0.975, v);
   col += glow*0.3;
 #endif
+  if(uKind == 25){       // 破れた薄絹: 穴と、ほつれたふち
+    float hole = noise(vec3(u*13.0, v*6.0, 3.0) + uSeed);
+    float torn = 0.99 - 0.34*pow(noise(vec3(u*n*1.3, 1.0, part) + uSeed), 1.5);
+    alpha *= cut(hole + (1.0 - v)*0.3, 0.4) * (1.0 - cut(v, torn)) * 0.82;
+    col += vec3(0.4, 0.65, 1.0)*(1.0 - cut(hole + (1.0 - v)*0.3, 0.47))*0.45;
+  }
+  if(uKind == 26){       // 炎: 後ろへ流れる揺らぎで切れ切れに
+    float fl = noise(vec3(u*5.0, v*5.0 - uTime*5.0 - uSeedPh, uSeedPh)) ;
+    float t = part < 10.5 ? vFx.y : v;
+    col = alb*(part < 10.5 ? 0.9 : 1.1) + vec3(0.1, 0.2, 0.35)*(1.0 - smoothstep(0.05, 0.4, t));
+    alpha = smoothstep(1.0, 0.2, t + (fl - 0.5)*0.9) * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.7, u) * smoothstep(0.0, 0.22, t) * 0.95;
+  }
   gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
   #include <colorspace_fragment>
 }
@@ -777,7 +970,15 @@ void main(){
 // 月の金魚と提灯ガニのまわりの灯り
 export const HALO_VERT = /* glsl */`
 varying vec2 vUv;
-void main(){ vUv = uv*2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+uniform float uR;
+void main(){
+  vUv = uv*2.0 - 1.0;
+  vec4 p = vec4(position*uR, 1.0);
+  #ifdef USE_INSTANCING
+    p = instanceMatrix * p;
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * p;
+}
 `;
 export const HALO_FRAG = /* glsl */`
 uniform vec3 uColor;

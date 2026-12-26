@@ -1,22 +1,40 @@
 // 自動で遊ぶ手(測定とテスト用)。state を読み、input / scoop / cancel だけで遊ぶ。
-import { T } from './tuning.js';
+import { T, PAPERS } from './tuning.js';
 import { SPECIES } from './species.js';
-import { survey, tearChance, creatureWeight, seen, seenAt, nushiDist } from './scoop.js';
+import { survey, tearChance, creatureWeight, seen, seenAt, nushiDist, strength, payout } from './scoop.js';
 import { makeRng, clamp, hyp } from './rng.js';
 
 export const LEVELS = {
-  // think: 次の 1 回まで、speed: 指の速さ、noise: ねらいの甘さ、patience: 水の中で待つ上限
-  novice: { think: [3, 6], speed: 7, noise: 1.2, patience: [0.3, 1.6], look: 0, lead: 0.1, lag: 0.25, react: 0.3, smart: false, hold: false, beat: false },
-  normal: { think: [3.5, 6], speed: 3.5, noise: 1.15, patience: [1, 3], look: 0.2, lead: 0.6, lag: 0.24, react: 0.36, smart: true, hold: false, beat: false },
-  expert: { think: [2.8, 4.8], speed: 2.6, noise: 0.55, patience: [3, 6.5], look: 0.8, lead: 1.0, lag: 0.09, react: 0.2, smart: true, hold: true, beat: true },
+  // think: 次の 1 回まで、behind: 後ろへ回れる割合、close: 寄せる速さ(魚より)、patience: 水の中で待つ上限
+  // noise: ねらいの甘さ、react: 決めてから指をはなすまで、look: 先読み
+  novice: { think: [4.5, 9], behind: 0.4, close: 2.2, speed: 6, noise: 1.2, wobble: 4.6, lag: 0.8, patience: [1.8, 4], rash: 0.9, eye: 1.95, look: 0, react: 0.42, smart: false, hold: false, beat: false },
+  normal: { think: [5, 8.5], behind: 0.65, close: 1.5, speed: 3.5, noise: 1.0, wobble: 3.5, lag: 0.55, patience: [2.5, 5.5], rash: 0.5, eye: 1.3, look: 0.1, react: 0.38, smart: true, hold: false, beat: false },
+  expert: { think: [3, 5.2], behind: 0.93, close: 0.9, speed: 2.8, noise: 0.35, wobble: 1.1, lag: 0.2, patience: [4, 8], rash: 0.1, eye: 0, look: 0.7, react: 0.22, smart: true, hold: true, beat: true },
 };
 
-export function makeBot(level = 'normal', seed = 7) {
+// 紙の使い方: 'auto' は相手を見て、紙ごとの「もうけの見込み」で選ぶ。'nami' 'usu' 'atsu' は決めうち
+function choosePaper(s, c, paper) {
+  if (paper !== 'auto') return paper;
+  const at = seen(c), sv = survey({ x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0 }, s.creatures);
+  if (!sv.hits.length) return 'nami';
+  const got = payout(sv.hits.map((h) => h.c)).coins;
+  const S = strength(s.poi.kigen, 0.25);
+  let best = 'nami', bs = -1e9;
+  for (const [id, P] of Object.entries(PAPERS)) {
+    if (id !== 'nami' && (!s.paperOpen || s.coins < (id === 'atsu' ? 12 : P.cost))) continue;
+    // 厚紙は、このあと 2〜3 匹増えても耐える分も値打ち(神輿や群れで)
+    const room = id === 'atsu' && (s.mikoshi || sv.hits.length >= 3) ? got * 0.5 : 0;
+    const ev = (1 - tearChance(sv.load, S * P.strength)) * (got * P.mult + room) - P.cost;
+    if (ev > bs + (id === 'nami' ? -1e-9 : 0.15)) { bs = ev; best = id; }
+  }
+  return best;
+}
+
+export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
   const L = typeof level === 'string' ? LEVELS[level] : level;
   const rng = makeRng(seed * 7919 + 13);
-  let timer = rng.range(0.5, 2), target = null, wait = 0, limit = 2, nx = 0, nz = 0, fx = 0, fz = 0, ready = 0, goT = -1;
+  let timer = rng.range(0.5, 2), target = null, wait = 0, limit = 4, nx = 0, nz = 0, fx = 0, fz = 0, goT = -1, behind = false, onT = 0, wx = 0, wz = 0, ex_ = 0, ez_ = 0;
 
-  // 画面で見えている位置をねらう(主は胴の中ほど)
   const look = (c, nushi) => (nushi ? seenAt(c.x + Math.sin(c.h) * 0.15, c.y, c.z + Math.cos(c.h) * 0.15) : seen(c));
   const valueOf = (c) => c.value ?? (SPECIES[c.kind].small ? SPECIES[c.kind].value / 3 : SPECIES[c.kind].value);
 
@@ -31,15 +49,16 @@ export function makeBot(level = 'normal', seed = 7) {
     if (L.smart && (c.kind === 'namazu' || c.kind === 'kame' || c.kind === 'kaeru')) v += 1.5;
     return v;
   }
-  function choose(s) {
+  function choose(s, skip = new Set()) {
     if (s.nushi && !s.nushi.done && rng() < (L.smart ? 0.6 : 0.3)) return 'nushi';
     let best = null, bs = -1e9;
     for (const c of s.creatures) {
-      if (c.leave || Math.abs(c.x) > 3.3 || Math.abs(c.z) > 5.6) continue;
+      if (c.leave || c.fleeT > 0 || Math.abs(c.x) > 3.3 || Math.abs(c.z) > 5.6 || skip.has(c.id)) continue;
       const risk = L.smart ? tearChance(creatureWeight(c), 0.9) : 0;
       let sc = L.smart ? worth(s, c) * (1 - risk) - c.alert * 2 - c.speed * 0.25 * L.look : rng() * 3;
       if (L.smart) for (const o of s.creatures) if (o !== c && hyp(o.x - c.x, o.z - c.z) < 1.1) sc += 0.5 * L.look;
-      sc -= hyp(c.x - s.poi.x, c.z - s.poi.z) * 0.05 + rng() * (L.smart ? 0.6 : 0);
+      if (L.smart && c.tiredT > 0) sc += 1;
+      sc -= (L.smart ? c.alert : 0) + hyp(c.x - s.poi.x, c.z - s.poi.z) * (s.poi.down ? 0.5 : 0.05) + rng() * (L.smart ? 0.6 : 0);
       if (sc > bs) { bs = sc; best = c; }
     }
     return best ? best.id : null;
@@ -62,8 +81,35 @@ export function makeBot(level = 'normal', seed = 7) {
     }
     const count = big + Math.floor(small / 3);
     v += count >= 5 ? 6 : T.multiBonus[count] || 0;
+    if (s.moonT <= 0) v *= PAPERS[s.paper].mult;
     const risk = s.moonT > 0 ? 0 : tearChance(sv.load, p.strength);
     return { n: sv.hits.length, value: v, risk, held };
+  }
+
+  const find = (s, id) => (id === 'nushi' ? s.nushi : s.creatures.find((q) => q.id === id && !q.leave));
+  const loose = (s, c) => s.venue.index === 0 || c.kogani || c.sawagi || SPECIES[c.kind]?.flees === false;
+  // 後ろの入り口(魚の進む向きの逆に、紙の外へ)
+  const startPoint = (c, gap) => { const q = seen(c); return { x: q.x - Math.sin(c.h) * gap, z: q.z - Math.cos(c.h) * gap }; };
+  const inside = (p) => Math.abs(p.x) <= 4 && Math.abs(p.z) <= 6.45;
+
+  function aim(s) {                                  // ねらいと入り方を決める。{id, x, z} を返す
+    const skip = new Set();
+    for (let k = 0; k < 6; k++) {
+      const id = choose(s, skip);
+      if (id == null) return null;
+      const c = find(s, id);
+      if (!c) return null;
+      if (id === 'nushi') { behind = false; const q = look(c, true); return { id, x: q.x, z: q.z }; }
+      behind = rng() < L.behind && !loose(s, c);
+      if (behind) {
+        const st = startPoint(c, 2.7);
+        if (inside(st)) return { id, x: st.x + nx, z: st.z + nz };
+        skip.add(id); continue;
+      }
+      const q = seen(c);                              // そのまま近くへ入れる
+      return { id, x: q.x + (c.vx || 0) * 0.3 + nx, z: q.z + (c.vz || 0) * 0.3 + nz };
+    }
+    return null;
   }
 
   return function act(game, dt = T.STEP) {
@@ -71,61 +117,80 @@ export function makeBot(level = 'normal', seed = 7) {
     if (s.over || p.phase === 'lift' || p.phase === 'cool') return;
     const moon = s.moonT > 0, hot = moon || (s.mikoshi && L.smart);
     if (p.phase === 'up') {
-      timer -= dt * (moon ? 2.5 : hot ? 1.4 : 1);
+      timer -= dt * (moon ? 2.5 : hot ? 1.15 : 1);
       if (timer > 0) return;
-      target = choose(s);
-      const c = target === 'nushi' ? s.nushi : s.creatures.find((q) => q.id === target);
-      if (!c) { timer = 0.3; return; }
+      nx = rng.range(-1, 1) * L.noise * 0.6; nz = rng.range(-1, 1) * L.noise * 0.6;
+      const t = aim(s);
+      if (!t) { timer = 0.3; return; }
+      target = t.id; fx = clamp(t.x, -3.95, 3.95); fz = clamp(t.z, -6.4, 6.4);
+      const c = find(s, target);
+      game.setPaper(s.moonT <= 0 && target !== 'nushi' ? choosePaper(s, c, L.smart || paper !== 'auto' ? paper : 'nami') : 'nami');
+      wait = 0; onT = 0; goT = -1; ex_ = c.vx || 0; ez_ = c.vz || 0; wx = wz = 0; limit = rng.range(L.patience[0], L.patience[1]) * (hot ? 0.6 : 1);
       nx = rng.range(-1, 1) * L.noise; nz = rng.range(-1, 1) * L.noise;
-      const lead = moon ? 0.15 : L.lead;
-      const vx = c.vx || 0, vz = c.vz || 0, q = look(c, target === 'nushi');
-      fx = clamp(q.x + vx * lead + nx, -3.9, 3.9); fz = clamp(q.z + vz * lead + nz, -6.3, 6.3);
-      if (L.smart && !moon && target !== 'nushi' && hyp(vx, vz) < 0.5) { // 止まっている相手には横から寄せる
-        fx = clamp(q.x + (q.x > 0 ? -1.3 : 1.3), -3.9, 3.9); fz = q.z;
-      }
-      wait = 0; limit = rng.range(L.patience[0], L.patience[1]); ready = 0; goT = -1;
       game.input({ x: fx, z: fz, down: true });
       return;
     }
     wait += dt;
-    const c = target === 'nushi' ? s.nushi : s.creatures.find((q) => q.id === target && !q.leave);
+    let c = find(s, target);
+    const a0 = appraise(s, game);
+    // 逃げられた: 近くの別の相手へ
+    if (target !== 'nushi' && (!c || (c.fleeT > 0 && !a0.n))) {
+      const next = choose(s, new Set([target]));
+      const o = next != null && next !== 'nushi' ? find(s, next) : null;
+      if (o && wait < limit * 0.6) { target = next; c = o; behind = rng() < L.behind && !loose(s, o); }
+      else if (!a0.n) { game.cancel(); timer = rng.range(0.4, 1.2); return; }
+    }
     if (c) {
-      const big = target !== 'nushi' && creatureWeight(c) >= 0.6 && L.smart;
-      const lag = L.lag + (target === 'nushi' ? 0.1 : 0);
-      const q = look(c, target === 'nushi');
-      let tx = q.x - (c.vx || 0) * lag + nx, tz = q.z - (c.vz || 0) * lag + nz;
-      if (big) { const a = Math.atan2(p.x - q.x, p.z - q.z); tx += Math.sin(a) * 0.6; tz += Math.cos(a) * 0.6; }
-      const dx = tx - fx, dz = tz - fz, d = hyp(dx, dz);
-      // 上手は、魚が来るまで動かさず、入ったら向きを合わせて動かす
-      let sp = L.speed * (moon ? 3 : hot ? 1.6 : 1);
-      if (L.smart && !hot) {
-        if (d > 1.4) sp = 1.2; else if (d < 0.9 && c.vx !== undefined) { fx += c.vx * dt * L.look; fz += c.vz * dt * L.look; sp = 0.8; }
+      const isNushi = target === 'nushi';
+      const q = look(c, isNushi);
+      let vx = c.vx || 0, vz = c.vz || 0;
+      let gx = q.x + nx * 0.6, gz = q.z + nz * 0.6, close = L.close * (hot ? 2 : 1);
+      if (behind && !c.on && !isNushi) {
+        const dx = p.x - q.x, dz = p.z - q.z, d = hyp(dx, dz) || 1;
+        const cos = -(dx * Math.sin(c.h) + dz * Math.cos(c.h)) / d;   // 1 = 真後ろ
+        if (cos < 0.5 && d < 3.2) {                  // 横や前にいる: ゆっくり回りこむ
+          const st = startPoint(c, 2.4); gx = st.x + nx; gz = st.z + nz; close = 1.1;
+        }
       }
-      const step = Math.min(d, sp * dt);
-      if (d > 1e-3) { fx += dx / d * step; fz += dz / d * step; }
-      fx = clamp(fx, -4, 4); fz = clamp(fz, -6.5, 6.5);
+      if (!behind && !loose(s, c)) close = L.speed;  // 雑に寄せる
+      const ex = gx - fx, ez = gz - fz, d = hyp(ex, ez) || 1;
+      const k = Math.min(close, d * 3);
+      if (isNushi) { vx = 0; vz = 0; }
+      // 人の指: 魚の動きの読みは少し遅れ、手もとは少しふらつく
+      const a = 1 - Math.exp(-dt / Math.max(0.01, L.lag));
+      ex_ += (vx - ex_) * a; ez_ += (vz - ez_) * a; vx = ex_; vz = ez_;
+      wx += (-wx * 3 + rng.range(-1, 1) * L.wobble * 6) * dt; wz += (-wz * 3 + rng.range(-1, 1) * L.wobble * 6) * dt;
+      if (!isNushi) { vx += wx; vz += wz; }
+      fx = clamp(fx + (vx + ex / d * k) * dt, -4, 4); fz = clamp(fz + (vz + ez / d * k) * dt, -6.5, 6.5);
     }
     game.input({ x: fx, z: fz, down: true });
 
     let go = false, quit = false;
     if (target === 'nushi') {
       go = !s.nushi || s.nushi.done || (wait > 0.25 && nushiDist(p, s.nushi) < 0.7) || wait > 3;
-    } else if (!L.smart) {
-      const a = appraise(s, game);
-      if (wait > 0.2 && a.n > 0) ready += dt;
-      go = ready > L.lag || wait > limit;
     } else {
       const a = appraise(s, game);
-      const need = Math.max(0.6, (L.hold ? 2.6 : 1.4) * (1 - wait / limit)) * (moon ? 0.3 : 1);
+      if (a.n) onT += dt; else onT = 0;
+      const riding = s.creatures.filter((o) => o.on);
+      const restless = riding.some((o) => o.ride > o.settle * (L.hold ? 0.55 : 0.7));
+      const need = Math.max(0.6, (L.hold ? 2.4 : 1.2) * (1 - onT / 1.2)) * (moon ? 0.3 : 1);
       const ev = a.value * (1 - a.risk) - a.risk * 1.2;
-      if (wait > (moon ? 0.05 : 0.25) && a.n && !a.held && ev >= need && a.risk < (L.hold ? 0.25 : 0.45)) go = true;
-      if (L.beat && s.sawagi?.kind === 'kaeru' && go && !s.sawagi.onBeat && wait < limit) go = false;
-      if (!c || wait > limit) {
-        if (a.n && !a.held && a.risk < 0.5) go = true; else if (p.wet < 0.4 && !moon && L.hold && rng() < 0.4 && c) { wait = limit * 0.6; } else quit = true;
+      // 目分量: 甘いほど、ふちの外(届かない所)でもはなしてしまう
+      const eyed = L.eye > 0 && !a.n && s.creatures.some((o) => !o.leave && hyp(seen(o).x - p.x, seen(o).z - p.z) < L.eye) && wait > 0.6 && rng() < dt * 8;
+      if (eyed) go = true;
+      const centred = c && hyp(seen(c).x - p.x, seen(c).z - p.z) < 0.75;
+      if (a.n && !a.held && (centred || restless || onT > 0.5) && (!L.smart || (ev >= need && a.risk < (L.hold ? 0.25 : 0.45)))) go = true;
+      if (a.n && !a.held && restless && a.risk < 0.6) go = true;
+      if (moon && a.n) go = true;
+      if (L.beat && s.sawagi?.kind === 'kaeru' && go && !s.sawagi.onBeat && !restless) go = false;
+      if (!go && wait > limit) {
+        if (a.n && !a.held && a.risk < 0.5) go = true;
+        else if (rng() < L.rash) go = true;                     // あせって空振りする
+        else quit = true;
       }
     }
     // 決めてから指をはなすまでの間(人の反応の遅れ)
-    if (go && goT < 0 && !moon) { goT = L.react * rng.range(0.5, 1.5); }
+    if (go && goT < 0 && !moon) goT = L.react * rng.range(0.5, 1.5);
     if (goT >= 0) { goT -= dt; go = goT < 0; quit = false; if (go) goT = -1; } else if (!moon) go = false;
     if (go) { game.scoop(); timer = rng.range(L.think[0], L.think[1]); }
     else if (quit) { game.cancel(); timer = rng.range(0.4, 0.9); }

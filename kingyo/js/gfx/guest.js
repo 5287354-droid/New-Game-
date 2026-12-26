@@ -6,14 +6,26 @@ import { mergeMeshes } from './merge.js';
 
 const WHO = {
   //        肌        布        柄      手の大きさ 指の太さ しわ 腕を出す長さ 袖の長さ
-  left: { skin: 0xd9956c, cloth: 0x1f6a5c, kind: 1, size: 0.90, finger: 0.070, wrinkle: 0, bare: 0.62, len: 7 },
-  right: { skin: 0xc58d70, cloth: 0x8f72c4, kind: 2, size: 1.05, finger: 0.056, wrinkle: 1, bare: 0.10, len: 7 },
-  back: { skin: 0xe9cdbb, cloth: 0xdedad0, kind: 3, size: 1.00, finger: 0.052, wrinkle: 0, bare: 0.06, len: 1.55 },
+  left: { skin: 0xd9956c, cloth: 0x1f6a5c, kind: 1, size: 0.90, finger: 0.070, wrinkle: 0, bare: 0.62, len: 24 },
+  right: { skin: 0xc58d70, cloth: 0x8f72c4, kind: 2, size: 1.05, finger: 0.056, wrinkle: 1, bare: 0.10, len: 24 },
+  back: { skin: 0xe9cdbb, cloth: 0xdedad0, kind: 3, size: 1.00, finger: 0.052, wrinkle: 0, bare: 0.06, len: 0.8 },
 };
 export const GRIP = new THREE.Vector3(0, 0.55, 1.68);   // ポイの柄を握る所(ポイの座標)
 
+// 自分のポイの写る所(画面の px: 中心 x,y・輪の半径)。客のポイと手は、そこだけ透けて自分のポイが上に出る
+export const OWN = { value: new THREE.Vector3(0, 0, 0) };
+export const OWN_GLSL = /* glsl */`
+uniform vec3 uOwn;
+float ownMask(){
+  if(uOwn.z <= 0.0) return 1.0;
+  vec2 q = (gl_FragCoord.xy - uOwn.xy)/uOwn.z;
+  float d = min(length(q) - 1.08, max(abs(q.x) - 0.22, max(q.y, -q.y - 3.1)));
+  return mix(0.10, 1.0, smoothstep(0.0, 0.12, d));
+}`;
+
 const FRAG = /* glsl */`
 uniform vec3 uColor; uniform float uAlpha, uFade, uKind, uWrinkle, uLen; varying vec3 vW; varying vec3 vN; varying vec2 vU;
+${OWN_GLSL}
 void main(){
   vec3 N = normalize(vN); if(!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vW), L = normalize(vec3(-0.35,1.0,0.35));
@@ -34,30 +46,31 @@ void main(){
       c = mix(c, vec3(0.86,0.80,0.92), fl*0.85); c = mix(c, vec3(0.80,0.55,0.12), (1.0-smoothstep(0.03,0.07,length(q))));
     } else {                       // 白い袖: ふちに赤い筋
       c = mix(c, vec3(0.62,0.015,0.01), 1.0-smoothstep(0.10, 0.13, abs(vU.y - 0.24)));
-      a *= 1.0 - smoothstep(uLen*0.45, uLen, vU.y);
+      a *= 1.0 - smoothstep(uLen*0.30, uLen*0.95, vU.y);      // 奥の提灯にかからない長さで消える
     }
     c *= (0.20 + 0.80*d*d) * (0.90 + 0.10*sin(vU.x*6.2831*7.0 + vU.y*2.0));   // ひだ
     if(!gl_FrontFacing) c *= 0.30;
     c *= 1.0 - 0.35*(1.0-smoothstep(0.0, 0.10, vU.y));
   }
   c += vec3(0.55,0.32,0.16)*pow(1.0-abs(dot(N,V)), 3.0)*0.35;               // 提灯の照り返し
-  gl_FragColor = vec4(c, a);
+  gl_FragColor = vec4(c, a*ownMask());
 }`;
 const VERT = WORLD_VERT.replace('varying vec3 vN;', 'varying vec3 vN; varying vec2 vU;').replace('vW = w.xyz;', 'vW = w.xyz; vU = uv;');
 
 // 袖: +z へのびる筒。袖口から少しで広がり、下がたもとになって垂れる
 function sleeveGeo(w) {
-  const S = 28, zs = [0, 0.04, 0.2, 0.45, 0.75, 1.1, 1.6, 2.4, 3.5, 5, 7].filter((z) => z < w.len).concat(w.len);
+  const S = 28, zs = [0, 0.04, 0.2, 0.45, 0.75, 1.1, 1.6, 2.4, 3.5, 5, 7, 10, 14, 19].filter((z) => z < w.len).concat(w.len);
   const pos = [], uv = [], idx = [];
   for (const z of zs) {
     const k = Math.min(1, z / 1.1), e = k * k * (3 - 2 * k);
     const rx = w.kind === 2 ? 0.25 + 0.27 * e : w.kind === 1 ? 0.27 + 0.10 * e : 0.21 + 0.19 * e;
     const ry = w.kind === 2 ? 0.17 + 0.14 * e : 0.16 + 0.08 * e;
     const hang = w.kind === 2 ? 0.34 * e : w.kind === 3 ? 0.16 * e : 0;
+    const body = w.kind === 3 ? 1 : 1 + Math.min(2.4, Math.max(0, z - 2.5) * 0.16);   // 画面が広い時: 肩へ向かって太くなる
     for (let i = 0; i <= S; i++) {
       const a = i / S * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       const fold = 1 + 0.07 * e * Math.sin(a * 5 + z * 2.1);
-      pos.push(c * rx * fold, s * ry * fold - (s < 0 ? s * s * hang : 0), z); uv.push(i / S, z);
+      pos.push(c * rx * fold * body, s * ry * fold * body - (s < 0 ? s * s * hang * body : 0), z); uv.push(i / S, z);
     }
   }
   for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < S; i++) {
@@ -75,7 +88,7 @@ function sleeveGeo(w) {
 export function createArm(from, top, uAlpha, keep) {
   const w = WHO[from] ?? WHO.left, m = from === 'right' ? -1 : 1;
   const mat = (color, kind, uFade = { value: 1 }) => keep(new THREE.ShaderMaterial({
-    uniforms: { uFade, uColor: { value: new THREE.Color(color) }, uAlpha, uKind: { value: kind }, uWrinkle: { value: w.wrinkle }, uLen: { value: w.len } },
+    uniforms: { uOwn: OWN, uFade, uColor: { value: new THREE.Color(color) }, uAlpha, uKind: { value: kind }, uWrinkle: { value: w.wrinkle }, uLen: { value: w.len } },
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, side: THREE.DoubleSide,
   }));
   const skin = mat(w.skin, 0), cloth = mat(w.cloth, w.kind);

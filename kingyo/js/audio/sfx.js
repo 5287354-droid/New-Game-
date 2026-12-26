@@ -1,6 +1,6 @@
 // 効果音の作り方。SFX[name] = { n: 変化の数, db: そろえる音量, make(v, rng), rev: 残響の量, jitter: 高さの揺らし }
 import { SR, TAU, buf, mix, ping, modal, noise, filter, percEnv, fade, mulberry, mtof, level, trimHead } from './dsp.js';
-import { odaiko, shime, ka, kane, suzu, fue, koto, shout, croak, voice } from './instruments.js';
+import { odaiko, shime, ka, kane, suzu, fue, koto, shout, croak, voice, kagura, shizuku, yobue } from './instruments.js';
 
 // ---- 水 ----
 const bubble = (f, tau, up = 1.6) => ping(tau * 6, f, tau, { f1: f * up, glide: tau * 2.5, attack: 0.0015 });
@@ -56,23 +56,40 @@ const heavyThud = (v, rng) => {                                  // 大物の水
 };
 
 // ---- 紙 ----
-const tear = (v, rng) => {
-  const sec = 0.42 + v * 0.04, out = buf(sec);
-  const rip = filter(noise(0.26, rng), 'hp', 1500);
-  let am = 0, hold = 0;
-  for (let i = 0; i < rip.length; i++) {                        // 繊維が切れるざらつき
-    if (hold-- <= 0) { am = rng() ** 2.2; hold = Math.floor(rng.range(40, 240)); }
-    const t = i / SR;
-    rip[i] *= am * Math.min(1, t / 0.004) * Math.exp(-t / (0.09 + v * 0.01));
+// 濡れた和紙: 割れない。ぴり…(短い裂けが不規則に連なる)→ ぺしょ(垂れてはりつく)。高い音は落とす
+// size 0..2 = 乗っていた重さ。重いほど長く、低く裂ける
+const tear = (size) => (v, rng) => {
+  const sec = [0.37, 0.47, 0.58][size], low = [1, 0.84, 0.68][size], out = buf(sec);
+  const end = sec - 0.13;
+  let t = 0;
+  while (t < end) {
+    const len = rng.range(0.008, 0.028) * (1 + size * 0.25), u = t / end;
+    const g = filter(noise(len, rng), 'bp', rng.range(1100, 2700) * low, rng.range(0.7, 1.3));
+    let am = 1, hold = 0;
+    for (let i = 0; i < g.length; i++) { if (hold-- <= 0) { am = rng.range(0.15, 1); hold = Math.floor(rng.range(20, 90)); } g[i] *= am * Math.sin(Math.PI * i / g.length); }
+    mix(out, g, t, rng.range(0.4, 1) * (0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, u * 0.9 + 0.1))));
+    t += len * 0.6 + rng.range(0.004, 0.038) * (rng() < 0.18 ? 2.2 : 1);   // ときどき間があく「ぴり…」
   }
-  mix(out, filter(rip, 'bp', 3300 + v * 400, 0.6), 0, 2.4);
-  for (let i = 0; i < 45; i++) {                                // ぷつぷつ
-    const g = percEnv(filter(noise(0.006, rng), 'hp', rng.range(2000, 6000)), 0.0003, 0.0012);
-    mix(out, g, sec * 0.75 * rng() ** 1.8, rng.range(0.2, 1));
-  }
-  mix(out, wash(0.08, rng, 900, 1.2, 0.001, 0.014), 0, 1.0);    // 破れはじめの「ぱつ」
-  mix(out, bubble(380, 0.03, 1.5), 0.16, 0.25);
-  return out;
+  mix(out, fade(filter(noise(end, rng), 'bp', 520 * low, 0.8), 0.06, 0.08), 0, 0.12);         // 紙がのびる湿ったこすれ
+  const slap = percEnv(filter(noise(0.12, rng), 'lp', (x) => (500 + 1100 * Math.exp(-x / 0.02)) * low), 0.004, 0.028);
+  mix(out, slap, end, [0.4, 0.7, 1.0][size]);                                                                    // ぺしょ
+  mix(out, ping(0.12, 240 * low, 0.024, { f1: 150 * low, glide: 0.03, attack: 0.004 }), end, 0.25);
+  mix(out, bubble(rng.range(300, 420) * low, 0.018, 1.5), end + 0.05, 0.3);
+  return filter(filter(filter(out, 'lp', 3000 * low + 300), 'lp', 3600), 'hp', 220);
+};
+// 魚が身をひるがえす 小さな水の音
+const dart = (v, rng) => {
+  const out = buf(0.3);
+  mix(out, fade(filter(noise(0.18, rng), 'bp', (t) => 500 + 4200 * t + v * 90, 1.4), 0.035, 0.11), 0, 1);
+  mix(out, bubble(560 + v * 110, 0.014, 1.5), 0.07, 0.35);
+  return filter(out, 'lp', 2600);
+};
+// 後ろから寄せた すっ という水切り
+const sui = (v, rng) => {
+  const out = buf(0.45);
+  mix(out, fade(filter(noise(0.3, rng), 'bp', (t) => 900 + 6500 * t + v * 150, 2.2), 0.17, 0.11), 0, 1);
+  mix(out, bubble(1250 + v * 160, 0.014, 1.7), 0.27, 0.4);
+  return filter(out, 'lp', 4200);
 };
 const paper = (v, rng) => {                                      // 新しい紙を張る かさっ
   const out = buf(0.2);
@@ -228,15 +245,63 @@ const mikoshiStart = () => {
   const out = buf(2.4);
   mix(out, taikoRoll([0, 0.12, 0.3], [0.7, 0.8, 1.2]), 0, 1);
   const k = kane(true);
-  mix(out, k, 0.3, 0.35); mix(out, shout('sore'), 0.55, 0.9);
+  mix(out, k, 0.3, 0.35);          // 掛け声は 0.6 秒後の最初の「わっしょい」にゆずる
   return out;
 };
+
+// ---- 第二稿: ふち受け・判子・紙・夜の主・新しい生き物・飾り ----
+const fuchi = (v) => { const out = buf(1.6); mix(out, suzu(95 + v * 2, 1.0), 0, 1); mix(out, ping(1.2, mtof(107 + v * 2), 0.25), 0, 0.25); return out; };
+const hanko = (v, rng) => {                                      // 判子 どん
+  const out = buf(0.6);
+  mix(out, ping(0.35, 190 - v * 20, 0.06, { f1: 85, glide: 0.02, attack: 0.002 }), 0, 1);
+  mix(out, wash(0.1, rng, 1500, 0.7, 0.001, 0.016), 0, 1.1);
+  mix(out, wood(430 + v * 40), 0.002, 0.5);
+  mix(out, wash(0.12, rng, 3800, 1.5, 0.02, 0.025), 0.16, 0.25);      // はがす
+  return out;
+};
+const banzuke = (v, rng) => { const out = buf(3.0); mix(out, hanko(0, rng), 0, 1); mix(out, hanko(1, rng), 0.22, 1); mix(out, chon(v), 0.45, 0.6); mix(out, arp([79, 83, 86, 91], 0.12, suzu, 0.9), 1.3, 0.6); return out; };
+const rustle = (out, rng, at, n, lo, hi, span, g) => {
+  for (let i = 0; i < n; i++) mix(out, percEnv(filter(noise(0.012, rng), 'bp', rng.range(lo, hi), 1.2), 0.0005, 0.0025), at + span * rng(), g * rng.range(0.2, 1));
+  return out;
+};
+const paperNami = (v, rng) => { const out = buf(0.3); mix(out, paper(v, rng), 0.04, 0.8); return rustle(out, rng, 0, 30, 2500, 6000, 0.16, 0.8); };
+const paperAtsu = (v, rng) => {                                  // 厚い紙 ばさっ
+  const out = buf(0.4);
+  mix(out, fade(filter(noise(0.16, rng), 'bp', 1100 + v * 150, 0.9), 0.02, 0.1), 0, 0.9);
+  rustle(out, rng, 0.01, 22, 900, 2600, 0.2, 0.9);
+  mix(out, wood(300 + v * 30), 0.2, 0.55);
+  return out;
+};
+const paperUsu = (v, rng) => {                                   // 薄い紙 さらら
+  const out = buf(0.45);
+  mix(out, fade(filter(noise(0.3, rng), 'bp', (t) => 4500 + 5000 * t + v * 400, 1.6), 0.12, 0.14), 0, 0.4);
+  rustle(out, rng, 0.03, 26, 5000, 10000, 0.3, 0.6);
+  mix(out, suzu(98 + v * 2, 0.2).slice(0, out.length - buf(0.2).length), 0.2, 0.08);
+  return out;
+};
+const nushiYou = (v) => { const out = buf(1.4); mix(out, odaiko(), 0, 1); mix(out, kane(true), 0, 0.45); mix(out, suzu(86, 0.8), 0.04, 0.6); mix(out, suzu(93, 0.7), 0.1, 0.4); if (v) mix(out, shime(), 0.12, 0.4); return out; };
+const nushiOther = (v) => { const out = buf(0.8); mix(out, filter(odaiko(), 'lp', 320), 0, 0.9); mix(out, wood(620 + v * 60), 0.03, 0.25); return out; };
+const nushiRoll = () => { const out = buf(1.3), s = shime(), d = odaiko(); let t = 0, i = 0; while (t < 0.9) { mix(out, s, t, 0.25 + 0.6 * t); t += 0.11 - 0.065 * t; i++; } mix(out, d, 0.92, 0.9); return out; };
+const onibi = (v, rng) => {                                      // 鬼火: ぼうっと青い火と、遠い声のようなゆれ
+  const out = buf(1.6);
+  mix(out, fade(filter(noise(1.2, rng), 'bp', (t) => 500 + 900 * Math.sin(Math.min(1, t / 1.2) * Math.PI) + 120 * Math.sin(t * 31), 2), 0.25, 0.6), 0, 1);
+  mix(out, fade(ping(1.3, 620 + v * 70, 0.7, { f1: 930 + v * 70, glide: 0.5, attack: 0.25 }), 0, 0.4), 0.05, 0.3);
+  mix(out, fade(ping(1.3, 627 + v * 70, 0.7, { f1: 938 + v * 70, glide: 0.5, attack: 0.25 }), 0, 0.4), 0.05, 0.25);
+  return out;
+};
+const hone = (v, rng) => {                                       // 骨: からから
+  const out = buf(0.9), n = 7 + v;
+  for (let i = 0; i < n; i++) mix(out, modal(0.15, rng.range(700, 1900), [[1, 1, 0.022], [2.76, 0.45, 0.01], [5.2, 0.2, 0.005]]), i * 0.052 + rng.range(0, 0.018), 1 - i / (n * 1.4));
+  return out;
+};
+const kitsune = () => { const out = buf(2.2); mix(out, kagura(), 0, 1); mix(out, kagura(), 0.3, 0.8); mix(out, fue(88, 0.25), 0.15, 0.3); mix(out, fue(93, 0.8), 0.42, 0.3); return out; };
 
 const def = (n, dbv, make, o = {}) => ({ n, db: dbv, make, rev: 0.12, jitter: 0.04, ...o });
 export const SFX = {
   poi_in: def(4, -20, poiIn), poi_out: def(3, -24, poiOut), scoop: def(4, -14, scoopSound),
   drip: def(4, -26, drip, { jitter: 0.12 }), plop: def(3, -18, plop), heavy: def(3, -15, heavyThud),
-  tear: def(4, -14, tear, { rev: 0.06 }), paper: def(3, -28, paper, { rev: 0.04 }),
+  tear_s: def(3, -16, tear(0), { rev: 0.05 }), tear_m: def(3, -15, tear(1), { rev: 0.05 }), tear_l: def(3, -14, tear(2), { rev: 0.05 }),
+  dart: def(4, -30, dart, { rev: 0.08, jitter: 0.12 }), sui: def(2, -23, sui, { rev: 0.15 }), paper: def(3, -28, paper, { rev: 0.04 }),
   miss: def(2, -23, (v, rng) => { const out = buf(0.7); mix(out, plop(v, rng), 0, 0.6); mix(out, koto(62 - v * 3, 0.2), 0.08, 0.35); return out.slice(0, buf(0.7).length); }),
   near_miss: def(2, -18, (v) => { const out = buf(1.0); mix(out, koto(76 - v * 2, 0.15), 0, 0.7); mix(out, koto(75 - v * 2, 0.3), 0.13, 0.8); return out; }),
   chime: def(1, -20, () => suzu(79, 0.5), { jitter: 0.003, rev: 0.25 }),       // 連続で取るほど rate が上がる
@@ -264,9 +329,22 @@ export const SFX = {
   nushi_hit: def(3, -13, nushiHit),
   nushi_up: def(1, -12, nushiUp, { rev: 0.3, jitter: 0 }),
   fw_launch: def(2, -25, fwLaunch, { rev: 0.35 }), fw_burst: def(3, -15, fwBurst, { rev: 0.4, jitter: 0.08 }), fw_crackle: def(2, -23, fwCrackle, { rev: 0.35 }),
-  rival_in: def(2, -30, poiIn, { jitter: 0.1 }), rival_catch: def(2, -27, plop, { jitter: 0.08 }), rival_tear: def(2, -29, tear, { jitter: 0.08 }),
+  rival_in: def(2, -30, poiIn, { jitter: 0.1 }), rival_catch: def(2, -27, plop, { jitter: 0.08 }), rival_tear: def(2, -29, tear(0), { jitter: 0.08 }),
   furin: def(4, -26, furin, { rev: 0.25, jitter: 0.01 }), suzumushi: def(2, -31, suzumushi, { rev: 0.2 }), korogi: def(2, -32, korogi, { rev: 0.2 }),
   kaeru: def(4, -24, frogCall, { rev: 0.2, jitter: 0.06 }),
+  fuchi: def(2, -19, fuchi, { rev: 0.35, jitter: 0.004 }),
+  hanko: def(2, -15, hanko, { rev: 0.15 }), banzuke: def(1, -15, banzuke, { rev: 0.3, jitter: 0 }),
+  odai_new: def(2, -27, (v, rng) => { const out = buf(0.4); mix(out, paperNami(v, rng), 0, 0.7); mix(out, wood(900 + v * 80), 0.2, 0.5); return out; }),
+  paper_nami: def(2, -22, paperNami, { rev: 0.05 }), paper_atsu: def(2, -19, paperAtsu, { rev: 0.05 }), paper_usu: def(2, -23, paperUsu, { rev: 0.1 }),
+  hint: def(2, -25, (v) => { const out = buf(0.6); mix(out, wood(760 + v * 60), 0, 1); mix(out, wood(1010 + v * 60), 0.11, 0.8); return out; }),
+  nushi_you: def(2, -13, nushiYou, { rev: 0.3, jitter: 0 }), nushi_other: def(2, -19, nushiOther, { jitter: 0.03 }),
+  nushi_roll: def(1, -18, nushiRoll, { jitter: 0 }), nushi_rise: def(1, -21, () => suzu(74, 0.9), { jitter: 0, rev: 0.4 }),
+  onibi: def(3, -19, onibi, { rev: 0.4 }), hone: def(3, -19, hone, { rev: 0.25 }), kitsune: def(1, -18, kitsune, { rev: 0.45, jitter: 0 }),
+  kagura: def(2, -26, (v) => { const out = buf(1.2); mix(out, kagura(), 0, 1); if (v) mix(out, kagura(), 0.35, 0.6); return out; }, { rev: 0.45 }),
+  sakabue: def(3, -30, (v) => { const out = buf(3.2); mix(out, yobue([74, 75, 69][v], 1.6), 0, 1); mix(out, yobue([70, 69, 63][v], 1.2), 1.5, 0.7); return trimHead(fade(out, 0.02, 0.3), 0.1); }, { rev: 0.8, jitter: 0.01 }),
+  mikoshi_last: def(1, -15, () => { const out = buf(1.8); mix(out, taikoRoll([0, 0.1, 0.2, 0.3], [0.6, 0.7, 0.8, 1.2]), 0, 1); mix(out, kane(true), 0.3, 0.4); mix(out, kagura(), 0.3, 0.6); return out; }, { rev: 0.25, jitter: 0 }),
+  kazari_suzu: def(3, -26, (v) => { const out = buf(1.8); mix(out, suzu(90 + v * 2, 1.1), 0, 1); mix(out, suzu(97 + v * 2, 0.6), 0.13, 0.35); return out; }, { rev: 0.4, jitter: 0.008 }),
+  kazari_put: def(2, -22, (v) => { const out = buf(0.9); mix(out, plop(v, mulberry(77 + v)), 0, 0.8); mix(out, suzu(91 + v * 2, 0.3).slice(0, buf(0.6).length), 0.15, 0.4); return out; }),
   ui_tap: def(2, -26, (v) => wood(1500 + v * 120), { rev: 0.08 }),
   ui_ok: def(2, -22, (v) => { const out = buf(0.8); mix(out, wood(1400), 0, 0.5); mix(out, suzu(84 + v * 2, 0.3), 0.03, 0.6); return out; }),
 };

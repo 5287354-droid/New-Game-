@@ -56,6 +56,7 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .logo { position: absolute; right: max(7%, calc(50% - 190px)); top: calc(var(--st) + 13%); writing-mode: vertical-rl; font: 400 min(17vw, 10.5vh, 92px)/1.1 var(--brush); letter-spacing: .06em; color: var(--kinari);
   padding: 14px 8px; text-shadow: 0 0 2px #14101c, 0 3px 0 #14101c, 0 0 26px #14101c, 0 0 48px #14101c; animation: rise .5s ease-out; }
 .logo::after { content: ''; position: absolute; left: -14px; bottom: 8px; width: 22px; height: 22px; background: var(--shu); border-radius: 3px; transform: rotate(-4deg); box-shadow: inset 0 0 0 3px #f3e6c855; }
+.logo::after { content: '夜'; left: -20px; width: 34px; height: 34px; font: 22px/34px 'Yuji', serif; text-align: center; writing-mode: horizontal-tb; color: var(--kinari); text-shadow: none; }
 .title-menu { position: absolute; left: 0; right: 0; bottom: calc(var(--sb) + 4.5%); display: flex; flex-direction: column; align-items: center; gap: 20px; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 
@@ -81,7 +82,11 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .s0 .moons, .s3 .moons { flex-direction: row; gap: 3px; min-height: 17px; }
 .story { width: min(350px, 100%); min-height: 76px; display: flex; align-items: center; justify-content: center; }
 .story .paper { width: 100%; }
-.small-note { font-size: 15px; opacity: .8; }
+.seat-go { gap: 16px; align-items: center; }
+.bucket-guide { display: flex; flex-direction: column; align-items: center; }
+.bucket-guide div { line-height: 0; }
+.bucket-guide figcaption { font: 15px/1.4 var(--text); }
+.next-set { font-size: 15px; }
 
 /* ---- 夜 ---- */
 .topbar { position: absolute; top: calc(var(--st) + 4px); left: 8px; right: 6px; display: flex; justify-content: space-between; align-items: flex-start; }
@@ -95,9 +100,18 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .scoop-btn { pointer-events: auto; position: absolute; right: max(14px, calc(50% - 200px)); bottom: calc(var(--sb) + 2%); width: 96px; height: 96px; border-radius: 50%; border: 0; cursor: pointer; font: 23px var(--brush); color: var(--sumi); touch-action: none;
   background: var(--grain), radial-gradient(circle at 38% 30%, #f2d09a, #c88f50 60%, #9a6430); box-shadow: inset 0 0 0 5px #8a5424, inset 0 0 0 7px #f0cc90, 0 6px 0 #4a2a10, 0 10px 18px #000c; }
 .scoop-btn:active { transform: translateY(4px); box-shadow: inset 0 0 0 5px #8a5424, inset 0 0 0 7px #f0cc90, 0 2px 0 #4a2a10, 0 3px 8px #000c; }
-.lefty .scoop-btn { right: auto; left: max(31%, calc(50% - 110px)); }
-.lefty .coins { left: max(63%, calc(50% + 40px)); transform: translateX(-50%); }
-
+.coins.flat { flex-direction: row; gap: 8px; align-items: center; bottom: calc(var(--sb) + 2px); }
+.coins.flat .pile, .coins.flat .pile svg { height: 26px; width: 40px; } .coins.flat .coin-num { font-size: 24px; }
+.paper-pick { pointer-events: auto; position: absolute; border: 0; background: none; cursor: pointer; touch-action: none; }
+.odai { position: absolute; max-width: calc(100% - 76px); display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 2px 16px 3px; color: var(--sumi); background: var(--washi), var(--kinari); box-shadow: 0 3px 8px #000a; font: 16px/1.5 var(--brush); border-radius: 2px; }
+.odai.in { animation: odai-in .35s ease-out; }
+@keyframes odai-in { from { opacity: 0; transform: translateY(-10px); } }
+.odai em { font: 13px var(--brush); color: var(--kinari); background: var(--shu); padding: 0 5px; border-radius: 2px; }
+.odai small { font: 14px var(--text); }
+.stamp { position: absolute; right: -16px; top: -8px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--shu); color: var(--shu); background: #fbf1dad0; font: 400 22px/33px var(--brush); text-align: center; transform: rotate(-12deg); animation: stamp .35s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes stamp { from { transform: rotate(-12deg) scale(3); opacity: 0; } }
+.float.fuchi { font-size: 24px; color: #cfeaff; }
+.float.nushi-left { font-size: 64px; animation-duration: 1.2s; } .float.nushi-left.you { color: var(--kin); }
 .fxlayer { position: absolute; inset: 0; overflow: hidden; }
 .float { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 34px/1 var(--brush); color: var(--kinari); text-shadow: 0 0 3px var(--sumi), 0 0 3px var(--sumi), 2px 3px 0 var(--sumi), 0 0 14px #000; animation: float .9s ease-out both; }
 .float.gain { font-size: 46px; color: #ffe09a; }
@@ -152,7 +166,10 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .result-buttons .fuda.main { min-height: 56px; padding: 8px 40px; }
 .picker { position: absolute; inset: 0; background: #0b0814c0; display: flex; align-items: center; justify-content: center; padding: 14px; }
 .picker .paper { width: min(380px, 100%); max-height: 100%; display: flex; flex-direction: column; }
-.picker .sheet { overflow-y: auto; touch-action: pan-y; min-height: 0; }
+.picker .sheet { display: flex; flex-direction: column; min-height: 0; }
+.picker .sheet-body { min-height: 0; padding: 20px 14px; }
+.picker .thumbs.pick { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+.picker .sheet-body > .fuda { flex: none; }
 .thumbs.pick button { width: 82px; border: 0; background: none; color: var(--sumi); font-family: var(--text); cursor: pointer; }
 .thumbs.pick small { display: block; font-size: 13px; line-height: 1.3; }
 .thumbs.pick .done { opacity: .35; }
@@ -186,15 +203,13 @@ canvas.live.shadow { filter: brightness(0) blur(4px) drop-shadow(0 0 8px #000); 
 dl { display: grid; grid-template-columns: auto auto; gap: 0 18px; }
 dt { font-size: 15px; } dd { font: 17px/1.5 var(--text); }
 
-.hachi { justify-content: space-between; padding-left: 12px; padding-right: 12px; }
-.bowl { position: relative; width: min(100%, 62vh, 560px); aspect-ratio: 1; flex: none; margin: auto 0; touch-action: none; cursor: pointer; }
-.bowl .glass { position: absolute; inset: 1%; border-radius: 50%; background: radial-gradient(circle at 46% 42%, #3d97a0 0, #1b6276 45%, #0b3548 70%); box-shadow: 0 0 0 7px #bfe6ee55, 0 0 0 10px #ffffff22, inset 0 0 40px #001820, 0 24px 40px #000b; }
-.bowl canvas.live { position: absolute; inset: 0; width: 100%; height: 100%; }
-.bowl .shine { position: absolute; inset: 3%; border-radius: 50%; pointer-events: none; background: radial-gradient(38% 20% at 32% 17%, #ffffff55, #0000 70%), radial-gradient(14% 8% at 72% 84%, #ffd9a066, #0000 70%); box-shadow: inset 0 0 0 2px #dff6ff66, inset 8px 10px 26px #cfefff33; }
-.ripple { position: absolute; width: 20px; height: 20px; margin: -10px; border: 2px solid #dff6ffcc; border-radius: 50%; pointer-events: none; animation: ripple .9s ease-out both; }
-@keyframes ripple { to { transform: scale(6); opacity: 0; } }
-.hachi .tag { min-height: 120px; display: flex; align-items: center; justify-content: center; max-width: 360px; }
+.hachi { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--st) + 10px) 12px calc(var(--sb) + 12px); }
+.hachi > h2 { position: relative; pointer-events: none; text-shadow: 0 2px 4px #000, 0 0 10px #000; }
+.water-touch { position: absolute; inset: 0; pointer-events: auto; touch-action: none; cursor: pointer; }
+.hachi .tag { position: relative; margin-top: auto; min-height: 76px; display: flex; align-items: center; justify-content: center; max-width: 360px; pointer-events: none; }
+.hachi .tag .fuda { pointer-events: auto; }
 .hachi .tag .sheet { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.hachi .footer { position: relative; }
 
 .settings .sheet-body { gap: 8px; }
 .settings .sheet-body .row { gap: 8px; }
@@ -220,7 +235,12 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 @media (max-height: 700px) {
   .logo { top: calc(var(--st) + 9%); }
   .title-menu { gap: 12px; }
-  .tankmap { height: 260px; }
+  .tankmap { height: 264px; }
+  .tankmap .water { top: 21%; bottom: 21%; }
+  .s0, .s3 { left: 26%; width: 48%; height: 54px; }
+  .s0 .moons small, .s3 .moons small { line-height: 1.2; }
+  .seats h2 { font-size: 20px; } .story { min-height: 64px; }
+  .bucket-guide svg { width: 112px; height: 46px; }
   h2 { font-size: 22px; }
   .paper.banzuke { max-height: 78%; }
   .result-buttons { padding-bottom: 14px; gap: 9px; }
@@ -250,3 +270,36 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 .confirm .sheet-body { gap: 26px; }
 .save-fail { margin: 0; color: var(--shu, #a82a18); font-size: 16px; text-align: center; }
 .pause .quit.confirm { white-space: nowrap; letter-spacing: 0; padding-left: 10px; padding-right: 10px; font-size: 17px; }
+
+/* 縁日の札の色 */
+.set-note { font-size: 15px; margin-top: -10px; }
+.fuda.set::before { width: 9px; height: 9px; margin-left: -4.5px; }
+.set-natsu::before { background: #ff6a2b; box-shadow: 0 0 8px #ff6a2b; }
+.set-yoimiya::before { background: #fff6e0; box-shadow: 0 0 8px #fff; }
+.set-kawadoko::before { background: #9fe070; box-shadow: 0 0 8px #9fe070; }
+.set-yako::before { background: #9ab8ff; box-shadow: 0 0 8px #9ab8ff; }
+.set-yoimiya.on { background: var(--grain), linear-gradient(176deg, #b83a26, #842416); }
+.set-kawadoko.on { background: var(--grain), linear-gradient(176deg, #3f6a3a, #274a26); }
+.set-yako.on { background: var(--grain), linear-gradient(176deg, #4a3a7a, #2a2050); }
+.odai-result .bonus { color: var(--shu); font: 22px var(--brush); }
+
+/* 鉢の飾り */
+.footer.row { align-items: center; gap: 16px; }
+.shop .sheet-body { gap: 8px; padding: 18px 16px; }
+.shop ul { list-style: none; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.shop li { display: grid; grid-template-columns: 1fr auto 88px; align-items: center; gap: 10px; border-bottom: 1px dashed #221a1855; padding-bottom: 6px; }
+.shop li b { font: 400 19px var(--brush); }
+.shop li .fuda { min-height: 48px; padding: 4px 6px; }
+.shop .sheet-body > .fuda { flex: none; min-height: 52px; }
+.purse { display: flex; align-items: center; gap: 6px; } .purse b { font: 700 22px var(--text); }
+.shop-note { min-height: 1.6em; color: var(--shu); font-size: 15px; }
+.variants { font-size: 15px; }
+
+/* 操作の絵は横に 2 つ */
+.guides { display: flex; gap: 8px; width: 100%; justify-content: center; }
+.guides .bucket-guide { flex: 1; min-width: 0; }
+.guides svg { max-width: 100%; height: auto; }
+.guides figcaption { font-size: 15px; line-height: 1.35; text-align: center; }
+
+/* 操作の絵の説明は、決めた所で折る */
+.guides figcaption, .guides p, .guides span { white-space: pre-line; }

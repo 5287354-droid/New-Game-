@@ -1,7 +1,8 @@
 // 一夜の進行と銭、場の切りかわり、生き物の補充。G は game.js が作る内部の箱。
-import { T } from './tuning.js';
+import { T, PAPERS, PAPER_FROM } from './tuning.js';
 import { SPECIES, SPECIAL_SAWAGI } from './species.js';
-import { VENUES, makeWave } from './venues.js';
+import { makeWave } from './venues.js';
+import { newOdai, supplyOdai } from './odai.js';
 import { makeFish } from './fish.js';
 import { clamp } from './rng.js';
 
@@ -35,7 +36,7 @@ export const mainCount = (G) => G.state.creatures.filter((c) => !c.leave && !c.k
   + G.queue.filter((q) => !SPECIES[q.kind].small).length;
 const liveCount = (G) => G.state.creatures.filter((c) => !c.leave && !c.kogani && !SPECIES[c.kind].small).length;
 
-export const venueDef = (G) => VENUES[G.state.venue.index];
+export const venueDef = (G) => G.set.def.venues[G.state.venue.index];
 
 // まとまって端から入る
 export function enterWave(G, n, formType, kindFn, opts = {}) {
@@ -45,7 +46,12 @@ export function enterWave(G, n, formType, kindFn, opts = {}) {
     const kind = kindFn(i);
     const at = { x: w.x, z: clamp(w.z, -6, 6), h: w.h, speed: 1.2, form: w.form };
     if (!w.delay || i < deficit) {
-      if (w.delay) at.z = clamp(w.z + ((i % 5) - 2) * 0.7, -6, 6);
+      if (w.delay) {
+        // すぐ出す分: 道のりの順番 × 間隔だけ後ろ(lag)にして、縦にも列をずらす
+        const ahead = w.delay * w.form.v;
+        at.x = clamp(w.form.x0 + w.form.dx * ahead, -T.INNER.x, T.INNER.x);
+        w.form.lag = -ahead;
+      }
       spawn(G, kind, at, opts.extra ? { ...opts.extra } : {});
     } else G.queue.push({ t: w.delay, kind, at, extra: opts.extra });
   });
@@ -93,25 +99,28 @@ export function spawnSchool(G, kind, n, at = edgePoint(G.rng), extra = {}) {
 }
 
 export function startVenue(G, index, first = false) {
-  const s = G.state, v = VENUES[index];
+  const s = G.state, v = G.set.def.venues[index];
   if (!first) {
     for (const c of s.creatures) if (!c.special && !c.kogani) sendAway(c);
     G.queue.length = 0;
   }
   Object.assign(s.venue, {
-    index, id: v.id, name: v.name, t: 0, timeLeft: T.night.venueTime, warn: false,
+    index, id: v.id, name: v.name, variant: v.variant || null, total: G.set.def.venues.length, t: 0, timeLeft: T.night.venueTime, warn: false,
     stones: v.stones || [], leaves: v.leaves || [], firework: v.firework || 0,
-    flow: { x: (v.flow?.x || 0) - G.set.flow, z: v.flow?.z || 0 },
+    flow: { x: v.flow?.x || 0, z: v.flow?.z || 0 },
   });
   G.regroupT = 9; G.fireT = v.firework ? 3 : 0;
   venueWave(G);
-  if (v.medaka) spawnSchool(G, 'medaka', G.rng.int(6, 9));
+  if (v.school) spawnSchool(G, v.school, G.rng.int(6, 9));
   const tsuki = v.tsuki + G.set.moon;
   const have = s.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length;
   for (let i = have + G.queue.filter((q) => q.kind === 'tsuki').length; i < tsuki; i++) spawn(G, 'tsuki', edgePoint(G.rng));
   const crabs = s.creatures.filter((c) => c.kind === 'kani' && !c.leave && !c.kogani).length;
   for (let i = crabs; i < T.spawn.kani.keep; i++) spawn(G, 'kani', edgePoint(G.rng), { special: true });
-  G.emit('scene_change', { index, id: v.id, name: v.name });
+  // はじめての夜は、3 つ目の場から厚紙と薄紙が出る
+  if (!s.paperOpen && (G.nights > 0 || index >= PAPER_FROM)) { s.paperOpen = true; if (!first) G.emit('paper_open'); }
+  G.emit('scene_change', { index, id: v.id, name: v.name, variant: v.variant || null });
+  newOdai(G);
 }
 
 // 同じ場のあいだも、ときどき群れが形を組みなおす = 重なる瞬間がまた来る
@@ -138,7 +147,7 @@ function regroup(G) {
   });
 }
 
-const SAWAGI_FILL = { namazu: ['haze', 'dojo', 'haze', 'dojo', 'namazu'], kame: ['upa', 'zari', 'upa', 'kame'], kaeru: ['kaeru', 'wakin'] };
+const SAWAGI_FILL = { namazu: ['haze', 'dojo', 'haze', 'dojo', 'namazu'], kame: ['zari', 'wakin', 'zari', 'kame'], kaeru: ['kaeru', 'wakin'] };
 
 // 上限を超えたら、控えを消すか、出ていってもらう。ふだんは小魚を数えず 16、さわぎは全部で 25
 export function trim(G) {
@@ -180,6 +189,7 @@ export function updateSpawns(G, dt) {
   if (v.form === 'stream') {
     for (const c of s.creatures) if (!c.leave && !c.form && c.x < -3.2 && c.kind === v.formKind && c.age > 3) sendAway(c);
   }
+  supplyOdai(G);
   if (!busy) { G.regroupT -= dt; if (G.regroupT <= 0) { G.regroupT = G.rng.range(10, 13); regroup(G); } }
 
   // カニと月は、少し間をおいて戻ってくる
@@ -215,6 +225,11 @@ export function updateSpawns(G, dt) {
     spawn(G, sp.kind, edgePoint(G.rng), { special: true, life: T.spawn.special.stay });
     G.emit('special', { kind: sp.kind });
   }
+  if (G.guest && clock >= G.guest.at) {
+    const g = G.guest; G.guest = null;
+    spawn(G, g.kind, edgePoint(G.rng), { special: true, life: T.spawn.fuku.stay });
+    G.emit('special', { kind: g.kind });
+  }
   if (G.fuku && clock >= G.fuku) {
     G.fuku = 0; const p = edgePoint(G.rng);
     spawn(G, 'fuku', p, { special: true, life: T.spawn.fuku.stay });
@@ -227,7 +242,8 @@ export function planNight(G) {
   const order = [...SPECIAL_SAWAGI].sort(() => rng() - 0.5);
   order.push(rng.pick(SPECIAL_SAWAGI));
   G.specials = T.spawn.special.times.map((t, i) => ({ at: t + rng.range(-8, 8), kind: order[i] }));
-  G.fuku = rng() < T.spawn.fuku.chance ? rng.range(40, 250) : 0;
+  G.fuku = rng() < G.set.def.fuku ? rng.range(40, 250) : 0;
+  G.guest = rng() < G.set.def.guestChance ? { at: rng.range(30, 250), kind: rng.pick(G.set.def.guests) } : null;
   G.kaniT = T.spawn.kani.delay; G.tsukiT = T.spawn.tsuki.delay;
 }
 
@@ -239,12 +255,12 @@ export function updateClock(G, dt) {
   if (paused) return;
   s.venue.t += dt; n.clock += dt;
   s.venue.timeLeft = Math.max(0, T.night.venueTime - s.venue.t);
-  if (!s.venue.warn && s.venue.timeLeft <= T.night.warn && s.venue.index < VENUES.length - 1) {
-    s.venue.warn = true; G.emit('scene_warn', { next: VENUES[s.venue.index + 1].id });
+  if (!s.venue.warn && s.venue.timeLeft <= T.night.warn && s.venue.index < G.set.def.venues.length - 1) {
+    s.venue.warn = true; G.emit('scene_warn', { next: G.set.def.venues[s.venue.index + 1].id });
   }
   if (s.venue.timeLeft <= 0) {
     if (G.pending.mikoshi || G.pending.sawagi) return;
-    if (s.venue.index < VENUES.length - 1) startVenue(G, s.venue.index + 1);
+    if (s.venue.index < G.set.def.venues.length - 1) startVenue(G, s.venue.index + 1);
     else if (!s.nushi?.done) G.endNight(false);      // 主が浮き上がる演出は最後まで
   }
 }
@@ -252,6 +268,9 @@ export function updateClock(G, dt) {
 // 0 枚になったらおまけ。尽きたら早じまい
 export function updateCoins(G) {
   const s = G.state;
+  if (s.paper !== 'nami' && s.coins < PAPERS[s.paper].cost && s.poi.phase !== 'lift' && s.moonT <= 0) {
+    s.paper = 'nami'; G.emit('paper_change', { id: 'nami', reason: 'coins' });
+  }
   if (s.coins > 0 || s.moonT > 0 || s.poi.phase !== 'up') return;
   if (s.omakeLeft > 0) {
     const line = OMAKE_LINES[T.night.omake - s.omakeLeft];

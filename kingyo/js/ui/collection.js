@@ -1,11 +1,12 @@
 // 図鑑と、うちの金魚鉢。どちらも本物の 3D が泳ぐ
 import { SPECIES } from '../core/species.js';
-import { removeFromHachi } from '../core/save.js';
-import { el, fuda, paper } from './dom.js';
+import { removeFromHachi, buyKazari, placeKazari, KAZARI } from '../core/save.js';
+import { el, fuda, paper, coinSvg } from './dom.js';
 import { T, ZUKAN, KIND_ORDER } from './text.js';
 import { nameOf } from './screens.js';
+import { makeModel } from '../bridge.js';
 
-const cm = (kind, size) => kind === 'nushi' ? Math.round(72 * size) : Math.round(SPECIES[kind].len * size * 5.5 * 10) / 10;
+const cm = (kind, size) => kind === 'nushi' ? Math.round(72 * size) : Math.round((SPECIES[kind]?.len ?? 1.3) * size * 5.5 * 10) / 10;
 
 export function zukanScreen(app) {
   const root = el('div', { class: 'screen zukan full' });
@@ -38,6 +39,7 @@ export function zukanScreen(app) {
         el('h2', {}, e ? nameOf(k) : T.unknown),
         el('div', { class: 'pond' + (e ? '' : ' hidden-one' + (T.rareNote[k] ? ' rare' : '')) }, port.canvas),
         el('p', { class: 'desc' }, e ? ZUKAN[k] : T.rareNote[k] ?? T.unknownNote),
+        e?.variants?.length ? el('p', { class: 'variants' }, T.nushiSeenAs + ': ' + e.variants.map((v) => T.nushiNames[v]).join('・')) : null,
         el('dl', {}, ...rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { class: 'row' }, fuda(T.prev, () => show(open - 1), 'small'), fuda(T.close, close, 'small'), fuda(T.next, () => show(open + 1), 'small')))));
     detail.hidden = false;
@@ -61,38 +63,60 @@ export function zukanScreen(app) {
   return root;
 }
 
+// 金魚鉢は本物の水の画面(舞台の 'hachi')。その上に字と札だけを重ねる
 export function hachiScreen(app) {
-  const root = el('div', { class: 'screen hachi full' });
-  const port = app.portrait;
-  const R = 3.5, VIEW = 4.6;
-  port.canvas.className = 'live';
-  const bowl = el('div', { class: 'bowl' }, el('div', { class: 'glass' }), port.canvas, el('div', { class: 'shine' }));
+  const root = el('div', { class: 'screen hachi' });
+  const stage = app.stage, H = stage.hachi, R = H.swim;
+  const water = el('div', { class: 'water-touch' });
   const tag = el('div', { class: 'tag' });
   let fish = [], call = null;
   const rand = (a, b) => a + Math.random() * (b - a);
+  const clear = () => { for (const f of fish) { stage.removeCreature(f.m); f.m.dispose(); } fish = []; };
   function load() {
-    for (const f of fish) port.free(f.m);
+    clear();
     fish = app.save.hachi.map((c, i) => {
       const a = i / Math.max(1, app.save.hachi.length) * 6.283;
-      return { c, i, m: port.make(c), x: Math.cos(a) * 2, z: Math.sin(a) * 2, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: -i * 0.06 };
+      const m = makeModel(app.theme, c);
+      stage.addCreature(m);
+      return { c, i, m, x: Math.cos(a) * R * 0.6, z: Math.sin(a) * R * 0.6, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 4) / 4 * (H.yTop - H.yBottom) };
     });
     tag.replaceChildren(paper('note', el('p', {}, fish.length ? T.hachiHint : T.hachiEmpty)));
   }
-  bowl.addEventListener('pointerdown', (e) => {
-    const b = bowl.getBoundingClientRect();
-    const x = ((e.clientX - b.left) / b.width * 2 - 1) * VIEW, z = ((e.clientY - b.top) / b.height * 2 - 1) * VIEW;
+  water.addEventListener('pointerdown', (e) => {
+    const { x, z } = stage.screenToTank(e.clientX, e.clientY);
+    if (Math.hypot(x, z) > H.r) return;
     call = { x, z, t: 3 };
     app.audio.play('drip');
-    const rip = el('i', { class: 'ripple' });
-    rip.style.left = e.clientX - b.left + 'px'; rip.style.top = e.clientY - b.top + 'px';
-    bowl.append(rip); setTimeout(() => rip.remove(), 900);
+    stage.ripple?.(x, z, 0.6);
     const hit = fish.find((f) => Math.hypot(f.x - x, f.z - z) < 1);
     if (hit) tag.replaceChildren(paper('note', el('p', {}, nameOf(hit.c.kind)), fuda(T.release1, () => { removeFromHachi(app.save, hit.i); app.persist(); app.audio.play('plop'); load(); }, 'small')));
   });
-  root.append(el('h2', {}, T.hachi), bowl, tag, el('div', { class: 'footer' }, fuda(T.back, () => app.show('title'), 'main')));
+
+  // ---- 飾り: 貯金で買って、置いたりしまったり ----
+  const shop = el('div', { class: 'screen shop dim', hidden: true });
+  const showKazari = () => stage.setKazari?.((app.save.kazari ?? []).filter((k) => k.on).map((k) => k.id));
+  function drawShop(note = '') {
+    const rows = Object.entries(KAZARI).map(([id, k]) => {
+      const own = app.save.kazari.find((q) => q.id === id);
+      const act = () => {
+        if (own) { placeKazari(app.save, id, !own.on); app.audio.play('plop'); }
+        else if (buyKazari(app.save, id)) app.audio.play('coin');
+        else return drawShop(T.poor);
+        app.persist(); showKazari(); drawShop();
+      };
+      return el('li', { 'data-id': id }, el('b', {}, k.name), el('span', {}, own ? '' : k.price + '枚'), fuda(own ? (own.on ? T.stow : T.put2) : T.buy, act, 'small' + (own?.on ? ' on' : '')));
+    });
+    shop.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h2', {}, T.kazariTitle),
+      el('p', { class: 'purse', html: `${T.purse} ${coinSvg(20)} <b>${app.save.bank}</b>` }),
+      el('ul', {}, ...rows), el('p', { class: 'shop-note' }, note),
+      fuda(T.close, () => { shop.hidden = true; app.lock(); }, 'main'))));
+  }
+  const openShop = () => { drawShop(); shop.hidden = false; app.lock(); };
+
+  root.append(water, el('h2', {}, T.hachi), tag, el('div', { class: 'footer row' }, fuda(T.back, () => app.show('title'), 'main'), fuda(T.kazari, openShop, 'small kazari')), shop);
+  showKazari();
   load();
   root.tick = (dt) => {
-    port.tick(dt);
     if (call && (call.t -= dt) <= 0) call = null;
     for (const f of fish) {
       f.wander += rand(-1, 1) * dt * 2;
@@ -110,12 +134,7 @@ export function hachiScreen(app) {
       f.m.group.position.set(f.x, f.y, f.z); f.m.group.rotation.y = f.h;
       f.m.update(dt, { speed: f.v, turn: f.turn, alert: 0 });
     }
-    const box = bowl.getBoundingClientRect();
-    if (!box.width) return;
-    const d = Math.min(2, devicePixelRatio || 1);
-    port.size(Math.round(box.width * d), Math.round(box.height * d), VIEW);
-    port.draw();
   };
-  root.destroy = () => { for (const f of fish) port.free(f.m); fish = []; };
+  root.destroy = clear;
   return root;
 }

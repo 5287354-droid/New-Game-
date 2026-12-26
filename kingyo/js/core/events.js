@@ -12,6 +12,7 @@ export function lightLantern(G, by, x, z) {
   if (s.mikoshi || G.pending.mikoshi) return;
   s.lanterns = Math.min(T.lantern.need, s.lanterns + 1);
   G.emit('lantern', { n: s.lanterns, by, x, z });
+  if (s.lanterns === 3) G.hint('lantern3');
   if (s.lanterns >= T.lantern.need) G.pending.mikoshi = true;
 }
 
@@ -39,7 +40,10 @@ function startSawagi(G, kind) {
   G.stats.sawagi++;
   const x = { sawagi: true };
   const put = (k, n) => { for (let i = 0; i < n; i++) spawn(G, k, { x: rng.range(-3.4, 3.4), z: rng.sign() * rng.range(3.5, 6) }, { ...x }); };
-  if (kind === 'kame') { put('kame', 4); put('upa', 8); put('zari', 7); put('wakin', 3); }
+  if (kind === 'kame') {
+    const upa = G.set.id === 'kawadoko' || G.set.id === 'yako' ? 8 : G.set.id === 'yoimiya' ? 2 : rng() < 0.1 ? 1 : 0;
+    put('kame', 4); put('upa', upa); put('zari', 7); put('wakin', 11 - upa);
+  }
   if (kind === 'kaeru') { put('kaeru', 9); put('wakin', 7); spawnSchool(G, 'otama', 4, edgePoint(rng), x); spawnSchool(G, 'otama', 3, edgePoint(rng), x); }
   if (kind === 'namazu') { put('haze', 6); put('dojo', 6); put('namazu', 2); put('wakin', 3); }
   G.emit('sawagi_start', { kind, dur: T.sawagi.time });
@@ -75,7 +79,8 @@ function updateSawagi(G, dt) {
     s.sawagi = null;
     G.emit('sawagi_end', { kind: w.kind });
     venueWave(G);
-    if (venueDef(G).medaka && !s.creatures.some((c) => c.kind === 'medaka' && !c.leave)) spawnSchool(G, 'medaka', G.rng.int(6, 8));
+    const sc = venueDef(G).school;
+    if (sc && !s.creatures.some((c) => c.kind === sc && !c.leave)) spawnSchool(G, sc, G.rng.int(6, 8));
   }
 }
 
@@ -119,7 +124,8 @@ function updateMikoshi(G, dt) {
   if (m.t >= m.dur) {
     for (const c of s.creatures) if (c.kogani) sendAway(c);
     s.mikoshi = null; s.lanterns = 0;
-    if (venueDef(G).medaka && !s.sawagi) spawnSchool(G, 'medaka', rngInt(G));
+    const sc = venueDef(G).school;
+    if (sc && !s.sawagi) spawnSchool(G, sc, rngInt(G));
     G.emit('mikoshi_end', {});
   }
 }
@@ -128,7 +134,7 @@ export function nushiHit(G, by, x, z) {
   const s = G.state, n = s.nushi;
   if (!n || n.done) return false;
   n.hits++; n.flash = 0.4;
-  G.emit('nushi_hit', { by, hits: n.hits, need: n.need, x, z });
+  G.emit('nushi_hit', { by, hits: n.hits, need: n.need, left: n.need - n.hits, x, z });
   if (n.hits >= n.need) {
     n.done = true; n.doneT = 3; G.stats.nushiUp = true;
     s.coins += T.nushi.reward; G.stats.earned += T.nushi.reward;
@@ -142,8 +148,8 @@ function updateNushi(G, dt) {
   const s = G.state, v = venueDef(G);
   if (!s.nushi && v.id === 'hanabi' && s.venue.t >= T.nushi.appear && !G.stats.nushiSeen) {
     G.stats.nushiSeen = true;
-    s.nushi = { x: 0, z: -3, h: 0, y: -1.8, hits: 0, need: T.nushi.need, done: false, doneT: 0, flash: 0, t: 0 };
-    G.emit('nushi_appear', { x: 0, z: -3 });
+    s.nushi = { x: 0, z: -3, h: 0, y: -1.8, hits: 0, need: T.nushi.need, done: false, doneT: 0, flash: 0, t: 0, variant: G.set.def.nushi };
+    G.emit('nushi_appear', { x: 0, z: -3, variant: G.set.def.nushi });
   }
   const n = s.nushi;
   if (!n) return;

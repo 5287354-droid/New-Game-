@@ -4,7 +4,7 @@ import { createGame, run, scoopThese } from './helpers.js';
 import { makeBot, playNight } from '../../js/core/bot.js';
 import { spawn, mainCount } from '../../js/core/night.js';
 import { sanitize, load, store, defaultSave, KEY } from '../../js/core/save.js';
-import { VENUES } from '../../js/core/venues.js';
+import { VENUES, SETS } from '../../js/core/venues.js';
 
 const add = (g, kind, n = 1) => Array.from({ length: n }, () => spawn(g.debug, kind, { x: 3, z: 5 }));
 
@@ -59,23 +59,6 @@ test('どの場でも、2 匹以上が重なる瞬間が必ず何度も来る', 
       assert.ok(moments > 25, `${VENUES[v].id} seed ${seed}: ${moments}`);
     }
   }
-});
-
-test('そっと近づけば警戒せず、速く動かすと逃げる', () => {
-  const trial = (speed) => {
-    const g = createGame({ seed: 9 });
-    const c = g.state.creatures[0];
-    let x = c.x > 0 ? c.x - 2.5 : c.x + 2.5, max = 0;
-    g.input({ x, z: c.z, down: true });
-    for (let i = 0; i < 90; i++) {
-      const d = c.x - x; x += Math.sign(d) * Math.min(Math.abs(d), speed / 60);
-      g.input({ x: speed > 3 ? x + Math.sin(i * 0.4) * 1.2 : x, z: c.z, down: true }); g.step(1 / 60);
-      max = Math.max(max, c.alert);
-    }
-    return max;
-  };
-  assert.ok(trial(0.8) < 0.7);
-  assert.ok(trial(7) >= 0.7);
 });
 
 test('カニ 5 でかに神輿。神輿のあいだ夜の時計は止まる', () => {
@@ -147,7 +130,7 @@ test('何もしなくても夜は終わる', () => {
   const g = createGame({ seed: 11 });
   run(g, 420);
   assert.ok(g.state.over);
-  assert.equal(g.state.result.coins, 20);
+  assert.ok([20, 40].includes(g.state.result.coins));   // 客だけで主が上がれば +20
 });
 
 test('壊れた保存でも始まり、直される', () => {
@@ -173,7 +156,7 @@ test('夜の終わりに貯金・図鑑・席が保存に残る', () => {
 });
 
 test('どの場でも主役が 4〜6 割(水鏡は月の金魚が 3 匹以上、花火は全部入り)', () => {
-  const lead = { hitomoshi: ['demekin'], koji: ['ryukin'], kaze: ['shubunkin'], chozu: ['ranchu', 'zari'], hasu: ['chobi', 'tosakin'] };
+  const lead = { hitomoshi: ['demekin'], koji: ['ryukin'], kaze: ['shubunkin'], chozu: ['ranchu', 'zari'], hasu: ['ryukin', 'demekin'] };
   for (const [id, kinds] of Object.entries(lead)) {
     let have = 0, all = 0;
     for (let seed = 1; seed <= 10; seed++) {

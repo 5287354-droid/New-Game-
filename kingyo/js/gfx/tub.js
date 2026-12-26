@@ -9,6 +9,7 @@ import { VENUE_GLSL } from './venue.js';
 const col = (h) => new THREE.Color(h);
 const styleOf = (t) => (t.style === 'real' ? 0 : t.style === 'print' ? 1 : 2);
 const SLOPE = 0.34; // 側面が底へ向かってすぼむ量
+const GAP = 1.42;   // 提灯の間隔(360×640 でも右上の札に隠れない幅)
 
 export function createTub(theme, shared, sim, venue) {
   const STYLE = styleOf(theme);
@@ -470,6 +471,9 @@ export function createTub(theme, shared, sim, venue) {
     void main(){
       vec2 p = vW.xz; float aa = fwidth(p.x)*1.1;
       float d = sdBox(p - vec2(-0.25, 0.3), vec2(4.62,7.12), 0.6);  // 器の落とす影
+    #if STYLE == 0
+      if(venueAt(p, uTime) == 8) d = length(p - vec2(0.45, 0.55)) - 4.2;      // 鉢の影(月は左奥)
+    #endif
       float sh = smoothstep(-0.1, 0.9, d);
       vec3 c;
     #if STYLE == 0
@@ -509,11 +513,61 @@ export function createTub(theme, shared, sim, venue) {
         c = mix(c, vec3(0.085,0.030,0.011)*(0.4+1.2*grain), board);
         c += vec3(0.28,0.10,0.03)*(1.0-smoothstep(0.015, 0.015+aa, abs(p.y-10.07)));
       }
+      // 縁日ごとの台
+      if(v == 8){              // うちの縁側: 月の光が差す板の間と、奥の庭
+        float id = floor(p.y/1.05);
+        float grain = fbm(vec2(p.x*0.30 + hash12(vec2(id,8.0))*20.0, p.y*6.0 + 1.3*fbm(p*vec2(0.5,1.2))));
+        c = mix(vec3(0.040,0.026,0.020), vec3(0.105,0.070,0.048), grain) * (0.8 + 0.35*hash12(vec2(id,3.0)));
+        float gap = abs(fract(p.y/1.05)-0.5)*1.05;
+        c *= 1.0 - 0.75*smoothstep(0.490, 0.520, gap);
+        float moonl = p.x*0.75 + p.y*0.66;                              // 斜めに差す月明かり
+        c += vec3(0.028,0.050,0.105)*(0.5+grain)*(smoothstep(-8.5,-5.5,moonl) - smoothstep(1.5,4.5,moonl));
+        float garden = smoothstep(-7.3, -7.45, p.y);                    // 庭: 苔と飛び石
+        vec4 cb = cobble(p*0.85);
+        vec3 gd = vec3(0.004,0.014,0.010)*(0.5+2.0*fbm(p*3.0));
+        gd = mix(gd, vec3(0.040,0.055,0.075)*(0.5+fbm(p*5.0)), (1.0-smoothstep(0.26,0.40,length(cb.xy)))*step(0.6,cb.w));
+        c = mix(c, gd, garden);
+        c += vec3(0.070,0.080,0.110)*(1.0-smoothstep(0.02,0.07,abs(p.y+7.35)));
+      } else if(uFest == 1){          // 宵宮: 白木の台に、朱の布の帯
+        float id = floor(p.x/1.3);
+        float grain = fbm(vec2(p.x*6.0 + hash12(vec2(id,4.0))*20.0, p.y*0.45));
+        c = mix(vec3(0.090,0.058,0.036), vec3(0.165,0.118,0.074), grain);
+        c *= 1.0 - 0.6*smoothstep(0.62, 0.645, abs(fract(p.x/1.3)-0.5)*1.3);
+        float red = max(step(8.0, p.y), step(p.y, -8.55));
+        c = mix(c, vec3(0.200,0.010,0.005)*(0.6 + 0.8*weave)*(0.65 + 0.8*fold), red);
+        c = mix(c, vec3(0.62,0.50,0.30), (1.0-smoothstep(0.03,0.03+aa, min(abs(p.y-7.93), abs(p.y+8.48))))*0.8);
+      } else if(uFest == 2){   // 川床: 竹の簀の子。すき間の下を川が流れる
+        float row = p.x/0.42, f = fract(row) - 0.5, id = floor(row);
+        float rnd_ = hash12(vec2(id, 7.0));
+        float node = abs(fract(p.y/2.6 + rnd_) - 0.5)*2.6;
+        float rd = sqrt(max(0.21 - f*f, 0.0))*2.2;
+        c = mix(vec3(0.052,0.070,0.016), vec3(0.135,0.115,0.030), rnd_) * (0.25 + rd) * (0.85 + 0.3*vnoise(vec2(p.x*20.0, p.y*1.2)));
+        c += vec3(0.10,0.12,0.06)*pow(max(1.0 - abs(f+0.14)*6.0, 0.0), 3.0);
+        c *= mix(0.45, 1.0, smoothstep(0.02, 0.06, node));
+        float gap = smoothstep(0.425, 0.455, abs(f));
+        float wn = vnoise(vec2(p.x*2.0 + uTime*1.4, p.y*4.0));
+        c = mix(c, vec3(0.004,0.030,0.034) + vec3(0.06,0.17,0.16)*pow(wn, 5.0), gap);
+      } else if(uFest == 3){   // 夜行: 闇色の布に、彼岸花
+        c = vec3(0.0075,0.0030,0.0180)*(0.6 + 0.8*weave)*(0.5 + 1.1*fold);
+        vec2 gp = p/1.35; vec2 gi = floor(gp);
+        float h = hash12(gi + 5.0);
+        vec2 q = (fract(gp) - 0.5 - (vec2(hash12(gi+1.0), hash12(gi+2.0))-0.5)*0.35)*1.35;
+        float r = length(q), an = atan(q.y, q.x) + h*6.0;
+        if(h > 0.52 && r < 0.62){
+          float petal = pow(abs(cos(an*4.5 + r*5.0)), 3.0 + r*22.0) * smoothstep(0.58, 0.20, r);
+          float stamen = pow(abs(cos(an*6.0 - r*3.0 + 0.4)), 60.0) * smoothstep(0.62, 0.45, r) * step(0.22, r);
+          vec3 red = vec3(0.36,0.003,0.016)*(0.55 + 0.9*smoothstep(0.55,0.0,r));
+          c = mix(c, red, clamp(petal + stamen*0.8, 0.0, 1.0));
+          c += vec3(0.20,0.008,0.02)*exp(-r*r*14.0);
+        }
+        float wisp = fbm(p*0.35 + vec2(uTime*0.05, -uTime*0.02));
+        c += vec3(0.015,0.030,0.085)*smoothstep(0.45,0.75,wisp);
+      }
       float warm = exp(-max(d,0.0)*1.1);
       c += uVLan[v] * (0.018 + 0.006*uLit) * warm * (0.6+weave) * uVLanI[v];
       // 手前は裸電球の光がこぼれる
       vec2 bq = (p - vec2(0.0, 8.6))*vec2(0.30, 0.75);
-      c += vec3(0.075,0.040,0.016) * exp(-dot(bq,bq)) * (0.5+weave) * (v == 6 ? 0.15 : 1.0);
+      c += (uFest == 3 ? vec3(0.012,0.030,0.090) : vec3(0.075,0.040,0.016)) * exp(-dot(bq,bq)) * (0.5+weave) * (v == 6 ? 0.15 : (v == 8 ? 0.0 : 1.0));
       c *= 0.25 + 0.75*sh;
       c += c*uFlash*3.0;
     #elif STYLE == 1
@@ -552,14 +606,28 @@ export function createTub(theme, shared, sim, venue) {
   const glowGeo = keep(new THREE.PlaneGeometry(2.3, 2.3)); glowGeo.rotateX(-Math.PI / 2);
   const stringGeo = keep(new THREE.BoxGeometry(12, 0.03, 0.04));
   const string = new THREE.Mesh(stringGeo, capMat); string.position.set(0, 0.62, -8.02); lanterns.add(string);
+  // 縁日ごとの形: 0 丸提灯(朱)/ 1 長提灯(白)/ 2 青竹の灯 / 3 鬼火
+  const lathe = (fn, len) => {
+    const pts = [];
+    for (let i = 0; i <= 16; i++) { const t = i / 16; pts.push(new THREE.Vector2(Math.max(0.001, fn(t)), (t - 0.5) * len)); }
+    const g = keep(new THREE.LatheGeometry(pts, 22)); g.rotateX(Math.PI / 2);
+    return g;
+  };
+  const bodies = [bodyGeo,
+    lathe((t) => 0.17 + 0.12 * Math.min(1, Math.sin(Math.PI * t) * 2.2), 0.88),
+    lathe((t) => 0.215 + ((t > 0.07 && t < 0.11) || (t > 0.89 && t < 0.93) ? 0.03 : 0), 0.84),
+    lathe((t) => 0.34 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.02)), 0.9) * Math.pow(t, 0.75) + 0.001, 1.15)];   // t=1 が下(手前)
+  const hulls = bodies.map((b) => { const h = keep(b.clone()); h.scale(1.11, 1.11, 1.04); return h; });
+  const kindU = { value: 0 };
+  const bodyList = [], hullList = [], capList = [], glowCols = [];
   const units = [], groups = [];
   const pop = [0, 0, 0, 0, 0];
   let sway = 0, bounce = 0, clock = 0;
   for (let i = 0; i < 5; i++) {
     const on = { value: 0 };
-    const g = new THREE.Group(); g.position.set((i - 2) * 1.62, 0.66, -7.55 + Math.abs(i - 2) * -0.03);
+    const g = new THREE.Group(); g.position.set((i - 2) * GAP, 0.66, -7.55 + Math.abs(i - 2) * -0.03);
     const body = new THREE.Mesh(bodyGeo, mat(/* glsl */`
-      uniform float uOn; uniform vec3 uCore, uOff, uOnCol; uniform float uZ;
+      uniform float uOn; uniform vec3 uCore, uOff, uOnCol; uniform float uZ; uniform int uKind;
       void main(){
         vec3 N = normalize(vN);
         float z = (vW.z - uZ)/0.37;                       // -1..1
@@ -570,6 +638,21 @@ export function createTub(theme, shared, sim, venue) {
         vec3 off = uOff * (0.25 + 0.75*face);
         vec3 lit = mix(uOnCol, uCore, pow(face,3.0)*(1.0-z*z)) * (1.25*flick);
         vec3 c = mix(off, lit, uOn) * (1.0 - 0.30*rib);
+        float cx = floor((vW.x)/1.42 + 0.5)*1.42;
+        if(uKind == 1){          // 白い長提灯に朱の丸
+          vec3 white = mix(vec3(0.20,0.17,0.15)*(0.35 + 0.75*face), mix(vec3(1.0,0.80,0.56), vec3(1.15,1.08,0.95), pow(face,3.0)*(1.0-z*z*0.8))*flick, uOn);
+          float mon = 1.0 - smoothstep(0.125, 0.140, length(vec2(vW.x - cx, (vW.z - uZ)*0.9)));
+          c = mix(white, mix(vec3(0.20,0.012,0.006), vec3(0.95,0.10,0.02), uOn), mon) * (1.0 - 0.22*rib);
+        } else if(uKind == 2){   // 青竹の灯: くりぬいた窓から光
+          float u = (vW.x - cx)/0.21, w = (vW.z - uZ)/0.42;
+          vec3 bam = vec3(0.075,0.155,0.030)*(0.35 + 1.0*face)*(0.85 + 0.3*vnoise(vec2(u*9.0, w*1.5)));
+          bam += vec3(0.20,0.26,0.12)*pow(max(1.0 - abs(u + 0.35)*3.0, 0.0), 3.0);
+          bam *= 1.0 - 0.5*(1.0 - smoothstep(0.02, 0.05, abs(abs(w) - 0.66)));
+          float win = 1.0 - smoothstep(0.92, 1.05, length(vec2(u/0.56, (w - 0.02)/0.52)));
+          float slat = smoothstep(0.10, 0.20, abs(fract(u*2.6) - 0.5));
+          vec3 light = mix(vec3(0.030,0.035,0.012), vec3(1.15,0.95,0.45)*flick*(1.0 - 0.45*length(vec2(u,w*1.2))), uOn*slat);
+          c = mix(bam + vec3(0.10,0.12,0.02)*uOn, light, win);
+        }
       #elif STYLE == 1
         vec3 c = mix(uOff, uOnCol, uOn);
         c = mix(c, uCore, uOn*step(length(vec2(N.x*1.3, z)), 0.55));
@@ -581,13 +664,15 @@ export function createTub(theme, shared, sim, venue) {
       #endif
         gl_FragColor = vec4(c, 1.0);
       }`, {
-      uOn: on, uZ: { value: g.position.z },
+      uOn: on, uZ: { value: g.position.z }, uKind: kindU,
       uCore: { value: STYLE === 2 ? col(theme.fish.goldLight) : col(theme.lanterns.core) },
       uOnCol: { value: STYLE === 2 ? col(theme.fish.gold) : col(theme.lanterns.color) },
       uOff: { value: STYLE === 0 ? col(0x6e3a2c) : STYLE === 1 ? col(0x8d8a86) : col(0xd9ecf4) },
     }));
-    g.add(body, new THREE.Mesh(hullGeo, hullMat));
-    for (const s of [-1, 1]) { const c = new THREE.Mesh(capGeo, capMat); c.position.z = s * 0.41; g.add(c); }
+    const hull = new THREE.Mesh(hullGeo, hullMat);
+    g.add(body, hull);
+    for (const s of [-1, 1]) { const c = new THREE.Mesh(capGeo, capMat); c.position.z = s * 0.41; g.add(c); capList.push(c); }
+    bodyList.push(body); hullList.push(hull);
     const glowMat = keep(new THREE.ShaderMaterial({
       uniforms: { uOn: on, uC: { value: STYLE === 2 ? col(theme.fish.gold) : col(theme.lanterns.color) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
@@ -596,6 +681,7 @@ export function createTub(theme, shared, sim, venue) {
       transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }));
+    glowCols.push(glowMat.uniforms.uC.value);
     const glow = new THREE.Mesh(glowGeo, glowMat); glow.position.y = 0.42;
     if (STYLE !== 1) g.add(glow);
     lanterns.add(g); units.push(on); groups.push(g);
@@ -641,8 +727,51 @@ export function createTub(theme, shared, sim, venue) {
     bucket.add(side, lip, hoop, water); props.add(bucket);
   }
 
+  // ---- 鬼火(夜行の提灯)。水の上に浮き、炎の形でゆらめく ----
+  const flameMat = keep(new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime, uOn: { value: 0 } }, transparent: true, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: `attribute float aOn; uniform float uTime; varying vec2 vP; varying float vOn, vS;
+      void main(){ vP = vec2(position.x, -position.z); vOn = aOn; vS = instanceMatrix[3].x;
+        gl_Position = projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vP; varying float vOn, vS; ${NOISE_TEX}
+      void main(){
+        vec2 q = vP; float t = uTime*1.7 + vS*3.0;
+        float h = clamp((q.y + 0.25)/1.15, 0.0, 1.0);             // 下の丸みから上の舌先へ
+        q.x += (vnoise(vec2(q.y*3.0 - t*2.2, vS)) - 0.5)*0.55*h;
+        float d = length(vec2(q.x/(1.0 - 0.72*h), (q.y > 0.0 ? q.y*0.48 : q.y*1.25)));
+        float body = 1.0 - smoothstep(0.18, 0.46, d + (vnoise(q*5.0 - vec2(0.0, t*3.0)) - 0.5)*0.22*h);
+        float core = exp(-dot(q*vec2(5.5,4.0), q*vec2(5.5,4.0)));
+        float glow = exp(-dot(q*vec2(1.7,1.4), q*vec2(1.7,1.4)));
+        float on = clamp(vOn, 0.0, 1.6);
+        vec3 c = mix(vec3(0.015,0.10,0.55), vec3(0.16,0.62,1.0), body)*body*0.95 + vec3(0.85,1.0,1.0)*core + vec3(0.04,0.13,0.55)*glow*0.65;
+        gl_FragColor = vec4(c*(0.14 + 0.86*min(on,1.0))*(0.8 + 0.4*on), body*0.45*min(on,1.0));
+      }`,
+  }));
+  const flameGeo = keep(new THREE.PlaneGeometry(2, 2)); flameGeo.rotateX(-Math.PI / 2);
+  const flameOn = new THREE.InstancedBufferAttribute(new Float32Array(5), 1); flameOn.setUsage(THREE.DynamicDrawUsage);
+  flameGeo.setAttribute('aOn', flameOn);
+  const flames = new THREE.InstancedMesh(flameGeo, flameMat, 5); flames.frustumCulled = false; flames.visible = false; flames.renderOrder = 6;
+  lanterns.add(flames);
+  const fm4 = new THREE.Matrix4();
+  let fest = 0;
+  function setFestival(i) {
+    fest = i; kindU.value = i;
+    for (let k = 0; k < 5; k++) {
+      const flame = i === 3;
+      bodyList[k].visible = hullList[k].visible = !flame;
+      if (!flame) { bodyList[k].geometry = bodies[i]; hullList[k].geometry = hulls[i]; }
+      glowCols[k].set(i === 0 ? theme.lanterns.color : [0, 0xffd8b0, 0xb8e860, 0x3a78ff][i]);
+    }
+    for (let k = 0; k < capList.length; k++) { capList[k].visible = i !== 3; capList[k].position.z = (k % 2 ? 1 : -1) * [0.41, 0.48, 0.45, 0.41][i]; }
+    capMat.color.set([0x0d0807, 0x5c0a06, 0x1c2408, 0x0d0807][i]);
+    flames.visible = i === 3; string.visible = i !== 3;
+    base.uLan.value.set(i === 0 ? theme.lanterns.color : [0, 0xffd8b0, 0xa8d860, 0x3a78ff][i]);
+  }
+
   let target = 0; const level = [0, 0, 0, 0, 0];
   return {
+    setFestival,
     under: [floor, wallUnder], top: [table, wallTop, rim, lanterns, props], uniforms: base, bake,
     setLanterns(n) {
       const t = Math.max(0, Math.min(5, n | 0));
@@ -654,6 +783,8 @@ export function createTub(theme, shared, sim, venue) {
     update(dt) {
       clock += dt;
       base.tWave.value = sim.texture;
+      const home = venue.uniforms.uVB.value === 8;           // 金魚鉢では水槽の器と夜店の小物を片づける
+      floor.visible = wallUnder.visible = wallTop.visible = rim.visible = lanterns.visible = props.visible = !home;
       rimRound.visible = venue.uniforms.uVA.value === 2 || venue.uniforms.uVB.value === 2;
       rimSquare.visible = venue.uniforms.uVA.value !== 2 || venue.uniforms.uVB.value !== 2;
       bounce = Math.max(0, bounce - dt * 2.5);
@@ -666,10 +797,17 @@ export function createTub(theme, shared, sim, venue) {
         units[i].value = level[i] * (1 + flash * 1.6);
         const g = groups[i];
         const sw = sway * Math.sin(clock * 7 + i * 0.9) + bounce * 0.5 * Math.sin(clock * 16 + i);
-        g.rotation.y = sw * 0.45; g.position.x = (i - 2) * 1.62 + sw * 0.22;
+        g.rotation.y = sw * 0.45; g.position.x = (i - 2) * GAP + sw * 0.22;
         g.scale.setScalar(1 + Math.sin(Math.min(1, (1 - pop[i]) * 2.2) * Math.PI) * 0.32 * (pop[i] > 0 ? 1 : 0) + bounce * 0.08);
         sum += level[i];
+        if (fest === 3) {
+          const k = 0.60 + 0.20 * level[i] + flash * 0.25;
+          fm4.makeScale(k, 1, k * (1 + 0.08 * Math.sin(clock * 11 + i * 2.2)));
+          fm4.setPosition(g.position.x + Math.sin(clock * 0.9 + i * 2.1) * 0.10, 0.72 + Math.sin(clock * 1.6 + i * 1.3) * 0.12, -7.50 + Math.sin(clock * 1.3 + i) * 0.07);
+          flames.setMatrixAt(i, fm4); flameOn.array[i] = units[i].value;
+        }
       }
+      if (fest === 3) { flames.instanceMatrix.needsUpdate = true; flameOn.needsUpdate = true; }
       base.uLit.value = sum;
       return sum;
     },

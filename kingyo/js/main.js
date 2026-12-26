@@ -1,7 +1,7 @@
 // 金魚夜行: 起動、画面の行き来、毎フレーム。
 // URL: ?seed= ?venue=n(その場から) ?auto=1(自動で遊ぶ) ?fast=k(速さ) ?mute=1 ?quality=high|mid|low
 import { createGame } from './core/game.js';
-import { load, store, defaultSave, KEY } from './core/save.js';
+import { load, store, defaultSave, unlockedSets, KEY } from './core/save.js';
 import { startVenue } from './core/night.js';
 import { VENUES } from './core/venues.js';
 import { makeBot } from './core/bot.js';
@@ -50,7 +50,7 @@ async function boot() {
   const audio = createAudio({ base: new URL('..', import.meta.url).href });
   bindAudio(audio);
   const app = {
-    opt, canvas, stage, portrait, audio,
+    opt, canvas, stage, portrait, audio, theme,
     save: load(storage), prefs: loadPrefs(),
     game: null, screen: '', node: null,
   };
@@ -93,12 +93,14 @@ async function boot() {
     app.game = null;
     stopShowcase();
     bridge.reset();
-    attract = createGame({ seed: opt.seed ?? (Date.now() % 100000), save: structuredClone(app.save), venueSet: 'natsu' });
+    attract = createGame({ seed: opt.seed ?? (Date.now() % 100000), save: structuredClone(app.save), venueSet: unlockedSets(app.save).includes(app.prefs.set) ? app.prefs.set : 'natsu' });
     attractT = 0;
     for (let i = 0; i < 60 * 3; i++) attract.step(1 / 60);
     attract.drainEvents();
     audio.setScene('title');
   }
+
+  app.previewSet = () => { if (attract) startAttract(); };
 
   // ---- 番付の、今夜いちばん ----
   let showcase = null, showT = 0;
@@ -111,7 +113,8 @@ async function boot() {
     app.node?.destroy?.();
     app.screen = name;
     let node;
-    if ((name === 'title' || name === 'seats' || name === 'settings' || name === 'zukan' || name === 'hachi') && !attract) startAttract();
+    if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setScene('title'); }
+    if ((name === 'title' || name === 'seats' || name === 'settings' || name === 'zukan') && !attract) startAttract();
     if (name === 'title') node = titleScreen(app);
     else if (name === 'seats') node = seatScreen(app);
     else if (name === 'settings') node = settingsScreen(app);
@@ -210,8 +213,11 @@ async function boot() {
         showcase.update(dt, { speed: 1, turn: w, alert: 0 });
       }
       stage.render(dt);
-    } else if (s === 'zukan' || s === 'hachi') {
+    } else if (s === 'zukan') {
       app.node.tick?.(dt);
+    } else if (s === 'hachi') {
+      app.node.tick?.(dt);
+      stage.render(dt);
     } else if (attract) {
       attractT += dt;
       attract.step(dt);
@@ -224,15 +230,17 @@ async function boot() {
       }
     }
   }
+  app.step = (dt) => frame(dt);       // 撮影と確かめ用: app.hold = true で時計を止めて 1 こまずつ進める
   let last = performance.now();
   const loop = (now) => {
     const real = Math.max(0, (now - last) / 1000); last = now;
-    try { frame(real); } catch (e) { console.error(e); }
+    try { if (!app.hold) frame(real); } catch (e) { console.error(e); }
+
     requestAnimationFrame(loop);
   };
 
   // ---- 端末まわり ----
-  addEventListener('resize', () => stage.resize(innerWidth, innerHeight));
+  addEventListener('resize', () => { stage.resize(innerWidth, innerHeight); if (app.game) play.layout(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (!opt.auto) app.openPause(); audio.suspend(); saveAside(); }
     else { audio.resume(); last = performance.now(); }

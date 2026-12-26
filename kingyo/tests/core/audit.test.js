@@ -88,7 +88,7 @@ test('6: 主が浮き上がる途中で夜は終わらない', () => {
 });
 
 test('神輿のあいだ月の金魚は増えず、合計は 40 匹以下', () => {
-  const g = createGame({ seed: 5 });
+  const g = createGame({ seed: 5, seat: 1 });
   for (let i = 0; i < 5; i++) g.debug.take(spawn(g.debug, 'kani', { x: 3, z: 5 }), 'you');
   run(g, 2.5);
   const n = () => g.state.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length;

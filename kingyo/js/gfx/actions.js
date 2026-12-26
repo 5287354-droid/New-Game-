@@ -18,13 +18,8 @@ export function createActions({ creatures, above, poi, particles, drops, splash,
       flying.push({ c, t: -delay, onLand, from: null, h: c.group.rotation.y, s: c.group.scale.x });
     },
     splash(x, z, { power = 0.6, color } = {}) { splash(x, z, power, color); },
-    tear(x, z) {
-      for (let i = 0; i < 22; i++) {
-        const a = rand(0, 6.28), v = rand(0.6, 2.8), s = rand(0.06, 0.20);
-        particles.add({ shape: P.SHARD, x: x + Math.cos(a) * 0.4, y: 0.2, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * v, vy: rand(0.5, 2), vz: Math.sin(a) * v, gravity: 6, drag: 1.6, sx: s, sy: s * rand(0.6, 1.3), rot: rand(0, 6.28), vr: rand(-6, 6), color: 0xf2ecda, life: rand(1.1, 1.9) });
-      }
-      splash(x, z, 0.45);
-    },
+    // 紙は割れないので破片は飛ばさない(破れ方は poi.tear)。水に落ちる音の分の波だけ
+    tear(x, z) { splash(x, z, 0.3); },
     gold(x, z, n = 18, spread = 0.9) {
       for (let i = 0; i < n; i++) {
         const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * spread, s = rand(0.08, 0.24);
@@ -51,7 +46,7 @@ export function createActions({ creatures, above, poi, particles, drops, splash,
       if (f.t < 0) continue;
       if (!f.from) {
         const s = poi.state, near = Math.hypot(g.position.x - s.x, g.position.z - s.z) < 2;
-        f.from = g.position.clone(); f.on = new THREE.Vector3(near ? s.x + (f.from.x - s.x) * 0.45 : f.from.x, 0.35, near ? s.z + (f.from.z - s.z) * 0.45 : f.from.z);
+        f.from = g.position.clone(); f.on = new THREE.Vector3(near ? s.x + (f.from.x - s.x) * 0.45 : f.from.x, Math.max(0.35, f.from.y), near ? s.z + (f.from.z - s.z) * 0.45 : f.from.z);
         above.add(g); if (f.c.shadow) f.c.shadow.visible = false;
         splash(f.from.x, f.from.z, 0.3);
       }

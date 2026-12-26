@@ -150,6 +150,54 @@ export const FISH = {
     vent: { s: 0.62, len: 0.6 },
     barbels: 'koi',
   },
+  hakuko: {
+    // 白狐: 細身。尾は狐のように太い(brush)
+    nose: 0.6, len: 0.94, round: 0.13,
+    w: [.082, .128, .164, .17, .152, .112, .072, .052, .042],
+    top: [.062, .108, .146, .16, .145, .112, .08, .065, .056],
+    bot: [.068, .11, .144, .154, .136, .102, .07, .055, .048],
+    eye: { s: 0.135, r: 0.05, out: 0.88, y: 0.045 },
+    tail: { len: 0.72, brush: true, rise: 0.09, ruffle: 0.022 },
+    pec: { s: 0.3, len: 0.34, from: 40, to: 92 },
+    dorsal: { a: 0.34, b: 0.68, h: 0.15 },
+    vent: { s: 0.57, len: 0.26 },
+  },
+  ayu: {
+    // 鮎: 流線形。すっと細い尾の付け根と、深く切れた尾
+    nose: 0.66, len: 1.06, round: 0.15,
+    w: [.062, .096, .121, .126, .116, .092, .06, .036, .027],
+    top: [.04, .072, .1, .11, .102, .083, .058, .042, .036],
+    bot: [.048, .08, .106, .114, .102, .08, .052, .037, .032],
+    eye: { s: 0.11, r: 0.035, out: 0.86, y: 0.028 },
+    tail: { len: 0.3, up: [-1, 36], low: [6, 40], fork: 0.85, rise: 0.02, ruffle: 0.004 },
+    pec: { s: 0.25, len: 0.2, from: 32, to: 68 },
+    dorsal: { a: 0.36, b: 0.56, h: 0.11 },
+    vent: { s: 0.52, len: 0.13 },
+    adipose: true,
+  },
+  hone: {
+    // 骨金魚: 琉金の形。尾は長い薄絹(破れはシェーダー)
+    nose: 0.56, len: 0.84, round: 0.12,
+    w: [.07, .118, .18, .24, .245, .205, .118, .07, .045],
+    top: [.065, .128, .205, .28, .272, .202, .12, .078, .06],
+    bot: [.07, .122, .182, .238, .232, .172, .096, .064, .048],
+    eye: { s: 0.15, r: 0.064, out: 0.9, y: 0.042 },
+    tail: { len: 1.12, up: [-3, 42], low: [18, 72], fork: 0.45, rise: 0.15, ruffle: 0.075 },
+    pec: { s: 0.33, len: 0.38, from: 48, to: 100 },
+    dorsal: { a: 0.32, b: 0.74, h: 0.24 },
+    vent: { s: 0.62, len: 0.34 },
+  },
+  onibi: {
+    // 鬼火めだか: 尾が炎
+    nose: 0.22, len: 0.36, round: 0.2,
+    w: [.032, .043, .051, .052, .046, .034, .022, .015, .01],
+    top: [.022, .034, .042, .044, .04, .031, .022, .017, .015],
+    bot: [.024, .036, .045, .048, .04, .029, .02, .015, .012],
+    eye: { s: 0.14, r: 0.024, out: 1.02, y: 0.016 },
+    tail: { len: 0.2, up: [-30, 30], low: null, fork: 0.0, rise: 0.02, ruffle: 0.02 },
+    pec: { s: 0.34, len: 0.1, from: 38, to: 80 },
+    dorsal: null, vent: null, flame: true,
+  },
   dojo: {
     // 細長い体に口ひげ
     nose: 0.64, len: 1.14, round: 0.1,
@@ -175,6 +223,14 @@ export const FISH = {
     vent: { s: 0.4, len: 0.14 },
     anal: true, barbels: true,
   },
+};
+
+// 夜の主の黒い竜: 長いひげ、たてがみ、角
+FISH.nushi_ryu = {
+  ...FISH.nushi,
+  pec: { s: 0.27, len: 1.3, from: 34, to: 100 },
+  dorsal: { a: 0.3, b: 0.86, h: 0.3 },
+  barbels: 'ryu', mane: true,
 };
 
 export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
@@ -237,7 +293,24 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
     }
   }
 
-  if (F.barbels === 'koi') {
+  if (F.barbels === 'ryu') {
+    for (const side of [-1, 1]) {
+      // 長いひげ 2 本と短いひげ
+      for (const [s0, pts, r, ph] of [
+        [0.04, [[0.4, 0.05, 0.35], [0.95, 0.1, -0.1], [1.12, 0.12, -0.9], [0.95, 0.14, -1.75]], 0.05, 0],
+        [0.01, [[0.2, -0.02, 0.22], [0.5, -0.04, 0.12], [0.68, -0.05, -0.28]], 0.03, 2]]) {
+        const z = zAt(s0), x = side * w(s0) * 0.8;
+        body.tube([[x, 0, z], ...pts.map(([dx, dy, dz]) => [x + side * dx, dy, z + dz])],
+          t => r * (1 - t) + 0.006, t => r * 0.8 * (1 - t) + 0.005, 26, 7, t => [PART.BARBEL, t, side, ph]);
+      }
+      // 角: 目の後ろから後ろへ反る。枝が 1 本
+      const z = zAt(0.16), x = side * w(0.16) * 0.55, y = top(0.16) * 0.8;
+      body.tube([[x, y, z], [x + side * 0.16, y + 0.16, z - 0.2], [x + side * 0.24, y + 0.2, z - 0.55], [x + side * 0.22, y + 0.26, z - 0.85]],
+        t => 0.06 * (1 - t) + 0.008, t => 0.055 * (1 - t) + 0.008, 14, 8, () => [PART.SKIN, 0, side, 0]);
+      body.tube([[x + side * 0.2, y + 0.19, z - 0.36], [x + side * 0.4, y + 0.22, z - 0.46], [x + side * 0.52, y + 0.24, z - 0.68]],
+        t => 0.032 * (1 - t) + 0.006, t => 0.03 * (1 - t) + 0.006, 9, 7, () => [PART.SKIN, 0, side, 0]);
+    }
+  } else if (F.barbels === 'koi') {
     for (const side of [-1, 1]) for (const [s, len, r] of [[0.055, 0.62, 0.038], [0.02, 0.3, 0.026]]) {
       const z = zAt(s), x = side * w(s) * 0.8;
       body.tube([[x, -0.03, z], [x + side * len * 0.45, -0.05, z + len * 0.16], [x + side * len * 0.7, -0.08, z - len * 0.45]],
@@ -262,6 +335,62 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
   // ---- ひれ。描く順は下 → 上 ----
   const fins = new Builder(q);
   const tz = zAt(0.95), TL = F.tail;
+  // 頂点ごとの「しなり」を書き直す(根もとから先へが u の向きのひれ用)
+  const flexAlongU = (from, k = 1) => { for (let v = from; v < fins.count; v++) fins.fx[v * 4 + 1] = fins.uv[v * 2] * k; };
+  if (TL?.brush) {
+    // 狐の尾: ふっくら太い筒と、まわりの毛ばだち
+    const z0 = zAt(0.93), L = TL.len;
+    const axis = t => [0.2 * t * t - 0.05 * Math.sin(t * 3.1), TL.rise * Math.sin(t * 1.9), z0 - L * t + 0.07 * t * t];
+    const rad = t => 0.028 * (1 - t) + 0.112 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(t, 1.15))), 1.15) * (1 - 0.14 * t)
+      * (0.9 + 0.16 * Math.abs(Math.sin(t * 17))) + 0.006;
+    body.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map(axis), rad, t => rad(t) * 0.55, 20, 16, t => [PART.TAIL, t, 0, 0]);
+    // 毛の房: 筒の左右から、先へ向かって流れる三角の房を重ねる
+    for (const side of [-1, 1]) for (let k = 0; k < 6; k++) {
+      const t0 = 0.16 + k * 0.13, big = 0.6 + 0.4 * Math.sin(Math.PI * (k + 1) / 7.5);
+      fins.sheet(10, 5, (u, v) => {
+        const t = Math.min(1, t0 + u * 0.15 * (1 - v) + v * 0.24), a = axis(t);
+        const out = rad(Math.min(1, t0 + u * 0.14)) * 0.82 + v * 0.14 * big;
+        return [a[0] + side * out * (1 - 0.2 * v), a[1] + 0.012, a[2]];
+      }, PART.TAIL, side, 0, 1);
+      const n = (fins.count) - (11 * 6);
+      for (let v = n; v < fins.count; v++) fins.fx[v * 4 + 1] = Math.min(1, t0 + fins.uv[v * 2 + 1] * 0.2 + 0.06);
+    }
+    // 先の毛先
+    for (const dx of [-0.6, 0, 0.6]) {
+      const from = fins.count;
+      fins.sheet(10, 6, (u, v) => {
+        const e = axis(0.92), d = axis(1), a = Math.atan2(e[0] - d[0], e[2] - d[2]) - dx * 0.55;
+        const len = dx ? 0.15 : 0.22, w = 0.04 * (1 - v) * (u - 0.5) * 2;
+        return [e[0] - Math.sin(a) * len * v + Math.cos(a) * w, e[1] + 0.014, e[2] - Math.cos(a) * len * v - Math.sin(a) * w];
+      }, PART.TAIL, 0, 0, 1);
+    }
+    // 狐の耳
+    for (const side of [-1, 1]) {
+      const s = 0.25, z = zAt(s), x = side * w(s) * 0.55, y = top(s) * 0.92;
+      body.paddle([[x, y - 0.02, z], [x + side * 0.035, y + 0.05, z - 0.045], [x + side * 0.075, y + 0.09, z - 0.12]],
+        t => 0.045 * (1 - t) + 0.003, t => 0.014 * (1 - t) + 0.003, 8, 8, t => [PART.SKIN, t, side, 0]);
+    }
+  }
+  if (F.adipose) fins.sheet(10, 4, (u, v) => {       // 鮎のあぶらびれ
+    const s = 0.75 + 0.07 * u;
+    return [0.025 * v, top(s) * 0.9 + 0.045 * v, zAt(s) - 0.05 * v];
+  }, PART.DORSAL, 1, 0.8, 0.5);
+  if (F.mane) for (const side of [-1, 1]) {
+    // たてがみ: 首から背へ、後ろへなびく房
+    fins.sheet(34, 8, (u, v) => {
+      const s = 0.14 + 0.42 * u;
+      const tuft = Math.pow(Math.abs(Math.sin(u * 17 + side * 0.6)), 0.6);
+      const len = (0.62 - 0.28 * u) * (0.35 + 0.65 * tuft);
+      return [side * (w(s) * (0.62 + 0.1 * v) + len * v * 0.55), top(s) * 0.66 + 0.1 * v, zAt(s) - len * v * 0.95];
+    }, PART.DORSAL, side, side * 1.7, 1);
+  }
+  if (F.flame) for (let k = -1; k <= 1; k++) {
+    // 炎の舌: 尾の先へ 3 本
+    fins.sheet(10, 14, (u, v) => {
+      const L = k ? 0.24 : 0.36, wd = 0.062 * Math.pow(1 - v, 0.8) * (0.55 + 0.6 * Math.sin(Math.PI * Math.min(1, v + 0.15)));
+      return [k * 0.035 * (1 + v) + (u - 0.5) * 2 * wd, 0.012 + 0.05 * v + k * 0.004, zAt(0.82) - v * L];
+    }, PART.TAIL, k || 1, k * 2.1, 1);
+  }
   const lobe = (side, ang, lower) => {
     const len = TL.len * (lower ? 0.82 : 1);
     fins.sheet(16, 16, (u, v) => {

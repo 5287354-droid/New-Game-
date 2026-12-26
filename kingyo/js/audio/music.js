@@ -1,6 +1,7 @@
 // 曲。楽譜はここだけ。'音名:拍数' を並べる(- は休み)。打ち物は 1 小節 = 16 文字
 import { SR, midi, mix, buf, level } from './dsp.js';
 import * as I from './instruments.js';
+import { T } from '../core/tuning.js';
 
 export function parse(str) {
   const out = [];
@@ -20,6 +21,7 @@ export const DRUMS = {
 };
 const HIT = {
   odaiko: I.odaiko, shime: I.shime, ka: I.ka, kon: () => I.kane(true), chiki: () => I.kane(false),
+  kagura: () => I.kagura(), shizuku: () => I.shizuku(),
   wasshoi: () => I.shout('wasshoi'), sore: () => I.shout('sore'),
   frog0: () => I.croak(620, 7, 40, 5), frog2: () => I.croak(930, 5, 36, 6), suzu: () => I.suzu(95, 0.3),
 };
@@ -29,9 +31,10 @@ export const PARTS = {
   kon: { db: -23, pan: 0.3, rev: 0.2 }, chiki: { db: -26, pan: 0.3, rev: 0.15 }, wasshoi: { db: -15, pan: 0, rev: 0.25 }, sore: { db: -16, pan: -0.1, rev: 0.25 },
   frog0: { db: -18, pan: -0.45, rev: 0.2 }, frog2: { db: -21, pan: 0.45, rev: 0.2 }, suzu: { db: -27, pan: 0.4, rev: 0.4 },
   fue: { db: -18, pan: -0.15, rev: 0.35, gate: 0.95 }, shamisen: { db: -18, pan: 0.25, rev: 0.18 }, koto: { db: -20, pan: -0.3, rev: 0.35 },
-  pad: { db: -27, pan: 0, rev: 0.4 }, bell: { db: -24, pan: 0.35, rev: 0.5 },
+  pad: { db: -27, pan: 0, rev: 0.4 }, yobue: { db: -17, pan: -0.2, rev: 0.6, gate: 0.95 },
+  kagura: { db: -27, pan: 0.35, rev: 0.35 }, shizuku: { db: -24, pan: -0.35, rev: 0.4 }, bell: { db: -24, pan: 0.35, rev: 0.5 },
 };
-const TONE = { fue: I.fue, shamisen: I.shamisen, koto: I.koto, pad: I.pad, bell: I.suzu };
+const TONE = { fue: I.fue, yobue: I.yobue, shamisen: I.shamisen, koto: I.koto, pad: I.pad, bell: I.suzu };
 
 const cache = new Map();
 export function noteKey(inst, m, dur) { return `${inst}:${m}:${TONE[inst] ? Math.round(dur * 20) / 20 : 0}`; }
@@ -92,13 +95,13 @@ const hanabi = {
     { drum: rep('c.h.c.h.c.h.C...', 16), vol: 0.55 },
   ],
 };
-// ---- かに神輿 祭り囃子。100 BPM(1 小節 = 2.4 秒 = わっしょい 1 回) ----
+// ---- かに神輿 祭り囃子。1 小節 = わっしょい 1 回(長さは core の tuning に合わせる) ----
 const miA = 'D6:.75 E6:.25 D6:.5 B5:.5 A5:.5 B5:.5 D6:1 | E6:.5 G6:.5 E6:.5 D6:.5 E6:1.5 -:.5 | D6:.75 B5:.25 A5:.5 G5:.5 A5:.5 B5:.5 A5:.5 G5:.5 | E5:.5 G5:.5 A5:.5 B5:.5 A5:1 -:1';
 const miB = 'G6:1 E6:.25 G6:.25 E6:.5 D6:.5 B5:.5 D6:1 | E6:.5 D6:.5 B5:.5 A5:.5 B5:1.5 -:.5 | A5:.25 B5:.25 D6:.5 A5:.25 B5:.25 D6:.5 E6:.5 G6:.5 E6:.5 D6:.5 | B5:.5 D6:.5 E6:.5 D6:.5 G5:1 -:1';
 const mikoshi = {
   gain: -2,
-  bpm: 100, bars: 8, sync: true,
-  pickup: { drum: 'S.ss', at: -1 },
+  bpm: 240 / T.mikoshi.beat, bars: 8, sync: true,
+  pickup: { drum: 'S.s', at: -0.75 },
   parts: [
     { inst: 'fue', notes: `${miA} | ${miB}`, vol: 0.85 },
     { drum: rep('D...D.d.D...D.d.|D..dD.d.D.ddD...', 4) },
@@ -168,13 +171,22 @@ const moon = {
 export const TRACKS = { ennichi, mizukagami, hanabi, mikoshi, gassho, yudachi, hirune, result, moon };
 export const SCENE_MUSIC = {
   title: 'result', yoi: 'ennichi', hitomoshi: 'ennichi', koji: 'ennichi', kaze: 'ennichi', chozu: 'ennichi', hasu: 'ennichi',
-  mizukagami: 'mizukagami', hanabi: 'hanabi', mikoshi: 'mikoshi', namazu: 'yudachi', kame: 'hirune', kaeru: 'gassho', result: 'result',
+  mizukagami: 'mizukagami', hanabi: 'hanabi', mikoshi: 'mikoshi', namazu: 'yudachi', kame: 'hirune', kaeru: 'gassho', result: 'result', hachi: null,
 };
 
 // 楽譜を「拍の位置・楽器・音程・長さ・音量」の並びにする
+// 縁日ごとの色。楽器か音階を少し変えるだけ(拍と長さは同じ)
+//  宵宮: 神楽鈴が入る / 川床: 三味線が箏になり、しずくが入る / 夜行: 都節に寄せ、笛は逆さの笛
+export const VENUE_COLOR = {
+  yoimiya: { add: { inst: 'kagura', every: 2, at: 0, g: 0.8 } },
+  kawadoko: { swap: { shamisen: 'koto' }, add: { inst: 'shizuku', every: 4, at: 2.5, g: 1 } },
+  yako: { swap: { fue: 'yobue' }, flat: [4, 11] },
+};
 const compiled = new Map();
-export function compile(id) {
-  if (compiled.has(id)) return compiled.get(id);
+export function compile(id, set = 'natsu') {
+  const color = TRACKS[id].overlay ? null : VENUE_COLOR[set];
+  const key = color ? `${id}@${set}` : id;
+  if (compiled.has(key)) return compiled.get(key);
   const t = TRACKS[id], beats = t.bars * 4, spb = 60 / t.bpm, ev = [], pickup = [];
   const drumLine = (str, offset, vol, into) => {
     [...str.replace(/[|\s]/g, '')].forEach((ch, i) => {
@@ -192,8 +204,18 @@ export function compile(id) {
   }
   if (t.swing) for (const e of ev) if (Math.abs((e.b % 1) - 0.5) < 1e-6) e.b += t.swing;
   if (t.pickup) drumLine(t.pickup.drum, t.pickup.at, 1, pickup);
+  if (color) {
+    for (const e of ev) {
+      if (!e.m) continue;
+      if (color.flat?.includes(e.m % 12)) e.m -= 1;
+      const to = color.swap?.[e.inst];
+      if (to) e.inst = to;
+    }
+    const a = color.add;
+    if (a) for (let b = a.at; b < beats; b += a.every) ev.push({ b, inst: a.inst, m: 0, d: 0, g: a.g });
+  }
   ev.sort((a, b) => a.b - b.b);
   const c = { id, bpm: t.bpm, beats, spb, events: ev, pickup, sync: !!t.sync, overlay: !!t.overlay, gain: Math.pow(10, (t.gain || 0) / 20) };
-  compiled.set(id, c);
+  compiled.set(key, c);
   return c;
 }

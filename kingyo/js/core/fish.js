@@ -4,6 +4,7 @@ import { T } from './tuning.js';
 import { SPECIES } from './species.js';
 import { clamp, wrapAngle, hyp } from './rng.js';
 import { formTarget } from './venues.js';
+import { seen } from './scoop.js';
 
 export function makeFish(id, kind, rng, at = {}) {
   const sp = SPECIES[kind];
@@ -15,71 +16,128 @@ export function makeFish(id, kind, rng, at = {}) {
     x: clamp(at.x ?? rng.range(-3, 3), -T.INNER.x, T.INNER.x),
     z: clamp(at.z ?? rng.range(-5, 5), -T.INNER.z, T.INNER.z),
     y: sp.y + (sp.style === 'crab' || sp.style === 'zari' ? 0 : rng.range(-0.12, 0.12)),
+    on: false, ride: 0, settle: 1, alarm: 0, fromBack: false, sideT: 0, avoid: null,
     h, off, mh: h + off, speed: at.speed ?? sp.speed * 0.6, turn: 0, alert: 0, mode: 'swim', vx: 0, vz: 0,
     wander: h + off, timer: rng.range(0, 1.2), beatT: rng.range(0, 1.5), target: sp.speed,
-    fleeT: 0, fleeN: 0, fleeAge: 0, tiredT: 0, form: at.form || null, formT: 0, formLife: rng.range(11, 16),
+    fleeT: 0, fleeN: 0, fleeAge: 0, tiredT: 0, since: null, form: at.form || null, formT: 0, formLife: rng.range(11, 16),
     leave: null, gid: at.gid ?? null, baseY: sp.y, age: 0,
   };
 }
 
-// ポイの見えやすさ: 前 1、横 0.7、後ろ 0.25。出目金は横がよく見えて後ろは見えない
-export function visibility(c, px, pz) {
-  const a = Math.abs(wrapAngle(Math.atan2(px - c.x, pz - c.z) - c.h));
-  if (SPECIES[c.kind].side) return a < 0.6 ? 0.6 : a < 2.2 ? 1.0 : 0.08;
-  return a < 0.9 ? 1.0 : a < 2.2 ? 0.7 : 0.25;
+// ポイが見える向きか(前と横は見える。後ろの blind 度は見えない)
+export function canSee(c, px, pz) {
+  const q = seen(c);
+  const a = Math.abs(wrapAngle(Math.atan2(px - q.x, pz - q.z) - c.h));
+  return a <= Math.PI - (SPECIES[c.kind].blind * Math.PI / 180) / 2;
 }
 
 export function startle(c, amount, fromX, fromZ) {
-  const sp = SPECIES[c.kind];
-  const k = c.tiredT > 0 ? T.alert.tiredScale : 1;
-  c.alert = clamp(c.alert + amount * sp.wary * k, 0, 1);
+  const k = c.tiredT > 0 ? T.alert.tired : 1;
+  c.alert = clamp(c.alert + amount * SPECIES[c.kind].wary * k, 0, 1);
   c.scareX = fromX; c.scareZ = fromZ;
 }
 
-function senseAlert(c, dt, ctx) {
-  const A = T.alert, sp = SPECIES[c.kind];
-  let gain = 0, near = false;
-  for (const p of ctx.pois) {
-    if (!p.inWater) continue;
-    const d = hyp(p.x - c.x, p.z - c.z);
-    if (d < A.lingerRange) near = true;
-    if (d >= A.range) continue;
-    const vis = visibility(c, p.x, p.z), prox = 1 - d / A.range;
-    let g = A.speedGain * Math.max(0, Math.min(8, p.speed) - A.calmSpeed) * prox;
-    if (d < A.lingerRange) g += A.linger;
-    g *= vis * p.scale;
-    if (g > 0.02) { gain += g; c.scareX = p.x; c.scareZ = p.z; }
-  }
-  if (ctx.moonShy && c.kind === 'tsuki') gain *= T.moon.lastWary;
-  gain *= sp.wary * ctx.wary * (c.tiredT > 0 ? A.tiredScale : 1) * (c.hidden ? 0.6 : 1);
-  c.alert = clamp(c.alert + gain * dt - (near ? 0 : A.decay * dt), 0, 1);
-}
-
-function startFlee(c, ctx) {
-  const sp = SPECIES[c.kind], rng = ctx.rng;
-  c.fleeT = rng.range(T.alert.fleeTime[0], T.alert.fleeTime[1]);
-  c.fleeAge = 0; c.fleeN++; c.mode = 'flee'; c.form = null;
-  c.wander = Math.atan2(c.x - (c.scareX ?? 0), c.z - (c.scareZ ?? 0)) + rng.range(-0.5, 0.5);
+// 身をひるがえして蹴り出す。かに・かめは逃げずに横へずれる
+export function bolt(c, rng, dir) {
+  const sp = SPECIES[c.kind], A = T.alert;
+  c.on = false; c.alarm = 0;
+  if (!sp.flees) { c.sideT = 0.6; c.sideDir = dir; c.alert = Math.min(c.alert, 0.4); return; }
+  c.fleeT = A.flee_ * rng.range(0.85, 1.15); c.fleeAge = 0; c.form = null; c.mode = 'flee';
+  c.fleeN = (c.since ?? 99) < A.tiredWindow ? c.fleeN + 1 : 1; c.since = 0;
+  c.wander = dir + rng.range(-0.3, 0.3); c.alert = 0.9;
   if (sp.style === 'zari') { c.off = Math.PI; c.mh = c.h + Math.PI; c.mode = 'back'; c.speed = 2.6; c.wander = c.mh; }
-  if (sp.style === 'frog') { c.jumpT = 0; }
+  if (sp.style === 'frog') c.jumpT = 0;
 }
 
 function endFlee(c) {
   if (SPECIES[c.kind].style === 'zari') { c.off = 0; c.mh = c.h; c.speed = 0; c.wander = c.mh; }
-  c.mode = 'swim'; c.alert = Math.min(c.alert, 0.35);
+  c.mode = 'swim'; c.alert = Math.min(c.alert, 0.3);
   if (c.fleeN >= T.alert.tiredAfter) { c.fleeN = 0; c.tiredT = T.alert.tiredTime; }
+}
+
+// この生き物の、いまの警戒のゆるさ
+function easeOf(c, ctx) {
+  let k = 1;
+  if (ctx.first || c.kogani || c.sawagi) k *= T.alert.loose;
+  if (c.tiredT > 0) k *= T.alert.tired;
+  if (c.hidden) k *= 0.8;
+  if (ctx.calmMoon && c.kind === 'tsuki') k *= T.moon.firstEase;
+  return k;
+}
+
+// ポイの感じ方(設計 18 章)
+function sense(c, dt, ctx) {
+  const A = T.alert, sp = SPECIES[c.kind], rng = ctx.rng, q = seen(c);
+  const ease = easeOf(c, ctx), moon = ctx.moonShy && c.kind === 'tsuki' ? T.moon.lastWary : 1;
+  let calm = true;
+  c.avoid = null;
+  for (const p of ctx.pois) {
+    if (!p.inWater) { if (p.main && !p.lifting) c.on = false; continue; }
+    const R = p.r ?? T.poi.R, dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz), e = d - R;
+    const vx = p.vx || 0, vz = p.vz || 0;
+    const rel = hyp((c.vx || 0) - vx, (c.vz || 0) - vz);
+    const lat = A.lat * sp.lat / Math.sqrt(ease) / moon;
+    if (p.main && !c.on && d < R * A.onIn && c.fleeT <= 0 && c.y < 0.15) {
+      c.on = true; c.ride = 0; c.alarm = 0;
+      c.settle = rng.range(A.ride[0], A.ride[1]) * sp.ride / Math.sqrt(ease);
+      const from = Math.abs(wrapAngle(Math.atan2(p.x - q.x, p.z - q.z) - c.h));
+      c.fromBack = from > Math.PI * 0.55;
+    }
+    if (p.main && c.on) {                          // 紙の上: はじめは落ち着いている
+      if (d > R * A.onOut) c.on = false;
+      else {
+        c.ride += dt * (rel < A.together ? A.togetherRate : 1) * moon;
+        const jerk = hyp(vx, vz) > lat && rel > lat * 2.2;
+        if (sp.flees && (c.ride >= c.settle || jerk)) bolt(c, rng, c.h);
+        calm = c.ride < c.settle * 0.65;
+        continue;
+      }
+    }
+    if (c.fleeT > 0) continue;
+    const len = sp.len * c.size;
+    let react = len * A.notice * sp.notice * ease * ctx.wary * moon * (p.main ? 1 : A.rival);
+    const ang = Math.abs(wrapAngle(Math.atan2(p.x - q.x, p.z - q.z) - c.h));
+    if (sp.side) react *= ang < 0.6 ? 0.55 : 1.2;   // 出目金: 前が見えにくく横が広い
+    const visible = ang <= Math.PI - (sp.blind * Math.PI / 180) / 2;
+    const toward = d > 1e-3 ? (vx * dx + vz * dz) / d : 0;
+    // 寄ってくる: 前からは少しでも。横(斜め後ろ)からは、速さの差があるときだけ
+    const closing = d > 1e-3 ? ((vx - (c.vx || 0)) * dx + (vz - (c.vz || 0)) * dz) / d : 0;
+    const need = ang < 1.25 ? A.approach : lat * 0.85;
+    if (visible) {
+      if (e < react * 2) {                          // 落ち着きをなくす(ひれを張る)
+        calm = false;
+        c.alert = Math.max(c.alert, Math.min(0.62, (react * 2 - e) / react * 0.62));
+        c.scareX = p.x; c.scareZ = p.z;
+      }
+      if (e < react && toward > A.approach && closing > need && !(c.tiredT > 0 && hyp(vx, vz) < 2.2)) {
+        c.alarm += dt;
+        if (c.alarm >= A.delay * sp.delay / Math.sqrt(ease)) bolt(c, rng, Math.atan2(dx, dz));
+      } else {
+        c.alarm = Math.max(0, c.alarm - dt);
+        if (e < react * 0.8) c.avoid = Math.atan2(dx, dz);   // 止まっているポイはよけて通る
+      }
+    } else if (hyp(vx, vz) > lat * 0.8 && rel > lat && e < Math.max(react, len * 0.5) * 1.8) {
+      calm = false;                                  // 後ろ: 速さの差が大きいと、水の動きで気づく
+      c.alert = clamp(c.alert + (rel - lat) * 2.2 * ease * sp.wary * dt + (A.decay * dt), 0, 1);
+      c.scareX = p.x; c.scareZ = p.z;
+    }
+  }
+  if (calm) c.alert = Math.max(0, c.alert - A.decay * dt);
+  if (c.fleeT <= 0 && c.alert >= A.flee && !c.on) bolt(c, rng, Math.atan2(q.x - (c.scareX ?? 0), q.z - (c.scareZ ?? 0)));
 }
 
 export function updateFish(c, dt, ctx) {
   const sp = SPECIES[c.kind], rng = ctx.rng;
   c.age += dt; c.timer -= dt; c.beatT -= dt; c.fleeAge += dt;
+  if (c.since != null) c.since += dt;
+  if (c.sideT > 0) c.sideT -= dt;
   if (c.tiredT > 0) c.tiredT -= dt;
-  if (c.fleeN && c.fleeAge > 6 && c.fleeT <= 0) c.fleeN = 0;
-  senseAlert(c, dt, ctx);
   if (c.fleeT > 0) {
     c.fleeT -= dt;
     if (c.fleeT <= 0) endFlee(c);
-  } else if (c.alert >= T.alert.flee) startFlee(c, ctx);
+  }
+  if (!c.leave) sense(c, dt, ctx);
+  if (!c.on && (c.mode === 'ride' || c.mode === 'fidget')) c.mode = 'swim';
 
   const fleeing = c.fleeT > 0;
   let dx = 0, dz = 0, want = sp.speed * 0.7, maxTurn = sp.turn, accel = sp.accel;
@@ -87,11 +145,15 @@ export function updateFish(c, dt, ctx) {
 
   if (c.leave) {                                   // 場の切りかわり: 近い端から出ていく
     dirOf(c.leave.a); want = Math.max(4.5, sp.speed * 2); accel = 14; maxTurn = Math.max(3.5, sp.turn); c.mode = 'leave';
-  } else if (fleeing) {
+  } else if (fleeing) {                             // 蹴って、すーっと滑って、止まる
     dirOf(c.wander);
-    want = sp.style === 'idle' ? sp.speed * 2.0 : sp.style === 'zari' ? 2.4 : sp.speed * (sp.style === 'straight' ? 2.1 : 1.75);
-    if (sp.style === 'crab') want = sp.speed * 1.9;
-    maxTurn = Math.min(9, sp.turn * 2); accel = sp.accel * 3;
+    const burst = Math.max(2.8, sp.speed * 2.4) * (c.fleeN >= T.alert.tiredAfter ? 0.75 : 1);
+    if (c.fleeAge < T.alert.kick) { want = burst; accel = 22; maxTurn = 11; }
+    else { want = 0.25; accel = 4.8; maxTurn = sp.turn; }
+  } else if (c.on) {                                // 紙の上: そのままゆっくり。そわそわしたら前へ
+    c.mode = c.ride > c.settle * 0.65 ? 'fidget' : 'ride';
+    c.wander = c.mh; dirOf(c.mh);
+    want = Math.min(sp.style === 'crab' ? 0.6 : 1.1, sp.speed * 0.6) * (c.mode === 'fidget' ? 1.35 : 1);
   } else if (ctx.gather && !c.kogani) {            // かえるの合唱: 拍で集まる
     const g = ctx.gather, gx = g.x + Math.sin(c.seed) * 0.7, gz = g.z + Math.cos(c.seed * 1.7) * 0.7;
     const d = hyp(gx - c.x, gz - c.z);
@@ -173,8 +235,13 @@ export function updateFish(c, dt, ctx) {
   }
 
   if (ctx.moonShy && c.kind === 'tsuki' && !c.leave) want *= T.moon.lastSpeed;
+  if (c.tiredT > 0 && !c.leave) want *= 0.55;
+  if (!fleeing && !c.leave && !c.on) {
+    if (c.sideT > 0) { dirOf(c.sideDir, 3); want = Math.max(want, sp.speed * 1.1); maxTurn = Math.max(maxTurn, 4); }
+    else if (c.avoid != null) { dirOf(c.avoid, 3); maxTurn = Math.max(maxTurn, 4); }
+  }
   // 重なりすぎないように少しだけ離れる(2〜3 匹の重なりは残す)
-  if (!c.form && !sp.small && !c.kogani) {
+  if (!c.form && !sp.small && !c.kogani && !c.on) {
     for (const o of ctx.creatures) {
       if (o === c || o.kogani) continue;
       const ex = c.x - o.x, ez = c.z - o.z, d2 = ex * ex + ez * ez;
@@ -204,9 +271,9 @@ export function updateFish(c, dt, ctx) {
   // 曲がる速さと、その変化に上限
   let diff = 0;
   if (dx * dx + dz * dz > 1e-6) diff = wrapAngle(Math.atan2(dx, dz) - c.mh);
-  const wantTurn = clamp(diff * 4, -maxTurn, maxTurn), maxDT = maxTurn * 8 * dt;
+  const wantTurn = clamp(diff * (fleeing ? 10 : 4), -maxTurn, maxTurn), maxDT = maxTurn * (fleeing ? 20 : 8) * dt;
   c.turn += clamp(wantTurn - c.turn, -maxDT, maxDT);
-  c.turn = clamp(c.turn, -10, 10);
+  c.turn = clamp(c.turn, -11.5, 11.5);
   c.mh = wrapAngle(c.mh + c.turn * dt);
   c.h = wrapAngle(c.mh - c.off);
   c.speed += clamp(want - c.speed, -accel * dt, accel * dt);
@@ -233,6 +300,31 @@ export function updateFish(c, dt, ctx) {
 
 
 
+
+// 重なって 1 匹に見えないように、近すぎる同士を必ず離す(向きは変えない)。
+// 同じ種は 0.45(小魚は 0.2)、和金より大きい者どうしは種がちがっても 0.45
+export function separate(creatures, dt) {
+  const max = 1.6 * dt;
+  for (let i = 0; i < creatures.length; i++) {
+    const a = creatures[i], sa = SPECIES[a.kind];
+    for (let j = i + 1; j < creatures.length; j++) {
+      const b = creatures[j];
+      let min = 0;
+      if (a.kind === b.kind) min = sa.small ? T.sep.small : T.sep.min;
+      else if (sa.len >= T.sep.bigLen && SPECIES[b.kind].len >= T.sep.bigLen) min = T.sep.min;
+      if (!min) continue;
+      let dx = b.x - a.x, dz = b.z - a.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) continue;
+      let d = Math.sqrt(d2);
+      if (d < 1e-4) { dx = Math.sin(a.id); dz = Math.cos(a.id); d = 1; }
+      const push = Math.min((min - d) / 2 + 0.002, max);
+      const px = (dx / d) * push, pz = (dz / d) * push;
+      a.x = clamp(a.x - px, -T.INNER.x, T.INNER.x); a.z = clamp(a.z - pz, -T.INNER.z, T.INNER.z);
+      b.x = clamp(b.x + px, -T.INNER.x, T.INNER.x); b.z = clamp(b.z + pz, -T.INNER.z, T.INNER.z);
+    }
+  }
+}
 
 export function updateGroups(groups, dt, rng, creatures, flow = { x: 0, z: 0 }) {
   const sum = new Map();
