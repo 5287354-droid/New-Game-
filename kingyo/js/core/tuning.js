@@ -3,7 +3,9 @@ export const T = {
   STEP: 1 / 60,
   TANK: { x: 4, z: 6.5, floorY: -2 },
   INNER: { x: 3.75, z: 6.25 },      // 生き物の中心が出ない箱
-  CANCEL_Z: 6.6,                    // これより手前ではなすと「やめる」
+  CANCEL_Z: 6.6,
+  // 見た目のずれ: 真上寄りのカメラ(高さ H、真下が z=zc)から、ポイの面 (y=poiY) に写した位置で当てる
+  view: { H: 37, zc: 8.5, poiY: -0.255 },                    // これより手前ではなすと「やめる」
 
   poi: {
     R: 1.0, reach: 0.85, slipRing: 0.6, slipAlert: 0.6, slipChance: 0.5,
@@ -26,21 +28,26 @@ export const T = {
   },
   pop: { min: 9, max: 16 },
 
-  moon: { need: 3, time: 15 },
+  rival: { r: 0.8 },                // 客のポイの半径(プレイヤーは poi.R = 1)
+  // 月が 2 つ満ちると、三匹目は数が減り、用心深く・すばしこくなる
+  moon: { need: 3, time: 15, lastWary: 1.7, lastSpeed: 1.25, lastKeep: 1, lastDelay: 23, firstExtra: 4, firstDelay: 5 },
+  leaveTime: 1.2,                   // 出ていく生き物が消えるまで
+  maxCreatures: 40,                 // 出ていく途中も含めた上限
+  mikoshiOthers: 16,                // 神輿のあいだ、子ガニ以外の数
   lantern: { need: 5 },
   mikoshi: { time: 20, beat: 2.6, burst: [5, 7], lastBurst: 10, maxAlive: 24, life: 6, value: 3, weight: 0.12, speed: 1.4 },
   sawagi: { min: 18, max: 25, time: 18, kameSlow: 0.5, kameWet: 0.4, beat: 0.6, beatWindow: 0.13, beatLoad: 0.7 },
   spawn: {
-    kani: { keep: 2, delay: 19 },
-    tsuki: { keep: 1, delay: 50, richDelay: 11 },
+    kani: { keep: 2, delay: 26 },
+    tsuki: { delay: 70, richDelay: 16 },
     special: { times: [25, 90, 160, 230], stay: 32 },   // なまず・かめ・かえる
     fuku: { chance: 0.35, stay: 22 },
   },
-  nushi: { appear: 4, need: 8, reach: 1.6, speed: 1.3, reward: 20, rivalEvery: [4.0, 7.0], rivalP: 0.28 },
+  nushi: { appear: 4, need: 8, reach: 1.0, tail: -1.9, head: 2.2, speed: 1.3, reward: 20, rivalEvery: [18, 30] },
   unlock: [
     { id: 'natsu', name: '町内の夏祭り', need: 0, wary: 1.0, moon: 0, flow: 0 },
-    { id: 'yoimiya', name: '神社の宵宮', need: 60, wary: 1.08, moon: 1, flow: 0 },
-    { id: 'kawadoko', name: '川床', need: 180, wary: 1.1, moon: 0, flow: 0.25 },
-    { id: 'yako', name: '夜行', need: 360, wary: 1.18, moon: 1, flow: 0.1 },
+    { id: 'yoimiya', name: '神社の宵宮', need: 250, wary: 1.08, moon: 1, flow: 0 },
+    { id: 'kawadoko', name: '川床', need: 640, wary: 1.1, moon: 0, flow: 0.25 },
+    { id: 'yako', name: '夜行', need: 1180, wary: 1.18, moon: 1, flow: 0.1 },
   ],
 };

@@ -287,15 +287,29 @@ function makeSwarmer(kind, theme, seed, size) {
   return { group, shadow, update, dispose };
 }
 
+// 色ちがい: 魚の色を入れかえたテーマ。名前に '#iro' が付くので、群れも別になる
+const iroCache = new WeakMap();
+function iroOf(theme) {
+  if (theme.name.endsWith('#iro')) return theme;      // 呼ぶ側ですでに入れかえ済み
+  let t = iroCache.get(theme);
+  if (!t) {
+    const F = theme.fish;
+    iroCache.set(theme, t = { ...theme, name: theme.name + '#iro',
+      fish: { ...F, red: F.gold, redDark: 0x9a6a10, black: 0x5a2d55, white: 0xe8f4ff, yellow: F.blue, gold: F.white } });
+  }
+  return t;
+}
+
 // detail: 'high' は図鑑の大写し用(夜の主と神輿はいつも細かい)。
 // update の opts.beat(0..1)は神輿の拍: はずんで、はさみを振り上げる
-export function makeCreature(kind, theme, { seed = 1, size = 1, detail } = {}) {
+export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false } = {}) {
+  if (iro) theme = iroOf(theme);
   const M = MOTION[kind];
   if (!M) throw new Error('unknown creature: ' + kind);
   if (M.swarm) return makeSwarmer(kind, theme, seed, size);
   const high = (detail ?? M.detail) === 'high';
   const geo = getGeometry(kind, theme.style, high ? Q_HIGH : Q_LOW);
-  const shade = getGeometry(kind, theme.style, high ? Q_LOW : Q_SHADOW);
+  const shade = getGeometry(kind, theme.style, Q_SHADOW);
   const rand = rng(seed + M.pat * 101);
   const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0;
   const u = makeUniforms(kind, theme, geo, rand);

@@ -13,7 +13,7 @@ export function zukanScreen(app) {
   let open = null, model = null, t = 0;
   const grid = el('div', { class: 'grid' }, ...KIND_ORDER.map((k, i) => {
     const e = app.save.zukan[k];
-    return el('button', { type: 'button', class: 'card' + (e ? '' : ' unseen'), 'data-kind': k, onclick: () => { app.audio.play('paper'); show(i); } },
+    return el('button', { type: 'button', class: 'card' + (e ? '' : ' unseen') + (k === 'fuku' || k === 'nushi' ? ' rare' : ''), 'data-kind': k, onclick: () => { app.audio.play('paper'); show(i); } },
       el('img', { src: port.thumb(k), alt: '' }), el('span', {}, e ? nameOf(k) : '???'));
   }));
   const detail = el('div', { class: 'detail dim', hidden: true });
@@ -36,8 +36,8 @@ export function zukanScreen(app) {
     detail.replaceChildren(paper('page',
       el('div', { class: 'sheet-body' },
         el('h2', {}, e ? nameOf(k) : T.unknown),
-        el('div', { class: 'pond' }, port.canvas),
-        el('p', { class: 'desc' }, e ? ZUKAN[k] : T.unknownNote),
+        el('div', { class: 'pond' + (e ? '' : ' hidden-one' + (T.rareNote[k] ? ' rare' : '')) }, port.canvas),
+        el('p', { class: 'desc' }, e ? ZUKAN[k] : T.rareNote[k] ?? T.unknownNote),
         el('dl', {}, ...rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { class: 'row' }, fuda(T.prev, () => show(open - 1), 'small'), fuda(T.close, close, 'small'), fuda(T.next, () => show(open + 1), 'small')))));
     detail.hidden = false;

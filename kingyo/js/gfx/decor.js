@@ -1,6 +1,6 @@
 // 場の目じるし(蓮の葉と花・笹・短冊・ほたる・葉の輪・紙吹雪)と、かに神輿
 import * as THREE from '../../vendor/three.min.js';
-import { NOISE, WORLD_VERT } from './glsl.js';
+import { NOISE } from './glsl.js';
 import { VENUE_GLSL, venueIndex } from './venue.js';
 import { P } from './particles.js';
 import { mergeMeshes } from './merge.js';
@@ -104,44 +104,24 @@ export function createDecor(theme, shared, venue, tubU, particles) {
     layoutPads();
   }
 
-  // ---- かに神輿 ----
+  // ---- かに神輿(生き物班の模型。前は +Z、拍のはずみは模型の中で付く) ----
   const miko = new THREE.Group(); miko.visible = false;
   let crab = null;
-  const lit = (hex, gloss = 1) => keep(new THREE.ShaderMaterial({
-    uniforms: { uC: { value: new THREE.Color(hex) }, uG: { value: gloss } }, vertexShader: WORLD_VERT,
-    fragmentShader: `uniform vec3 uC; uniform float uG; varying vec3 vW; varying vec3 vN;
-      void main(){ vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW); vec3 L = normalize(vec3(-0.35,1.0,0.45));
-        float d = max(dot(N,L),0.0); vec3 c = uC*(0.22 + 0.95*d);
-        c += mix(uC, vec3(1.0,0.95,0.8), 0.5) * pow(max(dot(N, normalize(L+V)),0.0), 30.0) * uG;
-        c += uC*vec3(1.0,0.6,0.3)*pow(1.0-abs(dot(N,V)), 2.0)*0.6;
-        gl_FragColor = vec4(c,1.0); }`,
-  }));
-  const red = lit(0xc81e10, 0.8), gold = lit(0xf0b428, 1.6), black = lit(0x241410, 0.7), white = lit(0xf4ecd8, 0.4), purple = lit(0x5a2a9a, 0.6);
-  const add = (geo, m, x, y, z, parent = miko) => { const e = new THREE.Mesh(keep(geo), m); e.position.set(x, y, z); parent.add(e); return e; };
-  for (const z of [-0.82, 0.82]) {
-    add(new THREE.BoxGeometry(5.0, 0.14, 0.17), black, 0, 0, z);
-    for (const x of [-2.5, 2.5]) add(new THREE.BoxGeometry(0.22, 0.17, 0.21), gold, x, 0, z);
+  const MIKO_Y = 0.16;          // 脚先だけが水に浸かる高さ
+  const MIKO_S = 0.8, MIKO_BACK = 1.2;   // 少し小さく、論理の位置より奥へ(子ガニが手前に見えるように)
+  const hole = { value: new THREE.Vector3(0, 0, 0) };   // 自分のポイのまわりを丸く透かす(描く先の px: x, y, 半径)
+  function holed(mat) {
+    mat.uniforms.uHole = hole;
+    mat.fragmentShader = mat.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, `uniform vec3 uHole;
+void main(){
+  if(uHole.z > 0.0){
+    float hd = length(gl_FragCoord.xy - uHole.xy)/uHole.z;
+    // 内側は 4 画素に 3 画素を抜く。ふちはなめらかに戻す
+    vec2 hq = mod(floor(gl_FragCoord.xy), 2.0);
+    if(hd < 1.0 - 0.12*hq.y && (hq.x + hq.y > 0.5 || hd < 0.0)) discard;
+  }`);
+    mat.needsUpdate = true;
   }
-  add(new THREE.BoxGeometry(1.9, 0.18, 1.9), black, 0, 0.12, 0);
-  add(new THREE.BoxGeometry(2.05, 0.07, 2.05), gold, 0, 0.23, 0);
-  add(new THREE.BoxGeometry(1.25, 0.55, 1.25), red, 0, 0.53, 0);
-  for (const x of [-0.65, 0.65]) for (const z of [-0.65, 0.65]) add(new THREE.CylinderGeometry(0.075, 0.075, 0.66, 10), gold, x, 0.56, z);
-  const roof = add(new THREE.ConeGeometry(1.42, 0.62, 4, 1), red, 0, 1.13, 0); roof.rotation.y = Math.PI / 4;
-  add(new THREE.BoxGeometry(2.04, 0.07, 2.04), gold, 0, 0.83, 0);
-  for (let i = 0; i < 4; i++) {                        // 屋根の金の稜線と、先の飾り
-    const a = Math.PI / 4 + i * Math.PI / 2, dx = Math.sin(a), dz = Math.cos(a);
-    const r = add(new THREE.BoxGeometry(0.09, 0.07, 1.56), gold, dx * 0.70, 1.16, dz * 0.70); r.rotation.set(0.41, a, 0, 'YXZ');
-    add(new THREE.SphereGeometry(0.13, 12, 8), gold, dx * 1.44, 0.84, dz * 1.44);
-    add(new THREE.SphereGeometry(0.11, 12, 8), i % 2 ? purple : white, dx * 1.44, 0.66, dz * 1.44 + 0.05);
-  }
-  add(new THREE.CylinderGeometry(0.50, 0.55, 0.12, 24), gold, 0, 1.33, 0);
-  add(new THREE.CylinderGeometry(0.34, 0.34, 0.14, 24), black, 0, 1.36, 0);
-  add(new THREE.SphereGeometry(0.21, 16, 12), gold, 0, 1.52, 0);
-  add(new THREE.SphereGeometry(0.11, 10, 8), gold, 0, 1.74, -0.10);
-  for (const s of [-1, 1]) { const w = add(new THREE.ConeGeometry(0.11, 0.66, 8), gold, s * 0.34, 1.75, 0); w.rotation.z = -s * 1.15; }
-  const tail = add(new THREE.ConeGeometry(0.13, 0.62, 8), gold, 0, 1.72, 0.30); tail.rotation.x = 1.25;
-
-  mergeMeshes(miko, [...miko.children], keep);
   let mikoK = 0, mikoPos = { x: 0, z: 0.2, h: 0 }, bob = 0, clock = 0;
   return {
     group,
@@ -150,34 +130,39 @@ export function createDecor(theme, shared, venue, tubU, particles) {
     setStones,
     setMikoshi(o) { mikoPos = { ...mikoPos, ...o }; },
     beat(k) { bob = Math.max(bob, k); },
-    /** 呼ぶ側の水中 scene に大ガニを足すために返す */
-    crabFor(under) {
-      if (!crab) { crab = makeCreature('kani', theme, { seed: 7, size: 3.5 }); under.add(crab.group); if (crab.shadow) under.add(crab.shadow); }
+    /** 大ガニを作る。体は水の上(miko)、底に落ちる影は水中の scene(under)へ */
+    crabFor(under, keepAlpha) {
+      if (!crab) {
+        crab = makeCreature('mikoshi', theme, { seed: 7 });
+        miko.add(crab.group); under.add(crab.shadow);
+        crab.shadow.visible = false;
+        crab.group.traverse((o) => { if (o.isMesh) holed(o.material); });
+        keepAlpha?.(crab.shadow);
+        // 灯りの板は、水面のすぐ上に浮かせる
+        crab.group.traverse((o) => { if (o.isMesh && o.renderOrder === -1) { o.position.y = (0.02 - MIKO_Y) / (o.parent.scale.y || 1); o.material.uniforms.uAlpha.value *= 0.4; } });   // 子ガニより目立たせない
+      }
       return crab;
     },
     syncVenue,
-    update(dt, k, under) {
+    hole: hole.value,
+    /** (x, z) のポイに蓮の葉がかぶりうるか */
+    padsOver(x, z) { return pads.some((m) => m.visible && Math.hypot(x - m.position.x, z - m.position.z) < m.scale.x + 1.0); },
+    update(dt, k, under, keepAlpha) {
       clock += dt; bob = Math.max(0, bob - dt * 3);
       syncVenue();
       mikoK = k;
       const on = mikoK > 0.01;
       miko.visible = on;
-      if (on) this.crabFor(under);
-      if (crab) {
-        crab.group.visible = on; if (crab.shadow) crab.shadow.visible = on;
-        const back = 1 + 2.2 * Math.pow(mikoK - 1, 3) + 1.2 * Math.pow(mikoK - 1, 2);   // 少し行きすぎて戻る
-        const s = Math.max(0.001, back);
-        const step = Math.sin(clock * 6.5);
-        const x = mikoPos.x + step * 0.10, z = mikoPos.z;
-        miko.position.set(x, 0.16 + Math.abs(step) * 0.10 + bob * 0.22, z);
-        miko.rotation.set(0, mikoPos.h + step * 0.045, step * 0.035);
-        miko.scale.setScalar(s * 0.86);
-        if (on) {
-          crab.group.position.set(x, -0.55, z + 0.15); crab.group.rotation.y = mikoPos.h;
-          crab.group.scale.setScalar(s);
-          crab.update(dt, { speed: 1.2, turn: 0, alert: 0 });
-        }
-      }
+      if (on) this.crabFor(under, keepAlpha);
+      if (!crab) return;
+      crab.shadow.visible = on;
+      if (!on) return;
+      const back = 1 + 2.2 * Math.pow(mikoK - 1, 3) + 1.2 * Math.pow(mikoK - 1, 2);   // 少し行きすぎて戻る
+      const step = Math.sin(clock * 3.25);
+      miko.position.set(mikoPos.x + step * 0.10, MIKO_Y, mikoPos.z - MIKO_BACK);
+      miko.rotation.y = mikoPos.h + step * 0.045;
+      miko.scale.setScalar(Math.max(0.001, back) * MIKO_S);
+      crab.update(dt, { speed: 1.2, turn: 0, alert: 0, beat: bob });
     },
     dispose() { crab?.dispose(); disposables.forEach((d) => d.dispose()); },
   };

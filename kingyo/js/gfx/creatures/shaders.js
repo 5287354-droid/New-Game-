@@ -311,11 +311,11 @@ vec3 albedo(vec3 p, out vec3 glow){
     c = mix(c, mix(cWhite, cGold, 0.35), belly*0.7 + cut(v, 0.7)*smoothstep(0.35,0.6,s)*0.9);
     if(part < 0.5){
       // ふくらみは明るい朱金、谷は少し濃く
-      float puffH = vFx.y;
-      if(puffH > 0.0){      // ふくらみ: 頂は明るい朱金、根もとは濃い朱で、ひとつずつが分かる
-        c = mix(cRedDark, mix(cRed, cGold, 0.15), smoothstep(0.02, 0.45, puffH));
-        c = mix(c, mix(cRed, cGold, 0.62), smoothstep(0.45, 1.0, puffH));
-      } else c *= 1.0 - 0.22*smoothstep(0.3, 0.18, s);
+      // ふくらみ: 頂は明るい朱金、谷は濃い朱。ひとつずつが分かり、つながって見える
+      float puffH = vFx.y, head = smoothstep(0.36, 0.27, s);
+      vec3 wc = mix(mix(cRed, cRedDark, 0.55), mix(cRed, cGold, 0.26), smoothstep(0.1, 0.75, puffH));
+      wc = mix(wc, mix(cRed, cGold, 0.55), smoothstep(0.7, 1.0, puffH));
+      c = mix(c, wc, head);
     }
     if(part > 9.5) c = mix(cRed, mix(cGold, cWhite, 0.4), tip);
   } else if(kd == 10){    // 蝶尾: 白と墨のパンダ
@@ -556,13 +556,18 @@ void main(){
         col *= 1.0 - 0.34*rib;
         col *= 1.0 - 0.4*(1.0 - cut(abs(max(abs(vObj.x), abs(vObj.z)) - 0.4), 0.014));
       }
-      float tw = pow(max(sin(uTime*3.0 + hash(floor(vObj*9.0))*40.0), 0.0), 24.0) * step(0.86, hash(floor(vObj*9.0)+3.0));
+      float tw = pow(max(sin(uTime*3.0 + hash(floor(vObj*9.0))*40.0), 0.0), 24.0) * step(0.86, hash(floor(vObj*9.0)+3.0)) * smoothstep(0.45, 0.05, length(fract(vObj.xz*9.0) - 0.5));
       col += vec3(1.0, 0.95, 0.75)*tw*0.9;
     } else if(m == 1){   // 黒漆
       col = alb*(0.5 + 0.5*max(dot(N, L), 0.0)) + vec3(1.0,0.85,0.66)*(pow(nh, 260.0)*0.7 + pow(env, 10.0)*0.07) + uRimCol*fr*0.6;
     } else {             // 朱・紐・紙
       col = alb*(0.42 + 0.62*max(dot(N, L), 0.0) + 0.16*N.y) + vec3(1.0,0.9,0.8)*pow(nh, 40.0)*0.4;
     }
+  }
+  if(uKind == 9 && part < 0.5){      // 肉瘤は面の向きで明暗を強くつけて、もこもこを見せる
+    float head = smoothstep(0.36, 0.27, (uNose - vObj.z)/uLen);
+    float d = max(dot(N, normalize(vec3(-0.65, 0.55, 0.5))), 0.0);
+    col *= mix(1.0, 0.56 + 0.7*d, head);
   }
   col += glow * 0.85;
   col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.55, 0.0, 0.6));

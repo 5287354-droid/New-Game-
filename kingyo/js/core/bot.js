@@ -1,7 +1,7 @@
 // 自動で遊ぶ手(測定とテスト用)。state を読み、input / scoop / cancel だけで遊ぶ。
 import { T } from './tuning.js';
 import { SPECIES } from './species.js';
-import { survey, tearChance, creatureWeight } from './scoop.js';
+import { survey, tearChance, creatureWeight, seen, seenAt, nushiDist } from './scoop.js';
 import { makeRng, clamp, hyp } from './rng.js';
 
 export const LEVELS = {
@@ -16,6 +16,8 @@ export function makeBot(level = 'normal', seed = 7) {
   const rng = makeRng(seed * 7919 + 13);
   let timer = rng.range(0.5, 2), target = null, wait = 0, limit = 2, nx = 0, nz = 0, fx = 0, fz = 0, ready = 0, goT = -1;
 
+  // 画面で見えている位置をねらう(主は胴の中ほど)
+  const look = (c, nushi) => (nushi ? seenAt(c.x + Math.sin(c.h) * 0.15, c.y, c.z + Math.cos(c.h) * 0.15) : seen(c));
   const valueOf = (c) => c.value ?? (SPECIES[c.kind].small ? SPECIES[c.kind].value / 3 : SPECIES[c.kind].value);
 
   function holdMoon(s) {
@@ -76,10 +78,10 @@ export function makeBot(level = 'normal', seed = 7) {
       if (!c) { timer = 0.3; return; }
       nx = rng.range(-1, 1) * L.noise; nz = rng.range(-1, 1) * L.noise;
       const lead = moon ? 0.15 : L.lead;
-      const vx = c.vx || 0, vz = c.vz || 0;
-      fx = clamp(c.x + vx * lead + nx, -3.9, 3.9); fz = clamp(c.z + vz * lead + nz, -6.3, 6.3);
+      const vx = c.vx || 0, vz = c.vz || 0, q = look(c, target === 'nushi');
+      fx = clamp(q.x + vx * lead + nx, -3.9, 3.9); fz = clamp(q.z + vz * lead + nz, -6.3, 6.3);
       if (L.smart && !moon && target !== 'nushi' && hyp(vx, vz) < 0.5) { // 止まっている相手には横から寄せる
-        fx = clamp(c.x + (c.x > 0 ? -1.3 : 1.3), -3.9, 3.9); fz = c.z;
+        fx = clamp(q.x + (q.x > 0 ? -1.3 : 1.3), -3.9, 3.9); fz = q.z;
       }
       wait = 0; limit = rng.range(L.patience[0], L.patience[1]); ready = 0; goT = -1;
       game.input({ x: fx, z: fz, down: true });
@@ -90,8 +92,9 @@ export function makeBot(level = 'normal', seed = 7) {
     if (c) {
       const big = target !== 'nushi' && creatureWeight(c) >= 0.6 && L.smart;
       const lag = L.lag + (target === 'nushi' ? 0.1 : 0);
-      let tx = c.x - (c.vx || 0) * lag + nx, tz = c.z - (c.vz || 0) * lag + nz;
-      if (big) { const a = Math.atan2(p.x - c.x, p.z - c.z); tx += Math.sin(a) * 0.6; tz += Math.cos(a) * 0.6; }
+      const q = look(c, target === 'nushi');
+      let tx = q.x - (c.vx || 0) * lag + nx, tz = q.z - (c.vz || 0) * lag + nz;
+      if (big) { const a = Math.atan2(p.x - q.x, p.z - q.z); tx += Math.sin(a) * 0.6; tz += Math.cos(a) * 0.6; }
       const dx = tx - fx, dz = tz - fz, d = hyp(dx, dz);
       // 上手は、魚が来るまで動かさず、入ったら向きを合わせて動かす
       let sp = L.speed * (moon ? 3 : hot ? 1.6 : 1);
@@ -106,7 +109,7 @@ export function makeBot(level = 'normal', seed = 7) {
 
     let go = false, quit = false;
     if (target === 'nushi') {
-      go = !s.nushi || s.nushi.done || (wait > 0.25 && hyp(s.nushi.x - p.x, s.nushi.z - p.z) < 1.1) || wait > 3;
+      go = !s.nushi || s.nushi.done || (wait > 0.25 && nushiDist(p, s.nushi) < 0.7) || wait > 3;
     } else if (!L.smart) {
       const a = appraise(s, game);
       if (wait > 0.2 && a.n > 0) ready += dt;

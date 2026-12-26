@@ -50,6 +50,7 @@ function senseAlert(c, dt, ctx) {
     g *= vis * p.scale;
     if (g > 0.02) { gain += g; c.scareX = p.x; c.scareZ = p.z; }
   }
+  if (ctx.moonShy && c.kind === 'tsuki') gain *= T.moon.lastWary;
   gain *= sp.wary * ctx.wary * (c.tiredT > 0 ? A.tiredScale : 1) * (c.hidden ? 0.6 : 1);
   c.alert = clamp(c.alert + gain * dt - (near ? 0 : A.decay * dt), 0, 1);
 }
@@ -85,7 +86,7 @@ export function updateFish(c, dt, ctx) {
   const dirOf = (a, w = 1) => { dx += Math.sin(a) * w; dz += Math.cos(a) * w; };
 
   if (c.leave) {                                   // 場の切りかわり: 近い端から出ていく
-    dirOf(c.leave.a); want = Math.max(2.2, sp.speed * 1.5); accel = 6; maxTurn = Math.max(3.5, sp.turn); c.mode = 'leave';
+    dirOf(c.leave.a); want = Math.max(4.5, sp.speed * 2); accel = 14; maxTurn = Math.max(3.5, sp.turn); c.mode = 'leave';
   } else if (fleeing) {
     dirOf(c.wander);
     want = sp.style === 'idle' ? sp.speed * 2.0 : sp.style === 'zari' ? 2.4 : sp.speed * (sp.style === 'straight' ? 2.1 : 1.75);
@@ -171,6 +172,7 @@ export function updateFish(c, dt, ctx) {
     }
   }
 
+  if (ctx.moonShy && c.kind === 'tsuki' && !c.leave) want *= T.moon.lastSpeed;
   // 重なりすぎないように少しだけ離れる(2〜3 匹の重なりは残す)
   if (!c.form && !sp.small && !c.kogani) {
     for (const o of ctx.creatures) {

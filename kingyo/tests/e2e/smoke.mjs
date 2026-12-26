@@ -1,0 +1,244 @@
+// 通しの確かめ: node tests/e2e/smoke.mjs(要 playwright。WebGL が遅い環境では数分かかる)
+// はじめ → 席 → 夜(指で置く・寄せる・はなす・桶でやめる・ボタン式)→ 休む → 番付 → もう一夜 → 図鑑・鉢・設定 → 自動で一夜
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const server = http.createServer(async (q, r) => {
+  let p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname));
+  if (p.endsWith('/')) p += 'index.html';
+  try { const b = await readFile(p); r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); }
+});
+await new Promise((ok) => server.listen(Number(process.env.PORT) || 8133, ok));
+const url = `http://localhost:${server.address().port}/index.html`;
+
+const T = 120000;
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
+ctx.setDefaultTimeout(T);
+const page = await ctx.newPage();
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(e.message));
+let failed = 0;
+const ok = (cond, what) => { console.log((cond ? 'ok   ' : 'NG   ') + what); if (!cond) failed++; };
+// 画面が替わった直後は入力を受け付けないので、明けるのを待ってから押す
+const unlocked = async () => {
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  await page.waitForFunction(() => !window.__kingyo.app.locked(), null, { timeout: T, polling: 50 });
+};
+const click = async (name) => { await unlocked(); await page.getByRole('button', { name, exact: true }).first().click(); };
+const center = async (name) => { const r = await page.getByRole('button', { name, exact: true }).first().boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, r }; };
+const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('kingyo.v1')) ?? {});
+const screen = () => page.evaluate(() => document.body.dataset.screen);
+const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: T, polling: 200 });
+const state = () => page.evaluate(() => { const s = window.__kingyo.game.state; return { coins: s.coins, phase: s.poi.phase, x: s.poi.x, z: s.poi.z, over: s.over }; });
+
+try {
+  await page.goto(url + '?seed=3&quality=low&mute=1');
+  await until(() => window.__kingyo);
+  ok(await screen() === 'title', 'はじめ');
+  await click('夜へ出かける');
+  ok(await screen() === 'seats', '席えらび');
+  await unlocked();
+  await page.locator('.seat.s2').click();
+  await page.locator('.seat.s2').click();
+  await until(() => document.body.dataset.screen === 'play' && window.__kingyo.game);
+  ok(await page.evaluate(() => window.__kingyo.game.state.seat === 2), '選んだ席で始まる');
+
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const at = (x, z) => page.evaluate(([x, z]) => window.__kingyo.app.play.toScreen(x, z), [x, z]);
+
+  let p = await at(0, 1);
+  await touch('touchStart', p.x, p.y + 90);
+  await until(() => window.__kingyo.game.state.poi.phase === 'water');
+  let s = await state();
+  ok(Math.abs(s.z - 1) < 0.6, `指の 90px 上に置く (z=${s.z.toFixed(2)})`);
+  const q = await at(2, -2);
+  await touch('touchMove', q.x, q.y + 90);
+  await until(() => window.__kingyo.game.state.poi.x > 1.5);
+  ok(true, '寄せる');
+  const before = (await state()).coins;
+  await touch('touchEnd');
+  await until((n) => window.__kingyo.game.state.coins !== n || window.__kingyo.game.state.poi.phase !== 'water', before);
+  await until(() => window.__kingyo.game.state.poi.phase === 'up');
+  ok(await page.evaluate(() => window.__kingyo.game.debug.stats.scoops === 1), 'はなすと、すくう');
+
+  // 水槽の手前のすみまで届く
+  const rim = await at(-3.5, 6.2);
+  await touch('touchStart', rim.x, rim.y + 40);
+  await until(() => window.__kingyo.game.state.poi.phase === 'water');
+  s = await state();
+  ok(s.z > 5.6 && s.z <= 6.6 && s.x < -2.8, `手前のすみ (x=${s.x.toFixed(2)} z=${s.z.toFixed(2)})`);
+  // 桶まで引いてはなす → やめる
+  const bowl = await at(-2.55, 8.55);
+  const coins = s.coins;
+  await touch('touchMove', bowl.x, bowl.y);
+  await until(() => window.__kingyo.game.state.poi.z > 6.6);
+  await touch('touchEnd');
+  await until(() => window.__kingyo.game.state.poi.phase !== 'water');
+  ok((await state()).coins === coins && await page.evaluate(() => window.__kingyo.game.debug.stats.scoops === 1), '桶でやめる(銭は減らない)');
+
+  // 休む → ボタン式 → つづける
+  await click('休む');
+  ok(await screen() === 'pause', '休む');
+  await click('ボタンですくう');
+  await click('つづける');
+  p = await at(0, 0);
+  await touch('touchStart', p.x, p.y + 90);
+  await until(() => window.__kingyo.game.state.poi.phase === 'water');
+  await touch('touchEnd');
+  await page.waitForTimeout(800);
+  ok((await state()).phase === 'water', 'ボタン式: はなしてもポイは残る');
+  const b = await page.locator('.scoop-btn').boundingBox();
+  ok(b.width >= 48 && b.height >= 48, 'ボタンは 48px 以上');
+  await touch('touchStart', b.x + b.width / 2, b.y + b.height / 2);
+  await touch('touchEnd');
+  await until(() => window.__kingyo.game.debug.stats.scoops === 2);
+  ok(true, 'ボタンですくう');
+
+  // 裏に回ると写しが残り、手元の記録は変わらない
+  await page.evaluate(() => { window.__kingyo.game.state.coins = 40; dispatchEvent(new Event('pagehide')); dispatchEvent(new Event('pagehide')); });
+  ok((await saved()).bank === 40 && (await saved()).nights === 1 && await page.evaluate(() => window.__kingyo.app.save.bank === 0), '閉じられても銭が残る(二重にしない)');
+
+  // 切り上げ 2 連打では終わらない
+  await click('休む');
+  await unlocked();
+  const quit = await center('夜を切り上げる');
+  await page.touchscreen.tap(quit.x, quit.y);
+  await page.touchscreen.tap(quit.x, quit.y);
+  await page.waitForTimeout(900);
+  ok(!(await state()).over && await screen() === 'pause', '切り上げ 2 連打では終わらない');
+  ok(!inside(quit, (await center('もう一度たたくと、今夜はおしまい')).r), '確認の札は別の位置');
+
+  // 切り上げ → 番付
+  await click('もう一度たたくと、今夜はおしまい');
+  await until(() => document.body.dataset.screen === 'result');
+  ok(true, '番付');
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('kingyo.v1')).nights === 1), '保存される');
+  await unlocked();
+  const again = await center('もう一夜');
+  await page.touchscreen.tap(again.x, again.y);
+  await page.touchscreen.tap(again.x, again.y);
+  await page.waitForTimeout(600);
+  ok(await screen() === 'seats', 'もう一夜 → 席');
+  ok(await page.locator('.seat.s2.on').count() === 1, '前の席が選ばれている');
+  await click('もどる');
+  await click('図鑑');
+  await unlocked();
+  await page.locator('.card[data-kind=wakin]').click();
+  ok(await page.locator('.pond canvas').count() === 1, '図鑑の 1 枚');
+  await click('とじる');
+  await click('もどる');
+  await click('金魚鉢');
+  ok(await screen() === 'hachi', '金魚鉢');
+  await click('もどる');
+  await click('設定');
+  await unlocked();
+  const erase = await center('記録を消す');
+  for (let i = 0; i < 3; i++) await page.touchscreen.tap(erase.x, erase.y);
+  await page.waitForTimeout(900);
+  ok((await saved()).nights === 1, '記録を消す 3 連打では消えない');
+  ok(!inside(erase, (await center('ほんとうに消すかい')).r), '消す確認は別の位置');
+  await click('ほんとうに消すかい');
+  await click('もう戻らないよ。消す');
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('kingyo.v1')).nights === 0), '記録を消す');
+  await click('もどる');
+  ok(await screen() === 'title', 'はじめへ戻る');
+
+  // 4 匹は「四匹」、5 匹からは「大漁」
+  await page.evaluate(() => { window.__kingyo.app.startNight(0, 'natsu'); });
+  await unlocked();
+  const multi = await page.evaluate(async () => {
+    const out = [];
+    for (const count of [4, 5]) {
+      window.__kingyo.app.play.event({ type: 'catch', count, coins: 1, x: 0, z: 0 });
+      await new Promise((ok) => setTimeout(ok, 200));
+      out.push([...document.querySelectorAll('.float.multi')].at(-1)?.textContent);
+    }
+    return out.join();
+  });
+  ok(multi === '四匹,大漁', '四匹と大漁 (' + multi + ')');
+
+  // 出る時はふわっと、消える時は沈んでから外す。reset で飛んでいる子も残らない
+  await until(() => window.__kingyo.game.state.creatures.length > 0);
+  const faded = await page.evaluate(async () => {
+    const { game, stage } = window.__kingyo, frame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+    await frame();
+    const list = game.state.creatures;
+    let c, g;
+    for (const q of list) {
+      g = stage.scene.children.find((o) => Math.abs(o.position.x - q.x) < 1e-6 && Math.abs(o.position.z - q.z) < 1e-6);
+      if (g) { c = q; break; }
+    }
+    if (!g) return 'no model';
+    list.splice(list.indexOf(c), 1);
+    await frame();
+    const kept = !!g.parent, shrunk = g.scale.x < 1;
+    for (let i = 0; i < 30 && g.parent; i++) await frame();
+    return [kept, shrunk, !g.parent].join();
+  });
+  ok(faded === 'true,true,true', '消える子は縮んでから外す (' + faded + ')');
+
+  // 画質の自動調整(切りかえは波の瞬間だけ)
+  const q2 = await page.evaluate(async () => {
+    const { createAutoQuality } = await import('./js/ui/quality.js');
+    const a = createAutoQuality(() => {}, { phone: true }), out = [];
+    const run = (sec, fps, playing = true) => { for (let t = 0; t < sec; t += 1 / fps) a.frame(1 / fps, playing); };
+    const see = () => out.push(a.level);
+    a.set(a.initial); a.night(); see();                  // mid
+    a.frame(0.4, true); run(8, 60); see();               // 波の前は mid のまま
+    a.wave(); see();                                     // high
+    a.frame(0.4, true); run(3, 60); a.wave(); see();     // 1 回の引っかかりでは下げない
+    run(9, 40, false); a.wave(); see();                  // 夜の画面の外は測らない
+    run(12, 40); a.wave(); see();                        // mid
+    run(12, 60); a.wave(); see();                        // この夜はもう上げない
+    run(20, 30); a.wave(); see();                        // 30fps で安定なら mid どまり
+    run(20, 20); a.wave(); see();                        // low
+    a.night(); see();                                    // 次の夜は mid から
+    return out.join();
+  });
+  ok(q2 === 'mid,mid,high,high,high,mid,mid,mid,low,mid', '画質の自動調整 (' + q2 + ')');
+
+  // 夜の途中で WebGL を失っても記録が残る
+  await page.evaluate(() => { window.__kingyo.game.state.coins = 70; window.__kingyo.game.debug.stats.scoops = 1; window.__kingyo.stage.renderer.getContext().getExtension('WEBGL_lose_context').loseContext(); });
+  await until(() => window.__kingyo.app.screen === 'lost');
+  const after = await saved();
+  ok(after.bank === 70 && after.nights === 1, `WebGL を失っても残る (銭 ${after.bank} 夜 ${after.nights})`);
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  ok((await saved()).bank === 70, '二重に貯金しない');
+
+  // 書き残せない時は番付で一言
+  await page.goto(url + '?seed=3&quality=low&mute=1');
+  await until(() => window.__kingyo);
+  await page.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; window.__kingyo.app.startNight(0, 'natsu'); });
+  await until(() => window.__kingyo.game);
+  await page.evaluate(() => window.__kingyo.game.endNight());
+  await until(() => document.body.dataset.screen === 'result');
+  ok(await page.getByText('この端末には書き残せませんでした').count() === 1, '保存できないと番付で知らせる');
+  await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
+
+  // 壊れた保存でも起動する
+  await page.evaluate(() => { localStorage.setItem('kingyo.v1', '{こわれ'); localStorage.setItem('kingyo.ui', '7'); });
+  // 自動で一夜(番付まで)
+  await page.goto(url + '?seed=11&quality=low&mute=1&auto=1&fast=40');
+  await until(() => window.__kingyo);
+  await page.waitForFunction(() => document.body.dataset.screen === 'result', null, { timeout: 570000, polling: 1000 });
+  ok(true, '自動で一夜 → 番付');
+  const r = await page.evaluate(() => JSON.parse(localStorage.getItem('kingyo.v1')));
+  console.log('     持ち帰り', r.bank, '枚 / 図鑑', Object.keys(r.zukan).join(','));
+} catch (e) {
+  ok(false, String(e.message).split('\n')[0]);
+  await page.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'smoke_fail.png') }).catch(() => {});
+}
+ok(errors.length === 0, 'console のエラー 0' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
+await browser.close();
+server.close();
+process.exit(failed ? 1 : 0);

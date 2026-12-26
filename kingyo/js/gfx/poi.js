@@ -1,7 +1,7 @@
 // ポイ。輪(半径 1)・持ち手・和紙。水面で切って、下は屈折する側・上はそのまま描く。
 import * as THREE from '../../vendor/three.min.js';
 import { NOISE, WORLD_VERT } from './glsl.js';
-import { mergeMeshes } from './merge.js';
+import { createArm, guestYaw } from './guest.js';
 
 const col = (h) => new THREE.Color(h);
 const PAPER_R = 0.95;
@@ -15,10 +15,11 @@ export function createPoi(theme, shared, color, opts = {}) {
     uColor: { value: col(color) }, uInk: { value: col(theme.ink ?? 0x1d1a1f) }, uKey: { value: col(theme.key.color) },
     uGold: { value: col(theme.fish.gold) }, uGoldL: { value: col(theme.fish.goldLight) },
     uWater: { value: col(theme.water.mid) },
+    uDim: { value: opts.hand ? 0.74 : 1 }, uAlpha: { value: 1 },      // 客のポイは少し暗い
   };
 
   const plasticFrag = /* glsl */`
-    uniform float uClip, uMoon; uniform vec3 uColor, uKey, uInk, uGold; varying vec3 vW; varying vec3 vN;
+    uniform float uClip, uMoon, uDim, uAlpha; uniform vec3 uColor, uKey, uInk, uGold; varying vec3 vW; varying vec3 vN;
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
       if(uClip < -0.5 && vW.y < 0.0) discard;
@@ -36,11 +37,11 @@ export function createPoi(theme, shared, color, opts = {}) {
       c += base * pow(1.0-abs(dot(N,V)), 3.0) * 0.5;
       c += uKey * pow(max(dot(N, normalize(vec3(-0.5,0.7,0.4))),0.0), 20.0)*0.2;
     #endif
-      gl_FragColor = vec4(c, 1.0);
+      gl_FragColor = vec4(c*uDim, uAlpha);
     }`;
 
   const paperFrag = /* glsl */`
-    uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
+    uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip, uDim, uAlpha; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
     varying vec2 vP; varying vec3 vW;
     ${NOISE}
     // 破れの場。値が小さい所から穴になる
@@ -159,7 +160,7 @@ export function createPoi(theme, shared, color, opts = {}) {
       c *= mix(1.0, 1.25, uMoon);
     #endif
       if(uClip > 0.5){ c = mix(c, uWater, 0.07); }
-      gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+      gl_FragColor = vec4(c*uDim, clamp(a, 0.0, 1.0)*uAlpha);
     }`;
 
   const paperVert = /* glsl */`
@@ -194,7 +195,7 @@ export function createPoi(theme, shared, color, opts = {}) {
 
   const build = (clip) => {
     const uClip = { value: clip };
-    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip }, defines: { STYLE }, vertexShader: WORLD_VERT, fragmentShader: plasticFrag }));
+    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip }, defines: { STYLE }, vertexShader: WORLD_VERT, fragmentShader: plasticFrag, transparent: !!opts.hand }));
     const pm = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip }, defines: { STYLE }, vertexShader: paperVert, fragmentShader: paperFrag, transparent: true, depthWrite: true, side: THREE.DoubleSide }));
     const g = new THREE.Group();
     const pmesh = new THREE.Mesh(paper, pm); pmesh.renderOrder = 5;
@@ -210,20 +211,11 @@ export function createPoi(theme, shared, color, opts = {}) {
     return g;
   };
   const under = build(1), top = build(-1);
+  let arm = null;
   if (opts.hand) {                                   // 客の手と袖(持ち手の端をにぎる)
-    const skin = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip: { value: -1 }, uColor: { value: col(0xc98a68) }, uMoon: { value: 0 } }, defines: { STYLE }, vertexShader: WORLD_VERT, fragmentShader: plasticFrag }));
-    const cloth = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip: { value: -1 }, uColor: { value: col(color).multiplyScalar(0.35) }, uMoon: { value: 0 } }, defines: { STYLE }, vertexShader: WORLD_VERT, fragmentShader: plasticFrag }));
-    const cap = keep(new THREE.CapsuleGeometry(0.13, 0.36, 4, 10));
-    const hand = [];
-    const put = (m, x, y, z, rx, rz, sx = 1, sy = 1, sz = 1) => { const e = new THREE.Mesh(cap, m); e.position.set(x, y, z); e.rotation.set(rx, 0, rz); e.scale.set(sx, sy, sz); hand.push(e); top.add(e); };
-    // 画面の幅に手が入るように、客の柄は半分の長さにする
-    for (const e of top.children) if (e.geometry === handle) { e.scale.z = 0.5; e.position.z = 0.465; }
-    for (const e of under.children) if (e.geometry === handle) { e.scale.z = 0.5; e.position.z = 0.465; }
-    put(skin, 0.02, 0.32, 1.98, 1.42, 0, 2.2, 0.9, 1.4);                    // 甲
-    for (let i = 0; i < 3; i++) put(skin, -0.16, 0.36 - i * 0.02, 1.62 + i * 0.23, 0, 1.45, 0.85, 0.9, 0.85);   // 指
-    put(skin, 0.20, 0.36, 1.66, 1.2, -0.45, 0.95, 0.85, 0.95);              // 親指
-    put(cloth, 0.16, 0.36, 2.78, 1.52, -0.12, 2.6, 1.7, 2.0);               // 袖
-    mergeMeshes(top, hand, keep);
+    // 手が画面に入るように、客の柄は短い
+    for (const g of [under, top]) for (const e of g.children) if (e.geometry === handle) { e.scale.z = 0.45; e.position.z = 0.93 * 0.55; }
+    arm = createArm(opts.from, top, U.uAlpha, keep);
   }
 
   const state = { x: 0, z: 2, depth: 0, wet: 0, tilt: 0, broken: 0, moon: 0, yaw: 0, visible: true };
@@ -231,16 +223,19 @@ export function createPoi(theme, shared, color, opts = {}) {
     const y = 0.85 - state.depth * 1.3;
     for (const g of [under, top]) {
       g.position.set(state.x, y, state.z);
-      g.scale.setScalar(1 + Math.max(0, y) * 0.09);   // 持ち上げると少し大きく
-      g.rotation.set(-state.tilt * 0.5, state.yaw, state.tilt * 0.22, 'YXZ');
-      g.visible = state.visible;
+      g.scale.setScalar((opts.hand ? 0.8 : 1) * (1 + Math.max(0, y) * 0.09));   // 持ち上げると少し大きく。客のは 0.8 倍
+      const yaw = opts.hand ? guestYaw(opts.from, state.x) + state.yaw : state.yaw;
+      g.rotation.set(-state.tilt * 0.5, yaw, state.tilt * 0.22, 'YXZ');
+      g.visible = state.visible && U.uAlpha.value > 0.005;
     }
     U.uWet.value = state.wet; U.uBroken.value = state.broken; U.uMoon.value = state.moon;
-    under.visible = state.visible && y < 1.0;
+    under.visible = under.visible && y < 1.0;
+    arm?.update();
   };
   apply();
   return {
-    under, top, state,
+    under, top, state, arm: arm?.arm ?? null,
+    setAlpha(k) { U.uAlpha.value = Math.max(0, Math.min(1, k)); apply(); },
     get y() { return 0.85 - state.depth * 1.3; },
     set(o) { Object.assign(state, o); apply(); },
     reseed(s) { U.uSeed.value = s; },

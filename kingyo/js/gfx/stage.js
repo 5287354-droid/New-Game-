@@ -10,17 +10,18 @@ import { createVenueState, VENUE_IDS } from './venue.js';
 import { createParticles, P } from './particles.js';
 import { createDecor } from './decor.js';
 import { createActions } from './actions.js';
+import { createCaustics } from './caustics.js';
+import { makeCreature } from './creatures/index.js';
 
 export { VENUE_IDS };
 const FOV = 28, TILT = 12 * Math.PI / 180, NEAR = 10, FAR = 120;
 const POI_COLOR = { real: 0xff4f74, print: 0xd8432a, candy: 0x2f9be0 };
 const QUALITY = {
-  high: { dpr: 2, samples: 4, under: 0.75, sim: 192, taps: 1, bloom: true },
+  high: { dpr: 2, samples: 2, under: 0.75, sim: 192, taps: 1, bloom: true },
   mid: { dpr: 1.5, samples: 2, under: 0.66, sim: 128, taps: 1, bloom: true },
   low: { dpr: 1, samples: 0, under: 0.75, sim: 96, taps: 0, bloom: false },
 };
 const MOODS = ['yuudachi', 'hirune', 'gassho', 'mikoshi', 'mangetsu'];
-const YAW = { front: 0, left: -0.72, right: 0.72, back: Math.PI };   // 左右の客は、手が画面に入るよう斜めに
 const rand = (a, b) => a + Math.random() * (b - a);
 
 export function createStage(canvas, theme, opts = {}) {
@@ -55,6 +56,7 @@ export function createStage(canvas, theme, opts = {}) {
   const post = createPost(renderer, theme);
   const particles = createParticles(SHARED, venue);
   const decor = createDecor(theme, SHARED, venue, tub.uniforms, particles);
+  const caustics = theme.style === 'real' ? createCaustics(renderer, SHARED) : null;
   // 夜店の小物: 手前右に重ねた替えのポイ(画面の文字が乗るので端に寄せる)
   const spares = [];
   if (theme.style === 'real') {
@@ -68,8 +70,27 @@ export function createStage(canvas, theme, opts = {}) {
     }
   }
 
+  // 自分のポイの輪は、神輿や葉の下に入っても必ず見えるように、上からもう一度うすく描く
+  const ghostMat = new THREE.MeshBasicMaterial({ color: opts.poiColor ?? POI_COLOR[theme.style], transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
+  const ghost = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 80).rotateX(Math.PI / 2), ghostMat);
+  ghost.renderOrder = 30; ghost.visible = false;
+  const hv = new THREE.Vector3();
+  function updateOwnPoi() {
+    const s = poiObj.state, g = poiObj.top;
+    const miko = mood.mikoshi > 0.01;
+    ghost.visible = s.visible && (miko || decor.padsOver(s.x, s.z));
+    if (ghost.visible) { ghost.position.copy(g.position); ghost.quaternion.copy(g.quaternion); ghost.scale.copy(g.scale); }
+    decor.hole.set(0, 0, 0);
+    if (!miko || !s.visible) return;
+    const W = post.target.width, H = post.target.height;
+    hv.set(s.x, poiObj.y, s.z).project(camera);
+    const x = (hv.x * 0.5 + 0.5) * W, y = (hv.y * 0.5 + 0.5) * H;
+    hv.set(s.x + 1.2, poiObj.y, s.z).project(camera);
+    decor.hole.set(x, y, Math.abs((hv.x * 0.5 + 0.5) * W - x));
+  }
+
   scene.add(...tub.under, poiObj.under);
-  above.add(surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, ...spares.map((s) => s.holder));
+  above.add(ghost, surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, ...spares.map((s) => s.holder));
 
   let underRT = null;
   const creatures = new Map();
@@ -86,7 +107,8 @@ export function createStage(canvas, theme, opts = {}) {
     const us = dpr < 1.5 && Q.dpr > 1 ? 1 : Q.under;
     const uw = Math.max(2, Math.round(W * us)), uh = Math.max(2, Math.round(H * us));
     underRT?.depthTexture?.dispose(); underRT?.dispose();
-    underRT = new THREE.WebGLRenderTarget(uw, uh, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(uw, uh, THREE.UnsignedIntType) });
+    underRT = new THREE.WebGLRenderTarget(uw, uh, { depthTexture: new THREE.DepthTexture(uw, uh, THREE.UnsignedIntType) });
+    underRT.texture.colorSpace = THREE.SRGBColorSpace;
     post.setQuality(Q.samples, Q.bloom);
     post.resize(W, H, width, height);
     // 構図: 縦長では水槽が幅いっぱい、手前の内ふちが上から 81%
@@ -193,6 +215,16 @@ export function createStage(canvas, theme, opts = {}) {
     surface.uniforms.uPoi.value.set(s.x - Math.max(0, y) * 0.75, s.z + Math.max(0, y) * 0.65, s.visible ? 0.44 * up * (1 - s.broken * 0.6) : 0, 0.08 + Math.max(0, y) * 0.14);
   }
 
+  const handles = new Set();
+  let guestHands = 1;
+  function makeGuest(color, from) {
+    const g = createPoi(theme, SHARED, color, { hand: true, from });
+    g.reseed(rand(0, 40)); g.set({ depth: 0 });
+    scene.add(g.under); above.add(g.top, g.arm); guests.add(g);
+    return g;
+  }
+  function dropGuest(g) { g.under.removeFromParent(); g.top.removeFromParent(); g.arm.removeFromParent(); guests.delete(g); tracks.delete(g); g.dispose(); }
+
   const actions = createActions({
     creatures, above, poi: poiObj, particles, drops, splash, ripple,
     remove: (c) => api.removeCreature(c),
@@ -259,7 +291,7 @@ export function createStage(canvas, theme, opts = {}) {
     actions.update(dt);
     updateMoods(dt, speed);
     updateFireworks(dt);
-    decor.update(dt, mood.mikoshi, scene);
+    decor.update(dt, mood.mikoshi, scene, keepAlpha);
     particles.update(dt);
     drops.update(dt, (x, z) => { if (Math.random() < 0.5) sim.add(x, z, 0.12, -0.012); });
     acc = Math.min(acc + dt, 0.1);
@@ -267,13 +299,21 @@ export function createStage(canvas, theme, opts = {}) {
     tub.sway(Math.max(lanternSway, mood.mikoshi));
     tub.update(dt);
     surface.uniforms.uLit.value = tub.uniforms.uLit.value;
-    surface.uniforms.uMoon.value = mood.mangetsu > 0.3 ? 3 : moon;
+    surface.uniforms.uMoon.value = moon;
   }
 
   function draw() {
     updatePoiShadow();
+    updateOwnPoi();
     surface.uniforms.tWave.value = sim.texture;
     tub.uniforms.tWave.value = sim.texture;
+    tub.bake(renderer);
+    if (caustics) {
+      const u = venue.uniforms;
+      caustics.render(u.uVA.value === 3 || u.uVB.value === 3);
+      tub.uniforms.tCaus.value = surface.uniforms.tCaus.value = caustics.texture;
+    }
+    surface.select();
     renderer.setRenderTarget(underRT);
     renderer.setClearColor(clearCol, 0); renderer.clear();
     renderer.render(scene, camera);
@@ -283,6 +323,57 @@ export function createStage(canvas, theme, opts = {}) {
     renderer.setClearColor(clearCol, 1); renderer.clear();
     renderer.render(above, camera);
     post.render(SHARED.uTime.value % 100);
+    surface.warm(renderer, camera, above, post.target);
+  }
+
+  // ---- 始めの温め ----
+  let warming = null, progress = 0;
+  const listeners = new Set();
+  const warmModels = [];       // 生き物のプログラムは、模型を持っている間は消えないので、捨てずに持っておく
+  const report = (k) => { progress = Math.max(progress, k); listeners.forEach((f) => f(progress)); };
+  const idle = () => new Promise((r) => setTimeout(r, 0));     // 画面の進み具合を描かせる
+  async function compile(target, world) {
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    const p = renderer.compileAsync(world, camera);
+    renderer.setRenderTarget(prev);
+    await soon(p);
+  }
+  // 端末が「できた」を返さなくても、画面は先へ進める
+  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
+  async function runWarmup() {
+    try {
+      report(0.02); await idle();
+      // 生き物(体・ひれ・影・灯り・群れ)と神輿の大ガニ。見本は舞台に残さない
+      const hold = new THREE.Group();
+      for (const kind of ['wakin', 'medaka', 'kani']) {
+        const c = makeCreature(kind, theme, { seed: 1, size: 1 });
+        hold.add(c.group); c.update(0, {});
+        if (c.shadow) hold.add(c.shadow);
+        keepAlpha(c.shadow);
+        warmModels.push(c);
+      }
+      decor.crabFor(scene, keepAlpha);
+      scene.add(hold);
+      report(0.1); await idle();
+      await compile(underRT, scene);
+      report(0.35); await idle();
+      await compile(post.target, above);
+      scene.remove(hold);
+      report(0.5); await idle();
+      if (!disposed) draw();                     // 床の焼き付け、波、にじみ、仕上げ
+      report(0.6); await idle();
+      // 水面の専用プログラム: 今の場と次の場(残りは裏で)
+      const n = renderer.extensions.has('KHR_parallel_shader_compile') ? 12 : 0;
+      for (let i = 0; i < n && !disposed; i++) {
+        await soon(surface.warm(renderer, camera, above, post.target));
+        report(0.6 + 0.4 * (i + 1) / n);
+      }
+    } catch (e) {
+      console.warn('warmup', e);      // 失敗しても遊べる(初めて使う時に作られる)
+    }
+    report(1);
+    return surface.programs;
   }
 
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
@@ -298,15 +389,35 @@ export function createStage(canvas, theme, opts = {}) {
       creatures.delete(c);
       c.group.removeFromParent(); c.shadow?.removeFromParent();
     },
-    /** となりの客のポイ。from: 'left'|'right'|'back'。返り値の set() は poi.set と同じ */
+    /** となりの客のポイと手。from: 'left'|'right'|'back'(人はこれで決まる)。返り値の set() は poi.set と同じ。
+     *  0.8 倍・少し暗いのは自動。setAlpha(k) で薄くできる */
     addPoi({ color = 0x40c060, from = 'left' } = {}) {
-      const g = createPoi(theme, SHARED, color, { hand: true });
-      g.reseed(rand(0, 40)); g.set({ yaw: YAW[from] ?? 0, depth: 0 });
-      scene.add(g.under); above.add(g.top); guests.add(g);
-      return {
-        state: g.state, set: (o) => g.set(o), get y() { return g.y; },
-        remove() { g.under.removeFromParent(); g.top.removeFromParent(); guests.delete(g); tracks.delete(g); g.dispose(); },
+      const main = makeGuest(color, from);
+      const extra = [];      // setGuestHands で増えた手
+      let alpha = 1;
+      const all = () => [main, ...extra];
+      const follow = () => extra.forEach((g, i) => {
+        const s = main.state, off = i === 0 ? -2.1 : 2.1;
+        g.set({ ...s, x: s.x + off, z: s.z + 0.7 + Math.sin(time * 2 + i * 2.4) * 0.4 });
+      });
+      const handle = {
+        from, state: main.state, set(o) { main.set(o); follow(); }, get y() { return main.y; },
+        setAlpha(k) { alpha = k; all().forEach((g) => g.setAlpha(k)); },
+        hands(n) {
+          while (extra.length < n - 1) { const g = makeGuest(color, from); g.setAlpha(alpha); extra.push(g); }
+          while (extra.length > n - 1) dropGuest(extra.pop());
+          follow();
+        },
+        remove() { all().forEach(dropGuest); extra.length = 0; handles.delete(handle); },
       };
+      handles.add(handle);
+      if (from === 'back') handle.hands(guestHands);
+      return handle;
+    },
+    /** 狐面の子(奥の客)の手の数 1〜3。増えた手は元の手に付いて動く(addPoi を何度も呼ぶ代わり) */
+    setGuestHands(n) {
+      guestHands = Math.max(1, Math.min(3, n | 0));
+      for (const h of handles) if (h.from === 'back') h.hands(guestHands);
     },
     screenToTank(px, py) {
       ndc.set((px / width) * 2 - 1, 1 - (py / height) * 2);
@@ -319,6 +430,13 @@ export function createStage(canvas, theme, opts = {}) {
       step(Math.min(dt, 0.1));
       if (o?.draw !== false) draw();
     },
+    /** 始めにシェーダーを順に温める(「支度中」の画面の間に呼ぶ)。onProgress(0..1)。
+     *  呼ばなくても動く。水面の専用プログラムの残りは、遊んでいる間に裏で 1 つずつ作る */
+    warmup(onProgress) {
+      warming ??= runWarmup();
+      if (onProgress) { listeners.add(onProgress); onProgress(progress); }
+      return warming.finally(() => listeners.delete(onProgress));
+    },
     setVenue(id, o) { venue.set(id, !!o?.instant); decor.syncVenue(); },
     get venue() { return venue.id; },
     /** id: yuudachi/hirune/gassho/mikoshi は入れ替わり、mangetsu は重なる。null で全部消す */
@@ -328,6 +446,7 @@ export function createStage(canvas, theme, opts = {}) {
       if (!(id in moodTo)) return;
       if (id !== 'mangetsu') for (const m of MOODS) if (m !== 'mangetsu' && m !== id) moodTo[m] = 0;
       if (id === 'yuudachi' && v > 0 && moodTo.yuudachi === 0) flashAt = time + 1.4;
+      if (id === 'mangetsu' && v > 0 && moodTo.mangetsu === 0) moon = 3;
       moodTo[id] = v;
     },
     beat(strength = 1) {
@@ -350,14 +469,16 @@ export function createStage(canvas, theme, opts = {}) {
       if (sim.size[0] !== Q.sim) { sim.dispose(); sim = createSim(renderer, Q.sim); }
       resize(width, height);
     },
-    setMoon(phase) { moon = Math.max(0, Math.min(3, phase | 0)); },
+    /** 0(なし)〜3(満月)。小数でよい。満月のさわぎの間もこの値で欠ける(さわぎが始まる時に 3 に戻る) */
+    setMoon(phase) { moon = Math.max(0, Math.min(3, +phase || 0)); },
     setLanterns(n) { tub.setLanterns(n); },
     dispose() {
       disposed = true;
       for (const c of [...creatures.keys()]) this.removeCreature(c);
       for (const g of guests) g.dispose();
+      for (const c of warmModels) c.dispose();
       sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); drops.dispose(); post.dispose();
-      particles.dispose(); decor.dispose();
+      particles.dispose(); decor.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
       underRT?.depthTexture?.dispose(); underRT?.dispose(); renderer.dispose();
     },
   };

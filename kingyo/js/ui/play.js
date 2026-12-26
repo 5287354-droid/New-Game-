@@ -1,7 +1,7 @@
 // 夜(遊ぶ画面): HUD、指、手ごたえ。文字は少なく、置く場所は決まっている。
 import * as THREE from '../../vendor/three.min.js';
 import { T as CORE } from '../core/tuning.js';
-import { el, fuda, paper, coinSvg } from './dom.js';
+import { el, fuda, coinSvg } from './dom.js';
 import { T } from './text.js';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -15,8 +15,9 @@ export function createPlay(app) {
   const coinNum = el('div', { class: 'coin-num' });
   const coins = el('div', { class: 'coins' }, pile, coinNum);
   const scoopBtn = el('button', { class: 'scoop-btn', type: 'button' }, T.scoop);
-  const word = el('div', { class: 'word', hidden: true });
-  const hint = el('div', { class: 'hint', hidden: true });
+  // 案内は 1 か所(水槽の下のふち)。3 語も、ひとことも、ここに出す
+  const word = el('div', { class: 'guide word', hidden: true });
+  const hint = el('div', { class: 'guide line', hidden: true });
   const layer = el('div', { class: 'fxlayer' });
   root.append(layer, noren, el('div', { class: 'topbar' }, clock, rest), coins, scoopBtn, word, hint);
 
@@ -66,9 +67,12 @@ export function createPlay(app) {
   function float(text, x, z, cls = '', ms = 900) {
     const p = toScreen(x, z);
     const n = el('div', { class: 'float ' + cls }, text);
-    n.style.left = Math.max(56, Math.min(innerWidth - 56, p.x)) + 'px';
-    n.style.top = Math.max(120, p.y - 40) + 'px';
     layer.append(n);
+    // ポイの真上に。画面の端では内側へ寄せる
+    const half = n.offsetWidth / 2 + 14;
+    const above = cls === 'reason' ? p.y - toScreen(x, z).y + toScreen(x, z - 1.35).y : p.y - 40;
+    n.style.left = Math.max(half, Math.min(innerWidth - half, p.x)) + 'px';
+    n.style.top = Math.max(120, above) + 'px';
     setTimeout(() => n.remove(), ms);
   }
   function banner(text, cls = '') {
@@ -78,7 +82,7 @@ export function createPlay(app) {
     setTimeout(() => n.remove(), 1100);
     app.slow(0.3);
   }
-  function say(text, sec = 3) { hint.replaceChildren(paper('note', el('p', {}, text))); hint.hidden = false; hintT = sec; }
+  function say(text, sec = 3) { hint.textContent = text; hintT = sec; }
   function flyCoins(n, x, z) {
     const from = toScreen(x, z), to = pile.getBoundingClientRect();
     const k = Math.min(10, Math.max(1, n));
@@ -137,14 +141,14 @@ export function createPlay(app) {
         case 'catch':
           if (first) { first = false; app.save.tutorial = true; app.persist(); word.hidden = true; }
           setTimeout(() => {
-            const n = e.count >= 5 ? 4 : e.count >= 2 ? Math.min(3, e.count) : 0;
+            const n = e.count >= 2 ? Math.min(5, e.count) : 0;
             if (n) float(T.multi[n], e.x, e.z - 1.6, 'multi', 1100);
             float(e.coins > 0 ? '+' + e.coins : '・', e.x, e.z, 'gain');
           }, 120);
           break;
         case 'coin': flyCoins(e.n, e.x, e.z); break;
         case 'tear':
-          navigator.vibrate?.(35);
+          if (navigator.userActivation?.hasBeenActive !== false && !app.opt.auto) navigator.vibrate?.(35);
           fails++;
           break;
         case 'miss': fails++; break;
@@ -179,21 +183,21 @@ export function createPlay(app) {
       if (coinNum.textContent !== String(shownCoins)) coinNum.textContent = shownCoins;
       drawPile(shownCoins);
       if (norenT > 0 && (norenT -= dt) <= 0) noren.hidden = true;
-      if (hintT > 0 && (hintT -= dt) <= 0) hint.hidden = true;
-      // はじめての夜のひとこと
+      if (hintT > 0) hintT -= dt;
+      // はじめての夜のひとこと(最初の 1 匹をすくうまで)。大文字の演出中は隠す
       let w = '';
-      if (first && !s.over && norenT <= 0) {
+      if (first && !s.over) {
         const button = app.save.settings.button;
         if (s.poi.phase === 'up') w = T.put;
         else if (s.poi.phase === 'water') w = g.preview().creatures.length ? (button ? T.press : T.release) : T.near;
       }
-      if (w) {
-        const p = s.poi.phase === 'up' ? toScreen(0, 5.2) : toScreen(s.poi.x, s.poi.z);
-        word.style.left = Math.max(60, Math.min(innerWidth - 60, p.x)) + 'px';
-        word.style.top = Math.max(130, p.y - (s.poi.phase === 'up' ? 0 : 100)) + 'px';
-        if (word.textContent !== w) word.textContent = w;
-      }
-      word.hidden = !w;
+      const busy = !!layer.querySelector('.banner');
+      const line = !busy && hintT > 0;
+      const edge = toScreen(0, 6.5).y - 2 + 'px';
+      hint.hidden = !line;
+      word.hidden = busy || line || !w;
+      if (w && word.textContent !== w) word.textContent = w;
+      word.style.top = hint.style.top = edge;
     },
   };
 }

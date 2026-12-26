@@ -66,6 +66,9 @@ export function nextKind(G, v = venueDef(G)) {
   return best;
 }
 
+// 一夜の最初の満月はやさしい。2 回目からは、三匹目が用心深くなる
+export const moonShy = (G) => G.stats.moons > 0 && G.state.moon === T.moon.need - 1 && G.state.moonT <= 0;
+
 export function venueWave(G) {
   const v = venueDef(G), n = Math.min(v.n, T.pop.max - mainCount(G) - 2);
   if (n <= 0) return;
@@ -139,15 +142,23 @@ const SAWAGI_FILL = { namazu: ['haze', 'dojo', 'haze', 'dojo', 'namazu'], kame: 
 
 // 上限を超えたら、控えを消すか、出ていってもらう。ふだんは小魚を数えず 16、さわぎは全部で 25
 export function trim(G) {
-  const busy = !!G.state.sawagi;
-  const counts = (k) => busy || !SPECIES[k].small;
-  const all = G.state.creatures.filter((c) => !c.leave && !c.kogani && counts(c.kind));
-  let over = all.length + G.queue.filter((q) => counts(q.kind)).length - (busy ? T.sawagi.max : T.pop.max);
+  const st = G.state, busy = !!st.sawagi, mk = !!st.mikoshi;
+  const counts = (k) => busy || mk || !SPECIES[k].small;
+  const limit = busy ? T.sawagi.max : mk ? T.mikoshiOthers : T.pop.max;
+  const all = st.creatures.filter((c) => !c.leave && !c.kogani && counts(c.kind));
+  let over = all.length + G.queue.filter((q) => counts(q.kind)).length - limit;
   for (let i = G.queue.length - 1; i >= 0 && over > 0; i--) if (counts(G.queue[i].kind)) { G.queue.splice(i, 1); over--; }
-  if (over <= 0) return;
-  const free = all.filter((c) => !c.special && c.kind !== 'tsuki');
-  free.sort((p, q) => (q.kind === 'wakin') - (p.kind === 'wakin'));
-  for (const c of free.slice(0, over)) sendAway(c);
+  if (over > 0) {
+    const free = all.filter((c) => !c.special && c.kind !== 'tsuki');
+    const rank = (c) => (SPECIES[c.kind].small ? 2 : c.kind === 'wakin' ? 1 : 0);
+    free.sort((p, q) => rank(q) - rank(p));
+    for (const c of free.slice(0, over)) sendAway(c);
+  }
+  // 出ていく途中も含めて 40 匹まで。あふれたら、長く出ていこうとしている方から消す
+  let extra = st.creatures.length - T.maxCreatures;
+  if (extra <= 0) return;
+  const gone = st.creatures.filter((c) => c.leave).sort((p, q) => q.leave.t - p.leave.t).slice(0, extra);
+  for (const c of gone) st.creatures.splice(st.creatures.indexOf(c), 1);
 }
 
 export function updateSpawns(G, dt) {
@@ -162,31 +173,41 @@ export function updateSpawns(G, dt) {
     if (c.life != null) { c.life -= dt; if (c.life <= 0) sendAway(c); }
     if (c.leave) {
       c.leave.t += dt;
-      if (Math.abs(c.x) > 3.55 || Math.abs(c.z) > 6.05 || c.leave.t > 4) s.creatures.splice(i, 1);
+      if (Math.abs(c.x) > 3.55 || Math.abs(c.z) > 6.05 || c.leave.t >= T.leaveTime) s.creatures.splice(i, 1);
     }
   }
   // 風の場: 流れの先まで行ったら出ていき、上流から新しいのが来る
   if (v.form === 'stream') {
     for (const c of s.creatures) if (!c.leave && !c.form && c.x < -3.2 && c.kind === v.formKind && c.age > 3) sendAway(c);
   }
+  if (!busy) { G.regroupT -= dt; if (G.regroupT <= 0) { G.regroupT = G.rng.range(10, 13); regroup(G); } }
+
+  // カニと月は、少し間をおいて戻ってくる
+  const count = (k) => s.creatures.filter((c) => c.kind === k && !c.leave && !c.kogani).length;
+  if (s.moonT <= 0 && count('kani') < T.spawn.kani.keep) {   // 満月のあいだ、新しいカニは出てこない
+    G.kaniT -= dt;
+    if (G.kaniT <= 0) { G.kaniT = T.spawn.kani.delay; spawn(G, 'kani', edgePoint(G.rng), { special: true }); }
+  }
+  const two = s.moon === T.moon.need - 1 && s.moonT <= 0, first = G.stats.moons === 0;
+  const shy = moonShy(G);
+  // 神輿のあいだ月の金魚は沈む。先に 2 つ満たした人にだけ、三匹目が 1 匹残る
+  const rich = v.tsuki > 2 && first ? v.tsuki + T.moon.firstExtra : v.tsuki;
+  const keep = s.mikoshi ? (two ? 1 : 0) : shy ? T.moon.lastKeep + (v.tsuki > 2 ? 1 : 0) : rich + G.set.moon;
+  if (shy || s.mikoshi) {
+    const moons = s.creatures.filter((c) => c.kind === 'tsuki' && !c.leave);
+    if (moons.length > keep) { for (const c of moons.slice(keep)) sendAway(c); G.tsukiT = T.moon.lastDelay; }
+  }
+  if (!s.mikoshi && count('tsuki') < keep) {   // 神輿のあいだは、新しい月の金魚は出ない
+    G.tsukiT -= dt;
+    const delay = shy ? T.moon.lastDelay : v.tsuki > 2 ? (first ? T.moon.firstDelay : T.spawn.tsuki.richDelay) : T.spawn.tsuki.delay;
+    G.tsukiT = Math.min(G.tsukiT, delay);
+    if (G.tsukiT <= 0) { G.tsukiT = delay; spawn(G, 'tsuki', edgePoint(G.rng)); }
+  }
   const n = mainCount(G), min = busy ? T.sawagi.min : T.pop.min, max = busy ? T.sawagi.max : T.pop.max;
   if (liveCount(G) < min) {
     const k = Math.min(min - liveCount(G), Math.max(0, max - n));
     if (busy) for (let i = 0; i < min - liveCount(G) && i < 25; i++) spawn(G, G.rng.pick(SAWAGI_FILL[s.sawagi.kind]), edgePoint(G.rng), { sawagi: true });
     else if (k > 0) enterWave(G, k, v.form === 'ring' ? 'march' : v.form, () => nextKind(G, v));
-  }
-  if (!busy) { G.regroupT -= dt; if (G.regroupT <= 0) { G.regroupT = G.rng.range(10, 13); regroup(G); } }
-
-  // カニと月は、少し間をおいて戻ってくる
-  const count = (k) => s.creatures.filter((c) => c.kind === k && !c.leave && !c.kogani).length;
-  if (count('kani') < T.spawn.kani.keep) {
-    G.kaniT -= dt;
-    if (G.kaniT <= 0) { G.kaniT = T.spawn.kani.delay; spawn(G, 'kani', edgePoint(G.rng), { special: true }); }
-  }
-  if (count('tsuki') < Math.max(T.spawn.tsuki.keep, v.tsuki) + G.set.moon) {
-    G.tsukiT -= dt;
-    if (v.tsuki > 2) G.tsukiT = Math.min(G.tsukiT, T.spawn.tsuki.richDelay);
-    if (G.tsukiT <= 0) { G.tsukiT = v.tsuki > 2 ? T.spawn.tsuki.richDelay : T.spawn.tsuki.delay; spawn(G, 'tsuki', edgePoint(G.rng)); }
   }
   const clock = s.night.clock;
   if (G.specials.length && clock >= G.specials[0].at) {
@@ -224,7 +245,7 @@ export function updateClock(G, dt) {
   if (s.venue.timeLeft <= 0) {
     if (G.pending.mikoshi || G.pending.sawagi) return;
     if (s.venue.index < VENUES.length - 1) startVenue(G, s.venue.index + 1);
-    else G.endNight(false);
+    else if (!s.nushi?.done) G.endNight(false);      // 主が浮き上がる演出は最後まで
   }
 }
 

@@ -2,9 +2,9 @@
 import { T } from './tuning.js';
 import { SPECIES, SPECIAL_SAWAGI } from './species.js';
 import { makeRng, clamp, hyp } from './rng.js';
-import { resolveScoop, payout, wetRate, survey, strength, tearChance } from './scoop.js';
+import { resolveScoop, payout, wetRate, survey, strength, tearChance, nushiTouch } from './scoop.js';
 import { updateFish, updateGroups, startle } from './fish.js';
-import { startVenue, planNight, updateSpawns, updateClock, updateCoins, trim } from './night.js';
+import { startVenue, planNight, updateSpawns, updateClock, updateCoins, trim, moonShy } from './night.js';
 import { updateEvents, lightLantern, queueSawagi, addMoon, nushiHit } from './events.js';
 import { makeRivals, updateRivals, snap } from './rivals.js';
 import { sanitize, recordCatch, recordSeen, unlockedSets } from './save.js';
@@ -57,12 +57,12 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     const p = state.poi; p.down = false; p.phase = 'up';
     const st = G.stats;
     const before = unlockedSets(store);
-    store.bank += state.coins; store.bankTotal += state.coins; store.nights++;
-    store.best = Math.max(store.best, state.coins);
+    const banked = st.scoops > 0;                       // 1 回もすくわない夜は、貯金にも夜数にも入れない
+    if (banked) { store.bank += state.coins; store.bankTotal += state.coins; store.nights++; store.best = Math.max(store.best, state.coins); }
     store.seats[seat].moon = state.moon % T.moon.need;
     if (st.nushiSeen) { recordSeen(store, 'nushi'); if (st.nushiUp) recordCatch(store, { kind: 'nushi', size: 1 }); }
     state.result = {
-      coins: state.coins, earned: st.earned, early: !!early, scoops: st.scoops, moonScoops: st.moonScoops,
+      coins: state.coins, banked, earned: st.earned, early: !!early, scoops: st.scoops, moonScoops: st.moonScoops,
       hits: st.hits, moonHits: st.moonHits, caughtCount: st.caught, tears: st.tears, caught: state.caught.slice(),
       sawagi: st.sawagi, mikoshi: st.mikoshi, moons: st.moons, nushiUp: st.nushiUp, nushiSeen: st.nushiSeen,
       rivalTakes: state.rivals.reduce((s, r) => s + r.takes, 0), seatMoon: store.seats[seat].moon,
@@ -114,7 +114,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       poi: { x: p.x, z: p.z, vx: lv.x, vz: lv.z }, creatures: state.creatures,
       kigen: p.kigen, wet: p.wet, rng, unbreakable, loadScale: onBeat ? T.sawagi.beatLoad : 1,
     });
-    const nushi = state.nushi && !state.nushi.done && hyp(state.nushi.x - p.x, state.nushi.z - p.z) < T.nushi.reach;
+    const nushi = nushiTouch(p, state.nushi);
     for (const c of state.creatures) {
       const d = hyp(c.x - p.x, c.z - p.z), R = T.alert.splashRange;
       if (d < R) startle(c, (res.torn ? T.alert.tearSplash : T.alert.splash) * (1 - d / R), p.x, p.z);
@@ -142,7 +142,8 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       } else if (!nushi) G.emit('miss', { x: p.x, z: p.z, reason: res.reason });
       if (nushi) nushiHit(G, 'you', p.x, p.z);
     }
-    if (res.nearMiss || (res.reason === 'edge' && !res.caught.length)) {
+    // 主に当てて上げられたなら「あと少し」は出さない
+    if ((res.nearMiss || (res.reason === 'edge' && !res.caught.length)) && (!nushi || res.torn)) {
       G.emit('near_miss', { x: p.x, z: p.z, reason: res.reason, p: res.p });
     }
     p.phase = 'cool'; p.down = false; coolT = state.moonT > 0 ? T.poi.moonCooldown : T.poi.cooldown;
@@ -190,7 +191,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     const flow = state.venue.flow;
     const swirl = state.sawagi?.kind === 'namazu';
     const ctx = {
-      rng, creatures: state.creatures, groups: G.groups, wary: set.wary,
+      rng, moonShy: moonShy(G), creatures: state.creatures, groups: G.groups, wary: set.wary,
       stones: state.venue.stones, leaves: state.venue.leaves, gather: state.sawagi?.gather || null,
       flowAt: swirl
         ? (c) => { const d = Math.max(1, hyp(c.x, c.z * 0.7)); return { x: c.z * 0.7 / d * 0.9, z: -c.x / d * 0.9 }; }
@@ -227,13 +228,15 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       if (down !== undefined) input.down = !!down;
     },
     scoop, cancel,
+    // 夜を切り上げる(画面の「やめる」)。早じまいではなく、ふつうの結果になる
+    endNight() { if (state.over) return false; G.endNight(false); return true; },
     drainEvents() { const e = G.events; G.events = []; return e; },
     // テストと開発用
     debug: G,
     // いま上げたら、の見立て(画面の手引きや自動の手が使う)
     preview() {
       const p = state.poi, s = survey({ x: p.x, z: p.z, vx: p.vx, vz: p.vz }, state.creatures);
-      return { creatures: s.hits.map((h) => h.c.id), risk: state.moonT > 0 ? 0 : tearChance(s.load, p.strength) };
+      return { creatures: s.hits.map((h) => h.c.id), nushi: nushiTouch(p, state.nushi), risk: state.moonT > 0 ? 0 : tearChance(s.load, p.strength) };
     },
   };
 }

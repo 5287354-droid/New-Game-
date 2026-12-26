@@ -64,12 +64,19 @@ export function pauseScreen(app) {
   let asked = false;
   function draw() {
     const s = app.save.settings;
+    if (asked) {
+      body.replaceChildren(
+        el('h3', {}, T.quitHead),
+        fuda(T.quitAsk, () => app.quitNight(), 'small quit red confirm'),
+        fuda(T.keep, () => { asked = false; app.lock(); draw(); }, 'main keep'));
+      return;
+    }
     body.replaceChildren(
       fuda(T.resume, () => app.closePause(), 'main'),
       fuda(s.sound ? T.soundOn : T.soundOff, () => { s.sound = !s.sound; app.persist(); app.applySound(); draw(); }),
       el('h3', {}, T.howto),
       el('div', { class: 'row' }, ...[false, true].map((b) => fuda(b ? T.modeButton : T.modeRelease, () => { s.button = b; app.persist(); app.play.settings(); draw(); }, 'small' + (s.button === b ? ' on' : '')))),
-      fuda(asked ? T.quitAsk : T.quit, () => { if (asked) app.quitNight(); else { asked = true; draw(); } }, 'small quit' + (asked ? ' red' : '')));
+      fuda(T.quit, () => { asked = true; app.lock(600); draw(); }, 'small quit'));
   }
   draw();
   root.append(paper('board', body));
@@ -80,6 +87,18 @@ export function settingsScreen(app) {
   const root = el('div', { class: 'screen settings dim' });
   const body = el('div', { class: 'sheet-body' });
   let erase = 0;
+  // 消す確認は別の札を重ねて出す。赤い札の位置は毎回変える
+  const ask = el('div', { class: 'screen confirm dim', hidden: true });
+  function drawAsk() {
+    ask.hidden = erase !== 1 && erase !== 2;
+    if (ask.hidden) return;
+    const yes = fuda(erase === 1 ? T.erase1 : T.erase2, () => {
+      if (++erase === 3) app.eraseAll();
+      app.lock(600); drawAsk(); if (erase === 3) draw();
+    }, 'small red confirm');
+    const no = fuda(T.keep, () => { erase = 0; app.lock(); drawAsk(); }, 'main keep');
+    ask.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h3', {}, T.erase), ...(erase === 1 ? [yes, no] : [no, yes]))));
+  }
   const choice = (label, options, get, set) => [el('h3', {}, label), el('div', { class: 'row' }, ...options.map(([val, text]) => fuda(text, () => { set(val); draw(); }, 'small' + (get() === val ? ' on' : ''))))];
   function draw() {
     const s = app.save.settings, p = app.prefs;
@@ -94,16 +113,14 @@ export function settingsScreen(app) {
       ...choice(T.control, [[false, T.modeRelease], [true, T.modeButton]], () => s.button, (b) => { s.button = b; app.persist(); }),
       ...choice(T.lefty, [[true, T.on], [false, T.off]], () => p.lefty, (b) => { p.lefty = b; app.savePrefs(); }),
       ...choice(T.quality, ['auto', 'high', 'mid', 'low'].map((q) => [q, T.q[q]]), () => p.quality, (q) => { p.quality = q; app.savePrefs(); app.applyQuality(); }),
-      el('div', { class: 'row erase' }, fuda([T.erase, T.erase1, T.erase2, T.erased][erase], () => {
+      el('div', { class: 'row erase' }, fuda(erase === 3 ? T.erased : T.erase, () => {
         if (erase === 3) return;
-        erase++;
-        if (erase === 3) app.eraseAll();
-        draw();
-      }, 'small' + (erase ? ' red' : ''))),
+        erase = 1; app.lock(600); drawAsk();
+      }, 'small' + (erase === 3 ? ' red' : ''))),
       el('div', { class: 'row' }, fuda(T.back, () => app.show('title'), 'main')));
   }
   draw();
-  root.append(paper('board', body));
+  root.append(paper('board', body), ask);
   return root;
 }
 
@@ -120,6 +137,7 @@ export function resultScreen(app, { result, fresh }) {
   add(el('div', {}, el('h2', {}, T.board), el('p', { class: 'lead' }, result.early ? T.resultEarly : T.resultEnd)));
   add(el('div', { class: 'earned' }, el('span', {}, T.tookHome), el('div', { class: 'earned-row', html: coinSvg(34) }, num)));
   add(el('div', { class: 'best' }, best ? [el('span', {}, T.best), el('b', {}, nameOf(best.kind)), best.iro ? el('em', {}, T.iroMark) : null] : el('p', {}, T.nothing)));
+  if (app.saveFailed) add(el('p', { class: 'save-fail' }, T.saveFail));
   if (result.caught.length) {
     const count = new Map();
     for (const c of result.caught) { const k = c.kind + (c.iro ? '*' : ''); const e = count.get(k) || { c, n: 0 }; e.n++; count.set(k, e); }
@@ -139,12 +157,13 @@ export function resultScreen(app, { result, fresh }) {
       b.addEventListener('click', () => {
         if (c.inBowl) return;
         if (!addToHachi(app.save, c)) { msg.textContent = T.bowlFull; return; }
-        c.inBowl = true; b.classList.add('done'); msg.textContent = T.bowlDone; app.audio.play('plop'); app.persist();
+        c.inBowl = true; b.classList.add('done'); app.audio.play('plop'); msg.textContent = app.persist() ? T.bowlDone : T.saveFail;
       });
       return b;
     });
-    picker.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, msg, el('div', { class: 'thumbs pick' }, ...items), fuda(T.sheetDone, () => { picker.hidden = true; }, 'main'))));
+    picker.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, msg, el('div', { class: 'thumbs pick' }, ...items), fuda(T.sheetDone, () => { picker.hidden = true; app.lock(); }, 'main'))));
     picker.hidden = false;
+    app.lock();
   }
 
   const buttons = el('div', { class: 'result-buttons' },

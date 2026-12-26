@@ -32,7 +32,10 @@ test('水槽の外へ出ない・向きが 1 コマで飛ばない・NaN が無�
       }
       if (!s.over) {
         const n = mainCount(g.debug);
-        assert.ok(n >= 9 && n <= 16, `seed ${seed} count ${n} at ${s.t} ${s.venue.id}`);
+        if (s.sawagi) assert.ok(s.creatures.filter((c) => !c.leave && !c.kogani).length <= 25, `seed ${seed} sawagi ${s.sawagi.kind}`);
+        else assert.ok(n >= 9 && n <= 16, `seed ${seed} count ${n} at ${s.t} ${s.venue.id}`);
+        assert.ok(s.creatures.filter((c) => c.kogani && !c.leave).length <= 24);
+        assert.ok(s.creatures.length <= 40, `seed ${seed} total ${s.creatures.length}`);
       }
       assert.ok(s.coins >= 0 && Number.isInteger(s.coins));
       assert.ok(s.moon >= 0 && s.moon <= 3 && s.lanterns >= 0 && s.lanterns <= 5);
@@ -85,7 +88,7 @@ test('カニ 5 でかに神輿。神輿のあいだ夜の時計は止まる', ()
   const ev2 = run(g, 10);
   assert.equal(g.state.night.clock, clock);
   assert.ok(ev2.some((e) => e.type === 'kogani'));
-  assert.ok(g.state.creatures.some((c) => c.kogani && c.value === 5));
+  assert.ok(g.state.creatures.some((c) => c.kogani && c.value === 3));
   run(g, 11);
   assert.equal(g.state.mikoshi, null); assert.equal(g.state.lanterns, 0);
 });
@@ -167,4 +170,66 @@ test('夜の終わりに貯金・図鑑・席が保存に残る', () => {
   const { result } = playNight(createGame({ seed: 3, save }), makeBot('expert', 1));
   assert.equal(save.bank, result.coins); assert.equal(save.nights, 1);
   assert.ok(Object.keys(save.zukan).length > 0);
+});
+
+test('どの場でも主役が 4〜6 割(水鏡は月の金魚が 3 匹以上、花火は全部入り)', () => {
+  const lead = { hitomoshi: ['demekin'], koji: ['ryukin'], kaze: ['shubunkin'], chozu: ['ranchu', 'zari'], hasu: ['chobi', 'tosakin'] };
+  for (const [id, kinds] of Object.entries(lead)) {
+    let have = 0, all = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const g = createGame({ seed });
+      for (let i = 0; i < VENUES.findIndex((v) => v.id === id); i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+      run(g, 6);
+      for (const c of g.state.creatures) if (!c.leave && !c.kogani && !['medaka', 'kani', 'tsuki'].includes(c.kind) && !c.special) { all++; if (kinds.includes(c.kind)) have++; }
+    }
+    assert.ok(have / all >= 0.4 && have / all <= 0.65, `${id} ${have / all}`);
+  }
+  const g = createGame({ seed: 1 });
+  for (let i = 0; i < 6; i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+  run(g, 4);
+  assert.ok(g.state.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length >= 3);
+});
+
+test('神輿: 拍ごとに 5〜7 匹、最後は 10 匹、同時 24 匹まで。拍の直後は 3 匹以上が固まる', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const g = createGame({ seed });
+    for (const c of add(g, 'kani', 5)) g.debug.take(c, 'you');
+    const bursts = []; let lumps = 0;
+    for (let i = 0; i < 60 * 22; i++) {
+      g.step(1 / 60);
+      for (const e of g.drainEvents()) if (e.type === 'kogani') {
+        bursts.push(e.n);
+        run(g, 0.25);
+        const k = g.state.creatures.filter((c) => c.kogani && !c.leave);
+        if (k.some((a) => k.filter((b) => Math.hypot(a.x - b.x, a.z - b.z) < 0.85).length >= 3)) lumps++;
+      }
+      assert.ok(g.state.creatures.filter((c) => c.kogani && !c.leave).length <= 24);
+    }
+    assert.ok(bursts.length >= 6);
+    assert.equal(bursts.at(-1), 10, `seed ${seed} ${bursts}`);
+    assert.ok(bursts.slice(0, -1).every((n) => n >= 5 && n <= 7), `${bursts}`);
+    assert.ok(lumps >= bursts.length - 1, `seed ${seed}: ${lumps}/${bursts.length}`);
+  }
+});
+
+test('さわぎは生き物があふれる(20 匹前後、25 匹まで)', () => {
+  for (const kind of ['namazu', 'kame', 'kaeru']) {
+    const g = createGame({ seed: 3 });
+    g.debug.take(add(g, kind)[0], 'you');
+    run(g, 5);
+    let max = 0;
+    for (let i = 0; i < 40; i++) { run(g, 0.25); max = Math.max(max, g.state.creatures.filter((c) => !c.leave && !c.kogani).length); }
+    assert.equal(g.state.sawagi.kind, kind);
+    assert.ok(max >= 20 && max <= 25, `${kind} ${max}`);
+  }
+});
+
+test('endNight は普通の結果で終わる(早じまいではない)', () => {
+  const save = defaultSave(), g = createGame({ seed: 1, save });
+  run(g, 1);
+  assert.equal(g.endNight(), true);
+  assert.equal(g.state.result.early, false);
+  assert.equal(save.bank, 0); assert.equal(save.nights, 0);
+  assert.ok(g.drainEvents().some((e) => e.type === 'night_end'));
+  assert.equal(g.endNight(), false);
 });

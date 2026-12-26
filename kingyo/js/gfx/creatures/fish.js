@@ -186,16 +186,33 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
 
   const body = new Builder(q);
   // 輪切りと円周の数。円周は 4 の倍数にして、いちばん幅のある点が欠けないようにする
-  const more = F.wen ? 1.2 : 1;
+  const more = F.wen ? 1.7 : 1;
   const N = Math.max(9, Math.round(30 * q * more)), M = Math.max(8, Math.round(20 * q * more / 4) * 4);
-  const rings = [], ss = [];
+  const rings = [], ss = [], puff = [];
+  // らんちゅうの肉瘤: 頭の面を大きなふくらみで盛り上げる。丸い山どうしが谷でつながる
+  // [s, 左右(幅に対する比), 上下(高さに対する比), 半径]
+  const LUMPS = [[0.065, 0, 0.62, 0.105], [0.115, -1, 0.35, 0.115], [0.115, 1, 0.35, 0.115], [0.215, -0.55, 0.92, 0.108], [0.215, 0.55, 0.92, 0.108]];
+  const wen = (x, y, z) => {
+    let h = 0;
+    for (const [s0, side, up, r] of LUMPS) {
+      const d2 = ((x - side * w(s0)) ** 2 + (y - up * top(s0)) ** 2 + (z - zAt(s0)) ** 2) / (r * r);
+      if (d2 < 1) h = Math.max(h, Math.sqrt(1.04 - d2));
+    }
+    return Math.min(1, h);
+  };
   for (let i = 1; i <= N; i++) {
     const s = Math.pow(i / N, 1.35), ring = [];
     ss.push(s);
     for (let j = 0; j < M; j++) {
       const a = j / M * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
       const e = 0.92; // 1 で楕円。少し小さくして丸みを足す
-      ring.push([Math.sign(c) * Math.pow(Math.abs(c), e) * w(s), Math.sign(sn) * Math.pow(Math.abs(sn), e) * (sn > 0 ? top(s) : bot(s)), zAt(s)]);
+      let x = Math.sign(c) * Math.pow(Math.abs(c), e) * w(s), y = Math.sign(sn) * Math.pow(Math.abs(sn), e) * (sn > 0 ? top(s) : bot(s));
+      if (F.wen) {
+        const h = wen(x, y, zAt(s)), l = Math.hypot(x, y) || 1;
+        puff.push(h);
+        x += x / l * h * 0.07; y += Math.max(y, 0) / l * h * 0.095;
+      }
+      ring.push([x, y, zAt(s)]);
     }
     rings.push(ring);
   }
@@ -204,7 +221,7 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
     // うろこの座標: 長さ方向 / 背(0)からの周りの長さ
     let a = j / M * Math.PI * 2 - Math.PI / 2;
     if (a > Math.PI) a -= Math.PI * 2;
-    return { fx: [PART.BODY, 0, 0, 0], uv: [s * F.len, a * (w(s) + top(s)) * 0.5], aux: s };
+    return { fx: [PART.BODY, i >= 0 && i < N ? puff[i * M + j] ?? 0 : 0, 0, 0], uv: [s * F.len, a * (w(s) + top(s)) * 0.5], aux: s };
   });
 
   // 目
@@ -220,21 +237,6 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
     }
   }
 
-  // らんちゅうの肉瘤: 大きなふくらみを 7 つ、深く重ねてつなげる。[s, 左右の位置, 高さ, 半径]
-  if (F.wen) {
-    for (const [s0, side, up, r] of [[0.055, 0, 0.8, 0.098], [0.105, -0.72, 0.62, 0.115], [0.105, 0.72, 0.62, 0.115], [0.175, 0, 0.9, 0.11],
-      [0.225, -0.86, 0.45, 0.112], [0.225, 0.86, 0.45, 0.112]]) {
-      const c = [side * w(s0) * 0.82, top(s0) * up * 0.82, zAt(s0)], from = body.count;
-      body.ball(c, [r, r * 0.74, r * 0.9], null, [PART.BODY, 0, 0, 0], null, 12, 16);
-      // ふくらみの頂ほど 1、根もとほど 0(色の濃淡に使う)
-      for (let v = from; v < body.count; v++) {
-        const d = Math.hypot(body.p[v * 3] - c[0], body.p[v * 3 + 2] - c[2]) / r;
-        body.fx[v * 4 + 1] = body.p[v * 3 + 1] > c[1] ? Math.max(0.02, 1 - d * d * 0.98) : 0.02;
-        body.uv[v * 2] = 0;
-      }
-    }
-  }
-
   if (F.barbels === 'koi') {
     for (const side of [-1, 1]) for (const [s, len, r] of [[0.055, 0.62, 0.038], [0.02, 0.3, 0.026]]) {
       const z = zAt(s), x = side * w(s) * 0.8;
@@ -242,7 +244,7 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
         t => r * (1 - t) + 0.008, t => r * 0.8 * (1 - t) + 0.006, 12, 7, t => [PART.BARBEL, t, side, s * 9]);
     }
   } else if (F.barbels === 'dojo') {
-    for (const side of [-1, 1]) [[0.01, 0.14, 0.1], [0.03, 0.17, -0.01], [0.06, 0.12, -0.08]].forEach(([s0, dx, dz], k) => {
+    for (const side of [-1, 1]) [[0.01, 0.09, 0.08], [0.03, 0.115, 0.0], [0.055, 0.085, -0.05]].forEach(([s0, dx, dz], k) => {
       const z = zAt(s0), x = side * w(s0) * 0.75;
       body.tube([[x, -0.01, z], [x + side * dx * 0.6, -0.02, z + dz * 0.8 + 0.02], [x + side * dx, -0.04, z + dz]],
         t => 0.011 * (1 - t) + 0.004, t => 0.009 * (1 - t) + 0.003, 6, 5, t => [PART.BARBEL, t * 0.6, side, k]);

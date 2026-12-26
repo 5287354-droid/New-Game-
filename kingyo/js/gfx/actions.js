@@ -9,6 +9,8 @@ const ease = (u) => u * u * (3 - 2 * u);
 export function createActions({ creatures, above, poi, particles, drops, splash, ripple, remove }) {
   const flying = [];
   const fx = {
+    /** 飛んでいる途中のものを忘れる(外すのは呼ぶ側) */
+    clear() { flying.length = 0; },
     /** すくった生き物がポイの上で跳ねて、手前の桶へ弧を描いて飛ぶ。着いたら舞台から外して onLand(c)。飛ぶ間、呼ぶ側は動かさない */
     flyToBowl(c, { delay = 0, onLand } = {}) {
       const m = creatures.get(c);

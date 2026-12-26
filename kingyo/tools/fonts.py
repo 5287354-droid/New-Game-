@@ -25,3 +25,9 @@ for fam, pkg in [('yuji', 'yuji-boku'), ('kaisei', 'kaisei-opti')]:
         subprocess.check_call([sys.executable, '-m', 'fontTools.subset', inp, f'--text-file={text}', '--flavor=woff2', f'--output-file={dst}', '--layout-features=*'])
         print(dst, os.path.getsize(dst))
     shutil.copy(os.path.join(src, pkg, 'LICENSE'), os.path.join(out, f'LICENSE-{pkg}.txt'))
+
+# 数字は読みやすい Kaisei Opti の太字(Yuji の 1 は 7 に見える)
+dst = os.path.join(out, 'num.woff2')
+subprocess.check_call([sys.executable, '-m', 'fontTools.subset', os.path.join(src, 'kaisei-opti/files/kaisei-opti-latin-700-normal.woff2'),
+                       '--text=0123456789+-.:×%cm', '--flavor=woff2', f'--output-file={dst}'])
+print(dst, os.path.getsize(dst))

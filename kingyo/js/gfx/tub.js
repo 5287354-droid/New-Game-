@@ -1,6 +1,8 @@
 // 器(底・側面・ふち)、台、提灯。
 import * as THREE from '../../vendor/three.min.js';
-import { NOISE, WORLD_VERT } from './glsl.js';
+import { WORLD_VERT } from './glsl.js';
+import { NOISE_TEX, noiseUniforms } from './noise.js';
+import { CAUSTIC_TEX } from './caustics.js';
 import { CAUSTIC_GLSL, FLOOR_Y } from './shared.js';
 import { VENUE_GLSL } from './venue.js';
 
@@ -14,6 +16,8 @@ export function createTub(theme, shared, sim, venue) {
   const keep = (x) => (disposables.push(x), x);
   const base = {
     ...venue.uniforms,
+    ...noiseUniforms(),
+    tCaus: { value: null }, tFA: { value: null }, tFB: { value: null }, uBakeV: { value: 0 },
     uStones: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uStoneN: { value: 0 },
     uPads: { value: Array.from({ length: 12 }, () => new THREE.Vector3()) }, uPadN: { value: 0 },
     uFlash: { value: new THREE.Color(0, 0, 0) }, uTexel: { value: new THREE.Vector2(1 / 192, 1 / 312) },
@@ -34,20 +38,11 @@ export function createTub(theme, shared, sim, venue) {
       uniform vec3 uBase, uPat, uLine, uCaus, uKey, uRim, uWood, uEdge, uInk, uLan; uniform vec4 uPoi;
       uniform vec3 uStones[6], uPads[12], uFlash; uniform int uStoneN, uPadN; uniform vec2 uTexel;
       varying vec3 vW; varying vec3 vN;
-      ${NOISE}
+      ${NOISE_TEX}
       ${CAUSTIC_GLSL}
+      ${CAUSTIC_TEX}
       ${VENUE_GLSL}
-      // 丸石: xy = 石の中心からのずれ, z = 境目までの距離, w = 石ごとの乱数
-      vec4 cobble(vec2 p){
-        vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0; vec2 best = vec2(0.0); float id = 0.0;
-        for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
-          vec2 g = vec2(float(x), float(y));
-          vec2 o = vec2(hash12(i+g), hash12(i+g+19.3))*0.75 + 0.12;
-          vec2 r = g + o - f; float d = length(r);
-          if(d < a){ b = a; a = d; best = -r; id = hash12(i+g+7.1); } else if(d < b){ b = d; }
-        }
-        return vec4(best, b - a, id);
-      }
+      uniform sampler2D tFA, tFB; uniform int uBakeV;
       // 床の柄(側面でも同じ物を使う)
       vec3 floorColor(vec2 p, int v){
         float aa = fwidth(p.x)*1.1;
@@ -92,14 +87,9 @@ export function createTub(theme, shared, sim, venue) {
         if(v == 6){          // 黒い漆: 底は見えない
           return vb*(0.6 + 0.8*fbm(p*0.5));
         }
-        if(v == 7){          // 夜の川: 流れの筋と川石
-          float f1 = fbm(vec2(p.x*0.8 + uTime*0.10, p.y*2.2 + fbm(p*0.9)*2.0));
-          vec3 c = vb*(0.35 + 1.1*f1);
+        if(v == 7){          // 夜の川の川石(流れの筋は floorAt で)。焼くときだけ通る
           vec4 cb = cobble(p*1.3);
-          float st = (1.0-smoothstep(0.30,0.46,length(cb.xy)))*step(0.55,cb.w);
-          c = mix(c, vec3(0.030,0.040,0.070)*(0.5+cb.w+cb.y), st);
-          c += vec3(0.05,0.09,0.22)*pow(max(sin(f1*26.0 - uTime*1.2),0.0),10.0);
-          return c;
+          return mix(vec3(0.0), vec3(0.030,0.040,0.070)*(0.5+cb.w+cb.y), (1.0-smoothstep(0.30,0.46,length(cb.xy)))*step(0.55,cb.w));
         }
         // 塩ビの青海波(宵の口)と水玉(灯ともし)。白抜きは薄く、ところどころすれている
         vec2 g = p/vec2(1.5, 0.375);
@@ -150,6 +140,21 @@ export function createTub(theme, shared, sim, venue) {
         return c;
       #endif
       }
+    #if STYLE == 0
+      // 場ごとの床は、場が決まったときに 1 回だけ焼いた絵を読む
+      vec3 floorAt(vec2 p, int v){
+        vec2 uv = (p - vec2(-6.6, -9.2)) / vec2(11.0, 16.0);
+        vec4 t = v == uVB ? textureLod(tFB, uv, 0.0) : textureLod(tFA, uv, 0.0);
+        if(v == 7){
+          float f1 = fbm(vec2(p.x*0.8 + uTime*0.10, p.y*2.2 + fbm(p*0.9)*2.0));
+          vec3 c = mix(uVFloor[v]*(0.35 + 1.1*f1), t.rgb/max(t.a, 0.004), t.a);
+          return c + vec3(0.05,0.09,0.22)*pow(max(sin(f1*26.0 - uTime*1.2),0.0),10.0);
+        }
+        return t.rgb;
+      }
+    #else
+      #define floorAt floorColor
+    #endif
       vec2 waveSlope(vec2 p){
         vec2 uv = vec2((p.x+4.0)/8.0, (p.y+6.5)/13.0);
         vec2 e = uTexel;
@@ -165,13 +170,15 @@ export function createTub(theme, shared, sim, venue) {
       vec2 p = vW.xz;
       vec2 ws = waveSlope(p);
       int v = venueAt(p, uTime);
-      vec3 c = floorColor(p + ws*0.12, v);
+      vec3 c = floorAt(p + ws*0.12, v);
       // かべぎわの影(光は右奥から)
       float wallS = smoothstep(-0.1, 1.5, p.y+6.15) * smoothstep(-0.2, 1.1, 3.66-p.x) * (0.45 + 0.55*smoothstep(0.0, 0.8, min(p.x+3.66, 6.16-p.y)));
-      float cs = 0.0;
-      if(uCausP > 0.0) cs = caustic(p + ws*0.35, uTime*uCausV*2.0, uCausS, uCausK);
     #if STYLE == 0
-      if(uCausP > 0.0) cs = caustic(p + ws*0.35, uTime*(v == 3 ? 1.5 : 0.7), v == 3 ? 0.75 : 0.56, uCausK);
+      float cs = uCausP > 0.0 ? causAt(p + ws*0.35, v, uCausK) : 0.0;
+    #else
+      float cs = uCausP > 0.0 ? caustic(p + ws*0.35, uTime*uCausV*2.0, uCausS, uCausK) : 0.0;
+    #endif
+    #if STYLE == 0
       float pool = exp(-dot(p*vec2(0.24,0.17), p*vec2(0.24,0.17)));
       c *= 0.55 + 0.62*pool;
       c *= 0.45 + 0.55*wallS;
@@ -220,6 +227,44 @@ export function createTub(theme, shared, sim, venue) {
   const floorGeo = keep(new THREE.PlaneGeometry(8, 13)); floorGeo.rotateX(-Math.PI / 2);
   const floor = new THREE.Mesh(floorGeo, floorMat); floor.position.y = FLOOR_Y; floor.renderOrder = 1;
 
+  // ---- 床の焼き付け(STYLE 0)。使うのは 2 場ぶんまで ----
+  const bakeMat = STYLE === 0 ? mat(/* glsl */`
+    void main(){
+      vec3 c = floorColor(vW.xz, uBakeV);
+      float a = 1.0;
+      if(uBakeV == 7){ vec4 cb = cobble(vW.xz*1.3); a = (1.0-smoothstep(0.30,0.46,length(cb.xy)))*step(0.55,cb.w); }
+      gl_FragColor = vec4(c, a);
+    }`, {}, { vertexShader: `varying vec3 vW; varying vec3 vN;
+      void main(){ vW = vec3(-6.6 + 11.0*uv.x, 0.0, -9.2 + 16.0*uv.y); vN = vec3(0.0,1.0,0.0); gl_Position = vec4(position.xy,0.0,1.0); }`,
+    depthTest: false, depthWrite: false }) : null;
+  const slots = [];
+  let bakeScene = null, bakeCam = null, stamp = 0;
+  function slotFor(renderer, v, keepV) {
+    let e = slots.find((x) => x.v === v);
+    if (!e) {
+      if (slots.length < 2) {
+        const rt = new THREE.WebGLRenderTarget(880, 1280, { depthBuffer: false });
+        rt.texture.colorSpace = THREE.SRGBColorSpace;      // 暗い場でも段が出ないように
+        slots.push(e = { rt, v: -1, stamp: 0 });
+      } else e = slots.filter((x) => x.v !== keepV).sort((a, b) => a.stamp - b.stamp)[0];
+      if (!bakeScene) {
+        bakeScene = new THREE.Scene(); bakeCam = new THREE.Camera();
+        const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), bakeMat); m.frustumCulled = false; bakeScene.add(m);
+      }
+      base.uBakeV.value = e.v = v;
+      renderer.setRenderTarget(e.rt); renderer.render(bakeScene, bakeCam);
+    }
+    e.stamp = ++stamp;
+    return e.rt.texture;
+  }
+  /** 描く前に呼ぶ: 今の場(と替わり目の次の場)の床を用意する */
+  function bake(renderer) {
+    if (!bakeMat) return;
+    const a = venue.uniforms.uVA.value, b = venue.uniforms.uVB.value;
+    base.tFA.value = slotFor(renderer, a, b);
+    base.tFB.value = slotFor(renderer, b, a);
+  }
+
   // ---- 側面(底へ向かってすぼむ)----
   const top = 0.12, pos = [], nrm = [], idx = [];
   const cornersAt = (y) => {
@@ -248,13 +293,13 @@ export function createTub(theme, shared, sim, venue) {
       bool side = abs(vN.x) > 0.5;
       vec2 p = side ? vec2(vW.y*1.2 + vW.x, vW.z) : vec2(vW.x, vW.y*1.2 + vW.z);
       int v = venueAt(vW.xz, uTime);
-      vec3 c = floorColor(p, v);
+      vec3 c = floorAt(p, v);
       float d = clamp(vW.y/${FLOOR_Y.toFixed(1)}, 0.0, 1.0);
     #if STYLE == 0
       if(v == 2) c = mix(vec3(0.30,0.012,0.006), c, smoothstep(0.55,0.95,d));       // 朱塗りの内側
       if(v == 5) c = mix(vec3(0.018,0.045,0.010)*(0.4+2.0*fbm(p*vec2(5.0,1.5))), c, d);
       c *= (side ? 0.60 : 0.82) * (1.0 - 0.35*d);
-      c += uVCaus[v] * caustic(p, uTime*0.7, 0.45, uCausK) * 0.30;
+      c += uVCaus[v] * causAt(p*0.804, 0, uCausK) * 0.30;
       c += uEdge*0.08*smoothstep(-0.06, 0.08, vW.y);
       c += c*uFlash*2.0;
     #elif STYLE == 1
@@ -559,7 +604,7 @@ export function createTub(theme, shared, sim, venue) {
   // ---- 夜店の小物: 手前の桶(ここまで引いてはなすと、やめる。すくった魚もここへ)----
   const props = new THREE.Group();
   if (STYLE === 0) {
-    const bucket = new THREE.Group(); bucket.position.set(-2.55, -0.35, 8.55);
+    const bucket = new THREE.Group(); bucket.position.set(-2.55, -0.4625, 8.55); bucket.scale.setScalar(1.25);   // 中の水面は y=0.10、半径 1.09
     const wood = mat(/* glsl */`
       uniform float uCx, uCz;
       void main(){
@@ -583,7 +628,7 @@ export function createTub(theme, shared, sim, venue) {
     const water = new THREE.Mesh(wg, mat(/* glsl */`
       uniform float uCx, uCz;
       void main(){
-        vec2 q = vW.xz - vec2(uCx, uCz); float r = length(q)/0.87;
+        vec2 q = vW.xz - vec2(uCx, uCz); float r = length(q)/1.0875;
         vec3 c = mix(vec3(0.010,0.085,0.115), vec3(0.002,0.012,0.028), smoothstep(0.3,1.0,r));
         float rip = sin(r*19.0 - uTime*1.8 + 3.0*vnoise(q*3.0));
         c += vec3(0.02,0.08,0.10)*smoothstep(0.75,1.0,rip)*(1.0-r);
@@ -598,7 +643,7 @@ export function createTub(theme, shared, sim, venue) {
 
   let target = 0; const level = [0, 0, 0, 0, 0];
   return {
-    under: [floor, wallUnder], top: [table, wallTop, rim, lanterns, props], uniforms: base,
+    under: [floor, wallUnder], top: [table, wallTop, rim, lanterns, props], uniforms: base, bake,
     setLanterns(n) {
       const t = Math.max(0, Math.min(5, n | 0));
       for (let i = target; i < t; i++) pop[i] = 1;          // ぽっと灯る
@@ -629,6 +674,6 @@ export function createTub(theme, shared, sim, venue) {
       return sum;
     },
     snap() { for (let i = 0; i < 5; i++) { level[i] = i < target ? 1 : 0; pop[i] = 0; } },
-    dispose() { disposables.forEach((d) => d.dispose()); },
+    dispose() { disposables.forEach((d) => d.dispose()); slots.forEach((e) => e.rt.dispose()); },
   };
 }

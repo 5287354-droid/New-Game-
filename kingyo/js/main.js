@@ -15,6 +15,7 @@ import { createPlay } from './ui/play.js';
 import { titleScreen, seatScreen, pauseScreen, settingsScreen, resultScreen, bestOf } from './ui/screens.js';
 import { zukanScreen, hachiScreen } from './ui/collection.js';
 import { el, fuda, paper, bindAudio } from './ui/dom.js';
+import { createAutoQuality } from './ui/quality.js';
 import { loadPrefs, savePrefs, clearPrefs } from './ui/prefs.js';
 import { T } from './ui/text.js';
 
@@ -30,13 +31,18 @@ const opt = {
 const canvas = document.getElementById('game');
 const ui = document.getElementById('ui');
 const theme = THEMES.yomise;
-const storage = (() => { try { localStorage.getItem(KEY); return localStorage; } catch { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; } })();
+let memoryOnly = false;
+const storage = (() => { try { localStorage.getItem(KEY); return localStorage; } catch { memoryOnly = true; const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; } })();
 
+const loading = document.getElementById('loading');
+const nextFrame = () => new Promise((ok) => { requestAnimationFrame(() => ok()); setTimeout(ok, 100); });
 function fatal(msg) {
+  loading?.remove();
   ui.replaceChildren(el('div', { class: 'screen fatal dim' }, paper('board', el('div', { class: 'sheet-body' }, el('p', {}, msg), fuda(T.reload, () => location.reload(), 'main')))));
 }
 
-function boot() {
+async function boot() {
+  await nextFrame(); await nextFrame();      // 「支度中」を先に出す
   let stage, portrait;
   try { stage = createStage(canvas, theme, { width: innerWidth, height: innerHeight, quality: opt.quality ?? 'high' }); portrait = createPortrait(theme); }
   catch (e) { console.warn(e); fatal(T.glNone); return; }
@@ -49,24 +55,37 @@ function boot() {
     game: null, screen: '', node: null,
   };
   const bridge = createBridge(stage, theme);
-  app.persist = () => store(storage, app.save);
+  // 書き残せなかった時は番付で一言ことわる
+  const write = (save) => { const ok = store(storage, save) && !memoryOnly; app.saveFailed = !ok; return ok; };
+  app.persist = () => write(app.save);
+  // 裏に回る・閉じられる時。夜の途中なら、そこで終わったとした写しを書いておく(手元の記録は変えないので二重にならない)
+  function saveAside() {
+    const s = app.game?.state;
+    if (!s) return;
+    if (s.over) { app.persist(); return; }
+    const snap = structuredClone(app.save);
+    if (app.game.debug.stats.scoops > 0) {       // 芯と同じ: 1 回もすくわない夜は数えない
+      snap.bank += s.coins; snap.bankTotal += s.coins; snap.nights++; snap.best = Math.max(snap.best, s.coins);
+    }
+    snap.seats[s.seat].moon = s.moon % CORE.moon.need;
+    write(snap);
+  }
+
+  // 画面が替わった直後は、連打を受け付けない
+  let lockUntil = 0, eat = false;
+  app.lock = (ms = 350) => {
+    const set = () => { lockUntil = Math.max(lockUntil, performance.now() + ms); };
+    set(); requestAnimationFrame(set);
+  };
+  app.locked = () => performance.now() < lockUntil;
   app.savePrefs = () => savePrefs(app.prefs);
   app.applySound = () => { audio.setVolume(app.prefs.volume); audio.setMuted(opt.mute || !app.save.settings.sound); };
 
   // ---- 画質 ----
-  const LEVELS = ['high', 'mid', 'low'];
-  let level = 0, sample = { t: 0, n: 0 };
-  app.applyQuality = () => {
-    const want = opt.quality ?? (app.prefs.quality === 'auto' ? 'high' : app.prefs.quality);
-    level = LEVELS.indexOf(want); stage.setQuality?.(want); sample = { t: 0, n: 0 };
-  };
-  function autoQuality(real) {
-    if (opt.quality || app.prefs.quality !== 'auto' || level >= 2 || real > 1.5 || document.hidden) return;
-    sample.t += real; sample.n++;
-    if (sample.t < 3) return;
-    if (sample.n / sample.t < 50) { level++; stage.setQuality?.(LEVELS[level]); }
-    sample = { t: 0, n: 0 };
-  }
+  const quality = createAutoQuality((name) => stage.setQuality?.(name), { phone: matchMedia('(pointer: coarse)').matches });
+  const autoOn = () => !opt.quality && app.prefs.quality === 'auto';
+  app.applyQuality = () => quality.set(opt.quality ?? (app.prefs.quality === 'auto' ? quality.initial : app.prefs.quality));
+  app.quality = quality;
 
   // ---- 後ろで泳いでいる水槽(はじめと席えらび) ----
   let attract = null, attractT = 0;
@@ -103,6 +122,7 @@ function boot() {
     app.node = node;
     ui.replaceChildren(node);
     document.body.dataset.screen = name;
+    app.lock();
   };
 
   let nightSeen = new Set(), endT = 0, pauseNode = null, slowT = 0, bot = null;
@@ -118,6 +138,7 @@ function boot() {
     bot = opt.auto ? makeBot('expert', seed) : null;
     app.show('play');
     play.begin();
+    if (autoOn()) quality.night();
   };
   app.openPause = () => {
     if (app.screen !== 'play' || !app.game || app.game.state.over) return;
@@ -127,9 +148,10 @@ function boot() {
     pauseNode = pauseScreen(app);
     ui.append(pauseNode);
     document.body.dataset.screen = 'pause';
+    app.lock();
   };
-  app.closePause = () => { pauseNode?.remove(); pauseNode = null; app.screen = 'play'; document.body.dataset.screen = 'play'; play.settings(); };
-  app.quitNight = () => { app.closePause(); app.game.debug.endNight(true); };
+  app.closePause = () => { pauseNode?.remove(); pauseNode = null; app.screen = 'play'; document.body.dataset.screen = 'play'; play.settings(); app.lock(); };
+  app.quitNight = () => { app.closePause(); app.game.endNight(); };
   app.leaveResult = (to) => { startAttract(); app.show(to); };
   app.eraseAll = () => {
     Object.assign(app.save, defaultSave()); app.persist();
@@ -154,14 +176,16 @@ function boot() {
       audio.handle(e);
       bridge.event(e, game.state);
       play.event(e);
+      if (e.type === 'scene_change' && autoOn()) quality.wave();
+      if (e.type === 'catch') app.persist();   // 図鑑はすぐ残す
       if (e.type === 'night_end') { app.persist(); endT = 1.6; play.release(); if (app.screen === 'pause') app.closePause(); }
     }
   }
 
   function frame(real) {
     const dt = Math.min(0.1, real);
-    autoQuality(real);
     const s = app.screen;
+    if (autoOn() && !document.hidden) quality.frame(real, s === 'play' && !!app.game && !app.game.state.over);
     if (app.game) {
       const game = app.game;
       let gdt = s === 'pause' ? 0 : dt * opt.fast;
@@ -210,22 +234,41 @@ function boot() {
   // ---- 端末まわり ----
   addEventListener('resize', () => stage.resize(innerWidth, innerHeight));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (!opt.auto) app.openPause(); audio.suspend(); }
+    if (document.hidden) { if (!opt.auto) app.openPause(); audio.suspend(); saveAside(); }
     else { audio.resume(); last = performance.now(); }
   });
+  addEventListener('pagehide', saveAside);
   addEventListener('pointerdown', () => audio.unlock(), { capture: true });
+  const block = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+  addEventListener('pointerdown', (e) => { eat = e.timeStamp < lockUntil; if (eat) block(e); }, { capture: true });
+  addEventListener('click', (e) => { if (eat || e.timeStamp < lockUntil) block(e); eat = false; }, { capture: true });
   addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('dblclick', (e) => e.preventDefault());
   addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => { if (!e.target.closest?.('.scrollable, .grid, .result-scroll, .set-row, input, .sheet, .seats')) e.preventDefault(); }, { passive: false });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); app.game?.cancel(); fatal(T.glLost); app.screen = 'lost'; app.game = null; attract = null; });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault();
+    // 夜の途中なら、番付は出さずにここで締めて保存する
+    if (app.game) { app.game.cancel(); app.game.endNight(); app.game.drainEvents(); app.persist(); }
+    fatal(T.glLost); app.screen = 'lost'; app.game = null; attract = null; });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
 
-  window.__kingyo = { game: null, stage, app };
   app.applySound();
   app.applyQuality();
   app.show('title');
+  // 重い準備(シェーダーの用意)のあいだは提灯を見せておく
+  const lamps = [...loading.querySelectorAll('i')];
+  const lit = (k) => lamps.forEach((n, i) => n.classList.toggle('on', k * lamps.length > i));
+  try {
+    lit(0.1);
+    await Promise.race([Promise.all([stage.warmup?.(lit), document.fonts?.ready]), new Promise((ok) => setTimeout(ok, 30000))]);
+    frame(1 / 60);
+    lit(1);
+  } catch (e) { console.warn(e); }
+  if (app.screen === 'lost') return;
+  loading.classList.add('done'); setTimeout(() => loading.remove(), 500);
+  window.__kingyo = { game: null, stage, app };
   if (opt.auto) app.startNight();
+  last = performance.now();
   requestAnimationFrame(loop);
 }
 boot();

@@ -11,7 +11,9 @@ export function createPost(renderer, theme) {
   const scene = new THREE.Scene(), cam = new THREE.Camera();
   const geo = new THREE.PlaneGeometry(2, 2);
   const quad = new THREE.Mesh(geo); quad.frustumCulled = false; scene.add(quad);
-  const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  // 8bit の sRGB(GPU が線形⇔sRGB を変換するので、暗い所に段が出ない)+ MSAA 2
+  const main = new THREE.WebGLRenderTarget(4, 4, { samples: 2 });
+  main.texture.colorSpace = THREE.SRGBColorSpace;
   const small = [0, 1, 2, 3].map(() => new THREE.WebGLRenderTarget(4, 4, opt));
   const make = (frag, uniforms) => new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false });
   const bright = make(`uniform sampler2D t; uniform vec2 px; uniform float th; varying vec2 vUv;
@@ -28,6 +30,7 @@ export function createPost(renderer, theme) {
     ${NOISE}
     void main(){
       vec3 c = texture2D(tMain, vUv).rgb;
+      c += smoothstep(0.90, 1.0, c)*0.35;          // 8bit で頭打ちになった光を、白く抜ける所まで戻す
       c += (texture2D(tA, vUv).rgb*0.6 + texture2D(tB, vUv).rgb*0.8) * uBloom;
       vec2 q = (vUv-0.5)*vec2(1.0, 1.0);
       float v = smoothstep(0.30, 0.78, length(q*vec2(1.08,0.92)));

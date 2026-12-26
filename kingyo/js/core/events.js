@@ -2,6 +2,7 @@
 import { T } from './tuning.js';
 import { startle } from './fish.js';
 import { spawn, spawnSchool, sendAway, edgePoint, venueWave, venueDef, mainCount, enterWave } from './night.js';
+import { SPECIES } from './species.js';
 import { clamp, wrapAngle, hyp } from './rng.js';
 
 export const GATHER_POINTS = [{ x: -1.8, z: -2 }, { x: 1.6, z: 0.8 }, { x: -1.2, z: 3 }, { x: 1.2, z: -3.2 }];
@@ -82,6 +83,8 @@ function startMikoshi(G) {
   const s = G.state;
   s.mikoshi = { x: 0, z: 0.3, t: 0, dur: T.mikoshi.time, beat: 0, beatT: T.mikoshi.beat - 0.6, last: false };
   G.stats.mikoshi++;
+  for (const c of s.creatures) if (SPECIES[c.kind].small) sendAway(c);     // 子ガニの場所をあける
+  G.queue.length = 0;
   G.emit('mikoshi_start', { x: 0, z: 0.3, dur: T.mikoshi.time });
 }
 
@@ -102,6 +105,8 @@ function burst(G, m, want) {
   G.emit('kogani', { x: m.x, z: m.z, n });
 }
 
+const rngInt = (G) => G.rng.int(6, 8);
+
 function updateMikoshi(G, dt) {
   const s = G.state, m = s.mikoshi, K = T.mikoshi;
   m.t += dt; m.beatT += dt;
@@ -114,6 +119,7 @@ function updateMikoshi(G, dt) {
   if (m.t >= m.dur) {
     for (const c of s.creatures) if (c.kogani) sendAway(c);
     s.mikoshi = null; s.lanterns = 0;
+    if (venueDef(G).medaka && !s.sawagi) spawnSchool(G, 'medaka', rngInt(G));
     G.emit('mikoshi_end', {});
   }
 }

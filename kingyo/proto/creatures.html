@@ -40,7 +40,7 @@ const SET2 = {
 const list = [];
 for (const s of Object.values(SLOTS)) s[2] -= 0.45;
 const add = (kind, x, z, h, turn, seed) => {
-  const c = makeCreature(kind, theme, { seed, size: 1, detail: q.get('detail') ?? (only ? 'high' : undefined) });
+  const c = makeCreature(kind, theme, { seed, size: 1, iro: q.has('iro'), detail: q.get('detail') ?? (only ? 'high' : undefined) });
   c.group.position.set(x, kind === 'nushi' ? -1.0 : -0.7, z); c.group.rotation.y = h;
   scene.add(c.group, c.shadow);
   list.push({ c, turn, speed: +(q.get('speed') ?? (kind === 'kani' || kind === 'kame' ? 0.6 : 1.3)) });

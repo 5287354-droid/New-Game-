@@ -1,15 +1,15 @@
 // 8 つの場。mix: 魚の割合の目標(主役が 4〜6 割)、formKind: 隊列を組む主役、n: 目安の数、tsuki: 場にいる月の金魚
 export const VENUES = [
   { id: 'yoi', name: '宵の口', mix: { wakin: 1 }, form: 'march', formKind: 'wakin', n: 10, medaka: 1, tsuki: 1 },
-  { id: 'hitomoshi', name: '灯ともし', mix: { demekin: 58, wakin: 42 }, form: 'column', formKind: 'demekin', n: 11, medaka: 0, tsuki: 1 },
+  { id: 'hitomoshi', name: '灯ともし', mix: { demekin: 58, wakin: 42 }, form: 'column', formKind: 'demekin', n: 11, medaka: 0, tsuki: 0 },
   { id: 'koji', name: '金魚小路', mix: { ryukin: 58, wakin: 42 }, form: 'ring', formKind: 'ryukin', n: 12, medaka: 0, tsuki: 1 },
-  { id: 'kaze', name: '風の場', mix: { shubunkin: 60, wakin: 40 }, form: 'stream', formKind: 'shubunkin', n: 11, medaka: 1, tsuki: 1, flow: { x: -0.7, z: 0 } },
-  { id: 'chozu', name: '石の手水鉢', mix: { ranchu: 30, zari: 27, wakin: 30, haze: 13 }, form: 'march', formKind: 'ranchu', n: 11, medaka: 0, tsuki: 1,
+  { id: 'kaze', name: '風の場', mix: { shubunkin: 55, wakin: 45 }, form: 'stream', formKind: 'shubunkin', n: 11, medaka: 1, tsuki: 0, flow: { x: -0.7, z: 0 } },
+  { id: 'chozu', name: '石の手水鉢', mix: { ranchu: 30, zari: 27, wakin: 30, haze: 13 }, form: 'march', formKind: 'ranchu', n: 11, medaka: 0, tsuki: 0,
     stones: [{ x: -2.2, z: -2.6, r: 0.9 }, { x: 2.3, z: 1.2, r: 0.8 }, { x: -0.4, z: 4.2, r: 0.6 }] },
   { id: 'hasu', name: '蓮の池', mix: { chobi: 36, tosakin: 18, wakin: 34, ryukin: 12 }, form: 'march', formKind: 'chobi', n: 11, medaka: 1, tsuki: 1,
     leaves: [{ x: -2.3, z: -3.5, r: 1.25 }, { x: 2.1, z: -0.8, r: 1.35 }, { x: -1.9, z: 3.0, r: 1.15 }] },
   { id: 'mizukagami', name: '水鏡', mix: { wakin: 60, demekin: 20, ryukin: 20 }, form: 'ring', formKind: 'tsuki', n: 7, medaka: 0, tsuki: 4 },
-  { id: 'hanabi', name: '花火', mix: { wakin: 34, demekin: 14, ryukin: 14, shubunkin: 14, ranchu: 10, chobi: 9, tosakin: 5 }, form: 'march', formKind: 'wakin', n: 12, medaka: 1, tsuki: 2, firework: 5.5 },
+  { id: 'hanabi', name: '花火', mix: { wakin: 34, demekin: 14, ryukin: 14, shubunkin: 14, ranchu: 10, chobi: 9, tosakin: 5 }, form: 'march', formKind: 'wakin', n: 12, medaka: 1, tsuki: 1, firework: 5.5 },
 ];
 
 export function pickKind(venue, rng) {

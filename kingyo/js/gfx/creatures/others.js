@@ -302,7 +302,7 @@ export function buildMikoshi({ q = 1 } = {}) {
     rod(ROPE, [[s * 0.66, 0.74, -0.66], [s * 0.74, 0.68, -0.3], [s * 0.68, 0.74, 0], [s * 0.74, 0.68, 0.3], [s * 0.66, 0.74, 0.66]], 0.05, 20, 7);
   }
   // 屋根: 四方に反った金の方形(材質 6 = 瓦の筋のある金)
-  const half = t => 0.07 + 0.49 * Math.pow(1 - t, 1.5), per = 8;
+  const half = t => 0.07 + 0.57 * Math.pow(1 - t, 1.5), per = 8;
   const R = [];
   for (let i = 0; i <= 7; i++) {
     const t = i / 7, h = half(t), y = 1.17 + 0.38 * t, ring = [];
@@ -335,8 +335,8 @@ export function buildMikoshi({ q = 1 } = {}) {
   rod(RED, [[0, 2.1, 0.43], [0, 2.07, 0.56]], t => 0.034 * (1 - t) + 0.004, 4, 6);
   for (let i = -1; i <= 1; i++) rod(RED, [[0, 2.15, 0.35], [i * 0.06, 2.22, 0.26], [i * 0.12, 2.23, 0.17]], t => 0.024 * (1 - t) + 0.007, 5, 5);
   const blade = (mat, pts, w) => paint(mat, () => b.paddle(pts, t => w * (0.35 + 0.65 * Math.sin(Math.PI * (0.12 + 0.76 * t))), () => 0.018, 9, 8, fxf));
-  for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
-    const L = 0.62 - k * 0.065, a = 0.42 - k * 0.3;
+  for (const side of [-1, 1]) for (let k = 0; k < 4; k++) {
+    const L = 0.66 - k * 0.09, a = 0.62 - k * 0.22;
     const at = f => [side * (0.08 + Math.cos(a) * L * f), 1.9 + 0.2 * Math.sin(f * 2.2) - k * 0.022, 0.06 - k * 0.05 + Math.sin(a) * L * f];
     blade(GOLD, [at(0), at(0.4), at(0.8)], 0.06);
     blade(RED, [at(0.76), at(0.9), at(1.06)], 0.05);

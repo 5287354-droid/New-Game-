@@ -3,15 +3,32 @@ import { T } from './tuning.js';
 import { SPECIES } from './species.js';
 import { clamp, smoothstep, hyp } from './rng.js';
 
+// 画面で見えている位置(ポイの面の上)。当たりの判定は、すべてこれを通す
+export function seenAt(x, y, z) {
+  const { H, zc, poiY } = T.view, k = (H - poiY) / (H - (y ?? poiY));
+  return { x: x * k, z: zc + (z - zc) * k };
+}
+export const seen = (c) => seenAt(c.x, c.y, c.z);
+
+// ポイから、主の体(向き h にそった線分)までの距離
+export function nushiDist(poi, n) {
+  const sx = Math.sin(n.h), sz = Math.cos(n.h), N = T.nushi;
+  const a = seenAt(n.x + sx * N.tail, n.y, n.z + sz * N.tail), b = seenAt(n.x + sx * N.head, n.y, n.z + sz * N.head);
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const u = clamp(((poi.x - a.x) * dx + (poi.z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+  return hyp(poi.x - a.x - dx * u, poi.z - a.z - dz * u);
+}
+export const nushiTouch = (poi, n) => !!n && !n.done && nushiDist(poi, n) <= T.nushi.reach * (poi.r ?? T.poi.R);
+
 export const strength = (kigen, wet) => kigen * (1 - T.paper.wetLoss * clamp(wet, 0, 1));
 
 export const wetRate = (speed) => T.poi.wetRate + T.poi.wetSpeed * (speed / 6);
 
-export const closeness = (d) => clamp(1 - d / (T.poi.reach * T.poi.R), 0, 1);
+export const closeness = (d, R = T.poi.R) => clamp(1 - d / (T.poi.reach * R), 0, 1);
 
-export function loadOf(weight, d, relSpeed) {
+export function loadOf(weight, d, relSpeed, R = T.poi.R) {
   const L = T.load;
-  return weight * (L.base + L.center * closeness(d)) * (1 + L.rel * Math.min(1, relSpeed / L.relFull));
+  return weight * (L.base + L.center * closeness(d, R)) * (1 + L.rel * Math.min(1, relSpeed / L.relFull));
 }
 
 export const tearChance = (load, S) => smoothstep(T.paper.lo, T.paper.hi, load / Math.max(0.05, S));
@@ -22,16 +39,17 @@ export const creatureWeight = (c) => (c.weight ?? SPECIES[c.kind].weight) * (0.6
 
 // poi: {x,z,vx,vz}。あたりの範囲にいる生き物と、重さを返す(乱数は使わない)
 export function survey(poi, creatures, loadScale = 1) {
+  const R = poi.r ?? T.poi.R;                        // 客のポイは小さい(r = 0.8)
   const hits = [], edge = [];
   let load = 0, relMax = 0, closeMax = 0;
   for (const c of creatures) {
     if (c.gone || c.y > 0.15) continue;            // 跳んでいる最中はすくえない
-    const d = hyp(c.x - poi.x, c.z - poi.z);
-    if (d > T.poi.reach * T.poi.R) { if (d < 1.3 * T.poi.R) edge.push(c); continue; }
+    const q = seen(c), d = hyp(q.x - poi.x, q.z - poi.z);
+    if (d > T.poi.reach * R) { if (d < 1.3 * R) edge.push(c); continue; }
     const v = creatureVel(c);
     const rel = hyp(v.x - (poi.vx || 0), v.z - (poi.vz || 0));
-    const l = loadOf(creatureWeight(c), d, rel) * loadScale;
-    load += l; relMax = Math.max(relMax, rel); closeMax = Math.max(closeMax, closeness(d));
+    const l = loadOf(creatureWeight(c), d, rel, R) * loadScale;
+    load += l; relMax = Math.max(relMax, rel); closeMax = Math.max(closeMax, closeness(d, R));
     hits.push({ c, d, rel, load: l });
   }
   return { hits, edge, load, relMax, closeMax };
@@ -43,7 +61,7 @@ export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = fa
   const slipped = [];
   if (!unbreakable) {
     for (const h of pre.hits) {
-      if (h.c.alert > T.poi.slipAlert && h.d > T.poi.slipRing * T.poi.R && rng() < T.poi.slipChance) slipped.push(h.c);
+      if (h.c.alert > T.poi.slipAlert && h.d > T.poi.slipRing * (poi.r ?? T.poi.R) && rng() < T.poi.slipChance) slipped.push(h.c);
     }
   }
   const caughtHits = pre.hits.filter((h) => !slipped.includes(h.c));
