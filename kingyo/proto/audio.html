@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>金魚夜行 音の確認</title><link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:12px;background:#0d0f14;color:#eee;font:15px/1.5 sans-serif}
+h1{font-size:18px;margin:0 0 8px}h2{font-size:14px;margin:16px 0 6px;color:#f4a261}
+button{margin:0 4px 6px 0;padding:10px 12px;border:1px solid #444;border-radius:6px;background:#1b1f29;color:#eee;font-size:14px}
+button.on{background:#c0392b;border-color:#e76f51}
+#water{height:120px;border:1px solid #456;border-radius:8px;background:#10304a;touch-action:none;display:flex;align-items:center;justify-content:center}
+input[type=range]{width:200px}#beat{font-family:monospace}
+</style></head><body>
+<h1>金魚夜行 音の確認</h1>
+<div>まず <button id="unlock">音を出す</button> 音量 <input id="vol" type="range" min="0" max="1" step="0.05" value="1"> <button id="mute">消音</button></div>
+<div id="beat">拍: -</div>
+<h2>場面(曲 + 環境音)</h2><div id="scenes"></div>
+<h2>曲だけ</h2><div id="music"></div>
+<h2>環境音だけ</h2><div id="amb"></div>
+<h2>ポイの水音(なぞる。速いほど大きく明るく)</h2><div id="water">ここをなぞる</div>
+<h2>遊びの流れ(ゲームの出来事の順に鳴らす)</h2><div id="demo"></div>
+<h2>ゲームの出来事</h2><div id="events"></div>
+<h2>効果音ひとつずつ(押すたびに変化が変わる)</h2><div id="sfx"></div>
+<script type="module">
+import { createAudio, SFX, TRACKS, AMBIENCE, EVENT_SOUNDS } from '../js/audio/audio.js';
+const a = createAudio({ base: '../' });
+window.__audio = a;
+const $ = (id) => document.getElementById(id);
+const btn = (to, label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { a.unlock(); fn(b); }; $(to).append(b); return b; };
+$('unlock').onclick = () => a.unlock();
+$('vol').oninput = (e) => a.setVolume(+e.target.value);
+let muted = false; $('mute').onclick = (e) => { muted = !muted; a.setMuted(muted); e.target.classList.toggle('on', muted); };
+
+const NAMES = { title: 'タイトル', yoi: '宵の口', hitomoshi: '灯ともし', koji: '金魚小路', kaze: '風の場', chozu: '石の手水鉢', hasu: '蓮の池', mizukagami: '水鏡', hanabi: '花火', namazu: 'なまずの夕立', kame: 'かめの昼寝', kaeru: 'かえるの合唱', mikoshi: 'かに神輿', result: '結果' };
+for (const [id, n] of Object.entries(NAMES)) btn('scenes', n, () => a.setScene(id));
+btn('scenes', '止める', () => { a.music(null); a.ambience(null); a.overlay(null); });
+const MN = { ennichi: '縁日(普段)', mizukagami: '水鏡', hanabi: '花火', mikoshi: '神輿囃子', gassho: 'かえるの合唱', yudachi: '夕立', hirune: '昼寝', result: '結果' };
+for (const id of Object.keys(TRACKS)) if (id !== 'moon') btn('music', MN[id] || id, () => { a.ambience(null); a.music(id); });
+btn('music', '満月の重ね ON', () => a.overlay('moon'));
+btn('music', '重ね OFF', () => a.overlay(null));
+btn('music', '曲を止める', () => { a.music(null); a.overlay(null); });
+for (const id of Object.keys(AMBIENCE)) btn('amb', NAMES[id] || id, () => a.ambience(id));
+btn('amb', '止める', () => a.ambience(null));
+
+const w = $('water'); let last = null, down = false;
+w.onpointerdown = (e) => { a.unlock(); down = true; w.setPointerCapture(e.pointerId); last = e; a.play('poi_in'); };
+w.onpointermove = (e) => { if (!down) return; const dt = Math.max(8, e.timeStamp - last.timeStamp) / 1000; a.water(Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) / 60 / dt); last = e; };
+w.onpointerup = w.onpointercancel = () => { down = false; a.water(0); a.play('scoop'); };
+setInterval(() => { if (down && performance.now() - last.timeStamp > 90) a.water(0); }, 60);
+
+const ev = (type, o = {}) => a.handle({ type, x: 0, z: 0, ...o });
+const seq = (list) => list.forEach(([t, type, o]) => setTimeout(() => ev(type, o), t * 1000));
+const one = (kind) => ({ creatures: [{ kind }], bonus: 0, count: 1 });
+btn('demo', '1 枚すくう(成功)', () => seq([[0, 'splash'], [1.2, 'scoop'], [1.4, 'catch', one('wakin')], [1.4, 'coin', { n: 1 }], [1.6, 'paper']]));
+btn('demo', '連続で 6 匹(音階が上がる)', () => { a.combo = 0; seq([0, 1, 2, 3, 4, 5].flatMap((i) => [[i * 1.3, 'splash'], [i * 1.3 + 0.6, 'scoop'], [i * 1.3 + 0.8, 'catch', one('wakin')]])); });
+btn('demo', '重い大物', () => seq([[0, 'splash'], [1, 'scoop'], [1.2, 'catch', one('kame')], [1.2, 'coin', { n: 3 }]]));
+btn('demo', '破れる', () => seq([[0, 'splash'], [1, 'scoop'], [1.2, 'tear'], [1.5, 'paper']]));
+btn('demo', '神輿(拍つき 12 秒)', () => { seq([[0, 'mikoshi_start'], [0.6, 'beat', { wasshoi: true }], [3, 'beat', { wasshoi: true }], [3.05, 'kogani'], [5.4, 'beat', { wasshoi: true }], [5.45, 'kogani'], [12, 'mikoshi_end']]); });
+btn('demo', 'かえるの合唱(12 秒)', () => { seq([[0, 'sawagi_start', { kind: 'kaeru' }], [12, 'sawagi_end', { kind: 'kaeru' }]]); });
+btn('demo', '夜の主', () => seq([[0, 'nushi_appear'], ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => [3 + i * 0.9, 'nushi_hit', { hits: i }]), [11, 'nushi_up']]));
+
+const ARG = { catch: one('wakin'), coin: { n: 1 }, lantern: { n: 3 }, moon: { n: 2 }, sawagi_start: { kind: 'namazu' }, scene_change: { id: 'yoi', index: 1 }, special: { kind: 'kame' }, nushi_hit: { hits: 3 }, beat: {} };
+for (const type of Object.keys(EVENT_SOUNDS)) if (type !== 'beat') btn('events', type, () => ev(type, ARG[type]));
+for (const [name, d] of Object.entries(SFX)) btn('sfx', `${name} (${d.n})`, () => a.play(name));
+
+setInterval(() => { const b = a.beatAt(); $('beat').textContent = b ? `拍: ${b.track} ${b.bpm}BPM #${b.index} ${'●'.repeat(b.index >= 0 ? (b.index % 4) + 1 : 0)}` : '拍: -'; }, 50);
+document.addEventListener('visibilitychange', () => (document.hidden ? a.suspend() : a.resume()));
+</script></body></html>

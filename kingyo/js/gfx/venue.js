@@ -1,0 +1,62 @@
+// 8 つの場の数字(夜店の水面)。水面・底・ふち・台が同じ uniforms を見る。
+// 場の替わり目は「大きな波」: 波の手前(uFront より +z)が次の場。
+import * as THREE from '../../vendor/three.min.js';
+
+export const VENUE_IDS = ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi'];
+const ALIAS = { komichi: 'koji', tsukubai: 'chozu' };
+export const venueIndex = (id) => VENUE_IDS.indexOf(ALIAS[id] ?? id);
+
+//        深い色    浅い色    水の濁り  真ん中の光         四すみ             映り込み  芯        強さ  柱の型  光の網            底
+const T = [
+  [0x13203f, 0x2a6678, 0.50, [1.22, 1.02, 0.90], [0.48, 0.34, 0.52], 0xe0603a, 0xffc08a, 0.60, 7, 0xffc290, 0.20, 0x1d768c], // yoi
+  [0x04182a, 0x0a4156, 0.66, [1.08, 0.98, 0.90], [0.22, 0.28, 0.46], 0xff4a18, 0xffd9a0, 1.20, 7, 0xffd9a0, 0.16, 0x176a80], // hitomoshi
+  [0x2a5a60, 0x8fc0b4, 0.08, [1.06, 1.02, 0.96], [0.95, 0.80, 0.76], 0xff3418, 0xffe6c0, 0.55, 7, 0xfff0d0, 0.28, 0xdcd0ba], // koji
+  [0x06343a, 0x1b7c72, 0.42, [1.10, 1.12, 1.00], [0.40, 0.52, 0.58], 0x6fe8d0, 0xe8fff8, 0.42, 3, 0xd8ffe0, 0.34, 0x86a878], // kaze
+  [0x021a14, 0x0c4030, 0.30, [1.20, 1.10, 0.86], [0.22, 0.32, 0.30], 0xffb828, 0xfff0b0, 0.80, 1, 0xd8f0b0, 0.20, 0x55665a], // chozu
+  [0x03180c, 0x0f3a1e, 0.62, [1.00, 1.08, 0.84], [0.24, 0.36, 0.30], 0xb8d858, 0xf0ffb0, 0.26, 3, 0xb8d890, 0.10, 0x46441f], // hasu
+  [0x010208, 0x030818, 0.90, [1.00, 1.00, 1.05], [0.70, 0.72, 0.90], 0x6070c0, 0xd0e0ff, 0.00, 0, 0x6070a0, 0.00, 0x04050b], // mizukagami
+  [0x040a22, 0x0e1e4c, 0.66, [1.05, 1.02, 1.05], [0.34, 0.34, 0.60], 0xff8a40, 0xffe0b0, 0.45, 3, 0x90a8ff, 0.14, 0x1c3050], // hanabi
+];
+
+export function createVenueState() {
+  const col = (h) => new THREE.Color(h);
+  const vec = (a) => new THREE.Vector3(...a);
+  const uniforms = {
+    uVA: { value: 0 }, uVB: { value: 0 }, uFront: { value: -100 },
+    uVDeep: { value: T.map((t) => col(t[0])) }, uVMid: { value: T.map((t) => col(t[1])) }, uVFog: { value: T.map((t) => t[2]) },
+    uVLampC: { value: T.map((t) => vec(t[3])) }, uVLampE: { value: T.map((t) => vec(t[4])) },
+    uVLan: { value: T.map((t) => col(t[5])) }, uVCore: { value: T.map((t) => col(t[6])) },
+    uVLanI: { value: T.map((t) => t[7]) }, uVLanN: { value: T.map((t) => t[8]) },
+    uVCaus: { value: T.map((t) => col(t[9]).multiplyScalar(t[10])) }, uVFloor: { value: T.map((t) => col(t[11])) },
+  };
+  let trans = 0; // 0 = 替わり目でない
+  return {
+    uniforms,
+    get id() { return VENUE_IDS[uniforms.uVB.value]; },
+    get index() { return uniforms.uVB.value; },
+    get progress() { return trans; },
+    get front() { return uniforms.uFront.value; },
+    set(id, instant) {
+      const i = venueIndex(id);
+      if (i < 0 || (i === uniforms.uVB.value && !instant)) return false;
+      if (instant) { uniforms.uVA.value = uniforms.uVB.value = i; uniforms.uFront.value = -100; trans = 0; return false; }
+      uniforms.uVA.value = uniforms.uVB.value; uniforms.uVB.value = i; trans = 1e-6; uniforms.uFront.value = 11;
+      return true;
+    },
+    update(dt) {
+      if (trans <= 0) return false;
+      trans += dt / 1.2;
+      if (trans >= 1) { trans = 0; uniforms.uVA.value = uniforms.uVB.value; uniforms.uFront.value = -100; return false; }
+      uniforms.uFront.value = 11 - 22 * trans;       // 手前から奥へ
+      return true;
+    },
+  };
+}
+
+export const VENUE_GLSL = /* glsl */`
+uniform int uVA, uVB; uniform float uFront;
+uniform vec3 uVDeep[8], uVMid[8], uVLampC[8], uVLampE[8], uVLan[8], uVCore[8], uVCaus[8], uVFloor[8];
+uniform float uVFog[8], uVLanI[8], uVLanN[8];
+float frontDist(vec2 p, float t){ return p.y + 0.45*sin(p.x*1.45 + t*4.0) + 0.18*sin(p.x*3.7 - t*6.0) - uFront; }
+int venueAt(vec2 p, float t){ return frontDist(p, t) > 0.0 ? uVB : uVA; }
+`;

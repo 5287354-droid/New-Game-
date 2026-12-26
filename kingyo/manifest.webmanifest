@@ -1,0 +1,11 @@
+{
+  "name": "金魚夜行",
+  "short_name": "金魚夜行",
+  "lang": "ja",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14101c",
+  "theme_color": "#14101c",
+  "icons": [{ "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%231d2440'/%3E%3Cpath d='M7 20c5-9 15-9 20-2 3-3 5-5 9-6-2 5-2 11 0 16-4-1-6-3-9-6-5 7-15 7-20-2z' fill='%23e8401c'/%3E%3C/svg%3E", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,28 @@
+// 生き物の表(設計書 5 章)。
+// value: 銭(small は 3 匹で 1)、weight: 重さ、speed: 速さ、wary: 警戒の上がりやすさ、len: 体長
+// style: 泳ぎの性格、school: 群れ方、turn: 曲がる速さの上限(rad/s)、accel: 加速の上限、y: 泳ぐ深さ
+const S = (name, value, weight, speed, wary, len, style, extra = {}) =>
+  ({ name, value, weight, speed, wary, len, style, school: 'none', turn: 3.2, accel: 3.5, y: -0.7, small: false, side: false, ...extra });
+
+export const SPECIES = {
+  wakin:     S('和金', 1, .32, 1.5, 1.0, 1.3, 'kick', { school: 'loose' }),
+  medaka:    S('めだか', 1, .07, 2.0, 1.5, 0.55, 'school', { school: 'tight', small: true, turn: 7, accel: 7, y: -0.35 }),
+  demekin:   S('黒出目金', 2, .48, 0.9, 0.55, 1.4, 'idle', { side: true, turn: 1.8, accel: 2 }),
+  ryukin:    S('更紗琉金', 2, .50, 1.1, 1.0, 1.4, 'kick', { turn: 2.4 }),
+  shubunkin: S('朱文金', 2, .45, 2.4, 1.45, 1.45, 'straight', { turn: 2.6, accel: 4.5 }),
+  ranchu:    S('らんちゅう', 3, .72, 0.7, 0.55, 1.35, 'idle', { turn: 1.6, accel: 1.8, y: -1.0 }),
+  chobi:     S('蝶尾', 3, .52, 1.0, 1.0, 1.35, 'kick', { turn: 2.2 }),
+  tosakin:   S('土佐金', 5, .58, 1.0, 1.6, 1.35, 'kick', { turn: 2.6 }),
+  tsuki:     S('月の金魚', 2, .48, 1.6, 1.0, 1.35, 'kick', { turn: 3 }),
+  kani:      S('提灯ガニ', 1, .28, 1.2, 0.5, 0.9, 'crab', { turn: 4, accel: 5, y: -1.85 }),
+  namazu:    S('なまず', 3, .74, 0.8, 0.55, 1.9, 'idle', { turn: 1.6, accel: 1.8, y: -1.4 }),
+  kame:      S('かめ', 3, .78, 0.6, 0.55, 1.4, 'idle', { turn: 1.5, accel: 1.5, y: -0.6 }),
+  kaeru:     S('かえる', 3, .55, 2.8, 1.4, 0.9, 'frog', { turn: 6, accel: 14, y: -0.15 }),
+  haze:      S('はぜ', 1, .30, 2.2, 1.0, 1.0, 'dart', { turn: 6, accel: 9, y: -1.75 }),
+  dojo:      S('どじょう', 1, .26, 1.6, 0.9, 1.3, 'kick', { turn: 3.5, y: -1.5 }),
+  upa:       S('うーぱーるーぱー', 1, .36, 0.6, 0.5, 1.1, 'idle', { turn: 1.5, accel: 1.2, y: -1.3 }),
+  zari:      S('ざりがに', 2, .42, 1.0, 0.55, 1.1, 'zari', { turn: 2.5, accel: 6, y: -1.82 }),
+  otama:     S('おたまじゃくし', 1, .07, 1.2, 1.0, 0.45, 'school', { school: 'tight', small: true, turn: 6, accel: 5, y: -0.4 }),
+  fuku:      S('福亀', 15, .92, 1.4, 1.0, 1.7, 'straight', { turn: 2, accel: 2.5 }),
+};
+export const SPECIAL_SAWAGI = ['namazu', 'kame', 'kaeru'];

@@ -1,0 +1,379 @@
+// 金魚夜行の音。createAudio({base}) → unlock() / handle(event) / play / music / ambience / water ...
+// どこで失敗しても例外は外へ出さない(音が出ないだけ)。
+import { SR, peak, mulberry } from './dsp.js';
+import { SFX, renderSfx } from './sfx.js';
+import { LOOPS, AMBIENCE, renderLoop } from './ambience.js';
+import { compile, noteBuffer, noteKey, putNote, PARTS, SCENE_MUSIC, TRACKS } from './music.js';
+import { EVENT_SOUNDS } from './events.js';
+
+export { EVENT_SOUNDS, SFX, LOOPS, AMBIENCE, TRACKS, SCENE_MUSIC };
+
+const AHEAD = 0.25;            // 何秒先まで予約するか
+const MUSIC_VOL = 0.55, AMB_VOL = 0.75, SFX_VOL = 1;
+
+export function toBuffer(ctx, data, sr = SR) {
+  const b = ctx.createBuffer(1, data.length, sr);
+  b.getChannelData(0).set(data);
+  return b;
+}
+export function makeImpulse(ctx, sec = 1.3) {          // 屋外の夜のやわらかい残響
+  const n = Math.round(sec * ctx.sampleRate), b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c), r = mulberry(300 + c);
+    let lp = 0;
+    for (let i = Math.round(0.012 * ctx.sampleRate); i < n; i++) { lp += 0.45 * ((r() * 2 - 1) - lp); d[i] = lp * Math.pow(1 - i / n, 3); }
+  }
+  return b;
+}
+function panner(ctx, pan, dest) {
+  if (!ctx.createStereoPanner) return dest;
+  const p = ctx.createStereoPanner();
+  p.pan.value = pan; p.connect(dest);
+  return p;
+}
+
+// 1 曲ぶんの予約係。origin = 1 小節目の頭(ctx の時刻)
+export class Track {
+  constructor(ctx, id, out, rev, origin) {
+    this.ctx = ctx; this.score = compile(id); this.origin = origin; this.i = 0; this.loop = 0; this.live = new Set();
+    this.gain = ctx.createGain(); this.gain.connect(out);
+    this.send = ctx.createGain(); this.send.connect(rev);
+    this.gain.gain.value = this.send.gain.value = this.score.gain;
+    this.chan = {};
+    this.buffers = new Map();
+    this.pick = this.score.pickup.slice();
+  }
+  channel(inst) {
+    let c = this.chan[inst];
+    if (!c) {
+      const P = PARTS[inst];
+      c = this.ctx.createGain();
+      c.connect(panner(this.ctx, P.pan, this.gain));
+      const s = this.ctx.createGain(); s.gain.value = P.rev; c.connect(s); s.connect(this.send);
+      this.chan[inst] = c;
+    }
+    return c;
+  }
+  timeOf(e, loop = this.loop) { return this.origin + (loop * this.score.beats + e.b) * this.score.spb; }
+  note(e, when) {
+    const data = noteBuffer(e.inst, e.m, e.d);
+    let b = this.buffers.get(data);
+    if (!b) { b = toBuffer(this.ctx, data); this.buffers.set(data, b); }
+    const s = this.ctx.createBufferSource(); s.buffer = b;
+    let dest = this.channel(e.inst);
+    if (e.g !== 1) { const g = this.ctx.createGain(); g.gain.value = e.g; g.connect(dest); dest = g; }
+    s.connect(dest);
+    s.start(Math.max(0, when));
+    this.live.add(s);
+    s.onended = () => { this.live.delete(s); s.disconnect(); if (dest !== this.chan[e.inst]) dest.disconnect(); };
+  }
+  schedule(until) {
+    const now = this.ctx.currentTime, ev = this.score.events;
+    while (this.pick.length && this.timeOf(this.pick[0], 0) < until) {
+      const e = this.pick.shift(), t = this.timeOf(e, 0);
+      if (t >= now - 0.02) this.note(e, t);
+    }
+    for (let guard = 0; guard < 4000 && ev.length; guard++) {
+      const e = ev[this.i], t = this.timeOf(e);
+      if (t >= until) break;
+      if (t >= now - 0.04) this.note(e, t);        // 止まっていた間の音は捨てる
+      if (++this.i >= ev.length) { this.i = 0; this.loop++; }
+    }
+  }
+  fadeIn(t, sec) { for (const g of [this.gain, this.send]) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(this.score.gain, t + sec); } }
+  stop(t, sec) {
+    for (const g of [this.gain, this.send]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + sec); }
+    for (const s of this.live) { try { s.stop(t + sec + 0.02); } catch {} }
+    setTimeoutSafe(() => { this.gain.disconnect(); this.send.disconnect(); }, (sec + 0.3) * 1000);
+  }
+}
+function setTimeoutSafe(f, ms) { if (typeof setTimeout === 'function') { const h = setTimeout(() => { try { f(); } catch {} }, ms); h?.unref?.(); } }
+
+export function createAudio({ base = '', context = null } = {}) {
+  let ctx = context, master, comp, buses = {}, rev, ducker;
+  let muted = false, volume = 1;
+  let track = null, over = null, scene = null, musicScene = null, ambScene = null, baseScene = 'title';
+  let amb = { loops: new Map(), calls: [] }, waterNodes = null, waterSpeed = 0, timer = 0;
+  const sfxCache = new Map(), loopCache = new Map(), last = new Map(), files = { sfx: {}, loops: {} };
+  const rng = mulberry((Date.now() & 0xffffff) || 1);
+  const pending = new Set();
+  let worker = null;
+  const root = base && !base.endsWith('/') ? base + '/' : base;
+
+  const safe = (fn) => (...args) => { try { return fn(...args); } catch (e) { if (globalThis.KINGYO_AUDIO_DEBUG) console.warn('audio', e); return undefined; } };
+  const ready = () => !!ctx && !!master;
+
+  function build() {
+    master = ctx.createGain(); master.gain.value = muted ? 0 : volume;
+    comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -10; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.2;
+    master.connect(comp); comp.connect(ctx.destination);
+    const bus = (v, dest) => { const g = ctx.createGain(); g.gain.value = v; g.connect(dest); return g; };
+    ducker = bus(1, master);
+    buses = { music: bus(MUSIC_VOL, ducker), sfx: bus(SFX_VOL, master), amb: bus(AMB_VOL, ducker) };
+    rev = ctx.createConvolver(); rev.buffer = makeImpulse(ctx);
+    rev.connect(bus(0.5, master));
+    buses.musicRev = bus(MUSIC_VOL, rev);
+  }
+
+  // 録音の素材に差し替える口: assets/audio/manifest.json {"sfx":{"tear":["a.mp3"]},"loops":{"rain":"r.mp3"}}
+  async function loadFiles() {
+    if (typeof fetch !== 'function') return;
+    let m;
+    try { const r = await fetch(root + 'assets/audio/manifest.json'); if (!r.ok) return; m = await r.json(); } catch { return; }
+    const get = async (file) => {
+      const r = await fetch(root + 'assets/audio/' + file);
+      if (!r.ok) return null;
+      const b = await ctx.decodeAudioData(await r.arrayBuffer());
+      const d = b.getChannelData(0);
+      const p = peak(d), th = p * 0.01;
+      let i = 0;
+      while (i < d.length && Math.abs(d[i]) < th) i++;
+      return { buffer: b, offset: Math.max(0, i / b.sampleRate - 0.005), gain: p > 0 ? Math.min(3, 0.6 / p) : 1 };
+    };
+    for (const [name, list] of Object.entries(m.sfx || {})) {
+      const got = (await Promise.all([].concat(list).map((f) => get(f).catch(() => null)))).filter(Boolean);
+      if (got.length) files.sfx[name] = got;
+    }
+    for (const [name, f] of Object.entries(m.loops || {})) {
+      const got = await get(f).catch(() => null);
+      if (got) { files.loops[name] = got; if (amb.loops.has(name)) { amb.loops.get(name).stop(); amb.loops.delete(name); const s = ambScene; ambScene = null; setAmbience(s); } }
+    }
+  }
+
+  function sfxBuffer(name, v) {
+    const key = name + ':' + v;
+    let b = sfxCache.get(key);
+    if (!b) { b = toBuffer(ctx, renderSfx(name, v)); sfxCache.set(key, b); }
+    return b;
+  }
+  // 環境音は作るのに時間がかかる。裏で作っている間は null(できたら鳴り始める)
+  function loopBuffer(name) {
+    let b = loopCache.get(name);
+    if (b) return b;
+    if (worker) { ask('loop', name, [name]); return null; }
+    b = toBuffer(ctx, renderLoop(name)); loopCache.set(name, b);
+    return b;
+  }
+
+  function ask(kind, key, args) {
+    const id = kind + ':' + key;
+    if (pending.has(id)) return;
+    pending.add(id);
+    worker.postMessage({ kind, key, args });
+  }
+  function received({ kind, key, data }) {
+    if (!data) return;
+    if (kind === 'sfx') { if (!sfxCache.has(key)) sfxCache.set(key, toBuffer(ctx, data)); }
+    else if (kind === 'note') putNote(key, data);
+    else {
+      loopCache.set(key, toBuffer(ctx, data));
+      const s = ambScene;
+      if (s && AMBIENCE[s]?.loops[key] && !amb.loops.has(key)) startLoops(AMBIENCE[s]);
+    }
+  }
+  // 使う前に裏で全部作っておく
+  function warmup() {
+    if (typeof Worker !== 'function') return;
+    try {
+      worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = safe((e) => received(e.data));
+      worker.onerror = safe(() => { worker.terminate(); worker = null; const s = ambScene; ambScene = null; setAmbience(s); });
+    } catch { worker = null; return; }
+    const first = ['poi_in', 'scoop', 'drip', 'plop', 'tear', 'chime', 'coin', 'paper'];
+    const sfx = (n) => { for (let v = 0; v < SFX[n].n; v++) ask('sfx', n + ':' + v, [n, v]); };
+    first.forEach(sfx);
+    for (const n of Object.keys(LOOPS)) ask('loop', n, [n]);
+    Object.keys(SFX).forEach(sfx);
+    for (const id of Object.keys(TRACKS)) for (const e of compile(id).events) ask('note', noteKey(e.inst, e.m, e.d), [e.inst, e.m, e.d]);
+  }
+
+  function play(name, { pan = 0, vol = 1, rate = 1, delay = 0, jitter = true } = {}) {
+    if (!ready() || muted || !SFX[name]) return;
+    if (ctx.state === 'suspended' && !context) return;
+    const d = SFX[name], custom = files.sfx[name], n = custom ? custom.length : d.n;
+    let v = Math.floor(rng() * n);
+    if (n > 1 && v === last.get(name)) v = (v + 1) % n;
+    last.set(name, v);
+    const s = ctx.createBufferSource();
+    s.buffer = custom ? custom[v].buffer : sfxBuffer(name, v);
+    s.playbackRate.value = rate * (jitter ? 1 + (rng() * 2 - 1) * d.jitter : 1);
+    const g = ctx.createGain(); g.gain.value = vol * (custom ? custom[v].gain : 1) * (jitter ? 0.9 + rng() * 0.2 : 1);
+    s.connect(g);
+    g.connect(panner(ctx, Math.max(-1, Math.min(1, pan)), buses.sfx));
+    if (d.rev > 0) { const r = ctx.createGain(); r.gain.value = d.rev; g.connect(r); r.connect(rev); }
+    s.start(ctx.currentTime + Math.max(0, delay), custom ? custom[v].offset : 0);
+    s.onended = () => { s.disconnect(); g.disconnect(); };
+  }
+
+  function duck(to = 0.4, sec = 1) {
+    if (!ready()) return;
+    const g = ducker.gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(to, t + 0.06); g.setValueAtTime(to, t + Math.max(0.07, sec * 0.65)); g.linearRampToValueAtTime(1, t + sec + 0.4);
+  }
+
+  function setMusic(sceneId) {
+    musicScene = sceneId;
+    if (!ready()) return;
+    const id = sceneId == null ? null : (SCENE_MUSIC[sceneId] || (TRACKS[sceneId] ? sceneId : 'ennichi'));
+    if (track && track.score.id === id) return;
+    const t = ctx.currentTime, quick = id === 'mikoshi' || id === 'gassho';
+    if (track) track.stop(t, quick ? 0.35 : 1.6);
+    track = null;
+    if (!id) return;
+    const sc = compile(id);
+    // 拍を合わせる曲は、遅れなく今から(神輿は 1 拍の呼び込みのあとに頭)
+    const origin = id === 'mikoshi' ? t + sc.spb : id === 'gassho' ? t : t + 0.12;
+    track = new Track(ctx, id, buses.music, buses.musicRev, origin);
+    if (quick) track.fadeIn(t, 0.02); else track.fadeIn(t, 1.6);
+    track.schedule(t + AHEAD);
+  }
+  function overlay(id) {
+    if (!ready()) return;
+    const t = ctx.currentTime;
+    if (over) { over.stop(t, 0.6); over = null; }
+    if (!id || !TRACKS[id]) return;
+    let origin = t + 0.05;
+    if (track) { const spb = track.score.spb; origin = track.origin + Math.ceil((t + 0.05 - track.origin) / spb) * spb; }
+    over = new Track(ctx, id, buses.music, buses.musicRev, origin);
+    over.schedule(t + AHEAD);
+  }
+
+  function setAmbience(sceneId) {
+    if (!ready()) { ambScene = sceneId; return; }
+    if (sceneId === ambScene && amb.loops.size) return;
+    ambScene = sceneId;
+    const def = AMBIENCE[sceneId] || (sceneId == null ? { loops: {}, calls: [] } : AMBIENCE.yoi);
+    const t = ctx.currentTime;
+    for (const [name, node] of amb.loops) {
+      if (def.loops[name]) continue;
+      node.gain.gain.setTargetAtTime(0, t, 0.5);
+      try { node.src.stop(t + 3); } catch {}
+      amb.loops.delete(name);
+    }
+    startLoops(def);
+    amb.calls = def.calls.map(([name, every, vol]) => ({ name, every, vol, at: t + every * (0.2 + rng()) }));
+  }
+
+  function startLoops(def) {
+    const t = ctx.currentTime;
+    for (const [name, v] of Object.entries(def.loops)) {
+      let node = amb.loops.get(name);
+      if (!node) {
+        const custom = files.loops[name], data = custom ? custom.buffer : loopBuffer(name);
+        if (!data) continue;
+        const src = ctx.createBufferSource(), gain = ctx.createGain();
+        src.buffer = data; src.loop = true;
+        gain.gain.value = 0;
+        src.connect(gain); gain.connect(buses.amb);
+        src.start(t, rng() * src.buffer.duration * 0.9);
+        node = { src, gain, k: custom ? custom.gain : 1, stop() { try { src.stop(); } catch {} gain.disconnect(); } };
+        amb.loops.set(name, node);
+      }
+      node.gain.gain.setTargetAtTime(v * node.k, t, 0.6);
+    }
+  }
+
+  function water(speed) {
+    waterSpeed = Number.isFinite(speed) ? Math.max(0, speed) : 0;
+    if (!ready()) return;
+    if (!waterNodes) {
+      if (waterSpeed <= 0.05) return;
+      const data = ['water_slow', 'water_fast'].map((name) => files.loops[name]?.buffer || loopBuffer(name));
+      if (data.some((d) => !d)) return;
+      waterNodes = data.map((d) => {
+        const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), gain = ctx.createGain();
+        src.buffer = d; src.loop = true;
+        lp.type = 'lowpass'; lp.frequency.value = 900; gain.gain.value = 0;
+        src.connect(lp); lp.connect(gain); gain.connect(buses.sfx);
+        src.start();
+        return { src, lp, gain };
+      });
+    }
+    const t = ctx.currentTime, s = waterSpeed;
+    const [slow, fast] = waterNodes;
+    const g1 = Math.min(1, s / 1.8) * (1 - 0.3 * Math.min(1, s / 8)), g2 = Math.pow(Math.max(0, Math.min(1, (s - 1.5) / 6)), 1.3);
+    slow.gain.gain.setTargetAtTime(g1 * 0.8, t, 0.07); fast.gain.gain.setTargetAtTime(g2, t, 0.06);
+    slow.lp.frequency.setTargetAtTime(700 + s * 450, t, 0.08); fast.lp.frequency.setTargetAtTime(1500 + s * 900, t, 0.08);
+    slow.src.playbackRate.setTargetAtTime(0.9 + Math.min(0.35, s * 0.04), t, 0.1);
+  }
+
+  // ゲームの拍(core の 'beat')に、曲の拍をそっと合わせる
+  function syncBeat(e) {
+    if (!ready() || !track || !track.score.sync) return;
+    const spb = track.score.spb, t = ctx.currentTime;
+    const step = e && e.wasshoi ? spb * 4 : spb;
+    let err = (t - track.origin) % step;
+    if (err > step / 2) err -= step;
+    if (err < -step / 2) err += step;
+    if (Math.abs(err) > 0.025) track.origin += err * (Math.abs(err) > 0.2 ? 1 : 0.5);
+    if (over) over.origin = track.origin;
+  }
+  function beatAt(t) {
+    if (!ready() || !track) return null;
+    const time = Number.isFinite(t) ? t : ctx.currentTime, spb = track.score.spb;
+    const beat = (time - track.origin) / spb, i = Math.floor(beat);
+    return { track: track.score.id, bpm: track.score.bpm, beat, index: i, phase: beat - i, nextTime: track.origin + (i + 1) * spb, next: (i + 1 - beat) * spb };
+  }
+
+  function pump() {
+    if (!ready() || ctx.state !== 'running') return;
+    const t = ctx.currentTime;
+    // タブが裏に回るとタイマーが遅くなるので、そのときは先まで予約
+    const ahead = typeof document !== 'undefined' && document.hidden ? 1.5 : AHEAD;
+    track?.schedule(t + ahead); over?.schedule(t + ahead);
+    for (const c of amb.calls) {
+      if (t < c.at) continue;
+      c.at = t + c.every * (0.5 + rng());
+      play(c.name, { vol: c.vol * (0.6 + rng() * 0.4), pan: rng() * 1.6 - 0.8 });
+    }
+  }
+
+  function unlock() {
+    if (!ctx) {
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) return Promise.resolve(false);
+      ctx = new AC({ latencyHint: 'interactive' });
+    }
+    if (!master) {
+      build();
+      loadFiles().catch(() => {});
+      if (!context) { warmup(); timer = setInterval(safe(pump), 60); timer?.unref?.(); }
+      // iPhone はタップの中で 1 回鳴らすと開く
+      const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); s.connect(ctx.destination); s.start();
+      const wantM = musicScene, wantA = ambScene;
+      ambScene = null;
+      if (wantM != null) setMusic(wantM);
+      if (wantA != null) setAmbience(wantA);
+    }
+    const p = !context && ctx.state !== 'running' ? ctx.resume() : null;
+    return Promise.resolve(p).then(() => true, () => false);
+  }
+
+  const api = {
+    combo: 0,
+    unlock: () => { try { return unlock(); } catch { ctx = context; master = null; return Promise.resolve(false); } },
+    play: safe(play),
+    music: safe(setMusic),
+    ambience: safe(setAmbience),
+    overlay: safe(overlay),
+    water: safe(water),
+    duck: safe(duck),
+    syncBeat: safe(syncBeat),
+    beatAt: safe(beatAt),
+    // 場が変わる: 曲と環境音をまとめて
+    setScene: safe((id) => { baseScene = id; scene = id; setMusic(id); setAmbience(id); }),
+    resumeScene: safe(() => { setMusic(baseScene); setAmbience(baseScene); }),
+    // core の出来事を 1 つ渡す
+    handle: safe((e) => { if (e?.type === 'scene_change') baseScene = e.id; EVENT_SOUNDS[e?.type]?.(api, e); }),
+    setMuted: safe((m) => { muted = !!m; if (ready()) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03); }),
+    setVolume: safe((v) => { volume = Math.max(0, Math.min(1, +v || 0)); if (ready()) master.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.03); }),
+    suspend: safe(() => { if (ctx && !context) ctx.suspend().catch(() => {}); }),
+    resume: safe(() => { if (ctx && !context) ctx.resume().catch(() => {}); }),
+    pump: safe(pump),
+    get context() { return ctx; },
+    get playing() { return track?.score.id || null; },
+  };
+  return api;
+}

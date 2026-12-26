@@ -1,0 +1,362 @@
+// 金魚夜行の生き物。使い方は ../shared.js の取り決めのとおり。
+// 呼ぶ側は、group の位置と向きを決めてから update() を呼ぶ(影はその時の位置に落ちる)。
+// めだか・おたま・子ガニは群れ用: 同じ親(scene)にいる仲間をまとめて InstancedMesh で描く。
+// 使い方は同じだが、消すときは必ず dispose() を呼ぶこと。
+import * as THREE from '../../../vendor/three.min.js';
+import { SHARED } from '../shared.js';
+import { buildFish } from './fish.js';
+import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi } from './others.js';
+import { VERT, BODY_FRAG, FIN_FRAG, OUTLINE_FRAG, SHADOW_VERT, SHADOW_FRAG, HALO_VERT, HALO_FRAG } from './shaders.js';
+
+// pat: シェーダーの模様番号 / beat: [止まっているときの振り, 速さ 1 あたりの追加](Hz)
+// amp: 体のくねり / k: 体にのる波の数 / ruffle: ひれのひらひら(leg のものは足の振り幅)
+// size: 大きさの係数 / build: 形の作り方(無ければ魚の表) / halo: まわりの灯り / swarm: 群れで描く
+const MOTION = {
+  wakin:     { pat: 0, beat: [0.9, 1.25], amp: 1.0, k: 5.2, ruffle: 0.035, rays: 13 },
+  demekin:   { pat: 1, beat: [0.7, 1.0], amp: 0.8, k: 4.2, ruffle: 0.075, rays: 14 },
+  ryukin:    { pat: 2, beat: [0.7, 0.95], amp: 0.82, k: 4.0, ruffle: 0.11, rays: 17, size: 1.06 },
+  shubunkin: { pat: 8, beat: [0.9, 1.2], amp: 1.0, k: 5.0, ruffle: 0.07, rays: 15 },
+  ranchu:    { pat: 9, beat: [0.8, 1.1], amp: 0.55, k: 3.6, ruffle: 0.05, rays: 12 },
+  chobi:     { pat: 10, beat: [0.7, 0.95], amp: 0.72, k: 4.0, ruffle: 0.07, rays: 20 },
+  tosakin:   { pat: 11, beat: [0.65, 0.9], amp: 0.65, k: 3.8, ruffle: 0.09, rays: 26 },
+  tsuki:     { pat: 3, beat: [0.8, 1.1], amp: 0.92, k: 4.8, ruffle: 0.065, rays: 15, halo: { color: 'gold', r: 1.05, a: 0.34, z: -0.1 } },
+  medaka:    { pat: 4, beat: [1.4, 1.8], amp: 0.42, k: 3.8, ruffle: 0.008, rays: 8, size: 1.25, swarm: true },
+  kani:      { pat: 5, beat: [0.45, 1.8], leg: true, ruffle: 0.075, build: buildKani, halo: { color: 'lantern', r: 0.95, a: 0.45, z: 0 } },
+  kame:      { pat: 6, beat: [0.3, 0.85], leg: true, ruffle: 0.15, build: buildKame },
+  namazu:    { pat: 7, beat: [0.45, 0.85], amp: 1.15, k: 6.6, ruffle: 0.025, rays: 14 },
+  kaeru:     { pat: 12, beat: [0.35, 0.75], leg: true, kick: true, ruffle: 0.0, build: buildKaeru, size: 1.12 },
+  haze:      { pat: 13, beat: [0.6, 1.5], amp: 0.7, k: 4.6, ruffle: 0.02, rays: 11 },
+  upa:       { pat: 14, beat: [0.5, 0.9], amp: 0.7, k: 4.4, ruffle: 0.04, rays: 9 },
+  zari:      { pat: 15, beat: [0.5, 1.5], leg: true, ruffle: 0.05, build: buildZari },
+  otama:     { pat: 16, beat: [2.2, 2.0], amp: 1.5, k: 6.0, ruffle: 0.015, rays: 7, swarm: true },
+  fuku:      { pat: 17, beat: [0.35, 0.85], leg: true, ruffle: 0.15, build: buildKame, halo: { color: 'gold', r: 1.5, a: 0.55, z: 0 } },
+  nushi:     { pat: 18, detail: 'high', beat: [0.22, 0.32], amp: 0.85, k: 4.2, ruffle: 0.16, rays: 24, halo: { color: 'gold', r: 3.4, a: 0.16, z: 0 } },
+  dojo:      { pat: 20, beat: [1.2, 1.6], amp: 1.45, k: 7.6, ruffle: 0.01, rays: 7, swarm: true },
+  mikoshi:   { pat: 19, detail: 'high', beat: [0.7, 1.2], leg: true, ruffle: 0.13, build: buildMikoshi, halo: { color: 'lantern', r: 2.7, a: 0.3, z: 0 } },
+  kogani:    { pat: 5, beat: [1.2, 2.2], leg: true, ruffle: 0.07, build: buildKogani, size: 0.82, swarm: true },
+};
+export const KINDS = Object.keys(MOTION);
+// 福亀の字の書体。差し替えたいときは createStage の前にここを変える
+export const FUKU = { font: '900 200px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif', char: '福' };
+
+const cache = new Map();
+// 分割の細かさ: 大写し用 / ふつう / 群れ / 影
+const Q_HIGH = 1, Q_LOW = 0.6, Q_SWARM = 0.5, Q_SHADOW = 0.4;
+function getGeometry(kind, style, q) {
+  const eyeScale = style === 'candy' ? 1.32 : 1;
+  const key = kind + ':' + eyeScale + ':' + q;
+  let g = cache.get(key);
+  if (!g) {
+    const build = MOTION[kind].build;
+    g = build ? build({ eyeScale, q }) : buildFish(kind, { eyeScale, q });
+    g.users = 0; g.key = key;
+    cache.set(key, g);
+  }
+  g.users++;
+  return g;
+}
+function release(geo) {
+  if (--geo.users === 0) { geo.body.dispose(); geo.fins?.dispose(); cache.delete(geo.key); }
+}
+
+function rng(seed) {
+  let a = (seed * 2654435761) >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const col = hex => ({ value: new THREE.Color(hex) });
+// 影の奥行き計算に使う、いま描いている先の大きさ
+const uView = { value: new THREE.Vector4(0, 0, 1, 1) };
+const readView = renderer => renderer.getCurrentViewport(uView.value);
+let haloGeo = null, fukuTex = null, blankTex = null;
+
+function fukuTexture() {
+  if (fukuTex) return fukuTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256);
+  c.font = FUKU.font; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.globalCompositeOperation = 'lighter';
+  c.lineJoin = 'round'; c.lineWidth = 18; c.strokeStyle = '#0f0'; c.strokeText(FUKU.char, 128, 138);
+  c.fillStyle = '#f00'; c.fillText(FUKU.char, 128, 138);
+  fukuTex = new THREE.CanvasTexture(cv);
+  return fukuTex;
+}
+
+// 1 匹ぶん(群れなら全員ぶん)の uniforms
+function makeUniforms(kind, theme, geo, rand) {
+  const M = MOTION[kind], F = theme.fish;
+  const tint = (hex, a) => {
+    const c = new THREE.Color(hex);
+    c.offsetHSL((rand() - 0.5) * 0.018 * a, 0, (rand() - 0.5) * 0.04 * a);
+    return { value: c };
+  };
+  return {
+    uTime: SHARED.uTime,
+    uPhase: { value: rand() * 6.28 }, uAmp: { value: 0.5 * (M.amp ?? 0) }, uTurn: { value: 0 }, uKick: { value: 0 },
+    uNose: { value: geo.nose }, uLen: { value: geo.len }, uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
+    uSeedPh: { value: rand() * 6.28 }, uSeed: { value: new THREE.Vector3(rand() * 20, rand() * 20, rand() * 20) },
+    uKind: { value: M.pat }, uRays: { value: M.rays ?? 1 },
+    uTex: { value: kind === 'fuku' ? fukuTexture() : (blankTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1)) },
+    cRed: tint(F.red, 1), cRedDark: tint(F.redDark, 1), cWhite: col(F.white), cBlack: col(F.black),
+    cGold: tint(F.gold, 0.5), cGoldLight: col(F.goldLight), cYellow: tint(F.yellow, 1), cBlue: col(F.blue),
+    uKeyDir: { value: new THREE.Vector3(...theme.key.dir).normalize() }, uKeyCol: col(theme.key.color), uKeyPow: { value: theme.key.power },
+    uRimCol: col(theme.rim.color), uRimPow: { value: theme.rim.power },
+    uSky: col(theme.ambient.sky), uGround: col(theme.ambient.ground),
+    uWater: col(theme.water.mid), uAbsorb: { value: theme.water.absorb },
+    uCausCol: col(theme.caustics.color), uCausPow: { value: theme.caustics.power }, uCausScale: { value: theme.caustics.scale },
+    uCausSpeed: { value: theme.caustics.speed }, uCausSharp: { value: theme.caustics.sharp },
+    uInk: col(theme.ink ?? 0x1d1a1f), uGrain: { value: theme.grain ?? 0 },
+    uOutline: { value: theme.inkWidth ?? 0.025 },
+    uModel: { value: new THREE.Matrix4() }, uFloorY: SHARED.uFloorY,
+    uColor: col(theme.shadow.color), uBlur: { value: theme.shadow.blur },
+    uAlpha: { value: 1 },
+  };
+}
+
+// 体・ひれ・影の mesh を作る。群れは InstancedMesh
+function makeMeshes(kind, theme, geo, shade, u, capacity) {
+  const M = MOTION[kind];
+  const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0;
+  const materials = [], meshes = [];
+  const mat = (opts, extra = {}) => {
+    const m = new THREE.ShaderMaterial({ uniforms: { ...u, ...extra }, ...opts, defines: { STYLE: style, ...opts.defines } });
+    materials.push(m);
+    return m;
+  };
+  const mesh = (g, m, parent, order) => {
+    const x = capacity ? new THREE.InstancedMesh(g, m, capacity) : new THREE.Mesh(g, m);
+    if (capacity) { x.frustumCulled = false; x.count = 0; }
+    x.renderOrder = order;
+    parent.add(x); meshes.push(x);
+    return x;
+  };
+  const inner = new THREE.Group(), shadow = new THREE.Group();
+
+  const clear = kind === 'medaka' && style !== 1;
+  mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: BODY_FRAG, transparent: clear }, { uAlpha: { value: clear ? 0.9 : 1 } }), inner, 0);
+  if (style === 1) {
+    const small = kind === 'medaka' || kind === 'otama' ? 0.4 : 1;
+    mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: OUTLINE_FRAG, side: THREE.BackSide, defines: { OUTLINE: 1 } },
+      { uOutline: { value: (theme.inkWidth ?? 0.028) * small * 0.66 } }), inner, 0);
+  }
+  if (geo.fins) {
+    mesh(geo.fins, mat({ vertexShader: VERT, fragmentShader: FIN_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }), inner, 2);
+  }
+
+  const sm = (side, alpha, spread) => {
+    const m = mat(
+      { vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, transparent: true, depthWrite: true, depthFunc: THREE.LessDepth, side },
+      { uAlpha: { value: alpha }, uSpread: { value: spread }, uView });
+    // 群れの影は舞台の addCreature を通らないので、「描いた先の alpha を変えない」をここで指定する
+    if (capacity) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+    return m;
+  };
+  const sa = theme.shadow.alpha * (kind === 'medaka' || kind === 'otama' ? 0.65 : 1);
+  const cast = (g, m, order) => {
+    const x = mesh(g, m, shadow, order);
+    x.frustumCulled = false;
+    x.onBeforeRender = readView;
+  };
+  cast(shade.body, sm(THREE.FrontSide, sa, 0), -4);
+  if (shade.fins) cast(shade.fins, sm(THREE.DoubleSide, sa * 0.55, 0), -3);
+  // ふちのぼけ(群れは小さいので省く)
+  if (theme.shadow.blur > 0 && !capacity) cast(shade.body, sm(THREE.FrontSide, sa, theme.shadow.blur * 0.32), -2);
+  return { inner, shadow, materials, meshes };
+}
+
+// 泳ぎの数字を進める
+function makeAnim(M, rand) {
+  const a = { phase: rand() * 6.28, amp: 0.5 * (M.amp ?? 0), turn: 0, ruffle: M.ruffle, kick: 1, beat: 0 };
+  let speed = 0, turn = 0, alert = 0, started = false;
+  a.step = (dt, o) => {
+    const k = started ? 1 - Math.exp(-dt * 6) : 1;
+    started = dt > 0;
+    speed += ((o.speed ?? 0) - speed) * k;
+    turn += ((o.turn ?? 0) - turn) * k;
+    alert += ((o.alert ?? 0) - alert) * k;
+    const sp = Math.min(Math.abs(speed), 4);
+    const hz = M.beat[0] + M.beat[1] * sp + alert * (M.pat === 18 ? 0.3 : 2.2);
+    a.phase = (a.phase + dt * hz * Math.PI * 2) % (Math.PI * 2000);
+    a.amp = (M.amp ?? 0) * (0.42 + 0.34 * Math.min(sp, 2.6)) * (1 - 0.4 * alert);
+    a.turn = M.leg ? 0 : Math.max(-1.4, Math.min(1.4, turn * 0.6));
+    if (M.leg) a.ruffle = M.ruffle * (0.4 + 0.6 * Math.min(sp, 1)); // 脚は速さに合わせて大きく動く
+    a.beat = Math.max(0, Math.min(1, o.beat ?? 0));
+    if (M.kick) {
+      // 蹴るのは速く、足を戻すのはゆっくり
+      const t = (a.phase / (Math.PI * 2)) % 1;
+      const ext = t < 0.18 ? t / 0.18 : t < 0.5 ? 1 : 1 - (t - 0.5) / 0.5;
+      a.kick = 1 - ext * ext * (3 - 2 * ext) * Math.min(1, 0.15 + sp);
+    }
+  };
+  return a;
+}
+
+// ---- 群れ ----
+const herds = new WeakMap();      // 親の Object3D → Map(名前 → [群れ])
+const CAPACITY = 48;
+function joinHerd(parent, kind, theme) {
+  let byName = herds.get(parent);
+  if (!byName) herds.set(parent, byName = new Map());
+  const name = kind + ':' + theme.name;
+  let list = byName.get(name);
+  if (!list) byName.set(name, list = []);
+  let h = list.find(x => x.members.length < CAPACITY);
+  if (!h) {
+    const geo = getGeometry(kind, theme.style, Q_SWARM), shade = getGeometry(kind, theme.style, Q_SHADOW);
+    const anim = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
+    anim.setUsage(THREE.DynamicDrawUsage);
+    const owned = [];
+    const copy = g => { if (!g) return null; const c = g.clone(); c.setAttribute('iAnim', anim); owned.push(c); return c; }; // 個体属性を付けるので複製
+    const g = { body: copy(geo.body), fins: copy(geo.fins), nose: geo.nose, len: geo.len };
+    const sg = { body: copy(shade.body), fins: copy(shade.fins) };
+    const u = makeUniforms(kind, theme, g, rng(MOTION[kind].pat * 101 + 7));
+    const m = makeMeshes(kind, theme, g, sg, u, CAPACITY);
+    const root = new THREE.Group();
+    root.add(m.inner, m.shadow);
+    parent.add(root);
+    h = { parent, members: [], anim, u, root, ...m };
+    h.drop = () => {
+      root.removeFromParent();
+      for (const x of h.meshes) x.dispose();
+      for (const x of h.materials) x.dispose();
+      for (const x of owned) x.dispose();
+      release(geo); release(shade);
+      list.splice(list.indexOf(h), 1);
+    };
+    list.push(h);
+  }
+  return h;
+}
+const tmpS = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+function writeMember(h, i) {
+  const c = h.members[i];
+  for (const x of h.meshes) {
+    x.setMatrixAt(i, x.parent === h.shadow && !c.shadowOn ? ZERO : c.matrix);
+    x.instanceMatrix.needsUpdate = true;
+  }
+  h.anim.setXYZW(i, c.anim.phase, c.anim.amp, c.anim.turn, c.seedPh);
+  h.anim.needsUpdate = true;
+}
+function makeSwarmer(kind, theme, seed, size) {
+  const M = MOTION[kind];
+  const rand = rng(seed + M.pat * 101);
+  const scale = size * (M.size ?? 1) * (0.9 + rand() * 0.2);
+  const group = new THREE.Group(), shadow = new THREE.Group();
+  const me = { matrix: new THREE.Matrix4(), anim: makeAnim(M, rand), seedPh: rand() * 6.28, shadowOn: true };
+  let herd = null, dead = false;
+  function leave() {
+    if (!herd) return;
+    const i = herd.members.indexOf(me), last = herd.members.pop();
+    if (last !== me) { herd.members[i] = last; writeMember(herd, i); }
+    for (const x of herd.meshes) x.count = herd.members.length;
+    if (!herd.members.length) herd.drop();
+    herd = null;
+  }
+  function update(dt, o = {}) {
+    if (dead) return;
+    me.anim.step(dt, o);
+    // 跳ねたりすくわれたりして親が替わったら、そちらの群れへ移る
+    if (herd && group.parent && herd.parent !== group.parent) leave();
+    if (!herd) {
+      if (!group.parent) return;
+      herd = joinHerd(group.parent, kind, theme);
+      herd.members.push(me);
+      for (const x of herd.meshes) x.count = herd.members.length;
+    }
+    group.updateWorldMatrix(true, false);
+    me.matrix.multiplyMatrices(group.matrixWorld, tmpS.makeScale(scale, scale, scale));
+    if (!group.visible || !group.parent) me.matrix.copy(ZERO);
+    me.shadowOn = shadow.visible;
+    // 脚の振り幅は群れで共通
+    if (M.leg) herd.u.uRuffle.value = me.anim.ruffle;
+    writeMember(herd, herd.members.indexOf(me));
+  }
+  function dispose() {
+    if (dead) return;
+    dead = true;
+    group.removeFromParent(); shadow.removeFromParent();
+    leave();
+  }
+  return { group, shadow, update, dispose };
+}
+
+// detail: 'high' は図鑑の大写し用(夜の主と神輿はいつも細かい)。
+// update の opts.beat(0..1)は神輿の拍: はずんで、はさみを振り上げる
+export function makeCreature(kind, theme, { seed = 1, size = 1, detail } = {}) {
+  const M = MOTION[kind];
+  if (!M) throw new Error('unknown creature: ' + kind);
+  if (M.swarm) return makeSwarmer(kind, theme, seed, size);
+  const high = (detail ?? M.detail) === 'high';
+  const geo = getGeometry(kind, theme.style, high ? Q_HIGH : Q_LOW);
+  const shade = getGeometry(kind, theme.style, high ? Q_LOW : Q_SHADOW);
+  const rand = rng(seed + M.pat * 101);
+  const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0;
+  const u = makeUniforms(kind, theme, geo, rand);
+  const { inner: body, shadow, materials } = makeMeshes(kind, theme, geo, shade, u, 0);
+
+  const group = new THREE.Group();
+  const inner = body;
+  const scale = size * (M.size ?? 1) * (0.94 + rand() * 0.12);
+  inner.scale.setScalar(scale);
+  // 飴細工は、ころんと丸い比率にする
+  if (style === 2) inner.scale.set(scale * 1.12, scale * 1.12, scale * 0.97);
+  group.add(inner);
+
+  // 灯り
+  if (M.halo) {
+    haloGeo ||= new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    const print = style === 1, H = M.halo;
+    const F = theme.fish;
+    const color = H.color === 'lantern' ? (style === 2 ? F.red : theme.lanterns.color) : style === 0 || style === 2 ? F.gold : F.goldLight;
+    const hm = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: SHARED.uTime, uSeedPh: u.uSeedPh, uRing: { value: print ? 1 : 0 },
+        uColor: col(color), uAlpha: { value: print ? 0.8 : style === 2 ? 0.7 : H.a },
+      },
+      vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false,
+      blending: style === 0 ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    materials.push(hm);
+    const h = new THREE.Mesh(haloGeo, hm);
+    h.renderOrder = -1; h.scale.setScalar(H.r); h.position.set(0, -0.3, H.z);
+    inner.add(h);
+  }
+
+  const anim = makeAnim(M, rand);
+  let lean = 1, last = 0;
+  function update(dt, o = {}) {
+    anim.step(dt, o);
+    u.uPhase.value = anim.phase; u.uAmp.value = anim.amp; u.uTurn.value = anim.turn;
+    u.uRuffle.value = anim.ruffle; u.uKick.value = M.kick ? anim.kick : 0;
+    if (kind === 'mikoshi') {
+      // わっしょい: 拍ではずんで、左右に一度ずつ傾き、はさみを振り上げる
+      const b = anim.beat;
+      if (b > last + 0.3) lean = -lean;
+      last = b;
+      u.uKick.value = b;
+      inner.position.y = b * 0.3 * scale;
+      inner.rotation.z = lean * b * 0.07;
+    }
+    group.updateWorldMatrix(true, true);
+    u.uModel.value.copy(inner.matrixWorld);
+  }
+  update(0, {});
+
+  let dead = false;
+  function dispose() {
+    if (dead) return;
+    dead = true;
+    materials.forEach(m => m.dispose());
+    group.removeFromParent();
+    shadow.removeFromParent();
+    release(geo); release(shade);
+  }
+  return { group, shadow, update, dispose };
+}

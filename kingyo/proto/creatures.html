@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生き物の見本</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block}
+.n{position:fixed;transform:translateX(-50%);font:11px sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}</style></head>
+<body><script type="module">
+// ?theme=yomise|hanga|ramune  ?t=秒(止め絵)  ?kind=1 種を大きく  ?set=2 新しい 12 種  ?swarm=種 群れ  ?speed=
+import * as THREE from '../vendor/three.min.js';
+import { SHARED } from '../js/gfx/shared.js';
+import { THEMES } from '../js/gfx/themes.js';
+import { makeCreature, KINDS } from '../js/gfx/creatures/index.js';
+
+const q = new URLSearchParams(location.search);
+const theme = THEMES[q.get('theme') || 'yomise'];
+const only = q.get('kind');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(theme.floor.base);
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.5, 80);
+const tilt = 12 * Math.PI / 180;
+camera.position.set(0, 22 * Math.cos(tilt), 22 * Math.sin(tilt));
+camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+
+// [種類, x, z, 向き, 旋回, 名前]
+const SLOTS = {
+  wakin: [-1.9, -5.0, 2.75, 0.3, '和金'], ryukin: [1.9, -4.9, 3.5, -0.5, '琉金'],
+  demekin: [-1.9, -2.2, 0.45, 0.4, '出目金'], tsuki: [1.9, -2.1, -0.55, -0.6, '月の金魚'],
+  medaka: [-2.6, 0.4, 2.2, 0, 'めだか'], kani: [1.9, 0.8, -Math.PI / 2 + 0.25, 0, '提灯ガニ'],
+  namazu: [-1.9, 3.6, 2.85, 0.5, 'なまず'], kame: [1.7, 3.9, -0.4, 0, 'かめ'],
+};
+const SET2 = {
+  shubunkin: [-2.2, -5.2, 2.6, 0.3, '朱文金'], ranchu: [0, -5.1, 3.5, -0.3, 'らんちゅう'], chobi: [2.3, -5.0, 3.14, 0, '蝶尾'],
+  tosakin: [-2.0, -2.5, 0.25, 0.3, '土佐金'], kaeru: [0.5, -2.4, 2.7, 0, 'かえる'], haze: [2.5, -2.5, -2.6, 0.4, 'はぜ'],
+  upa: [-2.5, 0.1, 2.9, -0.3, 'うーぱー'], dojo: [0.6, 1.2, 2.6, 0.6, 'どじょう'], zari: [-0.6, 0.1, -0.4, 0, 'ざりがに'], fuku: [2.2, 0.3, 2.8, 0, '福亀'],
+  otama: [-2.7, 2.2, 2.2, 0, 'おたま'], kogani: [-1.0, 2.3, -Math.PI / 2, 0, '子ガニ'], nushi: [0.1, 4.6, 1.75, 0.35, '夜の主'],
+};
+const list = [];
+for (const s of Object.values(SLOTS)) s[2] -= 0.45;
+const add = (kind, x, z, h, turn, seed) => {
+  const c = makeCreature(kind, theme, { seed, size: 1, detail: q.get('detail') ?? (only ? 'high' : undefined) });
+  c.group.position.set(x, kind === 'nushi' ? -1.0 : -0.7, z); c.group.rotation.y = h;
+  scene.add(c.group, c.shadow);
+  list.push({ c, turn, speed: +(q.get('speed') ?? (kind === 'kani' || kind === 'kame' ? 0.6 : 1.3)) });
+};
+if (only) {
+  add(only, 0, 0, +(q.get('h') ?? (only === 'kani' ? -Math.PI / 2 : only === 'namazu' ? 2.9 : 2.75)), +(q.get('turn') ?? 0.4), +(q.get('seed') ?? 3));
+  const span = { medaka: 0.8, kani: 1.8, kame: 2.4, namazu: 2.9, ryukin: 2.9, wakin: 2.0, demekin: 2.1, tsuki: 2.2,
+    shubunkin: 2.5, ranchu: 1.9, chobi: 2.3, tosakin: 2.3, kaeru: 1.4, haze: 1.4, upa: 1.4, zari: 1.9, fuku: 2.5, nushi: 6.6, mikoshi: 5.2, dojo: 1.8, otama: 0.6, kogani: 0.9 }[only] ?? 2;
+  const h = Math.max(span, span / camera.aspect);
+  camera.fov = 2 * Math.atan(h / 2 / 21) * 180 / Math.PI; camera.updateProjectionMatrix();
+  camera.lookAt(only === "ryukin" ? -0.12 : 0, -0.7, only === "ryukin" ? 0.3 : 0);
+} else if (q.has('swarm')) {
+  // 群れの確認: ?swarm=medaka|otama|kogani (30 匹)
+  const k = q.get('swarm');
+  for (let i = 0; i < 30; i++) add(k, -2.4 + (i % 5) * 1.2 + Math.sin(i * 7) * 0.25, -3.6 + Math.floor(i / 5) * 1.3 + Math.cos(i * 5) * 0.3, 2.5 + Math.sin(i * 3) * 0.5, 0, i + 1);
+} else {
+  const slots = q.get('set') === '2' ? SET2 : SLOTS;
+  for (const k of Object.keys(slots)) {
+    const [x, z, h, turn, name] = slots[k];
+    add(k, x, z, h, turn, 3);
+    if (k === 'medaka' || k === 'otama' || k === 'kogani') { add(k, x + 0.55, z + 0.5, h + 0.25, 0, 8); add(k, x + 0.9, z - 0.15, h - 0.1, 0, 9); }
+    const v = new THREE.Vector3(x, -0.7, z + (z > 2 ? 2.0 : 1.3)).project(camera);
+    const d = document.createElement('div'); d.className = 'n'; d.textContent = name;
+    d.style.left = (v.x + 1) / 2 * innerWidth + 'px'; d.style.top = (1 - v.y) / 2 * innerHeight + 'px';
+    document.body.appendChild(d);
+  }
+}
+
+let T = 0;
+const step = dt => { T += dt; SHARED.uTime.value = T; for (const o of list) o.c.update(dt, { speed: o.speed, turn: o.turn, alert: +(q.get('alert') ?? 0), beat: +(q.get('beat') ?? 0) }); };
+if (q.has('t')) {
+  const n = Math.round((+q.get('t') + 0.5) * 60);
+  for (let i = 0; i < n; i++) step(1 / 60);
+  renderer.render(scene, camera);
+  window.__info = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+  window.__ready = true;
+} else {
+  let last = performance.now();
+  renderer.setAnimationLoop(now => { step(Math.min(0.05, (now - last) / 1000)); last = now; renderer.render(scene, camera); window.__ready = true; });
+}
+</script></body></html>

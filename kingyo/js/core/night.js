@@ -1,0 +1,239 @@
+// 一夜の進行と銭、場の切りかわり、生き物の補充。G は game.js が作る内部の箱。
+import { T } from './tuning.js';
+import { SPECIES, SPECIAL_SAWAGI } from './species.js';
+import { VENUES, makeWave } from './venues.js';
+import { makeFish } from './fish.js';
+import { clamp } from './rng.js';
+
+export const OMAKE_LINES = [
+  'おや、空っぽかい。ほら、一枚おまけだ。',
+  'しょうがねえなあ。内緒だぜ。',
+  'これで最後だよ。ようく狙いな。',
+];
+
+export function spawn(G, kind, at = {}, extra = {}) {
+  const c = makeFish(G.nextId++, kind, G.rng, at);
+  Object.assign(c, extra);
+  G.state.creatures.push(c);
+  return c;
+}
+
+// 端の一点(左右か前後のはし)
+export function edgePoint(rng) {
+  if (rng() < 0.75) { const s = rng.sign(); return { x: s * 3.65, z: rng.range(-4.5, 4.5), h: -s * Math.PI / 2 }; }
+  const s = rng.sign(); return { x: rng.range(-3, 3), z: s * 6.1, h: s > 0 ? Math.PI : 0 };
+}
+
+export function sendAway(c) {
+  if (c.leave) return;
+  const toSide = T.INNER.x - Math.abs(c.x) < (T.INNER.z - Math.abs(c.z)) * 1.3;
+  c.leave = { a: toSide ? (c.x < 0 ? -Math.PI / 2 : Math.PI / 2) : (c.z < 0 ? Math.PI : 0), t: 0 };
+  c.form = null; c.fleeT = 0;
+}
+
+export const mainCount = (G) => G.state.creatures.filter((c) => !c.leave && !c.kogani && !SPECIES[c.kind].small).length
+  + G.queue.filter((q) => !SPECIES[q.kind].small).length;
+const liveCount = (G) => G.state.creatures.filter((c) => !c.leave && !c.kogani && !SPECIES[c.kind].small).length;
+
+export const venueDef = (G) => VENUES[G.state.venue.index];
+
+// まとまって端から入る
+export function enterWave(G, n, formType, kindFn, opts = {}) {
+  const wave = makeWave(formType, n, G.rng, opts);
+  const deficit = T.pop.min - liveCount(G);
+  wave.forEach((w, i) => {
+    const kind = kindFn(i);
+    const at = { x: w.x, z: clamp(w.z, -6, 6), h: w.h, speed: 1.2, form: w.form };
+    if (!w.delay || i < deficit) {
+      if (w.delay) at.z = clamp(w.z + ((i % 5) - 2) * 0.7, -6, 6);
+      spawn(G, kind, at, opts.extra ? { ...opts.extra } : {});
+    } else G.queue.push({ t: w.delay, kind, at, extra: opts.extra });
+  });
+}
+
+// 場の割合にいちばん足りていない種を返す(主役が 4〜6 割に保たれる)
+export function nextKind(G, v = venueDef(G)) {
+  const have = {}; let total = 0;
+  const count = (k) => { if (k in v.mix) { have[k] = (have[k] || 0) + 1; total++; } };
+  for (const c of G.state.creatures) if (!c.leave && !c.special && !c.kogani) count(c.kind);
+  for (const q of G.queue) count(q.kind);
+  const sum = Object.values(v.mix).reduce((a, b) => a + b, 0);
+  let best = null, bs = -1e9;
+  for (const [k, w] of Object.entries(v.mix)) {
+    const score = w / sum * (total + 1) - (have[k] || 0) + G.rng() * 0.3;
+    if (score > bs) { bs = score; best = k; }
+  }
+  return best;
+}
+
+export function venueWave(G) {
+  const v = venueDef(G), n = Math.min(v.n, T.pop.max - mainCount(G) - 2);
+  if (n <= 0) return;
+  const fk = v.formKind, share = fk in v.mix ? v.mix[fk] / Object.values(v.mix).reduce((a, b) => a + b, 0) : 0;
+  const lead = Math.round(n * Math.min(0.6, share));
+  const main = Math.min(n, Math.max(4, lead));
+  // 主役がまとまって形を作る(月の金魚の輪は、あとで tsuki の数をそろえる所で出す)
+  if (fk !== 'tsuki') enterWave(G, main, v.form, (i) => (i < lead ? fk : nextKind(G, v)));
+  else enterWave(G, v.tsuki + G.set.moon, v.form, () => 'tsuki');
+  for (let i = fk === 'tsuki' ? 0 : main; i < n; i++) {
+    const p = edgePoint(G.rng);
+    spawn(G, nextKind(G, v), p);
+  }
+}
+
+export function spawnSchool(G, kind, n, at = edgePoint(G.rng), extra = {}) {
+  const gid = G.nextGid++;
+  G.groups.set(gid, { x: at.x, z: at.z, h: Math.atan2(-at.x, -at.z), timer: 2, kick: 0.6 });
+  for (let i = 0; i < n; i++) {
+    spawn(G, kind, { x: at.x + G.rng.range(-0.5, 0.5), z: at.z + G.rng.range(-0.6, 0.6), h: at.h, gid }, { ...extra });
+  }
+}
+
+export function startVenue(G, index, first = false) {
+  const s = G.state, v = VENUES[index];
+  if (!first) {
+    for (const c of s.creatures) if (!c.special && !c.kogani) sendAway(c);
+    G.queue.length = 0;
+  }
+  Object.assign(s.venue, {
+    index, id: v.id, name: v.name, t: 0, timeLeft: T.night.venueTime, warn: false,
+    stones: v.stones || [], leaves: v.leaves || [], firework: v.firework || 0,
+    flow: { x: (v.flow?.x || 0) - G.set.flow, z: v.flow?.z || 0 },
+  });
+  G.regroupT = 9; G.fireT = v.firework ? 3 : 0;
+  venueWave(G);
+  if (v.medaka) spawnSchool(G, 'medaka', G.rng.int(6, 9));
+  const tsuki = v.tsuki + G.set.moon;
+  const have = s.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length;
+  for (let i = have + G.queue.filter((q) => q.kind === 'tsuki').length; i < tsuki; i++) spawn(G, 'tsuki', edgePoint(G.rng));
+  const crabs = s.creatures.filter((c) => c.kind === 'kani' && !c.leave && !c.kogani).length;
+  for (let i = crabs; i < T.spawn.kani.keep; i++) spawn(G, 'kani', edgePoint(G.rng), { special: true });
+  G.emit('scene_change', { index, id: v.id, name: v.name });
+}
+
+// 同じ場のあいだも、ときどき群れが形を組みなおす = 重なる瞬間がまた来る
+function regroup(G) {
+  const v = venueDef(G), rng = G.rng;
+  const free = G.state.creatures.filter((c) => !c.leave && !c.form && !c.special && !c.sawagi && c.fleeT <= 0 && c.kind === (v.formKind || 'wakin'));
+  const list = free.slice(0, 7);
+  if (list.length < 3) return;
+  const cx = clamp(list.reduce((s, c) => s + c.x, 0) / list.length, -1.2, 1.2);
+  const cz = clamp(list.reduce((s, c) => s + c.z, 0) / list.length, -3, 3.5);
+  const dir = rng.sign();
+  list.forEach((c, i) => {
+    c.formT = 0; c.formLife = rng.range(9, 12);
+    if (v.form === 'ring') {
+      const r = 1.5, a0 = -dir * i * (0.95 / r);
+      c.form = { type: 'ring', cx, cz, r, dir, a0, v: 0.9, lag: 0 };
+    } else {
+      const s = v.form === 'march' ? (i % 2 ? -dir : dir) : dir;
+      const zz = cz + (v.form === 'march' ? (i % 2 ? 0.35 : -0.35) : 0);
+      const vel = v.form === 'column' ? 0.85 : v.form === 'stream' ? 1.9 : 1.15;
+      const lag = (v.form === 'march' ? Math.floor(i / 2) : i) * 0.95;
+      c.form = { type: v.form, x0: -s * 3.2, z0: zz, dx: s, dz: 0, span: 6.4, v: vel, lag };
+    }
+  });
+}
+
+const SAWAGI_FILL = { namazu: ['haze', 'dojo', 'haze', 'dojo', 'namazu'], kame: ['upa', 'zari', 'upa', 'kame'], kaeru: ['kaeru', 'wakin'] };
+
+// 上限を超えたら、控えを消すか、出ていってもらう。ふだんは小魚を数えず 16、さわぎは全部で 25
+export function trim(G) {
+  const busy = !!G.state.sawagi;
+  const counts = (k) => busy || !SPECIES[k].small;
+  const all = G.state.creatures.filter((c) => !c.leave && !c.kogani && counts(c.kind));
+  let over = all.length + G.queue.filter((q) => counts(q.kind)).length - (busy ? T.sawagi.max : T.pop.max);
+  for (let i = G.queue.length - 1; i >= 0 && over > 0; i--) if (counts(G.queue[i].kind)) { G.queue.splice(i, 1); over--; }
+  if (over <= 0) return;
+  const free = all.filter((c) => !c.special && c.kind !== 'tsuki');
+  free.sort((p, q) => (q.kind === 'wakin') - (p.kind === 'wakin'));
+  for (const c of free.slice(0, over)) sendAway(c);
+}
+
+export function updateSpawns(G, dt) {
+  const s = G.state, v = venueDef(G), busy = !!s.sawagi;
+  for (let i = G.queue.length - 1; i >= 0; i--) {
+    const q = G.queue[i]; q.t -= dt;
+    if (q.t <= 0) { G.queue.splice(i, 1); spawn(G, q.kind, q.at, q.extra ? { ...q.extra } : {}); }
+  }
+  // 出ていく生き物と、時間の来たお客さん
+  for (let i = s.creatures.length - 1; i >= 0; i--) {
+    const c = s.creatures[i];
+    if (c.life != null) { c.life -= dt; if (c.life <= 0) sendAway(c); }
+    if (c.leave) {
+      c.leave.t += dt;
+      if (Math.abs(c.x) > 3.55 || Math.abs(c.z) > 6.05 || c.leave.t > 4) s.creatures.splice(i, 1);
+    }
+  }
+  // 風の場: 流れの先まで行ったら出ていき、上流から新しいのが来る
+  if (v.form === 'stream') {
+    for (const c of s.creatures) if (!c.leave && !c.form && c.x < -3.2 && c.kind === v.formKind && c.age > 3) sendAway(c);
+  }
+  const n = mainCount(G), min = busy ? T.sawagi.min : T.pop.min, max = busy ? T.sawagi.max : T.pop.max;
+  if (liveCount(G) < min) {
+    const k = Math.min(min - liveCount(G), Math.max(0, max - n));
+    if (busy) for (let i = 0; i < min - liveCount(G) && i < 25; i++) spawn(G, G.rng.pick(SAWAGI_FILL[s.sawagi.kind]), edgePoint(G.rng), { sawagi: true });
+    else if (k > 0) enterWave(G, k, v.form === 'ring' ? 'march' : v.form, () => nextKind(G, v));
+  }
+  if (!busy) { G.regroupT -= dt; if (G.regroupT <= 0) { G.regroupT = G.rng.range(10, 13); regroup(G); } }
+
+  // カニと月は、少し間をおいて戻ってくる
+  const count = (k) => s.creatures.filter((c) => c.kind === k && !c.leave && !c.kogani).length;
+  if (count('kani') < T.spawn.kani.keep) {
+    G.kaniT -= dt;
+    if (G.kaniT <= 0) { G.kaniT = T.spawn.kani.delay; spawn(G, 'kani', edgePoint(G.rng), { special: true }); }
+  }
+  if (count('tsuki') < Math.max(T.spawn.tsuki.keep, v.tsuki) + G.set.moon) {
+    G.tsukiT -= dt;
+    if (v.tsuki > 2) G.tsukiT = Math.min(G.tsukiT, T.spawn.tsuki.richDelay);
+    if (G.tsukiT <= 0) { G.tsukiT = v.tsuki > 2 ? T.spawn.tsuki.richDelay : T.spawn.tsuki.delay; spawn(G, 'tsuki', edgePoint(G.rng)); }
+  }
+  const clock = s.night.clock;
+  if (G.specials.length && clock >= G.specials[0].at) {
+    const sp = G.specials.shift();
+    spawn(G, sp.kind, edgePoint(G.rng), { special: true, life: T.spawn.special.stay });
+    G.emit('special', { kind: sp.kind });
+  }
+  if (G.fuku && clock >= G.fuku) {
+    G.fuku = 0; const p = edgePoint(G.rng);
+    spawn(G, 'fuku', p, { special: true, life: T.spawn.fuku.stay });
+    G.emit('special', { kind: 'fuku' });
+  }
+}
+
+export function planNight(G) {
+  const rng = G.rng;
+  const order = [...SPECIAL_SAWAGI].sort(() => rng() - 0.5);
+  order.push(rng.pick(SPECIAL_SAWAGI));
+  G.specials = T.spawn.special.times.map((t, i) => ({ at: t + rng.range(-8, 8), kind: order[i] }));
+  G.fuku = rng() < T.spawn.fuku.chance ? rng.range(40, 250) : 0;
+  G.kaniT = T.spawn.kani.delay; G.tsukiT = T.spawn.tsuki.delay;
+}
+
+// 場の時計。さわぎ・神輿・満月のあいだは止まる
+export function updateClock(G, dt) {
+  const s = G.state, n = s.night;
+  const paused = !!(s.sawagi || s.mikoshi || s.moonT > 0);
+  n.paused = paused;
+  if (paused) return;
+  s.venue.t += dt; n.clock += dt;
+  s.venue.timeLeft = Math.max(0, T.night.venueTime - s.venue.t);
+  if (!s.venue.warn && s.venue.timeLeft <= T.night.warn && s.venue.index < VENUES.length - 1) {
+    s.venue.warn = true; G.emit('scene_warn', { next: VENUES[s.venue.index + 1].id });
+  }
+  if (s.venue.timeLeft <= 0) {
+    if (G.pending.mikoshi || G.pending.sawagi) return;
+    if (s.venue.index < VENUES.length - 1) startVenue(G, s.venue.index + 1);
+    else G.endNight(false);
+  }
+}
+
+// 0 枚になったらおまけ。尽きたら早じまい
+export function updateCoins(G) {
+  const s = G.state;
+  if (s.coins > 0 || s.moonT > 0 || s.poi.phase !== 'up') return;
+  if (s.omakeLeft > 0) {
+    const line = OMAKE_LINES[T.night.omake - s.omakeLeft];
+    s.omakeLeft--; s.coins += 1; G.emit('omake', { line, left: s.omakeLeft, n: 1 });
+  } else G.endNight(true);
+}
