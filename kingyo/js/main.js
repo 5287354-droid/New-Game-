@@ -171,7 +171,7 @@ async function boot() {
     document.body.dataset.screen = 'pause';
     app.lock();
   };
-  app.closePause = () => { pauseNode?.remove(); pauseNode = null; app.screen = 'play'; document.body.dataset.screen = 'play'; play.settings(); app.lock(); };
+  app.closePause = () => { pauseNode?.remove(); pauseNode = null; app.screen = 'play'; document.body.dataset.screen = 'play'; play.settings(); app.lock(120); };
   app.quitNight = () => { app.closePause(); app.game.endNight(); };
   app.leaveResult = (to) => { startAttract(); app.show(to); };
   app.eraseAll = () => {
@@ -312,6 +312,7 @@ async function boot() {
   requestAnimationFrame(loop);
   await stage.warmRest?.();
   performance.mark('rest');
+  if (app.screen === 'lost') return;
   expose();
   if (opt.auto) app.startNight();
 }

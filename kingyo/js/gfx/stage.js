@@ -540,9 +540,10 @@ export function createStage(canvas, theme, opts = {}) {
   async function compileJob({ o, root, target }) {
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
-    const p = renderer.compileAsync(o, camera, root);
+    // 並列で組めない端末で compileAsync を使うと、できていても次のこまを待たされる
+    const p = parallel() ? renderer.compileAsync(o, camera, root) : void renderer.compile(o, camera, root);
     renderer.setRenderTarget(prev);
-    await soon(p);
+    if (p) await soon(p);
   }
   function touch({ o, root, target }) {
     if (disposed) return;
@@ -562,10 +563,12 @@ export function createStage(canvas, theme, opts = {}) {
     // 並列で組める端末は、まとめて頼んでから 1 つずつ確かめる
     const all = parallel() ? jobs.map(compileJob) : null;
     for (let i = 0; i < jobs.length && !disposed; i++) {
+      const had = renderer.info.programs.length;
       await (all ? all[i] : compileJob(jobs[i]));
       touch(jobs[i]);
       report(from + (to - from) * (i + 1) / jobs.length);
-      await idle();
+      // 新しく組んだ時だけ 1 こま譲る(あるプログラムを使い回すだけの仕事は続けて片づける)
+      if (all || renderer.info.programs.length > had) await idle();
     }
   }
   // 見本の素材にもプログラムを持たせる(同じ種類を先に別の物で作っていても)。

@@ -107,6 +107,7 @@ try {
   ok(await screen() === 'pause', '休む');
   await click('ボタンですくう');
   await click('つづける');
+  await unlocked();
   p = await at(0, 0);
   await touch('touchStart', p.x, p.y + 90);
   await until(() => window.__kingyo.game.state.poi.phase === 'water');
