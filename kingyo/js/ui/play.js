@@ -310,7 +310,7 @@ export function createPlay(app) {
           if (T.reasons[tearReason(e)]) float(T.reasons[tearReason(e)], e.x, e.z, 'reason', 1300);
           break;
         case 'miss': fails++; break;
-        case 'near_miss': if (e.reason === 'edge' || e.reason === 'slip') float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
+        case 'near_miss': if (['edge', 'fled', 'slip'].includes(e.reason)) float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
         case 'hint': oyaji(e.id, e.left); break;
         case 'paper_open': say(T.paperOpen, 4); break;
         case 'paper_change': if (e.reason === 'coins') say(T.paperBack, 2.4); else paperSay(e.id); break;

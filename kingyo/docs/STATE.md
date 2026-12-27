@@ -49,7 +49,7 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 
 ## 2 回目の試遊の直し(画面班・描画班・音班)
 - `poi.sinking`(水に入って 0.25 秒、満月は 0.15 秒): 紙が沈む途中で魚は乗らない。この間に `scoop()` すると false で、銭は減らず `cancel {x,z,sink:true}`。近くの魚は散る。輪の中の魚は入れた瞬間に必ず散る。`preview()` は空。
-- `fleeT>0` の魚は紙に乗らず、上げても滑り落ちる(`miss` の reason は 'slip')。逃げは約 1.8 倍遠くへ。
+- `fleeT>0` の魚は紙に乗らず、上げても滑り落ちる(`miss` の reason は 'fled')。逃げは約 1.8 倍遠くへ。
 - `catch.ushiroChain`(おみごとの連続数。0 = 後ろ寄せでない)と `catch.chainBonus`(+0〜3。coins に入っている)。2 以上なら「おみごと 二連・三連…」。破れか正面取りで切れる。`catch.ushiro` は寄せ始めと乗った時の向きで決まる(止まっても消えない)。
 - 紙: 厚紙は 2 枚、大物に強く、二匹以上の加点 +1。薄紙は 1 匹なら得(2 倍)、2 匹以上乗るとまず破れる。
 - `poi.travel` は内部用(水に入れてからポイを動かした長さ)。
@@ -98,7 +98,7 @@ wakin medaka demekin ryukin shubunkin ranchu chobi tosakin tsuki kani namazu kam
 | catch | x,z,creatures[{id,kind,size,seed,iro,x,z,kogani}],coins,bonus,count,moon |
 | coin | n,x,z,total |
 | tear | x,z,reason:'wet'\|'speed'\|'center'\|'heavy',p,nearMiss,lost[] |
-| miss | x,z,reason:'empty'\|'edge'(ふちの外)\|'slip'(すり抜け) |
+| miss | x,z,reason:'empty'\|'edge'(ふちの外)\|'fled'(逃げている魚に当てた)\|'slip'(そわそわした魚が、ふちからすべり落ちた) |
 | near_miss | x,z,reason,p(「あと少し」の見せ方。tear/miss と一緒に出る) |
 | paper | kigen(新しい紙) |
 | lantern | n,by('you'か客の id),x,z |

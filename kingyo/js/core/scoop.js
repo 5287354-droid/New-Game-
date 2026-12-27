@@ -81,7 +81,7 @@ export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = fa
   const torn = caughtHits.length > 0 && !unbreakable && rng() < p;
   let reason = null;
   if (torn) reason = wet > 0.45 ? 'wet' : pre.relMax > 1.8 ? 'speed' : pre.closeMax > 0.45 ? 'center' : 'heavy';
-  else if (!caughtHits.length) reason = slipped.length ? 'slip' : pre.edge.length ? 'edge' : 'empty';
+  else if (!caughtHits.length) reason = pre.slid.length ? 'fled' : slipped.length ? 'slip' : pre.edge.length ? 'edge' : 'empty';
   const heavy = caughtHits.reduce((a, h) => (!a || h.load > a.load ? h : a), null);
   return {
     ushiro: !torn && caughtHits.some((h) => h.ushiro),

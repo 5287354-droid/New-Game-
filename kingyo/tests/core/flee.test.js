@@ -166,7 +166,7 @@ test('逃げている魚は紙に残らない', () => {
   const rng = () => 0.99;
   const c = { kind: 'wakin', size: 1, x: 0, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0, fleeT: 0.5 };
   const r = resolveScoop({ poi: { x: 0, z: 0 }, creatures: [c], kigen: 1, wet: 0, rng });
-  assert.ok(!r.caught.length && r.reason === 'slip');
+  assert.ok(!r.caught.length && r.reason === 'fled');
 });
 
 test('正面から追い回しても、取れるのは後ろ寄せの半分以下', () => {

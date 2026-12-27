@@ -12,7 +12,7 @@ export const T = {
   scoop: 'すくう', coins: '銭',
   put: 'おく', near: 'うしろから よせる', release: 'はなす', press: 'おす',
   hintRim: 'ふちで受けると、やぶれにくい',
-  reasons: { over: '乗せすぎ', heavy: '重い', wet: '濡れすぎ', speed: '速すぎ', center: 'まんなかに乗った', edge: 'ふちの外', slip: 'すり抜けた' },
+  reasons: { over: '乗せすぎ', heavy: '重い', wet: '濡れすぎ', speed: '速すぎ', center: 'まんなかに乗った', edge: 'ふちの外', fled: '逃げられた', slip: 'すべり落ちた' },
   multi: ['', '', '二匹', '三匹', '四匹', '大漁'],
   big: { namazu: 'なまずの夕立', kame: 'かめの昼寝', kaeru: 'かえるの合唱', mikoshi: 'かに神輿', moon: '満月', nushi: '夜の主', nushiUp: '大あげ', fuku: '福亀' },
   board: '今夜の番付', resultEnd: 'ひと晩、おつかれさん', watched: '今夜は、ながめて帰った', nextSet: (name, n) => `次の縁日「${name}」まで あと${n}枚`, resultEarly: '銭がつきた。早じまいだ',
