@@ -164,26 +164,32 @@ export function createHachi(shared, caustics) {
     }
   }
 
-  // 赤い太鼓橋
+  // 赤い太鼓橋: 反りが見えるように、橋ごと向こうへ倒して手前の面を見せる
   {
     const it = item('hashi');
     const red = lit(0xc8240e, { gloss: 0.45, power: 40, rough: 0.12, alpha: 1 });
+    const deep = lit(0x6a0e06, { gloss: 0.15, rough: 0.12, alpha: 1 });
     const gold = lit(0xd8a030, { gloss: 1.2, power: 50, glow: 0.1, alpha: 1 });
-    const W = 1.15, H = 0.55, Z = -1.95, X = 0.55;      // 鉢の奥の小さな橋
-    const yAt = (x) => 0.30 + H * (1 - (x / W) ** 2);
+    const W = 1.15, H = 0.78;
+    const g = new THREE.Group(); g.position.set(0.55, 0.22, -1.75); g.rotation.x = -0.85; it.above.add(g);
+    const yAt = (x) => H * (1 - (x / W) ** 2);
     const box = keep(new THREE.BoxGeometry(1, 1, 1));
-    const add = (m, x, y, z, sx, sy, sz, rz = 0) => { const e = new THREE.Mesh(box, m); e.position.set(x + X, y, z); e.scale.set(sx, sy, sz); e.rotation.z = rz; it.above.add(e); };
-    const N = 9, step = W * 2 / N;
+    const add = (m, x, y, z, sx, sy, sz, rz = 0) => { const e = new THREE.Mesh(box, m); e.position.set(x, y, z); e.scale.set(sx, sy, sz); e.rotation.z = rz; g.add(e); };
+    const N = 11, step = W * 2 / N;
     for (let i = 0; i < N; i++) {
-      const x = -W + step * (i + 0.5), slope = Math.atan(-2 * H * x / (W * W));
-      add(red, x, yAt(x), Z, step * 0.86 / Math.cos(slope), 0.07, 0.48, slope);
-      for (const s of [-0.28, 0.28]) add(red, x, yAt(x) + 0.26, Z + s, step * 1.06 / Math.cos(slope), 0.05, 0.055, slope);
+      const x = -W + step * (i + 0.5), slope = Math.atan(-2 * H * x / (W * W)), len = step / Math.cos(slope);
+      add(red, x, yAt(x), 0, len * 0.88, 0.06, 0.46, slope);                     // 橋板
+      for (const s of [-0.26, 0.26]) {
+        add(deep, x, yAt(x) - 0.12, s * 0.9, len * 1.08, 0.13, 0.07, slope);     // 反った桁
+        add(red, x, yAt(x) + 0.28, s, len * 1.08, 0.055, 0.055, slope);          // 欄干
+      }
     }
     for (let i = 0; i <= 4; i++) {
       const x = -W + i * W / 2;
-      for (const s of [-0.28, 0.28]) { add(red, x, yAt(x) + 0.13, Z + s, 0.065, 0.32, 0.065); add(gold, x, yAt(x) + 0.32, Z + s, 0.095, 0.07, 0.095); }
+      for (const s of [-0.26, 0.26]) { add(red, x, yAt(x) + 0.14, s, 0.065, 0.34, 0.065); add(gold, x, yAt(x) + 0.34, s, 0.095, 0.075, 0.095); }
     }
-    it.shade = [0.9, -1.65, 0.6, 0.30];
+    for (const x of [-W, W]) add(deep, x, -0.22, 0.22, 0.10, 0.40, 0.10);        // 橋脚
+    it.shade = [0.75, -1.5, 0.75, 0.38];
   }
 
   // 石灯籠: 小さな岩の上に。窓に火

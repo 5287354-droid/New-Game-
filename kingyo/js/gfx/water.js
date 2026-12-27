@@ -158,7 +158,11 @@ export function createSurface(theme, shared, venue, fxU) {
       vec2 off = vec2(slope.x, -slope.y) * (uDistort*16.0) / uVis;
       float calm = uCalm.z*(1.0 - smoothstep(1.1, 1.8, length(p - uCalm.xy - vec2(0.0, max(p.y-uCalm.y,0.0)*0.6))));
       for(int i=0;i<4;i++) calm = max(calm, uCalmG[i].z*(1.0 - smoothstep(1.0, 1.6, length(p - uCalmG[i].xy))));
-      off *= 1.0 - min(calm*0.95, 0.97);       // 輪が水面をまたいでも、上と下がずれない
+      off *= 1.0 - min(calm, 1.0);             // 輪が水面をまたいでも、上と下がずれない
+      // 輪の内側は波の照りも静める(穴があいた瞬間に青白く光らないように)
+      float inner = uCalm.z*(1.0 - smoothstep(0.7, 1.05, length(p - uCalm.xy)));
+      for(int i=0;i<4;i++) inner = max(inner, uCalmG[i].z*(1.0 - smoothstep(0.6, 0.9, length(p - uCalmG[i].xy))));
+      slope *= 1.0 - 0.88*min(inner, 1.0);
       vec2 ruv = clamp(uv + off, vec2(0.002), vec2(0.998));
       float surfZ = 1.0/gl_FragCoord.w;
       float th = viewZ(texture2D(tDepth, ruv).x) - surfZ;
@@ -211,10 +215,16 @@ export function createSurface(theme, shared, venue, fxU) {
         }
         float selfDark = 1.0 - smoothstep(0.018, 0.09, lum);
         // 破れた穴ごしには、逆光のふちを出さない(水色の線に見えるので)
-        float rimOff = step(1.1, uCalm.z)*(1.0 - smoothstep(0.9, 1.35, length(p - uCalm.xy)));
+        float rimOff = step(0.9, uCalm.z)*(1.0 - smoothstep(0.9, 1.35, length(p - uCalm.xy)));
         around *= 1.0 - rimOff; selfDark *= 1.0 - rimOff;
         c += uRimC * around * (1.0-fm) * 0.36;
         c += uRimC * selfDark * fm * (1.0-inside) * 0.30;
+      }
+      // 川床: 緑の水に沈む魚に、背の明るい縁(灯りは左上)
+      if(uFest == 2 && fm > 0.05){
+        float a1 = texture2D(tUnder, ruv + vec2(-0.050, 0.060)/uVis).a;
+        float a2 = texture2D(tUnder, ruv + vec2(-0.025, 0.030)/uVis).a;
+        c += vec3(0.62,0.82,0.55) * fm * (1.0 - smoothstep(0.1, 0.8, min(a1, a2))) * 0.42;
       }
       float open = 1.0 - 0.55*fm;                 // 映り込みは主役の上では弱く
       c += uSky * clamp(facing*1.3 - 0.03, 0.0, 0.35) * 0.40 * open;
@@ -577,17 +587,24 @@ export function createSurface(theme, shared, venue, fxU) {
 
       // ---- 水に映る月 ----(金魚鉢では「月の石」を置いた時だけ)
     #if STYLE == 0
+      vec3 cNoMoon = c;
+    #endif
+    #if STYLE == 0
       if(v != 8 || uMoon > 0.5)
     #endif
       {
         vec2 q = p - mix(vec2(1.35, -3.35), vec2(0.6, -2.7), uFull);
       #if STYLE == 0
-        if(v == 8) q = p - vec2(0.75, 0.55);
+        if(v == 8) q = p - vec2(-1.75, -1.85);
       #endif
         float br = sin(q.y*10.0 + t*1.5 + slope.x*9.0 + 1.6*sin(q.y*3.3 - t*0.9));
         q.x += slope.x*0.35 + (0.020*sin(q.y*9.0 + t*2.0) + 0.014*sin(q.y*23.0 - t*2.6)) * (0.5 + abs(q.y));
         q.y += slope.y*0.2;
-        float R = 0.78 + 0.55*uFull, d = length(q), aa = fwidth(p.x)*1.2;
+        float R = 0.78 + 0.55*uFull;
+      #if STYLE == 0
+        if(v == 8) R = 0.52;
+      #endif
+        float d = length(q), aa = fwidth(p.x)*1.2;
         float m = moonMask(q, R, uMoon, aa);
         float disc = 1.0 - smoothstep(R-aa, R+aa, d);
         vec3 moonC = uGold*1.25;
@@ -624,6 +641,9 @@ export function createSurface(theme, shared, venue, fxU) {
       #endif
       #endif
       }
+    #if STYLE == 0
+      if(v == 8) c = mix(cNoMoon, c, 0.42);      // 鉢では月は薄く、端に
+    #endif
 
       // ---- 水の上のポイの影 ----
       if(uPoi.z > 0.001){

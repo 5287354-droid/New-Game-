@@ -14,7 +14,7 @@ import { createPortrait } from './ui/portrait.js';
 import { createPlay } from './ui/play.js';
 import { titleScreen, seatScreen, pauseScreen, settingsScreen, resultScreen, bestOf } from './ui/screens.js';
 import { zukanScreen, hachiScreen } from './ui/collection.js';
-import { el, fuda, paper, bindAudio } from './ui/dom.js';
+import { el, fuda, paper, bindAudio, loadSheet } from './ui/dom.js';
 import { createAutoQuality } from './ui/quality.js';
 import { loadPrefs, savePrefs, clearPrefs } from './ui/prefs.js';
 import { T } from './ui/text.js';
@@ -44,13 +44,16 @@ function fatal(msg) {
 async function boot() {
   await nextFrame(); await nextFrame();      // 「支度中」を先に出す
   let stage, portrait;
-  try { stage = createStage(canvas, theme, { width: innerWidth, height: innerHeight, quality: opt.quality ?? 'high' }); portrait = createPortrait(theme); }
+  const sheet = loadSheet();                 // 小さな絵の一覧は、はじめに取っておく
+  performance.mark('boot');
+  try { stage = createStage(canvas, theme, { width: innerWidth, height: innerHeight, quality: opt.quality ?? 'high' }); }
   catch (e) { console.warn(e); fatal(T.glNone); return; }
 
   const audio = createAudio({ base: new URL('..', import.meta.url).href });
   bindAudio(audio);
   const app = {
-    opt, canvas, stage, portrait, audio, theme,
+    opt, canvas, stage, audio, theme,
+    get portrait() { return portrait ??= createPortrait(theme); },   // 図鑑の 1 枚の 3D。要る時まで作らない
     save: load(storage), prefs: loadPrefs(),
     game: null, screen: '', node: null,
   };
@@ -109,7 +112,20 @@ async function boot() {
   // ---- 画面 ----
   const play = createPlay(app);
   app.play = play;
+  // 支度の途中で夜や鉢を始めた人は、残りの分だけ提灯を見せて待ってもらう
+  let waiting = null;
+  const expose = () => { window.__kingyo ??= { game: null, stage, app }; };
+  const whenReady = (go) => {
+    if (stage.warmed !== false) return go();
+    const first = !waiting;
+    waiting = go;
+    if (!first) return;
+    loading.classList.remove('done', 'under');
+    if (!loading.isConnected) document.body.prepend(loading);
+    stage.warmRest(true).then(() => { const f = waiting; waiting = null; expose(); loading.classList.add('done'); setTimeout(() => loading.remove(), 500); f(); });
+  };
   app.show = (name, args) => {
+    if (name === 'hachi' && stage.warmed === false) return whenReady(() => app.show(name, args));
     app.node?.destroy?.();
     app.screen = name;
     let node;
@@ -120,17 +136,19 @@ async function boot() {
     else if (name === 'settings') node = settingsScreen(app);
     else if (name === 'zukan') node = zukanScreen(app);
     else if (name === 'hachi') node = hachiScreen(app);
-    else if (name === 'result') node = resultScreen(app, args);
+    else if (name === 'result') node = args.node;
     else node = play.root;
     app.node = node;
     ui.replaceChildren(node);
     document.body.dataset.screen = name;
-    app.lock();
+    node.start?.();
+    app.lock(name === 'result' ? 150 : undefined);    // 番付は出たらすぐ押せる
   };
 
   let nightSeen = new Set(), endT = 0, pauseNode = null, slowT = 0, bot = null;
   app.slow = (sec) => { slowT = sec; };
   app.startNight = (seat = app.prefs.seat, set = app.prefs.set) => {
+    if (stage.warmed === false) return whenReady(() => app.startNight(seat, set));
     attract = null; stopShowcase(); bridge.reset();
     const seed = opt.seed ?? ((Math.random() * 1e9) | 0);
     nightSeen = new Set(Object.keys(app.save.zukan));
@@ -162,16 +180,23 @@ async function boot() {
     app.applySound(); app.applyQuality();
   };
 
-  function toResult() {
-    const result = app.game.state.result;
+  let prepared = null;
+  function prepareResult(result) {
+    if (prepared?.result === result) return prepared;
     const fresh = Object.keys(app.save.zukan).filter((k) => !nightSeen.has(k));
+    const best = bestOf(result.caught);
+    prepared = { result, best: best ? makeModel(theme, best) : null, node: resultScreen(app, { result, fresh }) };
+    return prepared;
+  }
+  function toResult() {
+    const { best, node } = prepareResult(app.game.state.result);
+    prepared = null;
     bridge.dispose();
     stage.poi.set({ visible: false });
     stage.setLanterns?.(5);
     app.game = null;
-    const best = bestOf(result.caught);
-    if (best) { showcase = makeModel(theme, best); showT = 0; stage.addCreature(showcase); }
-    app.show('result', { result, fresh });
+    if (best) { showcase = best; showT = 0; stage.addCreature(showcase); }
+    app.show('result', { node });
   }
 
   function events(game, list) {
@@ -181,11 +206,15 @@ async function boot() {
       play.event(e);
       if (e.type === 'scene_change' && autoOn()) quality.wave();
       if (e.type === 'catch') app.persist();   // 図鑑はすぐ残す
-      if (e.type === 'night_end') { app.persist(); endT = 1.6; play.release(); if (app.screen === 'pause') app.closePause(); }
+      if (e.type === 'night_end') { app.persist(); endT = 1.0; play.release(); if (app.screen === 'pause') app.closePause();
+        const result = game.state.result;
+        setTimeout(() => { if (app.game === game) prepareResult(result); }, 60);
+      }
     }
   }
 
   function frame(real) {
+    if (waiting) return;
     const dt = Math.min(0.1, real);
     const s = app.screen;
     if (autoOn() && !document.hidden) quality.frame(real, s === 'play' && !!app.game && !app.game.state.over);
@@ -263,20 +292,27 @@ async function boot() {
   app.applySound();
   app.applyQuality();
   app.show('title');
-  // 重い準備(シェーダーの用意)のあいだは提灯を見せておく
+  // 題名はすぐ出す。水槽の支度(シェーダー)ができるまで、後ろには提灯を見せておく
+  loading.classList.add('under');
   const lamps = [...loading.querySelectorAll('i')];
   const lit = (k) => lamps.forEach((n, i) => n.classList.toggle('on', k * lamps.length > i));
+  await nextFrame(); await nextFrame();
   try {
     lit(0.1);
-    await Promise.race([Promise.all([stage.warmup?.(lit), document.fonts?.ready]), new Promise((ok) => setTimeout(ok, 30000))]);
+    performance.mark('stage');
+    await Promise.race([Promise.all([stage.warmup?.(lit), document.fonts?.ready, sheet]), new Promise((ok) => setTimeout(ok, 30000))]);
+    performance.mark('warm');
     frame(1 / 60);
+    performance.mark('first');
     lit(1);
   } catch (e) { console.warn(e); }
   if (app.screen === 'lost') return;
-  loading.classList.add('done'); setTimeout(() => loading.remove(), 500);
-  window.__kingyo = { game: null, stage, app };
-  if (opt.auto) app.startNight();
+  if (!waiting) { loading.classList.add('done'); setTimeout(() => { if (!waiting) loading.remove(); }, 500); }
   last = performance.now();
   requestAnimationFrame(loop);
+  await stage.warmRest?.();
+  performance.mark('rest');
+  expose();
+  if (opt.auto) app.startNight();
 }
 boot();

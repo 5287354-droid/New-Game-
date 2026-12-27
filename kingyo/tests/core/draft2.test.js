@@ -49,8 +49,8 @@ test('紙: はじめての夜は 3 つ目の場から。費用と丈夫さ。銭
   assert.equal(createGame({ seed: 1, save: later() }).state.paperOpen, true);
   const base = g.state.poi.strength;
   assert.equal(g.setPaper('atsu'), true); assert.ok(Math.abs(g.state.poi.strength / base - 1.45) < 1e-9);
-  scoopThese(g, []); assert.equal(g.state.coins, 17);
-  g.state.coins = 2; run(g, 0.1); assert.equal(g.state.paper, 'nami'); assert.equal(g.setPaper('atsu'), false);
+  scoopThese(g, []); assert.equal(g.state.coins, 18);
+  g.state.coins = 1; run(g, 0.1); assert.equal(g.state.paper, 'nami'); assert.equal(g.setPaper('atsu'), false);
   g.input({ x: 0, z: 0, down: true }); run(g, 0.1); assert.equal(g.setPaper('usu'), false, '水の中では替えられない');
 });
 
@@ -102,10 +102,10 @@ test('お題: 場ごとに 1 つ、その場でできる物だけ。できたら
     }
   }
   const g = createGame({ seed: 1, save: later() });
-  g.state.odai = { id: 'kind', kind: 'wakin', n: 0, need: 2, done: false };
+  g.state.odai = { id: 'double', kind: null, n: 0, need: 2, done: false };
   g.state.odaiDone = 7;
   const coins = g.state.coins;
-  const ev = [...scoopThese(g, add(g, 'wakin')), ...scoopThese(g, add(g, 'wakin'))];
+  const ev = [...scoopThese(g, [...add(g, 'wakin'), ...add(g, 'wakin')]), ...scoopThese(g, add(g, 'wakin'))];
   assert.equal(ev.filter((e) => e.type === 'odai_done').length, 1);
   assert.ok(g.state.coins >= coins + 5);
   const before = g.state.coins;

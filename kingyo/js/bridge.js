@@ -13,6 +13,9 @@ const RIVAL = { yuta: { color: 0x40c060, from: 'left' }, fumi: { color: 0x9a78d8
 const FW = [0xff5030, 0x50c0ff, 0xffd040, 0x70ff90, 0xff60d0];
 const MOOD = { namazu: 'yuudachi', kame: 'hirune', kaeru: 'gassho' };
 
+// 主の変化: 芯の名前 → 絵の名前
+const NUSHI_LOOK = { nishiki: 'sanshoku', gin: 'hakugin', ougon: 'ogon', ryu: 'ryu' };
+
 export function modelOf(kind) {
   if (KINDS.includes(kind)) return [kind, 1];
   const f = FALLBACK[kind];
@@ -20,7 +23,7 @@ export function modelOf(kind) {
 }
 export function makeModel(theme, c) {
   const [kind, k] = modelOf(c.kogani ? 'kogani' : c.kind);
-  return makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro });
+  return makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro, variant: NUSHI_LOOK[c.variant] });
 }
 
 export function createBridge(stage, theme) {
@@ -88,6 +91,7 @@ export function createBridge(stage, theme) {
   });
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.8).rotateX(-Math.PI / 2), ringMat);
   ring.renderOrder = 4; ring.visible = false;
+  let ringGlow = 0.045, ringPulse = 0, ringRiding = 0;
   stage.poi.top.parent?.add(ring);
 
   function toBucket(m, c, delay) {
@@ -221,7 +225,14 @@ export function createBridge(stage, theme) {
     });
     ring.visible = !hide && (active || restT > 0);
     ring.position.set(p.x, 0.05, p.z);
-    ringMat.uniforms.uA.value = (active ? 1 : Math.min(1, restT * 2)) * 0.4;
+    // ふだんはごく薄く、魚が乗ると灯る。乗った瞬間はひと息だけ明るく
+    let riding = 0;
+    for (const c of state.creatures) if (c.on) riding++;
+    if (riding > ringRiding) ringPulse = 1;
+    ringRiding = riding; ringPulse = Math.max(0, ringPulse - dt * 2.6);
+    const glow = riding ? 0.14 + Math.min(0.11, p.sag * 0.18) : 0.04;
+    ringGlow += (glow - ringGlow) * Math.min(1, dt * 9);
+    ringMat.uniforms.uA.value = (active ? 1 : Math.min(1, restT * 2)) * (ringGlow + 0.42 * ringPulse * ringPulse);
   }
 
   function world(state) {
@@ -244,7 +255,7 @@ export function createBridge(stage, theme) {
   function boss(state, dt) {
     const n = state.nushi;
     if (!n) { if (nushi) { born.delete(nushi); dying.push({ m: nushi, t: 0, y: nushi.group.position.y, s: nushi.group.scale.x }); nushi = null; } return; }
-    if (!nushi) { nushi = makeModel(theme, { kind: 'nushi', seed: 3, size: 1 }); stage.addCreature(nushi); born.set(nushi, 0); fade(nushi, 0, 0.3); fades.get(nushi).forEach((p) => { p.drawn = false; }); }
+    if (!nushi) { nushi = makeModel(theme, { kind: 'nushi', seed: 3, size: 1, variant: n.variant }); stage.addCreature(nushi); born.set(nushi, 0); fade(nushi, 0, 0.3); fades.get(nushi).forEach((p) => { p.drawn = false; }); }
     nushi.group.position.set(n.x, n.y, n.z);
     nushi.group.rotation.y = n.h;
     nushi.group.scale.setScalar(1);

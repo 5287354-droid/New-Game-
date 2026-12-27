@@ -26,7 +26,7 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - events: `paper_open {}` / `paper_change {id, reason:'set'|'coins'}`。`scoop` に `paper, cost` が足された。`catch` に `paper, doubled`。(前からある `paper {kigen}` は新しい紙が出た合図のまま)
 ### お題
 - `state.odai` = null か `{id, kind|null, n, need, done}`。`state.odaiDone`(今夜できた数)/ `state.odaiTotal`(8)。
-- id: `kind`(kind を need 匹)/ `double`(いっぺんに need 匹)/ `fuchi`(ふち受けで 1)/ `usu`(薄紙で 1)/ `streak`(破らずに need 回すくえる)/ `school`(kind を need 匹いっぺんに。めだか・鬼火めだか)
+- id と need: `school`(kind を 5 匹いっぺんに)/ `ushiro`(後ろ寄せで 1)/ `ushiro_kind`(kind=demekin を後ろ寄せで 1)/ `pair`(同じ種を 2 匹いっぺん)/ `double`(いっぺんに 2 匹)/ `chain`(おみごと 2 連)/ `flow`(流れにのせて後ろから 1)/ `kani`(カニ 1)/ `big`(大物=出目金以上の重さ 1)/ `tsuki`(月の金魚 1)/ `streak`(破らずに 3 回)/ `fuchi`(ふち受け 1)/ `usu`(薄紙で 1)/ `nushi`(花火の場で固定。夜の主に 3 回当てる)。`kind` は使わなくなった。kind を持つのは school / ushiro_kind / kani / tsuki。同じ id は続かない。
 - events: `odai_new {odai}` / `odai_done {id, kind, count, coins:5}`。8 つそろうと番付で +30(`result.odaiBonus`、`result.odai` は数)。`night_end` の result に入る。
 ### ふち受け
 - `catch` に `fuchi:true|false`(true なら coins に +1 が入っている)。すくった全部が中心から 0.6R 以上。満月中は無し。
@@ -46,6 +46,13 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - `tear` に `hole {x,z}`(いちばん重い所。半径 1 の単位。何も乗らずに破れた時は null)、`load`(重さ÷丈夫さ。1 前後で破れ、大きいほど大きく裂ける)、`wet`(0..1)、`paper`、`lost[] {id,kind,size,seed,iro,x,z,kogani,rx,rz}`(紙に乗っていた魚。rx,rz は紙の中の位置)。穴と裂けは hole から輪へ広げる。
 - `creatures[]`: `on`(紙の上)/ `ride`, `settle`(秒。ride/settle が 1 で抜け出す)/ `mode` に `ride`(紙の上で落ち着いている)`fidget`(そわそわ。抜ける直前)/ `fleeT>0` の間は `mode:'flee'`(蹴り出し 0.35 秒→滑って止まる。ざりがに・えびは 'back')/ `tiredT>0` 疲れて鈍い。`alert` 0.2〜0.6 は「ひれを張る・尾が速くなる」の表現に使う。
 - 当たりは第二稿までと同じ「見えている位置」。ポイが底へ沈む見た目は描画側だけ(core の判定は変えていない)。
+
+## 2 回目の試遊の直し(画面班・描画班・音班)
+- `poi.sinking`(水に入って 0.25 秒、満月は 0.15 秒): 紙が沈む途中で魚は乗らない。この間に `scoop()` すると false で、銭は減らず `cancel {x,z,sink:true}`。近くの魚は散る。輪の中の魚は入れた瞬間に必ず散る。`preview()` は空。
+- `fleeT>0` の魚は紙に乗らず、上げても滑り落ちる(`miss` の reason は 'slip')。逃げは約 1.8 倍遠くへ。
+- `catch.ushiroChain`(おみごとの連続数。0 = 後ろ寄せでない)と `catch.chainBonus`(+0〜3。coins に入っている)。2 以上なら「おみごと 二連・三連…」。破れか正面取りで切れる。`catch.ushiro` は寄せ始めと乗った時の向きで決まる(止まっても消えない)。
+- 紙: 厚紙は 2 枚、大物に強く、二匹以上の加点 +1。薄紙は 1 匹なら得(2 倍)、2 匹以上乗るとまず破れる。
+- `poi.travel` は内部用(水に入れてからポイを動かした長さ)。
 
 ## state
 **当たりは「見えている位置」**: 判定は生き物を `scoop.js` の `seen(c)`(カメラ高さ 37・真下 z=8.5 からポイの面 y=-0.255 へ写した位置)に直してから行う。描画はそのまま state の座標でよい。画面に当たりの手引きを出す時は `preview()`(`{creatures, nushi, risk}`)か `seen(c)` を使う。主は向き h にそった線分(−1.9〜2.2)まで 1.0 以内。`result.banked` が false(1 回もすくっていない夜)は貯金・夜数に入らない。
@@ -109,4 +116,4 @@ wakin medaka demekin ryukin shubunkin ranchu chobi tosakin tsuki kani namazu kam
 
 ## 保存 `kingyo.v1`
 `{v, bank, bankTotal, nights, best, zukan{kind:{n,max,iro,seen}}, hachi[≤8 {kind,seed,size,iro}], seats[4]{moon,story}, settings{button,sound}, tutorial}`
-縁日は bankTotal 0 / 300 / 780 / 1400 で開く(`tuning.js` の unlock に名前)。`tutorial` と `settings` は画面班が書いて store する。
+縁日は bankTotal 0 / 260 / 680 / 1200 で開く(`tuning.js` の unlock に名前)。`tutorial` と `settings` は画面班が書いて store する。

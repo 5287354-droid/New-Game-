@@ -1,21 +1,29 @@
 // 夜(遊ぶ画面): HUD、指、手ごたえ。文字は少なく、置く場所は決まっている。
 import * as THREE from '../../vendor/three.min.js';
-import { T as CORE } from '../core/tuning.js';
+import { T as CORE, PAPERS } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
 import { el, fuda, coinSvg } from './dom.js';
 import { T, NAMES, kanji } from './text.js';
 
 const PAPER_ORDER = ['nami', 'atsu', 'usu'];
 const nameOfKind = (k) => SPECIES[k]?.name ?? NAMES[k] ?? k;
+export const ODAI_IDS = ['ushiro', 'pair', 'double', 'chain', 'streak', 'school', 'fuchi', 'usu', 'flow', 'kani', 'tsuki', 'big', 'ushiro_kind', 'nushi'];
 export function odaiText(o) {
   const n = kanji(o.need);
   switch (o.id) {
-    case 'kind': return `${nameOfKind(o.kind)}を${n}匹`;
-    case 'school': return `${nameOfKind(o.kind)}を${n}匹いっぺんに`;
+    case 'ushiro': return '後ろから寄せて一匹';
+    case 'pair': return `同じ子を${n}匹いっぺんに`;
     case 'double': return `いっぺんに${n}匹`;
+    case 'chain': return `後ろ寄せを${n}連`;
+    case 'streak': return `破らずに${n}回`;
+    case 'school': return `${nameOfKind(o.kind)}を${n}匹いっぺんに`;
     case 'fuchi': return 'ふちで受けて一匹';
     case 'usu': return '薄紙で一匹';
-    case 'streak': return `破らずに${n}回`;
+    case 'flow': return '流れに乗せて後ろから';
+    case 'kani': case 'tsuki': return `${nameOfKind(o.kind)}を一匹`;
+    case 'big': return '大物を一匹';
+    case 'ushiro_kind': return `${nameOfKind(o.kind)}を後ろから`;
+    case 'nushi': return `主に${n}度当てる`;
     default: return '';
   }
 }
@@ -62,7 +70,7 @@ export function createPlay(app) {
     for (let k = 1; k < 3; k++) if (g.setPaper(PAPER_ORDER[(i + k) % 3])) return;
     say(T.paperPoor, 2);
   });
-  const paperSay = (id) => say(T.papers[id].join('  '), 2.4);
+  const paperSay = (id) => say(`${T.papers[id][0]} ${T.sheets(PAPERS[id].cost)}  ${T.papers[id][1]}`, 2.6);
 
   function placePaperBtn() {
     const spots = app.stage.paperSpots?.() ?? [];
@@ -120,8 +128,7 @@ export function createPlay(app) {
     placePaperBtn();
     // 「休む」が 5 つ目の提灯にかかる時は下げる
     rest.style.marginTop = lan.x + 16 > innerWidth - 56 ? lan.y + 18 + 'px' : '';
-    odaiBox.style.top = lan.y + 20 + 'px';
-    odaiBox.style.left = Math.max(8, toScreen(-4, -6.5).x) + 'px';
+    odaiBox.style.top = Math.round(toScreen(0, 6.5).y + 3) + 'px';   // 水槽の手前の枠の上
   }
 
   function drawOdai(o) {
@@ -132,7 +139,7 @@ export function createPlay(app) {
     }
     odaiBox.hidden = !odaiKey;
     if (o && key === odaiKey) {
-      const num = o.need > 1 && (o.id === 'kind' || o.id === 'streak') ? `${Math.min(o.n, o.need)}/${o.need}` : '';
+      const num = o.need > 1 && ['streak', 'nushi', 'chain'].includes(o.id) ? `${Math.min(o.n, o.need)}/${o.need}` : '';
       if (odaiNum.textContent !== num) odaiNum.textContent = num;
     }
   }
@@ -181,30 +188,46 @@ export function createPlay(app) {
     app.game.input({ x: t.x, z: t.z });
     if (cancelled || t.z > CORE.CANCEL_Z) { app.game.cancel(); app.game.input({ down: false }); }
     else if (app.save.settings.button) app.game.input({ down: false });
-    else app.game.scoop();
+    else if (app.game.state.poi.phase === 'water' && app.game.state.poi.t < 0.25) {   // 沈む前: 銭は減らさない
+      app.game.cancel(); app.game.input({ down: false }); oyaji('early');
+    } else app.game.scoop();
   }
   canvas.addEventListener('pointerup', (e) => up(e, false));
   canvas.addEventListener('pointercancel', (e) => up(e, true));
   scoopBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (app.game && !app.opt.auto) app.game.scoop(); });
 
   // ---- 文字の演出 ----
-  function float(text, x, z, cls = '', ms = 900) {
-    const p = toScreen(x, z);
+  // 字の置き場所は役目で分ける: 大文字 = 上三分の一、匹数と +n = ポイの上、ほめ言葉 = ポイの下
+  const bannerBottom = () => { const b = layer.querySelector('.banner'); return b ? b.offsetTop + b.offsetHeight : 0; };
+  function float(text, x, z, cls = '', ms = 900, waited = false) {
+    const under = bannerBottom();
+    if (under && !waited) { setTimeout(() => float(text, x, z, cls, ms, true), 300); return; }
+    const p = toScreen(x, z), R = Math.abs(p.y - toScreen(x, z - 1).y);
     const n = el('div', { class: 'float ' + cls }, text);
     layer.append(n);
-    // ポイの真上に。画面の端では内側へ寄せる
+    const role = cls.split(' ')[0], top = Math.max(120, bannerBottom() + 26);
+    const rim = toScreen(0, 6.5).y, tall = n.offsetHeight / 2;
+    // 手前のふちの近くでも、下にほめ言葉の場所が残るように
+    const gain = Math.max(Math.min(p.y - R - 22, rim - 146), top + 48);
+    const y = role === 'gain' ? gain
+      : role === 'multi' ? gain - 48
+      : role === 'fuchi' ? Math.min(Math.max(p.y + R + 6 + tall, gain + 38 + tall), rim - 4 - tall)
+      : Math.max(top, p.y - R - 26);
+    // 画面の端では内側へ寄せる
     const half = n.offsetWidth / 2 + 14;
-    const above = cls === 'reason' ? p.y - toScreen(x, z).y + toScreen(x, z - 1.35).y : p.y - 40;
     n.style.left = Math.max(half, Math.min(innerWidth - half, p.x)) + 'px';
-    n.style.top = Math.max(120, above) + 'px';
+    n.style.top = y + 'px';
     setTimeout(() => n.remove(), ms);
   }
   function banner(text, cls = '') {
     root.querySelectorAll('.banner').forEach((b) => b.remove());
     const n = el('div', { class: 'banner ' + cls }, el('span', {}, text));
     // 字の大きさは文字数と幅で決めて、端が切れないように
-    n.style.fontSize = Math.floor(Math.min(84, (Math.min(innerWidth, 560) - 36) / (text.length * 1.08))) + 'px';
+    n.style.fontSize = Math.floor(Math.min(84, innerHeight * 0.1, (Math.min(innerWidth, 560) - 36) / (text.length * 1.08))) + 'px';
     layer.append(n);
+    // 先に出ていた字は、大文字の下へどかす
+    const under = bannerBottom() + 26;
+    for (const f of layer.querySelectorAll('.float')) if (parseFloat(f.style.top) < under) f.style.top = under + (f.classList.contains('multi') ? 0 : 48) + 'px';
     setTimeout(() => n.remove(), 1100);
     app.slow(0.3);
   }
@@ -274,8 +297,9 @@ export function createPlay(app) {
             const many = multiText(e.creatures);
             if (many) float(many, e.x, e.z - 1.6, 'multi', 1100);
             // 後ろ寄せとふち受けは 1 つにまとめる
-            const praise = [e.ushiro ? T.omigoto : '', e.fuchi ? T.fuchi + ' +1' : ''].filter(Boolean).join('  ');
-            if (praise) float(praise, e.x, e.z + 1.1, 'fuchi', 1100);
+            const chain = e.ushiro ? e.ushiroChain ?? 1 : 0;
+            const praise = [chain >= 2 ? T.chain(chain) : chain ? T.omigoto : '', e.fuchi ? T.fuchi + ' +1' : ''].filter(Boolean).join(chain >= 2 ? '\n' : '  ');
+            if (praise) float(praise, e.x, e.z, 'fuchi' + (chain >= 3 ? ' chain3' : chain === 2 ? ' chain2' : ''), 1100);
             float(e.coins > 0 ? '+' + e.coins : '・', e.x, e.z, 'gain');
           }, 120);
           break;
@@ -292,8 +316,7 @@ export function createPlay(app) {
         case 'paper_change': if (e.reason === 'coins') say(T.paperBack, 2.4); else paperSay(e.id); break;
         case 'odai_done':
           stampT = 1.5; stamp.hidden = false;
-          if (odaiNum.textContent) odaiNum.textContent = '';
-          float('+' + e.coins, 0, -5, 'gain', 1100);
+          odaiNum.textContent = '+' + e.coins;
           break;
         case 'nushi_hit':
           if (e.left > 0) float(T.left + kanji(e.left), e.x, e.z, 'nushi-left' + (e.by === 'you' ? ' you' : ''), 1200);

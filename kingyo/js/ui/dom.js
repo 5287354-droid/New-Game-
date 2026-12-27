@@ -1,4 +1,13 @@
 // DOM の小道具。木の札・貼り紙・のれん
+import { SHEET, INDEX } from './portraits.js';
+const sheetUrl = new URL('../../assets/portraits.webp', import.meta.url).href;
+/** 焼いておいた絵の一覧から 1 こま。key = 種類('*' は色ちがい)、'nushi:gin'、'kazari:suzu' */
+export function pic(key, alt = '') {
+  const i = INDEX[key] ?? INDEX[key.split(/[*]/)[0]] ?? INDEX.wakin;
+  const at = `${(i % SHEET.cols) / (SHEET.cols - 1) * 100}% ${Math.floor(i / SHEET.cols) / (SHEET.rows - 1) * 100}%`;
+  return el('span', { class: 'pic', role: 'img', 'aria-label': alt, 'data-key': key, style: `--pic:url("${sheetUrl}");--at:${at};--sheet:${SHEET.cols * 100}% ${SHEET.rows * 100}%` });
+}
+export const loadSheet = () => { const img = new Image(); img.src = sheetUrl; return img.decode().catch(() => {}); };
 export const $ = (s, r = document) => r.querySelector(s);
 export function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);

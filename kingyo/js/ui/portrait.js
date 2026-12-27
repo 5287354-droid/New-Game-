@@ -1,7 +1,10 @@
-// 図鑑・鉢・番付で使う、生き物を真上から描く小さな舞台(本物の 3D)
+// 図鑑・鉢・番付で使う、生き物を真上から描く小さな舞台(本物の 3D)。
+// 一覧の小さな絵は、遊んでいる間は描かない。tools/bake_portraits.mjs がここの snap / snapKazari で焼いて
+// assets/portraits.webp に入れる。実行中に使う 3D は、図鑑の 1 枚(prepare)だけ
 import * as THREE from '../../vendor/three.min.js';
 import { SHARED } from '../gfx/shared.js';
 import { makeModel } from '../bridge.js';
+import { createHachi } from '../gfx/hachi.js';
 
 const PASS = {
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
@@ -12,18 +15,18 @@ const PASS = {
       v = mix(v*12.92, 1.055*pow(max(v,0.0), vec3(1.0/2.4))-0.055, step(0.0031308, v));
       gl_FragColor = vec4(v*a, a); }`,
 };
+const nap = () => new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); });   // 一度画面を描かせる
 
 export function createPortrait(theme) {
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
-  const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   camera.position.set(0, 20, 0); camera.up.set(0, 0, -1); camera.lookAt(0, 0, 0);
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
   const pscene = new THREE.Scene(), pcam = new THREE.Camera();
   const mat = new THREE.ShaderMaterial({ ...PASS, uniforms: { t: { value: rt.texture } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   pscene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
-  let w = 0, h = 0;
+  let w = 0, h = 0, snaps = 0;
 
   function size(cw, ch, half) {
     if (cw !== w || ch !== h) { w = cw; h = ch; renderer.setSize(w, h, false); rt.setSize(w, h); }
@@ -32,7 +35,7 @@ export function createPortrait(theme) {
     camera.top = half * Math.max(1, 1 / a); camera.bottom = -half * Math.max(1, 1 / a);
     camera.updateProjectionMatrix();
   }
-  function draw() {
+  function draw(scene) {
     renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.clear(); renderer.render(pscene, pcam);
   }
@@ -43,31 +46,75 @@ export function createPortrait(theme) {
     return Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z));
   }
 
-  const thumbs = new Map();
+  // ---- 図鑑の 1 枚の 3D ----
+  // 種ごとに 1 つ作って、捨てずに持っておく(材料とシェーダーが残るので、2 回目はすぐ)
+  const ready = new Map();
+  let queue = Promise.resolve();
+  function prepare(c) {
+    const key = c.kind + ':' + (c.variant ?? '');
+    let entry = ready.get(key);
+    if (!entry) {
+      entry = queue.then(async () => {
+        await nap();
+        const scene = new THREE.Scene(), model = makeModel(theme, c);
+        scene.add(model.group);
+        model.update(0.016, { speed: 0.9, turn: 0.4, alert: 0 });
+        const prev = renderer.getRenderTarget();
+        renderer.setRenderTarget(rt);
+        const done = renderer.compileAsync(scene, camera);
+        renderer.setRenderTarget(prev);
+        await Promise.race([done, new Promise((ok) => setTimeout(ok, 4000))]);
+        const half = ['medaka', 'otama', 'onibi'].includes(c.kind) ? 1.4 : fit(model) || 1.2;
+        return { scene, model, half };
+      });
+      queue = entry.catch(() => {});
+      ready.set(key, entry);
+    }
+    return entry;
+  }
+
+  // ---- 焼き込み用 ----
+  function snap(c, px) {
+    snaps++;
+    const scene = new THREE.Scene(), m = makeModel(theme, c);
+    scene.add(m.group);
+    m.group.rotation.y = Math.PI * 0.72;
+    m.update(0.016, { speed: 0.8, turn: 0.4, alert: 0 });
+    m.update(0.3, { speed: 0.8, turn: 0.4, alert: 0 });
+    const half = ['medaka', 'otama'].includes(c.kind) ? 0.45 : fit(m) || 1;
+    size(px, px, half * 1.04);
+    draw(scene);
+    scene.remove(m.group); m.dispose();
+    return canvas;
+  }
+  // 飾りの絵: 鉢の画面で使う形そのものを、鉢を隠して 1 つずつ撮る
+  let shop = null;
+  function snapKazari(id, px) {
+    snaps++;
+    if (!shop) {
+      const tex = new THREE.DataTexture(new Uint8Array(4), 1, 1); tex.needsUpdate = true;
+      shop = createHachi(SHARED, { value: tex });
+    }
+    shop.setKazari([id]); shop.show(true);
+    // 水草は離れた 3 株なので、絵には 1 株だけ
+    if (id === 'mizukusa') shop.under.children.filter((o) => o.isGroup && o.visible).forEach((g) => g.children.forEach((m, i) => { m.visible = i === 0; }));
+    const scene = new THREE.Scene(), root = new THREE.Group(), box = new THREE.Box3();
+    root.add(shop.under, shop.above);
+    for (const g of [shop.under, shop.above]) for (const o of g.children) if (!o.isGroup) o.visible = false;
+    scene.add(root); root.updateMatrixWorld(true);
+    for (const g of [shop.under, shop.above]) for (const item of g.children) {
+      if (item.isGroup && item.visible) item.traverse((o) => { if (o.isMesh && o.visible && o.geometry.type !== 'PlaneGeometry') box.expandByObject(o); });
+    }
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+    root.position.set(-c.x, 0, -c.z);
+    size(px, px, Math.max(s.x, s.z) / 2 * 1.08 || 1);
+    draw(scene);
+    return canvas;
+  }
+
   return {
-    canvas, scene, size, draw,
-    make(c) { const m = makeModel(theme, c); scene.add(m.group); return m; },
-    free(m) { scene.remove(m.group); m.dispose(); },
-    fit,
+    canvas, size, draw, prepare, snap, snapKazari,
+    get snaps() { return snaps; },
     tick(dt) { SHARED.uTime.value += dt; },
-    /** 1 匹の絵(dataURL)。斜め向きで */
-    thumb(kind, { iro = false, seed = 5 } = {}) {
-      const key = kind + ':' + iro + ':' + seed;
-      let url = thumbs.get(key);
-      if (url) return url;
-      try {
-        const m = this.make({ kind, seed, size: 1, iro });
-        m.group.rotation.y = Math.PI * 0.72;
-        m.update(0.016, { speed: 0.8, turn: 0.4, alert: 0 });
-        m.update(0.3, { speed: 0.8, turn: 0.4, alert: 0 });
-        const half = ['medaka', 'otama'].includes(kind) ? 0.45 : fit(m) || 1;
-        size(192, 192, half * 1.04);
-        draw();
-        url = canvas.toDataURL();
-        this.free(m);
-      } catch (e) { console.warn('thumb', kind, e); url = ''; }
-      thumbs.set(key, url);
-      return url;
-    },
   };
 }

@@ -1,23 +1,41 @@
-// おやじのお題(設計 12 章)。その場で必ずできる物だけを出す。
+// おやじのお題(設計 12 章)。場ごとの専用の札から、その場で必ずできる物だけを出す。
 import { T } from './tuning.js';
 import { SPECIES } from './species.js';
 import { spawn, spawnSchool, edgePoint, venueDef } from './night.js';
+import { isBig } from './scoop.js';
+
+const DECK = {
+  yoi: ['school', 'ushiro', 'pair'],
+  hitomoshi: ['ushiro_kind', 'kani', 'double'],
+  koji: ['chain', 'pair', 'fuchi'],
+  kaze: ['flow', 'school', 'pair'],
+  chozu: ['kani', 'big', 'streak'],
+  hasu: ['fuchi', 'streak', 'ushiro'],
+  mizukagami: ['tsuki', 'chain', 'double'],
+  hanabi: ['nushi'],
+};
+const NEED = { school: 5, pair: 2, double: 2, chain: 2, streak: 3, nushi: 3 };
+
+function can(G, v, id) {
+  if (id === 'school') return !!v.school;
+  if (id === 'flow') return !!(v.flow?.x || v.flow?.z);
+  if (id === 'tsuki') return v.tsuki + G.set.moon > 0;
+  if (id === 'ushiro_kind') return 'demekin' in v.mix;
+  if (id === 'big') return Object.keys(v.mix).some((k) => isBig({ kind: k }));
+  if (id === 'nushi') return !G.stats.nushiUp && !G.state.nushi?.done;
+  return true;
+}
 
 export function newOdai(G) {
   const s = G.state, v = venueDef(G), rng = G.rng;
-  const list = [['double', 2.5], ['fuchi', 2], ['streak', 1.5]];
-  const kinds = [v.formKind === 'tsuki' ? 'wakin' : v.formKind];
-  list.push(['kind', 4]);
-  if (v.school) list.push(['school', 1.5]);
-  if (s.paperOpen) list.push(['usu', 1.5]);
-  let r = rng() * list.reduce((a, [, w]) => a + w, 0), id = list[0][0];
-  for (const [k, w] of list) { r -= w; if (r <= 0) { id = k; break; } }
-  if (s.odai && id === s.odai.id && id !== 'kind') id = 'kind';
-  const o = { id, kind: null, n: 0, need: 1, done: false };
-  if (id === 'double') o.need = 2;
-  if (id === 'streak') o.need = 4;
-  if (id === 'kind') { o.kind = kinds[0]; o.need = 2; }
-  if (id === 'school') { o.kind = v.school; o.need = 5; }
+  let list = (DECK[v.id] || ['pair', 'fuchi']).filter((id) => can(G, v, id));
+  if (s.paperOpen && v.id !== 'hanabi') list.push('usu');
+  if (!list.length) list = ['ushiro', 'double', 'chain'];
+  const fresh = list.filter((id) => id !== s.odai?.id);
+  if (fresh.length) list = fresh;
+  const id = list[rng.int(0, list.length - 1)];
+  const kind = id === 'school' ? v.school : id === 'ushiro_kind' ? 'demekin' : id === 'kani' || id === 'tsuki' ? id : null;
+  const o = { id, kind, n: 0, need: NEED[id] || 1, done: false };
   s.odai = o;
   G.emit('odai_new', { odai: { ...o } });
 }
@@ -25,12 +43,18 @@ export function newOdai(G) {
 // お題の生き物がいなくならないように
 export function supplyOdai(G) {
   const s = G.state, o = s.odai;
-  if (!o || o.done || !o.kind || s.sawagi) return;
-  const small = SPECIES[o.kind].small;
-  const have = s.creatures.filter((c) => c.kind === o.kind && !c.leave).length;
-  if (small) {
+  if (!o || o.done || s.sawagi) return;
+  const live = s.creatures.filter((c) => !c.leave && !c.kogani);
+  if (o.id === 'big') {
+    const kind = Object.keys(venueDef(G).mix).find((k) => isBig({ kind: k }));
+    if (kind && !live.some(isBig)) spawn(G, kind, edgePoint(G.rng));
+    return;
+  }
+  if (!o.kind) return;
+  const have = live.filter((c) => c.kind === o.kind).length;
+  if (SPECIES[o.kind].small) {
     if (have < o.need && !s.mikoshi) spawnSchool(G, o.kind, G.rng.int(6, 8));
-  } else if (have < o.need) spawn(G, o.kind, edgePoint(G.rng));
+  } else if (have < 1 && !(o.kind === 'tsuki' && (s.mikoshi || s.moonT > 0))) spawn(G, o.kind, edgePoint(G.rng), o.kind === 'kani' ? { special: true } : {});
 }
 
 function progress(G, n) {
@@ -43,16 +67,28 @@ function progress(G, n) {
   G.emit('coin', { n: T.odai.coins, x: s.poi.x, z: s.poi.z, total: s.coins });
 }
 
+export function odaiNushi(G) {
+  const o = G.state.odai;
+  if (o && !o.done && o.id === 'nushi') progress(G, o.n + 1);
+}
+
 // 自分のすくいの結果を数える
-export function odaiResult(G, { caught, torn, fuchi, paper }) {
+export function odaiResult(G, { caught, torn, fuchi, paper, chain = 0, behind = [], withFlow = false }) {
   const o = G.state.odai;
   if (!o || o.done) return;
   if (o.id === 'streak') { if (torn) o.n = 0; else if (caught.length) progress(G, o.n + 1); return; }
   if (!caught.length) return;
-  const ofKind = o.kind ? caught.filter((c) => c.kind === o.kind).length : 0;
-  if (o.id === 'kind' && ofKind) progress(G, o.n + ofKind);
-  else if (o.id === 'school') progress(G, Math.max(o.n, ofKind));
+  const count = (k) => caught.filter((c) => c.kind === k).length;
+  if (o.id === 'school') progress(G, Math.max(o.n, count(o.kind)));
   else if (o.id === 'double') progress(G, Math.max(o.n, caught.length));
-  else if (o.id === 'fuchi' && fuchi) progress(G, 1);
-  else if (o.id === 'usu' && paper === 'usu') progress(G, 1);
+  else if (o.id === 'pair') progress(G, Math.max(o.n, ...caught.map((c) => count(c.kind))));
+  else if (o.id === 'chain') progress(G, Math.max(o.n, chain));
+  else if ((o.id === 'ushiro' && behind.length)
+    || (o.id === 'ushiro_kind' && behind.some((c) => c.kind === o.kind))
+    || (o.id === 'flow' && behind.length && withFlow)
+    || (o.id === 'kani' && count('kani'))
+    || (o.id === 'tsuki' && count('tsuki'))
+    || (o.id === 'big' && caught.some(isBig))
+    || (o.id === 'fuchi' && fuchi)
+    || (o.id === 'usu' && paper === 'usu')) progress(G, 1);
 }

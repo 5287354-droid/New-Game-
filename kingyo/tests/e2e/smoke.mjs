@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const server = http.createServer(async (q, r) => {
   let p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname));
   if (p.endsWith('/')) p += 'index.html';
@@ -73,6 +73,20 @@ try {
   await until(() => window.__kingyo.game.state.poi.phase === 'up');
   ok(await page.evaluate(() => window.__kingyo.game.debug.stats.scoops === 1), 'はなすと、すくう');
 
+  // 沈む前にはなしたら、銭は減らない。おやじの一言は初めての時だけ
+  const early = await page.evaluate(() => {
+    const a = window.__kingyo.app, c = document.querySelector('canvas'), g = a.game, coins = g.state.coins;
+    const at = a.play.toScreen(0, 1), ev = (type) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'mouse', button: 0, clientX: at.x, clientY: at.y }));
+    a.hold = true;
+    ev('pointerdown'); a.step(1 / 30);
+    const water = g.state.poi.phase;
+    ev('pointerup'); a.step(1 / 30);
+    const r = { water, coins: g.state.coins - coins, phase: g.state.poi.phase, say: document.querySelector('.guide.line').textContent };
+    a.hold = false;
+    return r;
+  });
+  ok(early.water === 'water' && early.coins === 0 && early.phase !== 'water' && early.say.includes('沈むまで'), '沈む前にはなすと、やめる (' + JSON.stringify(early) + ')');
+
   // 水槽の手前のすみまで届く
   const rim = await at(-3.5, 6.2);
   await touch('touchStart', rim.x, rim.y + 40);
@@ -133,9 +147,23 @@ try {
   ok(await screen() === 'seats', 'もう一夜 → 席');
   ok(await page.locator('.seat.s2.on').count() === 1, '前の席が選ばれている');
   await click('もどる');
-  await click('図鑑');
+  // 図鑑はすぐ開く(絵は焼いてあるので、実行中には描かない)
+  const zukanMs = await page.evaluate(async () => {
+    const t = performance.now();
+    window.__kingyo.app.show('zukan');
+    await new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+    return Math.round(performance.now() - t);
+  });
+  const baked = await page.evaluate(async () => {
+    const pics = [...document.querySelectorAll('.card .pic')];
+    const { INDEX } = await import('./js/ui/portraits.js');
+    return { n: pics.length, missing: pics.filter((p) => !(p.dataset.key in INDEX)).map((p) => p.dataset.key), snaps: window.__kingyo.app.portrait.snaps };
+  });
+  ok(zukanMs <= 300 && baked.n === 25 && !baked.missing.length && baked.snaps === 0, '図鑑を開くのは 300ms 以下、描かずに焼いた絵 (' + zukanMs + 'ms ' + JSON.stringify(baked) + ')');
   await unlocked();
   await page.locator('.card[data-kind=wakin]').click();
+  ok(await page.locator('.pond .pic').count() === 1, '図鑑の 1 枚は、まず絵がすぐ出る');
+  await page.locator('.pond.ready').waitFor();
   ok(await page.locator('.pond canvas').count() === 1, '図鑑の 1 枚');
   await click('とじる');
   await click('もどる');
@@ -145,6 +173,11 @@ try {
   await click('設定');
   await unlocked();
   const erase = await center('記録を消す');
+  const gapY = await page.evaluate(() => {
+    const [back, del] = ['もどる', '記録を消す'].map((t) => [...document.querySelectorAll('.settings .fuda')].find((n) => n.textContent === t).getBoundingClientRect());
+    return Math.round(del.top - back.bottom);
+  });
+  ok(gapY >= 30, '記録を消すは、もどるから離れている (' + gapY + 'px)');
   for (let i = 0; i < 3; i++) await page.touchscreen.tap(erase.x, erase.y);
   await page.waitForTimeout(900);
   ok((await saved()).nights === 1, '記録を消す 3 連打では消えない');
@@ -185,10 +218,56 @@ try {
 
   const praise = await page.evaluate(async () => {
     window.__kingyo.app.play.event({ type: 'catch', count: 1, coins: 2, x: 0, z: 0, fuchi: true, ushiro: true, creatures: [{ kind: 'wakin' }] });
-    await new Promise((ok) => setTimeout(ok, 200));
+    await new Promise((ok) => setTimeout(ok, 700));
     return [...document.querySelectorAll('.float.fuchi')].at(-1)?.textContent;
   });
   ok(praise === 'おみごと  ふち受け +1', '後ろ寄せとふち受けは 1 つに (' + praise + ')');
+
+  // お題: どの札にも文がある。提灯・休む・時刻に重ならない所に出る
+  const odai = await page.evaluate(async () => {
+    const m = await import('./js/ui/play.js');
+    const kinds = { school: 'medaka', kani: 'kani', tsuki: 'tsuki', ushiro_kind: 'demekin' };
+    const empty = m.ODAI_IDS.filter((id) => !m.odaiText({ id, kind: kinds[id] ?? null, need: 2 }));
+    const box = document.querySelector('.odai').getBoundingClientRect(), rim = window.__kingyo.app.play.toScreen(0, 6.5).y;
+    return { empty, onRim: box.height === 0 || (box.top >= rim && box.left >= 0 && box.right <= innerWidth) };
+  });
+  ok(!odai.empty.length && odai.onRim, 'お題の文と置き場所 (' + JSON.stringify(odai) + ')');
+  // 大文字・匹数・銭・ほめ言葉は重ならない
+  const apart = await page.evaluate(async () => {
+    const p = window.__kingyo.app.play;
+    document.querySelectorAll('.float, .banner').forEach((n) => n.remove());
+    p.event({ type: 'catch', count: 2, coins: 5, x: 0, z: -1, fuchi: true, ushiro: true, ushiroChain: 3, creatures: [{ kind: 'wakin' }, { kind: 'wakin' }] });
+    p.event({ type: 'moon_full' });
+    await new Promise((ok) => setTimeout(ok, 700));
+    const r = [...document.querySelectorAll('.banner span, .float')].map((n) => ({ n: n.textContent, t: n.offsetTop, b: n.offsetTop + n.offsetHeight, f: n.classList.contains('float'), r: n.getBoundingClientRect() }));
+    const hit = [];
+    for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+      const a = r[i].r, b = r[j].r;
+      if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 14) hit.push(r[i].n + '/' + r[j].n);
+    }
+    return { n: r.length, hit, out: r.filter((e) => e.r.left < -1 || e.r.right > innerWidth + 1).map((e) => e.n), gold: !!document.querySelector('.float.chain3') };
+  });
+  ok(apart.n >= 4 && !apart.hit.length && !apart.out.length && apart.gold, '字は重ならず、三連は金 (' + JSON.stringify(apart) + ')');
+
+  // せまい画面と、手前のふちの近くでも
+  const full = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.waitForTimeout(600);
+  const narrow = await page.evaluate(async () => {
+    const p = window.__kingyo.app.play, hit = [];
+    for (const z of [-1, 5.8]) {
+      document.querySelectorAll('.float, .banner').forEach((n) => n.remove());
+      p.event({ type: 'catch', count: 2, coins: 5, x: 0, z, fuchi: true, ushiro: true, ushiroChain: 3, creatures: [{ kind: 'wakin' }, { kind: 'wakin' }] });
+      await new Promise((ok) => setTimeout(ok, 500));
+      const r = [...document.querySelectorAll('.float')].map((n) => n.getBoundingClientRect());
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (Math.min(r[i].bottom, r[j].bottom) - Math.max(r[i].top, r[j].top) > 14) hit.push(z);
+      if (r.length < 3 || r.some((b) => b.left < -1 || b.right > innerWidth + 1)) hit.push('out');
+    }
+    return hit;
+  });
+  ok(!narrow.length, '360 幅と手前のふちでも字が重ならない (' + narrow.join() + ')');
+  await page.setViewportSize(full);
+  await page.waitForTimeout(600);
 
   // 出る時はふわっと、消える時は沈んでから外す。reset で飛んでいる子も残らない
   await until(() => window.__kingyo.game.state.creatures.length > 0);
@@ -240,6 +319,8 @@ try {
   await page.evaluate(() => { const a = window.__kingyo.app; a.save.bank = 100; a.leaveResult('hachi'); });
   await click('飾り');
   await unlocked();
+  const pics = await page.locator('.shop li .pic').evaluateAll((l) => l.filter((i) => getComputedStyle(i).backgroundImage.includes('portraits.webp') && i.getBoundingClientRect().width >= 40).length);
+  ok(pics === 6 && await page.evaluate(() => window.__kingyo.app.portrait.snaps === 0), '飾りの店に絵 (' + pics + ')、一度も描いていない');
   await page.locator('.shop li[data-id=mizukusa] .fuda').click();
   const k = await saved();
   ok(k.bank === 60 && k.kazari.length === 1 && k.kazari[0].on, '飾りを買うと置かれる');

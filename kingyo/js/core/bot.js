@@ -8,24 +8,26 @@ export const LEVELS = {
   // think: 次の 1 回まで、behind: 後ろへ回れる割合、close: 寄せる速さ(魚より)、patience: 水の中で待つ上限
   // noise: ねらいの甘さ、react: 決めてから指をはなすまで、look: 先読み
   novice: { think: [4.5, 9], behind: 0.4, close: 2.2, speed: 6, noise: 1.2, wobble: 4.6, lag: 0.8, patience: [1.8, 4], rash: 0.9, eye: 1.95, look: 0, react: 0.42, smart: false, hold: false, beat: false },
-  normal: { think: [5, 8.5], behind: 0.65, close: 1.5, speed: 3.5, noise: 1.0, wobble: 3.5, lag: 0.55, patience: [2.5, 5.5], rash: 0.5, eye: 1.3, look: 0.1, react: 0.38, smart: true, hold: false, beat: false },
-  expert: { think: [3, 5.2], behind: 0.93, close: 0.9, speed: 2.8, noise: 0.35, wobble: 1.1, lag: 0.2, patience: [4, 8], rash: 0.1, eye: 0, look: 0.7, react: 0.22, smart: true, hold: true, beat: true },
+  normal: { think: [4.2, 7.4], behind: 0.65, close: 1.5, speed: 3.5, noise: 1.0, wobble: 3.5, lag: 0.55, patience: [2.5, 5.5], rash: 0.5, eye: 1.3, look: 0.1, react: 0.38, smart: true, hold: false, beat: false },
+  expert: { think: [2, 3.6], behind: 0.93, close: 0.9, speed: 2.8, noise: 0.35, wobble: 1.1, lag: 0.2, patience: [4, 8], rash: 0.1, eye: 0, look: 0.7, react: 0.22, smart: true, hold: true, beat: true },
 };
 
 // 紙の使い方: 'auto' は相手を見て、紙ごとの「もうけの見込み」で選ぶ。'nami' 'usu' 'atsu' は決めうち
 function choosePaper(s, c, paper) {
   if (paper !== 'auto') return paper;
-  const at = seen(c), sv = survey({ x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0 }, s.creatures);
-  if (!sv.hits.length) return 'nami';
-  const got = payout(sv.hits.map((h) => h.c)).coins;
+  const at = seen(c), poi = { x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0 };
+  // いま逃げていなければ数える
+  if (!survey(poi, s.creatures).hits.length) return 'nami';
   const S = strength(s.poi.kigen, 0.25);
   let best = 'nami', bs = -1e9;
   for (const [id, P] of Object.entries(PAPERS)) {
-    if (id !== 'nami' && (!s.paperOpen || s.coins < (id === 'atsu' ? 12 : P.cost))) continue;
-    // 厚紙は、このあと 2〜3 匹増えても耐える分も値打ち(神輿や群れで)
-    const room = id === 'atsu' && (s.mikoshi || sv.hits.length >= 3) ? got * 0.5 : 0;
+    if (id !== 'nami' && (!s.paperOpen || s.coins < (id === 'atsu' ? 8 : P.cost))) continue;
+    const sv = survey(poi, s.creatures, 1, P);
+    const got = payout(sv.hits.map((h) => h.c), 0, undefined, P.plus || 0).coins;
+    // 厚紙は、このあと何匹か増えても耐える分も値打ち(神輿や群れで)
+    const room = id === 'atsu' && (s.mikoshi || sv.hits.length >= 2) ? got * 0.4 : 0;
     const ev = (1 - tearChance(sv.load, S * P.strength)) * (got * P.mult + room) - P.cost;
-    if (ev > bs + (id === 'nami' ? -1e-9 : 0.15)) { bs = ev; best = id; }
+    if (ev > bs + (id === 'nami' ? -1e-9 : 0.1)) { bs = ev; best = id; }
   }
   return best;
 }
@@ -69,9 +71,9 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
     const p = s.poi;
     const ahead = s.creatures.map((c) => {
       const d = T.poi.lift * L.look;
-      return { kind: c.kind, size: c.size, weight: c.weight, y: c.y, alert: c.alert, h: c.h, speed: c.speed, vx: c.vx, vz: c.vz, kogani: c.kogani, value: c.value, x: c.x + c.vx * d, z: c.z + c.vz * d, ref: c };
+      return { kind: c.kind, size: c.size, weight: c.weight, y: c.y, alert: c.alert, on: c.on, fromBack: c.fromBack, fleeT: c.fleeT, h: c.h, speed: c.speed, vx: c.vx, vz: c.vz, kogani: c.kogani, value: c.value, x: c.x + c.vx * d, z: c.z + c.vz * d, ref: c };
     });
-    const sv = survey({ x: p.x + p.vx * T.poi.lift * 0.4, z: p.z + p.vz * T.poi.lift * 0.4, vx: p.vx, vz: p.vz }, ahead);
+    const sv = survey({ x: p.x + p.vx * T.poi.lift * 0.4, z: p.z + p.vz * T.poi.lift * 0.4, vx: p.vx, vz: p.vz }, ahead, 1, s.moonT > 0 ? null : PAPERS[s.paper]);
     let v = 0, big = 0, small = 0, held = false;
     for (const h of sv.hits) {
       let w = worth(s, h.c);

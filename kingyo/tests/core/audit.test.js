@@ -47,7 +47,7 @@ test('3: 主は頭でも尾でも当たり、横に離れると外れる', () =>
 test('4: 主に当てた上げに near_miss は出ない', () => {
   const g = createGame({ seed: 2 });
   g.state.nushi = carp(); g.debug.stats.nushiSeen = true;
-  g.input({ x: 0, z: 0, down: true }); run(g, 0.1);
+  g.input({ x: 0, z: 0, down: true }); run(g, 0.35);
   g.state.creatures.length = 0;
   const c = spawn(g.debug, 'wakin', { x: 3, z: 5 });
   g.scoop();

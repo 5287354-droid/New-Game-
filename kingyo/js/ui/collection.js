@@ -1,7 +1,7 @@
 // 図鑑と、うちの金魚鉢。どちらも本物の 3D が泳ぐ
 import { SPECIES } from '../core/species.js';
 import { removeFromHachi, buyKazari, placeKazari, KAZARI } from '../core/save.js';
-import { el, fuda, paper, coinSvg } from './dom.js';
+import { el, fuda, paper, coinSvg, pic } from './dom.js';
 import { T, ZUKAN, KIND_ORDER } from './text.js';
 import { nameOf } from './screens.js';
 import { makeModel } from '../bridge.js';
@@ -11,53 +11,65 @@ const cm = (kind, size) => kind === 'nushi' ? Math.round(72 * size) : Math.round
 export function zukanScreen(app) {
   const root = el('div', { class: 'screen zukan full' });
   const port = app.portrait;
-  let open = null, model = null, t = 0;
+  let open = null, shown = null, seq = 0, t = 0, timer = 0;
+  // 夜の主は、見たことのある姿で
+  const looks = (k) => ({ kind: k, seed: 5, size: 1, iro: false, variant: k === 'nushi' ? app.save.zukan.nushi?.variants?.[0] : undefined });
+  const keyOf = (c) => c.variant && c.variant !== 'nishiki' ? c.kind + ':' + c.variant : c.kind;
   const grid = el('div', { class: 'grid' }, ...KIND_ORDER.map((k, i) => {
     const e = app.save.zukan[k];
     return el('button', { type: 'button', class: 'card' + (e ? '' : ' unseen') + (k === 'fuku' || k === 'nushi' ? ' rare' : ''), 'data-kind': k, onclick: () => { app.audio.play('paper'); show(i); } },
-      el('img', { src: port.thumb(k), alt: '' }), el('span', {}, e ? nameOf(k) : '???'));
+      pic(keyOf(looks(k))), el('span', {}, e ? nameOf(k) : '???'));
   }));
   const detail = el('div', { class: 'detail dim', hidden: true });
+  const wrap = (i) => (i + KIND_ORDER.length) % KIND_ORDER.length;
 
-  function close() { if (model) port.free(model); model = null; open = null; detail.hidden = true; }
+  function close() { seq++; clearTimeout(timer); shown = null; open = null; detail.hidden = true; }
+  // となりの 1 枚も、手があいた時に用意しておく
+  const neighbours = (i) => { timer = setTimeout(() => { port.prepare(looks(KIND_ORDER[wrap(i + 1)])); port.prepare(looks(KIND_ORDER[wrap(i - 1)])); }, 250); };
   function show(i) {
     close();
-    open = (i + KIND_ORDER.length) % KIND_ORDER.length;
-    const k = KIND_ORDER[open], e = app.save.zukan[k];
-    model = port.make({ kind: k, seed: 5, size: 1, iro: false });
+    open = wrap(i);
+    const mine = seq, at = open, k = KIND_ORDER[open], e = app.save.zukan[k];
     t = 0;
-    const small = k === 'medaka' || k === 'otama';
-    model.half = small ? 1.4 : k === 'nushi' ? 0 : 0;
     port.canvas.className = 'live' + (e ? '' : ' shadow');
     const rows = e ? [
       [T.zukanMax, e.max ? cm(k, e.max) + 'cm' : T.zukanSeen],
       [T.zukanCount, String(e.n)],
       [T.zukanIro, e.iro ? T.zukanIroYes : T.zukanIroNo],
     ] : [];
+    // まず焼いた絵をすぐ出し、泳ぐ 3D は用意ができたら入れ替える
+    const pond = el('div', { class: 'pond' + (e ? '' : ' hidden-one' + (T.rareNote[k] ? ' rare' : '')) }, pic(keyOf(looks(k))), port.canvas);
     detail.replaceChildren(paper('page',
       el('div', { class: 'sheet-body' },
         el('h2', {}, e ? nameOf(k) : T.unknown),
-        el('div', { class: 'pond' + (e ? '' : ' hidden-one' + (T.rareNote[k] ? ' rare' : '')) }, port.canvas),
+        pond,
         el('p', { class: 'desc' }, e ? ZUKAN[k] : T.rareNote[k] ?? T.unknownNote),
         e?.variants?.length ? el('p', { class: 'variants' }, T.nushiSeenAs + ': ' + e.variants.map((v) => T.nushiNames[v]).join('・')) : null,
         el('dl', {}, ...rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
-        el('div', { class: 'row' }, fuda(T.prev, () => show(open - 1), 'small'), fuda(T.close, close, 'small'), fuda(T.next, () => show(open + 1), 'small')))));
+        el('div', { class: 'row' }, fuda(T.prev, () => show(at - 1), 'small'), fuda(T.close, close, 'small'), fuda(T.next, () => show(at + 1), 'small')))));
     detail.hidden = false;
+    port.prepare(looks(k)).then((entry) => {
+      if (mine !== seq || !root.isConnected) return;
+      shown = { ...entry, pond };
+      neighbours(at);
+    }).catch((err) => console.warn('zukan', k, err));
   }
   root.append(el('h2', {}, T.zukan), grid, el('div', { class: 'footer' }, fuda(T.back, () => app.show('title'), 'main')), detail);
+  // はじめの 1 匹を裏で用意(シェーダーは種をこえて使い回せる)
+  timer = setTimeout(() => port.prepare(looks(KIND_ORDER[0])), 300);
   root.tick = (dt) => {
-    if (!model) return;
+    if (!shown) return;
     port.tick(dt); t += dt;
-    const k = KIND_ORDER[open], r = 0.55, w = 0.75;
+    const { model, scene, half, pond } = shown, r = 0.55, w = 0.75;
     model.group.position.set(Math.sin(t * w) * r, 0, Math.cos(t * w) * r);
     model.group.rotation.y = t * w + Math.PI / 2;
     model.update(dt, { speed: 0.9, turn: w, alert: 0 });
-    model.fitR ??= model.half || port.fit(model) || 1.2;
-    const box = port.canvas.parentElement?.getBoundingClientRect();
-    if (!box?.width) return;
+    const box = pond.getBoundingClientRect();
+    if (!box.width) return;
     const d = Math.min(2, devicePixelRatio || 1);
-    port.size(Math.round(box.width * d), Math.round(box.height * d), model.fitR + r * 0.8);
-    port.draw();
+    port.size(Math.round(box.width * d), Math.round(box.height * d), half + r * 0.8);
+    port.draw(scene);
+    pond.classList.add('ready');
   };
   root.destroy = close;
   return root;
@@ -104,7 +116,7 @@ export function hachiScreen(app) {
         else return drawShop(T.poor);
         app.persist(); showKazari(); drawShop();
       };
-      return el('li', { 'data-id': id }, el('b', {}, k.name), el('span', {}, own ? '' : k.price + '枚'), fuda(own ? (own.on ? T.stow : T.put2) : T.buy, act, 'small' + (own?.on ? ' on' : '')));
+      return el('li', { 'data-id': id }, pic('kazari:' + id), el('b', {}, k.name), el('span', {}, own ? '' : k.price + '枚'), fuda(own ? (own.on ? T.stow : T.put2) : T.buy, act, 'small' + (own?.on ? ' on' : '')));
     });
     shop.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h2', {}, T.kazariTitle),
       el('p', { class: 'purse', html: `${T.purse} ${coinSvg(20)} <b>${app.save.bank}</b>` }),

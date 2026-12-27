@@ -84,7 +84,7 @@ export function createStage(canvas, theme, opts = {}) {
   }
   function layoutSpares() {
     spares.forEach((s, i) => {
-      const on = s.id === paperNow, x = 1.62 + i * 0.98;
+      const on = s.id === paperNow, x = 2.08 + i * 0.72;
       s.holder.visible = paperList.includes(s.id);
       s.holder.scale.setScalar(on ? 0.56 : 0.40);
       s.holder.position.set(x, on ? 0.30 : 0.02, on ? 8.12 : 8.48);
@@ -510,53 +510,110 @@ export function createStage(canvas, theme, opts = {}) {
   }
 
   // ---- 始めの温め ----
-  let warming = null, progress = 0;
+  // 組み立て(シェーダー)は素材の種類ごとに 1 回。題名の水槽に見える物だけを先に作り、
+  // 残り(客・鉢・神輿・群れ・破れ紙など)は題名を出した後で、1 こまに 1 つずつ作る。
+  // 作るたびに 1 画素だけ描いて、初めて使う時の引っかかりも先に済ませる
+  const WARM_LAYER = 31;
+  for (const s of [scene, above]) s.traverse((o) => { if (o.isLight) o.layers.enable(WARM_LAYER); });
+  let warming = null, resting = null, rested = false, hurried = false, progress = 0;
   const listeners = new Set();
-  const warmModels = [];       // 生き物のプログラムは、模型を持っている間は消えないので、捨てずに持っておく
+  const warmModels = [];       // 生き物や客のプログラムは、素材を持っている間は消えないので、捨てずに持っておく
+  const built = new Set();
   const report = (k) => { progress = Math.max(progress, k); listeners.forEach((f) => f(progress)); };
-  const idle = () => new Promise((r) => setTimeout(r, 0));     // 画面の進み具合を描かせる
-  async function compile(target, world) {
+  const idle = () => new Promise((r) => { const go = () => setTimeout(r, 0); if (!hurried) requestAnimationFrame(go); setTimeout(go, hurried ? 0 : 120); });
+  // 端末が「できた」を返さなくても、画面は先へ進める
+  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
+  const parallel = () => renderer.extensions.has('KHR_parallel_shader_compile');
+  function listJobs(root, target, visibleOnly) {
+    const out = [];
+    const walk = (o, shown) => {
+      const v = shown && o.visible, m = o.material;
+      if (m && (!visibleOnly || v)) {
+        const key = (target === underRT ? 'u' : 'a') + (m.vertexShader ? m.vertexShader + m.fragmentShader + JSON.stringify(m.defines) : m.type) + [m.transparent, m.side, m.blending, !!o.isInstancedMesh];
+        if (!built.has(key)) { built.add(key); out.push({ o, root, target }); }
+      }
+      for (const c of o.children) walk(c, v);
+    };
+    walk(root, true);
+    return out;
+  }
+  async function compileJob({ o, root, target }) {
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(target);
-    const p = renderer.compileAsync(world, camera);
+    const p = renderer.compileAsync(o, camera, root);
     renderer.setRenderTarget(prev);
     await soon(p);
   }
-  // 端末が「できた」を返さなくても、画面は先へ進める
-  const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
+  function touch({ o, root, target }) {
+    if (disposed) return;
+    const chain = [];
+    for (let n = o; n && n !== root; n = n.parent) { chain.push([n, n.visible]); n.visible = true; }
+    const culled = o.frustumCulled, prev = renderer.getRenderTarget();
+    o.frustumCulled = false; o.layers.enable(WARM_LAYER); camera.layers.set(WARM_LAYER);
+    target.scissor.set(0, 0, 1, 1); target.scissorTest = true;
+    renderer.setRenderTarget(target);
+    renderer.render(root, camera);
+    target.scissorTest = false;
+    renderer.setRenderTarget(prev);
+    camera.layers.set(0); o.layers.disable(WARM_LAYER); o.frustumCulled = culled;
+    for (const [n, v] of chain) n.visible = v;
+  }
+  async function build(jobs, from, to) {
+    // 並列で組める端末は、まとめて頼んでから 1 つずつ確かめる
+    const all = parallel() ? jobs.map(compileJob) : null;
+    for (let i = 0; i < jobs.length && !disposed; i++) {
+      await (all ? all[i] : compileJob(jobs[i]));
+      touch(jobs[i]);
+      report(from + (to - from) * (i + 1) / jobs.length);
+      await idle();
+    }
+  }
+  // 見本の素材にもプログラムを持たせる(同じ種類を先に別の物で作っていても)。
+  // 持たせないと、遊んでいた客や魚を捨てた時にプログラムも消えて、夜に作り直しになる
+  const hold = (o, root, target) => compileJob({ o, root, target });
+  function sample(kind, parent) {
+    const c = makeCreature(kind, theme, { seed: 1, size: 1 }), hold = new THREE.Group();
+    hold.add(c.group); c.update(0, {});
+    keepAlpha(c.group); if (c.shadow) { hold.add(c.shadow); keepAlpha(c.shadow); }
+    parent.add(hold); warmModels.push(c);
+    return hold;
+  }
   async function runWarmup() {
     try {
-      report(0.02); await idle();
-      // 生き物(体・ひれ・影・灯り・群れ)と神輿の大ガニ。見本は舞台に残さない
-      const hold = new THREE.Group();
-      for (const kind of ['wakin', 'medaka', 'kani']) {
-        const c = makeCreature(kind, theme, { seed: 1, size: 1 });
-        hold.add(c.group); c.update(0, {});
-        if (c.shadow) hold.add(c.shadow);
-        keepAlpha(c.shadow);
-        warmModels.push(c);
-      }
-      decor.crabFor(scene, keepAlpha);
-      scene.add(hold);
-      report(0.1); await idle();
-      await compile(underRT, scene);
-      report(0.35); await idle();
-      await compile(post.target, above);
-      scene.remove(hold);
-      report(0.5); await idle();
+      report(0.05); await idle();
+      const fish = sample('wakin', scene);
+      await build([...listJobs(scene, underRT, true), ...listJobs(above, post.target, true)], 0.05, 0.8);
+      await hold(fish, scene, underRT);
+      scene.remove(fish);
       if (!disposed) draw();                     // 床の焼き付け、波、にじみ、仕上げ
-      report(0.6); await idle();
-      // 水面の専用プログラム: 今の場と次の場(残りは裏で)
-      const n = renderer.extensions.has('KHR_parallel_shader_compile') ? 12 : 0;
-      for (let i = 0; i < n && !disposed; i++) {
-        await soon(surface.warm(renderer, camera, above, post.target));
-        report(0.6 + 0.4 * (i + 1) / n);
-      }
     } catch (e) {
       console.warn('warmup', e);      // 失敗しても遊べる(初めて使う時に作られる)
     }
     report(1);
-    return surface.programs;
+  }
+  async function runRest() {
+    await (warming ??= runWarmup());
+    const temp = [];
+    try {
+      for (const kind of ['wakin', 'medaka', 'kani', 'kogani', 'onibi']) {      // 群れは透ける物と透けない物で別のプログラム
+        temp.push(sample(kind, scene));
+        temp.push(sample(kind, above));          // 桶へ飛ぶ時は水の上で描く
+      }
+      decor.crabFor(scene, keepAlpha);
+      // となりの客の見本(舞台の客には数えない)
+      for (const from of ['left', 'right', 'back']) {
+        const g = createPoi(theme, SHARED, 0x40c060, { hand: true, from }), under = new THREE.Group(), top = new THREE.Group();
+        under.add(g.under); top.add(g.top, g.arm); scene.add(under); above.add(top);
+        temp.push(under, top); warmModels.push(g);
+      }
+      for (const h of temp) h.visible = false;
+      await build([...listJobs(scene, underRT, false), ...listJobs(above, post.target, false)], 1, 1);
+      for (const h of temp) await hold(h, h.parent, h.parent === scene ? underRT : post.target);
+    } catch (e) {
+      console.warn('warmup', e);
+    }
+    for (const h of temp) h.removeFromParent();
+    rested = true;
   }
 
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
@@ -613,13 +670,18 @@ export function createStage(canvas, theme, opts = {}) {
       step(Math.min(dt, 0.1));
       if (o?.draw !== false) draw();
     },
-    /** 始めにシェーダーを順に温める(「支度中」の画面の間に呼ぶ)。onProgress(0..1)。
-     *  呼ばなくても動く。水面の専用プログラムの残りは、遊んでいる間に裏で 1 つずつ作る */
+    /** 題名の水槽に要る物を温める。onProgress(0..1) */
     warmup(onProgress) {
       warming ??= runWarmup();
       if (onProgress) { listeners.add(onProgress); onProgress(progress); }
       return warming.finally(() => listeners.delete(onProgress));
     },
+    /** 残り(夜・鉢に要る物)を裏で 1 こまに 1 つずつ作る。hurry: 待っている人がいるので間を空けない */
+    warmRest(hurry) {
+      if (hurry) hurried = true;
+      return (resting ??= runRest());
+    },
+    get warmed() { return rested; },
     /** 縁日: 'natsu' | 'yoimiya' | 'kawadoko' | 'yako'。提灯・台・映り込み・水の色が替わる(場とは独立) */
     setFestival(id) { venue.setFestival(id); tub.setFestival(venue.festivalIndex); },
     get festival() { return venue.festival; },
@@ -662,7 +724,7 @@ export function createStage(canvas, theme, opts = {}) {
         const at = (x, z) => { hv.set(x, 0, z); s.sp.top.localToWorld(hv).project(camera); return { x: (hv.x * 0.5 + 0.5) * width, y: (0.5 - hv.y * 0.5) * height }; };
         const c = at(0, 0), e = at(1, 0), tip = at(0, 3.08);
         const r = Math.hypot(e.x - c.x, e.y - c.y);
-        const w = 0.98 * r / s.holder.scale.x / s.sp.top.scale.x;       // となりと重ならない幅
+        const w = 0.72 * r / s.holder.scale.x / s.sp.top.scale.x;       // となりと重ならない幅
         return { id: s.id, x: c.x, y: c.y, r, rect: { x: c.x - w / 2, y: c.y - r - 6, w, h: tip.y - c.y + r + 12 }, selected: s.id === paperNow };
       });
     },

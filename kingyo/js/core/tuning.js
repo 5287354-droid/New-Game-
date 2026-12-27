@@ -9,6 +9,7 @@ export const T = {
 
   poi: {
     R: 1.0, reach: 0.85, slipRing: 0.6, slipAlert: 0.6, slipChance: 0.5,
+    sink: 0.25, moonSink: 0.15,        // 沈む途中は魚が乗らない
     lift: 0.18, cooldown: 0.45, moonCooldown: 0.4, follow: 28, velSmooth: 14,
     wetRate: 0.09, wetSpeed: 0.12, dryRate: 0.06, freshWet: 0.05,
   },
@@ -33,11 +34,16 @@ export const T = {
     together: 0.7, togetherRate: 0.45,  // 一緒に進んでいる時は、ゆっくりしか そわそわしない
     onIn: 0.85, onOut: 1.1,         // 紙に乗った/降りた(R の倍数)
     drop: 0.5, dropFar: 1.4,        // 水に入れた所(輪から)の散り方
-    kick: 0.35, flee_: 1.1,         // 蹴る時間、逃げの全体
+    kick: 0.5, flee_: 1.5,         // 蹴る時間、逃げの全体
+    burst: 3.9, burstRate: 3.1, glide: 4.6,  // 蹴り出しの速さ(最低と、ふだんの何倍か)と、滑りの止まり方
+    shy: 6, shyReach: 1.35, shyDelay: 0.4, shyLat: 0.55,   // 追われた魚は、しばらく次の逃げが早い
+    restAfter: 1.0,                 // いちど離れて落ち着くと、疲れが出る
     tiredAfter: 2, tiredWindow: 7, tiredTime: 5, tired: 0.3,
     loose: 0.45,                    // さわぎ・神輿・最初の場の警戒
     rival: 0.6,                     // 客のポイに対する近さの倍率
-    ushiro: 0.75, ushiroSpeed: 0.3, // 後ろ寄せ: 重さの倍率、同じ向きに必要な速さ
+    ushiro: 0.75,                   // 後ろ寄せ: 重さの倍率
+    ushiroTravel: 0.8, ushiroStart: 1.65, ushiroBoard: 1.0, ushiroBehind: 2.1, // ポイを滑らせた長さ、寄せ始め・乗った時の角度
+    chainMax: 3,                    // おみごと連続の加点の上限
   },
 
   night: {
@@ -47,7 +53,7 @@ export const T = {
 
   rival: { r: 0.8 },                // 客のポイの半径(プレイヤーは poi.R = 1)
   // 月が 2 つ満ちると、三匹目は数が減り、用心深く・すばしこくなる
-  moon: { need: 3, time: 15, lastWary: 1.7, lastSpeed: 1.25, lastKeep: 1, lastDelay: 14, firstExtra: 4, firstDelay: 4, firstEase: 0.45 },
+  moon: { need: 3, time: 18, lastWary: 1.0, lastSpeed: 1.0, lastKeep: 2, lastDelay: 4, firstExtra: 5, firstDelay: 3, firstEase: 0.3, ease: 0.3 },
   leaveTime: 1.2,                   // 出ていく生き物が消えるまで
   maxCreatures: 40,                 // 出ていく途中も含めた上限
   mikoshiOthers: 16,                // 神輿のあいだ、子ガニ以外の数
@@ -56,23 +62,23 @@ export const T = {
   sawagi: { min: 18, max: 25, time: 18, kameSlow: 0.5, kameWet: 0.4, beat: 0.6, beatWindow: 0.13, beatLoad: 0.7 },
   spawn: {
     kani: { keep: 2, delay: 26 },
-    tsuki: { delay: 42, richDelay: 11 },
+    tsuki: { delay: 14, richDelay: 4 },
     special: { times: [25, 90, 160, 230], stay: 32 },   // なまず・かめ・かえる
     fuku: { chance: 0.35, stay: 22 },
   },
   nushi: { appear: 4, need: 8, reach: 1.0, tail: -1.9, head: 2.2, speed: 1.3, reward: 20, rivalEvery: [18, 30] },
   unlock: [
     { id: 'natsu', name: '町内の夏祭り', need: 0, wary: 1.0, moon: 0 },
-    { id: 'yoimiya', name: '神社の宵宮', need: 300, wary: 1.08, moon: 1 },
-    { id: 'kawadoko', name: '川床', need: 780, wary: 1.1, moon: 0 },
-    { id: 'yako', name: '夜行', need: 1400, wary: 1.18, moon: 1 },
+    { id: 'yoimiya', name: '神社の宵宮', need: 260, wary: 1.08, moon: 1 },
+    { id: 'kawadoko', name: '川床', need: 680, wary: 1.1, moon: 0 },
+    { id: 'yako', name: '夜行', need: 1200, wary: 1.18, moon: 1 },
   ],
 };
 
 // 紙(設計 11 章)。cost: 銭、strength: 丈夫さの倍率、wet: 濡れる速さの倍率、mult: すくえた銭の倍率
 export const PAPERS = {
   nami: { name: '並の紙', cost: 1, strength: 1, wet: 1, mult: 1 },
-  atsu: { name: '厚紙', cost: 3, strength: 1.45, wet: 0.5, mult: 1 },
-  usu: { name: '薄紙', cost: 1, strength: 0.56, wet: 1, mult: 2 },
+  atsu: { name: '厚紙', cost: 2, strength: 1.45, wet: 0.5, mult: 1, big: 0.7, plus: 1 },  // 大物に強い。二匹以上の加点 +1
+  usu: { name: '薄紙', cost: 1, strength: 0.68, wet: 1, mult: 2, multi: 2.2 },           // 一匹なら得。二匹以上はまず破れる
 };
 export const PAPER_FROM = 2;        // はじめての夜は 3 つ目の場から

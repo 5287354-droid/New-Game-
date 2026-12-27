@@ -18,7 +18,7 @@ body { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; 
 #game { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; display: block; }
 #game.zoom { animation: zoom .45s ease-out; }
 @keyframes zoom { 25% { transform: scale(1.02); } }
-#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 .screen { position: absolute; inset: 0; }
 [hidden] { display: none !important; }
 h2, h3 { font-family: var(--brush); font-weight: 400; letter-spacing: .08em; text-align: center; }
@@ -103,12 +103,12 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .coins.flat { flex-direction: row; gap: 8px; align-items: center; bottom: calc(var(--sb) + 2px); }
 .coins.flat .pile, .coins.flat .pile svg { height: 26px; width: 40px; } .coins.flat .coin-num { font-size: 24px; }
 .paper-pick { pointer-events: auto; position: absolute; border: 0; background: none; cursor: pointer; touch-action: none; }
-.odai { position: absolute; max-width: calc(100% - 76px); display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 2px 16px 3px; color: var(--sumi); background: var(--washi), var(--kinari); box-shadow: 0 3px 8px #000a; font: 16px/1.5 var(--brush); border-radius: 2px; }
+.odai { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100% - 96px); display: flex; align-items: center; gap: 8px; white-space: nowrap; padding: 2px 16px 3px; color: var(--sumi); background: var(--washi), var(--kinari); box-shadow: 0 3px 8px #000a; font: 16px/1.5 var(--brush); border-radius: 2px; }
 .odai.in { animation: odai-in .35s ease-out; }
 @keyframes odai-in { from { opacity: 0; transform: translateY(-10px); } }
 .odai em { font: 13px var(--brush); color: var(--kinari); background: var(--shu); padding: 0 5px; border-radius: 2px; }
 .odai small { font: 14px var(--text); }
-.stamp { position: absolute; right: -16px; top: -8px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--shu); color: var(--shu); background: #fbf1dad0; font: 400 22px/33px var(--brush); text-align: center; transform: rotate(-12deg); animation: stamp .35s cubic-bezier(.3,1.6,.5,1) both; }
+.stamp { position: absolute; right: -37px; top: -6px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--shu); color: var(--shu); background: #fbf1dad0; font: 400 22px/33px var(--brush); text-align: center; transform: rotate(-12deg); animation: stamp .35s cubic-bezier(.3,1.6,.5,1) both; }
 @keyframes stamp { from { transform: rotate(-12deg) scale(3); opacity: 0; } }
 .float.fuchi { font-size: 24px; color: #cfeaff; }
 .float.nushi-left { font-size: 64px; animation-duration: 1.2s; } .float.nushi-left.you { color: var(--kin); }
@@ -158,7 +158,7 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .best em { font: normal 17px var(--brush); color: var(--shu); }
 .thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .thumbs figure { width: 66px; }
-.thumbs img { width: 62px; height: 62px; object-fit: contain; background: radial-gradient(circle, #2a7080 0 45%, #0f3a4c 70%, #0000 71%); }
+.thumbs .pic { width: 62px; height: 62px; background-image: var(--pic), radial-gradient(circle, #2a7080 0 45%, #0f3a4c 70%, #0000 71%); background-position: var(--at), center; background-size: var(--sheet), 100% 100%; }
 .thumbs figcaption { font: 15px/1.2 var(--text); }
 .news p { font-family: var(--brush); font-size: 19px; }
 .unlock p { color: var(--shu); font-size: 24px; }
@@ -181,14 +181,14 @@ h2 { font-size: 27px; } h3 { font-size: 18px; }
 .grid { flex: 1; min-height: 0; width: min(720px, 100%); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; padding: 12px 14px; align-content: start; }
 .card { border: 0; cursor: pointer; padding: 8px 4px 6px; display: flex; flex-direction: column; align-items: center; background: var(--washi), var(--kinari); color: var(--sumi); font: 16px/1.25 var(--brush); border-radius: 2px; box-shadow: 0 4px 10px #000a; }
 .card:nth-child(3n) { transform: rotate(.8deg); } .card:nth-child(3n+1) { transform: rotate(-.7deg); }
-.card img { width: 78px; height: 78px; object-fit: contain; }
+.card .pic { width: 78px; height: 78px; flex: none; }
 .card span { min-height: 40px; display: flex; align-items: center; text-align: center; }
 .card.unseen { position: relative; }
 .card.unseen::before { content: ''; position: absolute; top: 8px; left: 50%; width: 82px; height: 76px; margin-left: -41px; background: radial-gradient(closest-side at 46% 52%, #221a1870, #221a1838 60%, #221a1800), radial-gradient(closest-side at 70% 34%, #221a1840, #221a1800 70%), radial-gradient(closest-side at 28% 72%, #221a1838, #221a1800 60%); }
-.card.unseen img { position: relative; filter: brightness(0) blur(2.2px) drop-shadow(0 0 5px #221a18); opacity: .82; }
+.card.unseen .pic { position: relative; filter: brightness(0) blur(2.2px) drop-shadow(0 0 5px #221a18); opacity: .82; }
 .card.rare.unseen { background: var(--washi), radial-gradient(circle at 50% 38%, #3a2c4a, #14101c 70%); color: var(--kin); box-shadow: inset 0 0 0 2px #e9b44caa, inset 0 0 0 5px #14101c, inset 0 0 0 6px #e9b44c55, 0 4px 14px #000c; }
 .card.rare.unseen::before { background: radial-gradient(closest-side, #e9b44c66, #d8432a22 60%, #0000); animation: breathe-glow 2.6s ease-in-out infinite; }
-.card.rare.unseen img { filter: brightness(0) blur(1.4px) drop-shadow(0 0 3px #e9b44c) drop-shadow(0 0 9px #e9b44c); opacity: 1; animation: lurk 4.5s ease-in-out infinite; }
+.card.rare.unseen .pic { filter: brightness(0) blur(1.4px) drop-shadow(0 0 3px #e9b44c) drop-shadow(0 0 9px #e9b44c); opacity: 1; animation: lurk 4.5s ease-in-out infinite; }
 @keyframes breathe-glow { 50% { opacity: .35; transform: scale(.85); } }
 @keyframes lurk { 30% { transform: translate(3px, -2px) rotate(5deg); } 65% { transform: translate(-3px, 2px) rotate(-6deg); } }
 .pond.hidden-one { background: radial-gradient(90% 80% at 40% 30%, #1b4a58, #05161f); }
@@ -220,6 +220,9 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 /* ---- 支度中 ---- */
 #loading { position: fixed; inset: 0; z-index: 10; background: #1d2440; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; transition: opacity .4s; }
 #loading.done { opacity: 0; pointer-events: none; }
+#loading.under { z-index: 1; pointer-events: none; justify-content: flex-end; padding-bottom: 6vh; gap: 12px; }
+#loading.under .lamps { transform: scale(.62); }
+#loading.under p { font-size: 16px; opacity: .7; }
 #loading .lamps { display: flex; gap: 14px; }
 #loading i { width: 34px; height: 42px; border-radius: 46% / 40%; position: relative; background: repeating-linear-gradient(#0000 0 5px, #0004 5px 6px), #5a2c22; }
 #loading i::before, #loading i::after { content: ''; position: absolute; left: 8px; right: 8px; height: 5px; background: #14101c; border-radius: 2px; }
@@ -303,3 +306,30 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 
 /* 操作の絵の説明は、決めた所で折る */
 .guides figcaption, .guides p, .guides span { white-space: pre-line; }
+
+/* 後ろ寄せの連: 数が上がるほど大きく、三連は金 */
+.float.fuchi.chain2 { font-size: 29px; }
+.float.fuchi.chain3 { font-size: 36px; color: var(--kin); }
+.banner { top: 18%; }
+
+/* 設定: 見出しと札を詰めすぎない。記録を消すは、もどるから離して一番下 */
+.settings .sheet-body h3 { margin: 10px 0 4px; }
+.settings .row.erase { margin: 26px 0 4px; padding-top: 14px; border-top: 1px dashed #221a1866; justify-content: center; }
+.shop li { grid-template-columns: 52px 1fr auto 88px; gap: 8px; }
+.shop li .pic { width: 52px; height: 52px; border-radius: 6px; background-image: var(--pic), radial-gradient(#2a6a7c, #12303f); background-position: var(--at), center; background-size: var(--sheet), 100% 100%; }
+
+.float.fuchi { white-space: pre; text-align: center; line-height: 1.25; }
+.settings .guides { margin-top: 12px; flex: none; }
+.shop li b { white-space: nowrap; }
+@media (max-width: 379px) { .shop li { grid-template-columns: 44px 1fr auto 74px; gap: 6px; } .shop li .pic { width: 44px; height: 44px; } .shop li b { font-size: 17px; } .shop .sheet-body { padding: 18px 12px; } }
+.settings .sheet-body .row:has(+ .row.erase) { margin-top: 12px; }
+
+/* 焼いておいた絵の 1 こま */
+.pic { display: block; aspect-ratio: 1; background-image: var(--pic); background-position: var(--at); background-size: var(--sheet); background-repeat: no-repeat; }
+/* 図鑑の 1 枚: 絵を先に出し、泳ぐ 3D を 0.2 秒で重ねる */
+.pond { position: relative; }
+.pond .pic { position: absolute; top: 10%; bottom: 10%; left: 0; right: 0; margin: auto; height: 80%; max-width: 100%; transition: opacity .2s; }
+.pond.hidden-one .pic { filter: brightness(0) blur(2.5px); opacity: .8; }
+.pond canvas.live { position: relative; transition: opacity .2s; }
+.pond:not(.ready) canvas.live { opacity: 0 !important; }
+.pond.ready .pic { opacity: 0; }

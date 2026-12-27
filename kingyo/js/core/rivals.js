@@ -50,7 +50,9 @@ export function updateRivals(G, dt) {
     const ox = r.x, oz = r.z;
     r.t -= dt;
     // 主を手伝う: ねらって動き、ポイを入れ、上げた瞬間の距離で当たりを決める
-    if (s.nushi && !s.nushi.done) {
+    // お題「主に三回」の分は、客が取りきらない
+    const o = s.odai, mine = o && o.id === 'nushi' && !o.done ? o.need - o.n : 0;
+    if (s.nushi && !s.nushi.done && s.nushi.need - s.nushi.hits > mine) {
       r.nushiT -= dt;
       if (r.nushiT <= 0 && r.phase === 'wait') {
         r.nushiT = rng.range(T.nushi.rivalEvery[0], T.nushi.rivalEvery[1]) * (r.id === 'fumi' ? 1.3 : 1);

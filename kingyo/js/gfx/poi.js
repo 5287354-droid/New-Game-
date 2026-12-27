@@ -28,15 +28,16 @@ export function createPoi(theme, shared, color, opts = {}) {
   };
   // 自分のポイ(水の外)は、客のポイや神輿より手前に写るように奥行きを手前へずらす。
   // 水の中の側はずらさない(魚が必ず紙と輪の上を泳ぐ)。魚を乗せている間もずらさない
-  const bias = { value: 0.032 };
-  const BIAS = opts.hand ? '' : 'gl_Position.z -= (uClip < -0.5 ? uBias : 0.0)*gl_Position.w;';
+  const bias = { value: opts.hand ? 0 : 0.032 };
+  const ownU = opts.hand ? OWN : { value: new THREE.Vector3() };       // 客だけが自分のポイの上で薄くなる
+  const BIAS = 'gl_Position.z -= (uClip < -0.5 ? uBias : 0.0)*gl_Position.w;';
   const own = !opts.hand;
   const T = makeTearUniforms();
   Object.assign(U, T);
 
   const plasticFrag = /* glsl */`
     uniform float uClip, uMoon, uDim, uAlpha; uniform vec3 uColor, uKey, uInk, uGold; varying vec3 vW; varying vec3 vN;
-    ${opts.hand ? OWN_GLSL : ''}
+    ${OWN_GLSL}
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
       if(uClip < -0.5 && vW.y < 0.0) discard;
@@ -54,22 +55,22 @@ export function createPoi(theme, shared, color, opts = {}) {
       c += base * pow(1.0-abs(dot(N,V)), 3.0) * 0.5;
       c += uKey * pow(max(dot(N, normalize(vec3(-0.5,0.7,0.4))),0.0), 20.0)*0.2;
     #endif
-      gl_FragColor = vec4(c*uDim, uAlpha${opts.hand ? '*(uClip < -0.5 ? ownMask() : 1.0)' : ''});
+      gl_FragColor = vec4(c*uDim, uAlpha*(uClip < -0.5 ? ownMask() : 1.0));
     }`;
 
   const paperFrag = /* glsl */`
     uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
     uniform vec4 uFish[${FISH_MAX}]; uniform int uFishN; uniform float uSag; uniform vec2 uSagAt;
-    varying vec2 vP; varying vec3 vW;
+    varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     ${NOISE}
-    ${opts.hand ? OWN_GLSL : ''}
+    ${OWN_GLSL}
     uniform float uTear; uniform vec2 uFib;
     #ifdef TORN
     varying vec3 vT;            // 残りの量(0 より大で紙)、舌の折れ角、根元から先への長さ
     #endif
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
-      if(uClip < -0.5 && vW.y < 0.0) discard;
+      if(uClip < -0.5 && (vW.y < 0.0 || vO < 0.004)) discard;
       vec2 p = vP;                       // 半径 1 の中の位置
       float r = length(p);
       if(r > 1.0) discard;
@@ -256,7 +257,8 @@ export function createPoi(theme, shared, color, opts = {}) {
         // 垂れた舌: 折れた面の向きで明暗(灯りは左上)。根元に影、ふちは濡れて光る
         if(w > 0.0){
           float bent = smoothstep(0.05, 0.45, ang2);
-          vec3 fn = normalize(cross(dFdx(vW), dFdy(vW)));
+          vec3 hw = vec3(vW.x, vH, vW.z);
+          vec3 fn = normalize(cross(dFdx(hw), dFdy(hw)));
           if(fn.y < 0.0) fn = -fn;
           float lit = dot(fn.xz, vec2(-0.55, -0.83));
           c = mix(c, c*vec3(0.64,0.69,0.72), bent) * (1.0 + clamp(lit*0.9, -0.34, 0.62)*bent);
@@ -268,17 +270,30 @@ export function createPoi(theme, shared, color, opts = {}) {
         c = mix(c, vec3(0.80,0.79,0.72), step(cover, 0.3)*0.8);
       }
     #endif
-      gl_FragColor = vec4(c*uDim, clamp(a, 0.0, 1.0)*uAlpha${opts.hand ? '*(uClip < -0.5 ? ownMask() : 1.0)' : ''});
+      gl_FragColor = vec4(c*uDim, clamp(a, 0.0, 1.0)*uAlpha*(uClip < -0.5 ? ownMask() : 1.0));
+      if(uClip < -0.5) gl_FragColor.a *= vO;
     }`;
 
-  // 自分のポイは、器のふちに掛かる所を水より上へ持ち上げる(ふちの下にもぐって切れないように)
-  // (器の側面は底へ向かってすぼむので、その内側より下へは行かせない。底 -2 にも埋まらない)
-  const liftOf = (w) => opts.hand ? '' : `{ float m = min(clamp((4.04-abs(${w}.x))/0.34, 0.0, 1.0), clamp((6.54-abs(${w}.z))/0.34, 0.0, 1.0));
-      ${w}.y = max(${w}.y, -1.975*m);
-      ${w}.y = mix(${w}.y, max(${w}.y, 0.08), max(smoothstep(5.9, 6.4, abs(${w}.z)), smoothstep(3.72, 4.02, abs(${w}.x)))); }`;
+  // 高さを変える時は、目から見た線にそって動かす(画面の位置は変わらず、輪はいつも丸い)。
+  // 壁ぎわ(水面に写した位置がふちに近い所)は水より上へ出す: 壁の屈折で歪まず、壁や底にも欠けない
+  const RAY = (w, ny) => `{ float ny_ = ${ny}; ${w}.xz = cameraPosition.xz + (${w}.xz - cameraPosition.xz)*((cameraPosition.y - ny_)/(cameraPosition.y - ${w}.y)); ${w}.y = ny_; }`;
+  const liftOf = (w) => `{ vec2 sx = cameraPosition.xz + (${w}.xz - cameraPosition.xz)*(cameraPosition.y/(cameraPosition.y - ${w}.y));
+      // 奥の壁は目に見える面があるので、手前より早く持ち上げる
+      float t = max(max(smoothstep(3.20, 3.55, abs(sx.x)), smoothstep(5.75, 6.22, sx.y)), smoothstep(4.65, 5.30, -sx.y));
+      ${RAY(w, `max(max(${w}.y, mix(${w}.y, 0.5, t)), -1.975)`)} }`;
   const LIFT = liftOf('w');
+  // 紙は、水の中なら水面すれすれ(見た目は水中のまま、壁にも底にも欠けない)。水面の外へ出る分だけ上へ
+  const PLIFT = `{ vec2 sx = cameraPosition.xz + (w.xz - cameraPosition.xz)*(cameraPosition.y/(cameraPosition.y - w.y));
+      float t = max(max(smoothstep(2.7, 3.55, abs(sx.x)), smoothstep(5.2, 6.1, sx.y)), smoothstep(3.9, 5.2, -sx.y));
+      float o = max(max(smoothstep(3.45, 3.92, abs(sx.x)), smoothstep(5.9, 6.3, sx.y)), smoothstep(6.0, 6.6, -sx.y));
+      vO = 1.0;
+      if(w.y < -0.02 && modelMatrix[3].y <= -0.12){      // 上げる途中は下の枝(水面の上に描く)
+        // 水中の像は水面すれすれのまま。壁に隠れる縁は、水上の像を少しずつ重ねて継ぎ目をなくす
+        if(uClip > 0.5) ${RAY('w', 'max(mix(w.y, -0.02, t), -1.975)')}
+        else { vO = o; if(o > 0.0) ${RAY('w', '0.5')} }
+      } else ${RAY('w', 'mix(w.y, max(w.y, 0.5), o)')} }`;
   const paperVert = /* glsl */`
-    uniform float uWet, uSag, uClip, uBias; uniform vec2 uSagAt; varying vec2 vP; varying vec3 vW;
+    uniform float uWet, uSag, uClip, uBias; uniform vec2 uSagAt; varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     #ifdef TORN
     attribute vec2 aP; attribute vec3 aT; varying vec3 vT;
     #endif
@@ -291,7 +306,11 @@ export function createPoi(theme, shared, color, opts = {}) {
       vec3 q = position; float r = length(vP);
       q.y -= (1.0 - r*r) * 0.10 * uWet;        // 濡れるとたわむ
       q.y -= uSag * exp(-dot(vP-uSagAt, vP-uSagAt)/0.17) * max(1.0 - r*r, 0.0) * 0.55;   // 重みのくぼみ
-      vec4 w = modelMatrix * vec4(q,1.0); ${LIFT} vW = w.xyz;
+      vec4 w = modelMatrix * vec4(q,1.0); ${PLIFT}
+      vH = w.y;
+      // 輪が水面から出ている間は、たわんだ紙の底も水の上に描く(水面で切れると黒い穴に見える)
+      if(modelMatrix[3].y > -0.12 && w.y < 0.08){ vO = 1.0; ${RAY('w', '0.08 + (w.y - 0.08)*0.03')} }
+      vW = w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w;
       ${BIAS}
     }`;
@@ -300,6 +319,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     void main(){
       vec4 w = modelMatrix * vec4(position,1.0);
       ${LIFT}
+      if(modelMatrix[3].y > -0.12 && w.y < 0.08) ${RAY('w', '0.08 + (w.y - 0.08)*0.03')}       // 水面をまたぐ瞬間に輪が割れない
       vW = w.xyz; vN = mat3(modelMatrix) * normal;
       gl_Position = projectionMatrix * viewMatrix * w;
       ${BIAS}
@@ -329,8 +349,8 @@ export function createPoi(theme, shared, color, opts = {}) {
   U.uBias = bias;
   const build = (clip) => {
     const uClip = { value: clip };
-    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: OWN, uBias: bias }, defines: { STYLE }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: !!opts.hand }));
-    const pm = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: OWN, uBias: bias }, defines: { STYLE }, vertexShader: paperVert, fragmentShader: paperFrag, transparent: true, depthWrite: true, side: THREE.DoubleSide }));
+    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: ownU, uBias: bias }, defines: { STYLE }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: !!opts.hand }));
+    const pm = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: ownU, uBias: bias }, defines: { STYLE }, vertexShader: paperVert, fragmentShader: paperFrag, transparent: true, depthWrite: true, side: THREE.DoubleSide }));
     const g = new THREE.Group();
     // 自分の紙は魚のひれ(順 2)より先、底の影(順 -2 以下)より後に描く
     const pmesh = new THREE.Mesh(paper, pm); pmesh.renderOrder = own ? -1 : 5;

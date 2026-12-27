@@ -19,7 +19,7 @@ export function createActions({ creatures, above, poi, particles, drops, splash,
     },
     splash(x, z, { power = 0.6, color } = {}) { splash(x, z, power, color); },
     // 紙は割れないので破片は飛ばさない(破れ方は poi.tear)。水に落ちる音の分の波だけ
-    tear(x, z) { splash(x, z, 0.3); },
+    tear(x, z) { ripple(x, z, 0.3); },
     gold(x, z, n = 18, spread = 0.9) {
       for (let i = 0; i < n; i++) {
         const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * spread, s = rand(0.08, 0.24);

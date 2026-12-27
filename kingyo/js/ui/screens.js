@@ -2,7 +2,7 @@
 import { T as CORE } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
 import { addToHachi, unlockedSets } from '../core/save.js';
-import { el, fuda, paper, coinSvg, fishSvg } from './dom.js';
+import { el, fuda, paper, coinSvg, fishSvg, pic } from './dom.js';
 import { T, TITLE, NAMES } from './text.js';
 
 export const nameOf = (kind) => SPECIES[kind]?.name ?? NAMES[kind] ?? kind;
@@ -133,11 +133,11 @@ export function settingsScreen(app) {
       el('div', { class: 'guides' }, behindGuide(), bucketGuide()),
       ...choice(T.lefty, [[true, T.on], [false, T.off]], () => p.lefty, (b) => { p.lefty = b; app.savePrefs(); }),
       ...choice(T.quality, ['auto', 'high', 'mid', 'low'].map((q) => [q, T.q[q]]), () => p.quality, (q) => { p.quality = q; app.savePrefs(); app.applyQuality(); }),
+      el('div', { class: 'row' }, fuda(T.back, () => app.show('title'), 'main')),
       el('div', { class: 'row erase' }, fuda(erase === 3 ? T.erased : T.erase, () => {
         if (erase === 3) return;
         erase = 1; app.lock(600); drawAsk();
-      }, 'small' + (erase === 3 ? ' red' : ''))),
-      el('div', { class: 'row' }, fuda(T.back, () => app.show('title'), 'main')));
+      }, 'small' + (erase === 3 ? ' red' : ''))));
   }
   draw();
   root.append(paper('board', body), ask);
@@ -168,7 +168,7 @@ export function resultScreen(app, { result, fresh }) {
     const count = new Map();
     for (const c of result.caught) { const k = c.kind + (c.iro ? '*' : ''); const e = count.get(k) || { c, n: 0 }; e.n++; count.set(k, e); }
     add(el('div', {}, el('h3', {}, T.caught), el('div', { class: 'thumbs' }, ...[...count.values()].map(({ c, n }) =>
-      el('figure', {}, el('img', { src: app.portrait.thumb(c.kind, { iro: c.iro }), alt: nameOf(c.kind) }), el('figcaption', {}, '×' + n))))));
+      el('figure', {}, pic(c.kind + (c.iro ? '*' : ''), nameOf(c.kind)), el('figcaption', {}, '×' + n))))));
   }
   if (fresh.length) add(el('div', { class: 'news' }, el('h3', {}, T.newZukan), el('p', {}, fresh.map(nameOf).join('・'))));
 
@@ -184,7 +184,7 @@ export function resultScreen(app, { result, fresh }) {
     const list = [...groups.values()].flatMap((g) => g.sort((a, b) => b.size - a.size).slice(0, 3));
     const msg = el('p', {}, app.save.hachi.length >= 8 ? T.bowlFull : T.bowlPick);
     const items = list.map((c) => {
-      const b = el('button', { type: 'button', class: c.inBowl ? 'done' : '' }, el('img', { src: app.portrait.thumb(c.kind, { iro: c.iro }), alt: nameOf(c.kind) }), el('small', {}, nameOf(c.kind)));
+      const b = el('button', { type: 'button', class: c.inBowl ? 'done' : '' }, pic(c.kind + (c.iro ? '*' : ''), nameOf(c.kind)), el('small', {}, nameOf(c.kind)));
       b.addEventListener('click', () => {
         if (c.inBowl) return;
         if (!addToHachi(app.save, c)) { msg.textContent = T.bowlFull; return; }
@@ -214,7 +214,7 @@ export function resultScreen(app, { result, fresh }) {
     num.textContent = Math.round(take * u);
     if (u < 1) requestAnimationFrame(tick);
   };
-  requestAnimationFrame(tick);
+  root.start = () => requestAnimationFrame(tick);     // 画面に出た時に呼ぶ(組み立ては先に済ませておける)
   root.addEventListener('pointerdown', () => { skip = true; root.classList.add('skip'); });
   return root;
 }
