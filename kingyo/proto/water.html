@@ -106,6 +106,8 @@ for (let i = 0; i < num('cluster', 0); i++) {   // ポイの下に重なる魚
 if (q.has('fest')) stage.setFestival(q.get('fest'));
 if (q.has('kazari')) stage.setKazari(q.get('kazari') === 'all' ? ['mizukusa', 'biidama', 'hashi', 'tourou', 'suzu', 'tsukiishi'] : q.get('kazari').split(','));
 if (q.has('paper')) stage.setPaper(q.get('paper'));
+if (q.has('curtain')) stage.curtain(+q.get('curtain'), q.get('ccol') ?? '#1f3a6e');
+if (q.has('warn')) stage.setWarn(+q.get('warn'));
 const venue = q.get('venue') ?? 'yoi';
 stage.setVenue(q.has('trans') ? q.get('from') ?? 'yoi' : venue, { instant: true });
 const moods = (q.get('mood') ?? '').split(',').filter(Boolean);
@@ -120,6 +122,7 @@ if (q.has('hands')) stage.setGuestHands(+q.get('hands'));
 stage.setLanterns(num('lanterns', 3));
 const base = { sag: q.has('sag') ? +q.get('sag') : null, wet: num('wet', 0.15), broken: num('broken', 0), moon: num('poimoon', 0), tilt: 0, visible: true };
 const poi = stage.poi;
+if (q.has('palpha')) poi.setAlpha(+q.get('palpha'));
 
 if (frozen) {
   const T = Math.max(0.1, num('t', 3)), dt = 1 / 30;
@@ -167,6 +170,10 @@ if (frozen) {
   }
   stage.render(0.0001);
   stage.render(0.0001);
+  {   // 撮影用: ポイを (x,z) へ sec 秒かけて動かして 1 枚描く
+    let cx = x, cz = z;
+    window.move = (tx2, tz2, sec = 0.1) => { const m = Math.max(1, Math.round(sec*60)), ax = cx, az = cz; for (let i = 1; i <= m; i++) { cx = ax + (tx2 - ax)*i/m; cz = az + (tz2 - az)*i/m; poi.set({ x: cx, z: cz }); swim(1/60); stage.render(1/60, { draw: false }); } stage.render(0.0001); };
+  }
   window.done = true;
 } else {
   let down = false, x = 0.3, z = 2.2, depth = 0, tx = x, tz = z, wet = base.wet, broken = base.broken;

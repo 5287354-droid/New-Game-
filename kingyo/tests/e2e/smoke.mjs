@@ -219,7 +219,8 @@ try {
 
   const praise = await page.evaluate(async () => {
     window.__kingyo.app.play.event({ type: 'catch', count: 1, coins: 2, x: 0, z: 0, fuchi: true, ushiro: true, creatures: [{ kind: 'wakin' }] });
-    await new Promise((ok) => setTimeout(ok, 700));
+    // 重い端末では字が遅れて出るので、出るまで待つ(最長 5 秒)
+    for (let i = 0; i < 50 && !document.querySelector('.float.fuchi'); i++) await new Promise((ok) => setTimeout(ok, 100));
     return [...document.querySelectorAll('.float.fuchi')].at(-1)?.textContent;
   });
   ok(praise === 'おみごと  ふち受け +1', '後ろ寄せとふち受けは 1 つに (' + praise + ')');
@@ -269,6 +270,89 @@ try {
   ok(!narrow.length, '360 幅と手前のふちでも字が重ならない (' + narrow.join() + ')');
   await page.setViewportSize(full);
   await page.waitForTimeout(600);
+
+  // 場の替わり: 5 秒前の札と線香 → 3・2・1 → のれん。1.2 秒は銭と濡れが減らない。指を置いたまま続けられる
+  const scene = await page.evaluate(async () => {
+    const a = window.__kingyo.app, c = document.querySelector('canvas'), r = { };
+    a.startNight(0, 'natsu'); a.hold = true;
+    await new Promise((ok) => setTimeout(ok, 450));          // 画面が替わった直後の入力止めが明けるのを待つ
+    const g = a.game, s = g.state, step = (sec) => { for (let t = 0; t < sec; t += 0.05) a.step(0.05); };
+    const ev = (type, z = 1) => { const p = a.play.toScreen(0, z); c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 78, pointerType: 'mouse', button: 0, clientX: p.x, clientY: p.y })); };
+    step(1.5);
+    g.debug.state.venue.t = s.venue.span - 4.4; step(0.2);
+    const soon = document.querySelector('.soon'), box = soon.getBoundingClientRect();
+    r.soon = !soon.hidden && soon.textContent.includes('まもなく ' + s.night.next.name) && box.left >= 0 && box.right <= innerWidth;
+    r.hot = document.querySelector('.senko').classList.contains('hot');
+    g.debug.state.venue.t = s.venue.span - 1.9; step(0.1);
+    r.count = soon.querySelector('b').textContent;
+    ev('pointerdown'); step(0.4);
+    r.before = s.poi.phase;
+    for (let i = 0; i < 80 && !s.night.turning; i++) a.step(0.05);
+    const coins = s.coins, wet = s.poi.wet;
+    const turn = document.querySelector('.turn'), title = turn.querySelector('b').getBoundingClientRect();
+    r.turn = !turn.hidden && turn.querySelector('b').textContent.startsWith('其の二') && !!turn.querySelector('span').textContent && title.width <= innerWidth - 16;
+    step(0.9);
+    r.frozen = !!s.night.turning && s.coins === coins && s.poi.wet === wet && soon.hidden;
+    step(0.8);
+    r.again = !s.night.turning && s.poi.phase === 'water' && turn.hidden;
+    // のれんの後の名札: 2.5 秒。お題の札と「休む」に重ならず、指をじゃましない
+    const card = document.querySelector('.card-turn');
+    const hits = (sel) => { const n = document.querySelector(sel); if (!n || n.hidden) return false; const a = card.getBoundingClientRect(), b = n.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
+    r.card = !card.hidden && card.textContent.includes('其の二') && !hits('.odai') && !hits('.rest') && !hits('.soon') && getComputedStyle(card).pointerEvents === 'none';
+    ev('pointerup'); step(2.8);
+    r.gone = card.hidden;
+    // 替わる間に指を離したら、明けても入れない
+    g.debug.state.venue.t = s.venue.span - 0.3; ev('pointerdown'); step(0.5); ev('pointerup'); step(1.6);
+    r.released = !s.night.turning && s.poi.phase !== 'water';
+    a.hold = false;
+    return r;
+  });
+  // 音のつなぎ: 縁日を変えると音の組が変わる。紙の上を見る observe は遊んでいる間だけ毎こま
+  const sound = await page.evaluate(() => {
+    const a = window.__kingyo.app, au = a.audio, log = [], keep = {};
+    for (const n of ['setVenueSet', 'observe', 'setScene', 'setKazari', 'cancelWarn']) { keep[n] = au[n]; au[n] = (...x) => { log.push([n, n === 'observe' ? 1 : x[0]]); return keep[n](...x); }; }
+    a.hold = true;
+    const count = (n, v) => log.filter((l) => l[0] === n && (v === undefined || l[1] === v)).length;
+    a.startNight(0, 'kawadoko'); const set1 = count('setVenueSet', 'kawadoko') > 0;
+    for (let i = 0; i < 5; i++) a.step(0.05);
+    const observed = count('observe');
+    a.openPause(); a.step(0.05); const quiet = count('observe') === observed && count('cancelWarn') > 0; a.closePause();
+    a.startNight(0, 'yako'); const set2 = count('setVenueSet', 'yako') > 0;
+    a.show('hachi'); const hachi = count('setKazari') > 0 && count('setScene', 'hachi') > 0;
+    a.show('title'); const title = count('setScene', 'title') > 0 && log.at(-1)[0] !== 'observe';
+    Object.assign(au, keep); a.hold = false;
+    return { set1, set2, observed, quiet, hachi, title };
+  });
+  ok(sound.set1 && sound.set2 && sound.observed >= 5 && sound.quiet && sound.hachi && sound.title, '音のつなぎ(縁日の組・observe・鉢) (' + JSON.stringify(sound) + ')');
+
+  ok(scene.soon && scene.hot && scene.count === '二' && scene.turn && scene.frozen && scene.again && scene.card && scene.gone && scene.released, '場の替わりの合図 (' + JSON.stringify(scene) + ')');
+
+  // 「上げたら取れる」(灯り)と、実際に取れる子は同じ
+  const same = await page.evaluate(() => {
+    const a = window.__kingyo.app; a.startNight(0, 'natsu'); a.hold = true;
+    const g = a.game, s = g.state; let tried = 0, lit = 0; const bad = [];
+    const d = g.drainEvents.bind(g); let got = null;
+    g.drainEvents = () => { const l = d(); for (const e of l) if (e.type === 'catch') got = e.creatures.map((c) => c.id).sort(); else if (e.type === 'tear') got = 'torn'; return l; };
+    for (let k = 0; k < 12; k++) {
+      const c = s.creatures.filter((q) => q.kind === 'wakin' && !q.leave)[k % 3];
+      if (!c) break;
+      s.coins = 20;
+      const off = k % 2 ? 0.5 : 0.95;
+      const dx = -Math.sin(c.h), dz = -Math.cos(c.h);        // 魚の後ろ側
+      g.input({ x: c.x + dx * 2, z: c.z + dz * 2, down: true }); for (let i = 0; i < 8; i++) a.step(0.05);
+      for (let i = 1; i <= 24; i++) { const d = Math.max(off - 0.5, 2 * (1 - i / 20)); g.input({ x: c.x + dx * d, z: c.z + dz * d, down: true }); a.step(0.05); }
+      const want = g.preview().creatures.slice().sort();
+      if (s.poi.phase !== 'water') continue;
+      got = null; g.scoop(); for (let i = 0; i < 12; i++) a.step(0.05);
+      tried++; if (want.length) lit++;
+      if (got !== 'torn' && JSON.stringify(got ?? []) !== JSON.stringify(want)) bad.push({ want, got });
+      for (let i = 0; i < 20; i++) a.step(0.05);
+    }
+    a.hold = false;
+    a.startNight(0, 'natsu');                                 // あとの確かめのために、新しい夜にしておく
+    return { tried, lit, bad };
+  });
+  ok(same.tried >= 6 && same.lit >= 3 && !same.bad.length, '灯った子は、そのまま取れる (' + JSON.stringify(same) + ')');
 
   // 出る時はふわっと、消える時は沈んでから外す。reset で飛んでいる子も残らない
   await until(() => window.__kingyo.game.state.creatures.length > 0);

@@ -4,7 +4,7 @@
 import { T } from './tuning.js';
 
 const S = (name, value, weight, speed, wary, len, style, extra = {}) =>
-  ({ name, value, weight, speed, wary, len, style, school: 'none', blind: T.alert.blind, notice: 1, lat: 1, delay: 1, ride: 1, flees: true, turn: 3.2, accel: 3.5, y: -0.7, small: false, side: false, ...extra });
+  ({ name, value, weight, speed, wary, len, style, school: 'none', mid: 0, grip: 0, blind: T.alert.blind, notice: 1, lat: 1, delay: 1, ride: 1, flees: true, turn: 3.2, accel: 3.5, y: -0.7, small: false, side: false, ...extra });
 
 export const SPECIES = {
   wakin:     S('和金', 1, .32, 1.5, 1.0, 1.3, 'kick', { school: 'loose' }),
@@ -32,4 +32,9 @@ export const SPECIES = {
   onibi:     S('鬼火めだか', 2, .07, 1.8, 1.4, 0.55, 'school', { school: 'tight', small: true, turn: 7, accel: 7, y: -0.35 }),
   fuku:      S('福亀', 15, .92, 1.4, 1.0, 1.7, 'straight', { turn: 2, accel: 2.5, notice: 0.8, lat: 1.2 }),
 };
+// mid: 原点から見た目の体の中心まで(頭の向きが +。size 1 のとき)。生き物の形(style b)を測った値
+const MID = { wakin: 0.24, medaka: 0.09, demekin: 0.25, ryukin: 0.19, shubunkin: 0.22, ranchu: 0.12, chobi: 0.22, tosakin: 0.16, tsuki: 0.22, namazu: 0.14, kame: 0.04, kaeru: 0, haze: 0.15, dojo: 0.11, upa: 0.09, zari: 0.1, otama: 0.02, hakuko: 0.1, ayu: 0.2, ebi: -0.02, hone: 0.18, onibi: 0.1, fuku: 0.04 };
+const GRIP = { demekin: 0.06, chobi: 0.06, ryukin: 0.05, ranchu: 0.05, kame: 0.08, fuku: 0.08, namazu: 0.04 };
+for (const [k, v] of Object.entries(MID)) SPECIES[k].mid = v;
+for (const [k, v] of Object.entries(GRIP)) SPECIES[k].grip = v;
 export const SPECIAL_SAWAGI = ['namazu', 'kame', 'kaeru'];

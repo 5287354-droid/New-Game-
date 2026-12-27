@@ -8,19 +8,23 @@ export const T = {
   view: { H: 37, zc: 8.5, poiY: -0.255 },                    // これより手前ではなすと「やめる」
 
   poi: {
-    R: 1.0, reach: 0.85, slipRing: 0.6, slipAlert: 0.6, slipChance: 0.5,
+    R: 1.0, reach: 0.88,
     sink: 0.25, moonSink: 0.15,        // 沈む途中は魚が乗らない
     lift: 0.18, cooldown: 0.45, moonCooldown: 0.4, follow: 28, velSmooth: 14,
     wetRate: 0.09, wetSpeed: 0.12, dryRate: 0.06, freshWet: 0.05,
   },
   paper: { wetLoss: 0.62, lo: 0.75, hi: 1.35, kigenMin: 0.85, kigenMax: 1.15, waveAmp: 0.12, jitter: 0.03 },
-  load: { base: 0.65, center: 0.6, rel: 0.5, relFull: 3 },
+  load: { base: 0.65, center: 0.45, rel: 0.45, relFull: 3 },
   fuchi: { ring: 0.6, coins: 1 },   // ふち受け: すくった全部が中心から 0.6R 以上
   odai: { coins: 5, total: 8, bonus: 30 },
   sep: { min: 0.45, small: 0.2, bigLen: 1.3 },
   hintWait: 4,                      // 水に入れたまま何秒で「桶へ引けば」
   multiBonus: { 3: 1, 4: 3, 5: 6 },
   nearMissP: 0.35,
+  // 乾いた紙は、軽い 1 匹では破れない。2 匹もほぼ大丈夫(薄紙の 2 匹は別)
+  safe: { wet: 0.35, weight: 0.5, two: 0.05, sag: 0.7 },
+  turn: 1.2,                        // 場が替わる演出の秒数
+  push: { speed: 5.5, decay: 6 },   // 紙が入る水の勢いで、輪の中の生き物が流れる
 
   // 警戒(設計 18 章)。距離はポイの「輪(円の縁)」から、体長を単位に測る
   alert: {
@@ -34,11 +38,9 @@ export const T = {
     together: 0.7, togetherRate: 0.45,  // 一緒に進んでいる時は、ゆっくりしか そわそわしない
     onIn: 0.85, onOut: 1.1,         // 紙に乗った/降りた(R の倍数)
     drop: 0.5, dropFar: 1.4,        // 水に入れた所(輪から)の散り方
-    kick: 0.5, flee_: 1.5,         // 蹴る時間、逃げの全体
-    burst: 3.9, burstRate: 3.1, glide: 4.6,  // 蹴り出しの速さ(最低と、ふだんの何倍か)と、滑りの止まり方
-    shy: 6, shyReach: 1.35, shyDelay: 0.4, shyLat: 0.55,   // 追われた魚は、しばらく次の逃げが早い
-    restAfter: 1.0,                 // いちど離れて落ち着くと、疲れが出る
-    tiredAfter: 2, tiredWindow: 7, tiredTime: 5, tired: 0.3,
+    kick: 0.35, flee_: 1.05,         // 蹴る時間、逃げの全体
+    burst: 3.6, burstRate: 2.3, burstMax: 4.6, glide: 5.0,  // 蹴り出しの速さと、滑りの止まり方(逃げはポイ 1 個ぶん)
+    tiredTime: 5, tired: 0.45, dullBurst: 0.55, dullDelay: 3,   // 1 回逃げたら、次は鈍い
     loose: 0.45,                    // さわぎ・神輿・最初の場の警戒
     rival: 0.6,                     // 客のポイに対する近さの倍率
     ushiro: 0.75,                   // 後ろ寄せ: 重さの倍率
@@ -47,13 +49,13 @@ export const T = {
   },
 
   night: {
-    coins: 20, omake: 3, venueTime: 35, warn: 3, maxTime: 1500,
+    coins: 20, omake: 3, venueTime: 35, warn: 5, maxTime: 1500,
   },
   pop: { min: 9, max: 16 },
 
   rival: { r: 0.8 },                // 客のポイの半径(プレイヤーは poi.R = 1)
   // 月が 2 つ満ちると、三匹目は数が減り、用心深く・すばしこくなる
-  moon: { need: 3, time: 18, lastWary: 1.0, lastSpeed: 1.0, lastKeep: 2, lastDelay: 4, firstExtra: 5, firstDelay: 3, firstEase: 0.3, ease: 0.3 },
+  moon: { need: 3, time: 18, lastWary: 1.0, lastSpeed: 1.0, lastKeep: 1, lastDelay: 8, firstExtra: 4, firstDelay: 3, firstEase: 0.35, ease: 0.45 },
   leaveTime: 1.2,                   // 出ていく生き物が消えるまで
   maxCreatures: 40,                 // 出ていく途中も含めた上限
   mikoshiOthers: 16,                // 神輿のあいだ、子ガニ以外の数
@@ -61,8 +63,8 @@ export const T = {
   mikoshi: { time: 20, beat: 2.6, burst: [5, 7], lastBurst: 10, maxAlive: 24, life: 6, value: 3, weight: 0.12, speed: 1.4 },
   sawagi: { min: 18, max: 25, time: 18, kameSlow: 0.5, kameWet: 0.4, beat: 0.6, beatWindow: 0.13, beatLoad: 0.7 },
   spawn: {
-    kani: { keep: 2, delay: 26 },
-    tsuki: { delay: 14, richDelay: 4 },
+    kani: { keep: 3, delay: 18 },
+    tsuki: { delay: 24, richDelay: 9 },
     special: { times: [25, 90, 160, 230], stay: 32 },   // なまず・かめ・かえる
     fuku: { chance: 0.35, stay: 22 },
   },

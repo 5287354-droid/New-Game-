@@ -333,3 +333,32 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 .pond canvas.live { position: relative; transition: opacity .2s; }
 .pond:not(.ready) canvas.live { opacity: 0 !important; }
 .pond.ready .pic { opacity: 0; }
+
+/* 時刻と線香 */
+.topbar .time { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.senko { width: 54px; height: 5px; position: relative; background: #0006; border-radius: 3px; }
+.senko i { display: block; position: relative; height: 100%; background: #7fa066; border-radius: 3px; }
+.senko i::after { content: ''; position: absolute; right: -3px; top: -1px; width: 7px; height: 7px; border-radius: 50%; background: #ffb040; box-shadow: 0 0 6px 2px #ff7020aa; }
+.senko.hot i { background: #e8401c; }
+.senko.hot i::after { background: #ff5020; box-shadow: 0 0 9px 4px #ff3010; }
+/* まもなく と 名札(指のじゃまをしない) */
+.soon, .card-turn { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100% - 16px); pointer-events: none; white-space: nowrap; color: var(--sumi); background: var(--washi), var(--kinari); border: 3px solid var(--shu); border-radius: 4px; box-shadow: 0 4px 14px #000c; font-family: var(--brush); }
+.soon { display: flex; align-items: center; gap: 10px; padding: 4px 16px 5px; font-size: clamp(22px, 6.4vw, 28px); line-height: 1.5; text-shadow: 0 0 1px var(--sumi); animation: slip .2s; }
+@keyframes slip { from { transform: translateY(-10px); } }
+.soon b { font: 400 clamp(52px, 15vw, 64px)/.95 var(--brush); color: var(--shu); min-width: 1em; text-align: center; }
+.soon b:empty { display: none; }
+.soon b.pop { animation: pop .45s ease-out; }
+@keyframes pop { from { transform: scale(1.5); } }
+.card-turn { display: flex; flex-direction: column; align-items: center; padding: 4px 22px 6px; }
+.card-turn b { font: 400 clamp(24px, 7vw, 30px)/1.35 var(--brush); }
+.card-turn span { font-size: clamp(17px, 4.8vw, 20px); line-height: 1.4; color: #8a2414; }
+/* 場が替わる大きなのれん */
+.turn { position: absolute; left: 0; right: 0; top: 42%; pointer-events: none; overflow: hidden; padding: 10px 0 18px; }
+.turn-cloth { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 26px; color: var(--kinari); white-space: nowrap; text-shadow: 0 0 6px #000, 2px 3px 0 #000a;
+  background: radial-gradient(60% 55% at 50% 50%, #0009, #0000 100%); }
+.turn-cloth b { font: 400 56px/1.2 var(--brush); letter-spacing: .06em; }
+.turn-cloth span { font: 24px/1.3 var(--brush); letter-spacing: .08em; }
+@media (prefers-reduced-motion: reduce) { .soon b.pop { animation: none; } }
+.turn:not([hidden]) ~ .odai { visibility: hidden; }
+.guide.line { text-wrap: balance; }
+.banner { top: max(18%, var(--under, 0px)); }

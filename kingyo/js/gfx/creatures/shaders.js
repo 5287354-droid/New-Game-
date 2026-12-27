@@ -2,7 +2,7 @@ import { CAUSTIC_GLSL } from '../shared.js';
 
 // 体・ひれ・影・輪郭が同じ変形を使う
 const DEFORM = /* glsl */`
-uniform float uNose, uLen, uTime, uK;
+uniform float uBNose, uBLen, uTime, uK;
 #ifdef USE_INSTANCING
 attribute vec4 iAnim;   // 位相, くねり, 旋回, 個体の位相
 #define uPhase iAnim.x
@@ -18,11 +18,12 @@ attribute vec3 aDelta;
 attribute vec4 aFx;
 attribute vec2 aUv;
 attribute float aAux;
+attribute vec3 aRest;
 float spineX(float z, float lag){
-  float s = (uNose - z) / uLen;
+  float s = (uBNose - z) / uBLen;
   float se = min(s, 1.0) + max(s - 1.0, 0.0) * 0.4;
-  float A = uAmp * uLen * (0.012 + 0.138 * se * se - 0.024 * se);
-  float bend = uTurn * (z - uNose + uLen*0.45) * (z - uNose + uLen*0.45) * 0.4 / uLen;
+  float A = uAmp * uBLen * (0.012 + 0.138 * se * se - 0.024 * se);
+  float bend = uTurn * (z - uBNose + uBLen*0.45) * (z - uBNose + uBLen*0.45) * 0.4 / uBLen;
   return A * sin(uK * s - uPhase - lag) + bend;
 }
 void deform(inout vec3 p, inout vec3 n){
@@ -39,14 +40,14 @@ void deform(inout vec3 p, inout vec3 n){
     } else if(part < 11.5){     // 胸びれ: いつもゆっくりかく
       float a = uTime*4.2 + uSeedPh + side*0.7;
       float w = f;
-      p.z += w * 0.16 * uLen * 0.45 * sin(a);
-      p.x -= side * w * 0.05 * uLen * (0.5 + 0.5*sin(a));
-      p.y += w * 0.06 * uLen * cos(a + aUv.x*2.0);
+      p.z += w * 0.16 * uBLen * 0.45 * sin(a);
+      p.x -= side * w * 0.05 * uBLen * (0.5 + 0.5*sin(a));
+      p.y += w * 0.06 * uBLen * cos(a + aUv.x*2.0);
     } else if(part < 12.5){     // 背びれ
       lag = f * 1.1;
-      p.x += f*f * 0.035 * uLen * sin(uTime*2.3 + uSeedPh + aUv.x*5.0 - uPhase*0.5);
+      p.x += f*f * 0.035 * uBLen * sin(uTime*2.3 + uSeedPh + aUv.x*5.0 - uPhase*0.5);
     } else {                    // 腹びれ
-      p.y += f * 0.025 * uLen * sin(uTime*3.0 + uSeedPh + side + aUv.x*2.0);
+      p.y += f * 0.025 * uBLen * sin(uTime*3.0 + uSeedPh + side + aUv.x*2.0);
       lag = f * 0.6;
     }
   } else if(part > 1.5 && part < 2.5){   // ひげ
@@ -75,13 +76,13 @@ void deform(inout vec3 p, inout vec3 n){
 
 export const VERT = DEFORM + /* glsl */`
 uniform float uOutline;
-varying vec3 vObj, vN, vW;
+varying vec3 vObj, vN, vW, vPos;
 varying vec2 vUv;
 varying vec4 vFx;
 varying float vAux;
 void main(){
   vec3 p = position, n = normal;
-  vObj = position; vUv = aUv; vFx = aFx; vAux = aAux;
+  vObj = aRest; vPos = position; vUv = aUv; vFx = aFx; vAux = aAux;
   deform(p, n);
   mat4 M = modelMatrix;
   #ifdef USE_INSTANCING
@@ -91,7 +92,7 @@ void main(){
   vec4 w = M * vec4(p, 1.0);
   #ifdef OUTLINE
     // 太さに強弱: 背の片側を太く、口と尾の付け根で細く
-    float s = clamp((uNose - position.z) / uLen, 0.0, 1.0);
+    float s = clamp((uBNose - position.z) / uBLen, 0.0, 1.0);
     float k = 0.55 + 0.75 * sin(3.14159 * pow(s, 0.8)) + 0.2*sin(position.x*23.0 + position.z*17.0);
     if(aFx.x > 0.5 && aFx.x < 1.5) k *= 0.7;
     if(aFx.x > 1.5 && aFx.x < 4.5) k *= 0.6;
@@ -113,7 +114,9 @@ uniform vec3 uKeyDir, uKeyCol, uRimCol, uSky, uGround, uWater, uCausCol, uInk;
 uniform float uKeyPow, uRimPow, uAbsorb, uCausPow, uCausScale, uCausSpeed, uCausSharp, uGrain;
 uniform int uKind, uVar;
 float gAlpha = 1.0;      // 模様が決める透け具合
-varying vec3 vObj, vN, vW;
+uniform float uCute;     // デフォルメの度合い(0 = real)
+uniform vec4 uMouth, uCheek;
+varying vec3 vObj, vN, vW, vPos;
 varying vec2 vUv;
 varying vec4 vFx;
 varying float vAux;
@@ -595,6 +598,7 @@ vec3 eyeColor(out float pupil){
   }
   if(uKind == 18 && uVar == 3){ pupil = (1.0 - cut(abs(a - 0.8), 0.2))*0.0 + cut(a, 0.82); return mix(mix(cGold, cGoldLight, smoothstep(0.3, 0.8, a)), cBlack*0.2, pupil); }
   float thr = uKind == 21 ? -0.2 : uKind == 19 ? -0.2 : uKind == 1 || uKind == 10 ? 0.55 : uKind == 4 ? 0.28 : uKind == 5 ? -0.2 : uKind == 7 ? 0.45 : 0.42;
+  thr = mix(thr, thr > 0.0 ? 0.14 : thr, uCute);        // 黒目を大きく
   pupil = cut(a, thr);
   vec3 c = mix(iris, cBlack*0.25, pupil);
   if(a < -0.15 && uKind != 5 && uKind != 19 && uKind != 21) c = mix(cBlack, iris, 0.3);
@@ -632,6 +636,11 @@ void main(){
   float isEye = step(0.5, part) * step(part, 1.5);
   float pupil = 0.0;
   if(isEye > 0.5){ alb = eyeColor(pupil); glow *= 0.0; }
+  else if(uCute > 0.0){
+    // 色を澄んで明るく
+    float l = dot(alb, vec3(0.3, 0.6, 0.1));
+    alb = max(mix(vec3(l), alb, 1.0 + 0.2*uCute), 0.0) * (1.0 + 0.07*uCute);
+  }
 
   bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || uKind == 18 || uKind == 22 || uKind == 23;
   bool goldfish = uKind < 4 || (uKind >= 8 && uKind <= 11);
@@ -645,6 +654,7 @@ void main(){
     sc = scaleCell(q);
     scFade = smoothstep(uLen*0.25, uLen*0.36, vUv.x) * smoothstep(uLen*1.02, uLen*0.85, vUv.x);
     scFade *= 1.0 - smoothstep(0.35, 0.9, length(fwidth(q)));
+    scFade *= 1.0 - 0.7*uCute;
     if(uKind == 4 || uKind == 23) scFade *= 0.35;
     if(uKind == 22) scFade *= 0.7;
   }
@@ -656,6 +666,22 @@ void main(){
     alb *= 1.0 - 0.3*ridge;
   }
 
+  if(uCheek.w > 0.5 && isEye < 0.5 && (part < 5.5 || uCheek.w > 2.5)){
+    // ほっぺと、にっこりした口
+    bool crab = uCheek.w > 1.5 && uCheek.w < 2.5;
+    float skin = uCheek.w > 2.5 ? step(5.5, part)*step(part, 6.5) : 0.0;   // かめの頭
+    vec2 p2 = crab ? vec2(vPos.z, vPos.x) : vPos.xz;      // x = 左右, y = 前後
+    float up = smoothstep(-0.01, 0.03, vPos.y) * (crab ? step(4.5, part) : max(step(part, 0.5), skin));
+    float ck = 1.0 - smoothstep(0.35, 1.0, length((vec2(abs(p2.x), p2.y) - uCheek.xy) / vec2(uCheek.z, uCheek.z*0.8)));
+    alb = mix(alb, vec3(1.0, 0.42, 0.5) + vec3(0.0, 0.08, 0.08)*step(alb.g, 0.3), ck*up*(uKind == 1 ? 0.7 : 0.92));
+    float u = p2.x / uMouth.y;
+    float au = 2.0*abs(u) - 1.0;
+    float curve = uMouth.x + uMouth.z*sqrt(max(0.0, 1.0 - au*au));   // 鼻先の「ω」
+    float line = (1.0 - smoothstep(uMouth.w*0.7, uMouth.w*1.3, abs(p2.y - curve))) * step(abs(u), 1.0) * step(1e-4, uMouth.w);
+    vec3 ink = uKind == 1 ? vec3(1.0, 0.55, 0.45) : mix(cRedDark, cBlack, 0.55);
+    alb = mix(alb, ink, line*up*0.92);
+    glow *= 1.0 - line*up;
+  }
 #if STYLE == 0
   // ---- 写実: ぬれた鱗 ----
   float r2 = dot(sc, sc);
@@ -717,7 +743,8 @@ void main(){
     col += netCol * net * (0.14 + 0.55*wave + 0.3*pow(max(dot(Ns, H), 0.0), 5.0)) * netK;
   }
   if(isEye > 0.5){
-    col = alb * (0.45 + 0.7*max(dot(N,L),0.0)) + uRimCol*fr*0.6;
+    col = alb * (0.45 + 0.7*max(dot(N,L),0.0)) + uRimCol*fr*0.6*(1.0 - 0.85*uCute);
+    if(uCute > 0.2) col = alb * (0.86 + 0.3*max(dot(N,L),0.0));
     if(uKind == 25 || uKind == 26) col = alb*1.15;                       // 火の目は自分で光る
     if(uKind == 18 && uVar == 3) col = alb*(0.95 + 0.25*max(dot(N,L),0.0));
   }
@@ -810,8 +837,50 @@ void main(){
     float h1 = cut(dot(N, normalize(vec3(0.28,1.0,-0.3) + V*0.9)), 0.968);
     float h2 = cut(dot(N, normalize(vec3(-0.5,0.9,0.45) + V)), 0.99);
     col = mix(col, vec3(1.0), max(h1, h2*0.6));
+    if(uCute > 0.2){        // 大きな瞳の、もうひとつの光
+      float h3 = cut(dot(N, normalize(vec3(0.05, 1.0, -0.55) + V*0.4)), 0.988);
+      col = mix(col, vec3(1.0), h3*0.85);
+    }
   }
-  gl_FragColor = vec4(col, uAlpha*gAlpha);
+  // カニの黒いふちは、青い逆光をのせない(下に青い三日月が出るので)。漆の赤茶にする
+  if((uKind == 5 || uKind == 21) && isEye < 0.5 && col.b > col.r*0.6 && dot(col, vec3(0.27, 0.62, 0.11)) < 0.25)
+    col = vec3(0.20, 0.050, 0.022) + vec3(0.10, 0.02, 0.0)*max(dot(N, L), 0.0);
+  float outA = uAlpha*gAlpha;
+  if(uCute > 0.1){
+    if(isEye > 0.5 && uCute > 0.2){
+      // 絵として置く「うるんだ目」。映りこみや照りは入れない。
+      // 目の形は上下につぶしてあるので、法線を球へ戻してから模様を置く(cute.js の EYE_FLAT)
+      vec3 e = normalize(vec3(N.x, N.y*0.72, N.z));
+      vec3 c = vec3(0.010, 0.004, 0.004);
+      c = mix(c, vec3(0.050, 0.014, 0.006), smoothstep(0.55, 0.95, dot(e, normalize(vec3(0.25, 0.7, 0.65)))) * 0.85);   // 下側のこげ茶
+      c = mix(mix(cGold, cGoldLight, 0.35), c, smoothstep(0.40, 0.48, e.y));    // 細い金の虹彩
+      c = mix(vec3(0.24, 0.11, 0.025), c, smoothstep(0.16, 0.26, e.y));        // そのまわりの締め
+      float big = smoothstep(0.945, 0.958, dot(e, normalize(vec3(-0.4, 0.86, -0.32))));
+      float small = smoothstep(0.987, 0.992, dot(e, normalize(vec3(0.34, 0.88, 0.33))));
+      col = mix(c, vec3(1.0), max(big, small*0.9));
+      if(uKind == 22) col = mix(col, vec3(0.45, 0.75, 1.0), smoothstep(0.16, 0.3, e.y)*(1.0 - smoothstep(0.4, 0.5, e.y)));   // 白狐は青い虹彩
+    } else if(uKind == 1 && isEye < 0.5){
+      // 黒出目金: 墨〜濃紺のつや。ふちは、やわらかい月あかりを 1 本だけ
+      float d = max(dot(N, L), 0.0);
+      col = mix(vec3(0.004, 0.005, 0.012), vec3(0.016, 0.022, 0.058), d*d);
+      col += vec3(0.30, 0.38, 0.60) * pow(max(dot(N, H), 0.0), 70.0) * 0.7;
+      col = mix(col, vec3(0.36, 0.60, 1.0), smoothstep(0.18, 0.82, 1.0 - max(N.y, 0.0)));
+      col = mix(col, alb*0.85, step(0.5, uCheek.w) * smoothstep(0.12, 0.35, alb.r - alb.b));   // ほっぺは残す
+    }
+    else if(isEye < 0.5){
+      // 輪郭の暗い所は、水面の描画の青い点々が出ないように、少し持ち上げる(色味はそのまま。真っ黒は月あかり)
+      float lm = dot(col, vec3(0.27, 0.62, 0.11));
+      bool warm = uKind == 5 || uKind == 19 || uKind == 21;          // カニの黒は、青くせず漆の赤茶に
+      vec3 lift = lm > 0.012 ? col*(0.13/max(lm, 1e-3)) : warm ? vec3(0.34, 0.085, 0.03) : vec3(0.12, 0.20, 0.40);
+      float edge = smoothstep(0.3, 0.75, 1.0 - max(N.y, 0.0));
+      if(uKind == 21 && part > 4.5 && vFx.y > 0.5) edge = 1.0;       // 子ガニの甲羅の下のふち
+      col = mix(col, lift, step(lm, 0.13) * edge);
+    }
+    // 目と体の目印(alpha 0.97、見た目は不透明のまま)。水面はこの値の所に
+    // 「黒い魚の青いふち」を足さないこと(段々になり、大きな瞳も青くにごる)
+    if(outA > 0.99) outA = 0.97;
+  }
+  gl_FragColor = vec4(col, outA);
   #include <colorspace_fragment>
 }
 `;
@@ -906,6 +975,14 @@ void main(){
     float t = part < 10.5 ? vFx.y : v;
     col = alb*(part < 10.5 ? 0.9 : 1.1) + vec3(0.1, 0.2, 0.35)*(1.0 - smoothstep(0.05, 0.4, t));
     alpha = smoothstep(1.0, 0.2, t + (fl - 0.5)*0.9) * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.7, u) * smoothstep(0.0, 0.22, t) * 0.95;
+  }
+  if(uKind != 1 && uCute > 0.1){        // 暗いひれも、水面の青い点々が出ない明るさに
+    float lm = dot(col, vec3(0.27, 0.62, 0.11));
+    if(lm > 1e-3 && lm < 0.11) col *= 0.11/lm;
+  }
+  if(uKind == 1 && uCute > 0.2){
+    col = mix(vec3(0.050, 0.086, 0.170), vec3(0.10, 0.155, 0.30), ray*0.6 + smoothstep(0.75, 0.97, v)*0.4);
+    alpha *= 1.2;
   }
   gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
   #include <colorspace_fragment>

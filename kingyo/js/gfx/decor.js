@@ -5,6 +5,7 @@ import { VENUE_GLSL, venueIndex } from './venue.js';
 import { P } from './particles.js';
 import { mergeMeshes } from './merge.js';
 import { makeCreature } from './creatures/index.js';
+import { SAKANA } from './look.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const DEFAULT_PADS = [{ x: -2.3, z: -3.5, r: 1.25 }, { x: 2.1, z: -0.8, r: 1.35 }, { x: -1.9, z: 3.0, r: 1.15 }];
@@ -133,7 +134,7 @@ void main(){
     /** 大ガニを作る。体は水の上(miko)、底に落ちる影は水中の scene(under)へ */
     crabFor(under, keepAlpha) {
       if (!crab) {
-        crab = makeCreature('mikoshi', theme, { seed: 7 });
+        crab = makeCreature('mikoshi', theme, { seed: 7, style: SAKANA });
         miko.add(crab.group); under.add(crab.shadow);
         crab.shadow.visible = false;
         crab.group.traverse((o) => { if (o.isMesh) holed(o.material); });

@@ -8,7 +8,13 @@ export function seenAt(x, y, z) {
   const { H, zc, poiY } = T.view, k = (H - poiY) / (H - (y ?? poiY));
   return { x: x * k, z: zc + (z - zc) * k };
 }
-export const seen = (c) => seenAt(c.x, c.y, c.z);
+// 当たりの点は、見た目の体の中心(原点から頭の向きへ mid だけ前)
+export function seen(c) {
+  const m = (c.mid ?? SPECIES[c.kind].mid) * (c.size ?? 1), h = c.h ?? 0;
+  return seenAt(c.x + Math.sin(h) * m, c.y, c.z + Math.cos(h) * m);
+}
+// 体の太い生き物は、体の半分が紙に乗っていれば入る(届く半径を少し足す。R の倍数)
+export const reachOf = (c, R = T.poi.R) => (T.poi.reach + (c.grip ?? SPECIES[c.kind].grip)) * R;
 
 // ポイから、主の体(向き h にそった線分)までの距離
 export function nushiDist(poi, n) {
@@ -40,16 +46,15 @@ export const creatureWeight = (c) => (c.weight ?? SPECIES[c.kind].weight) * (0.6
 // poi: {x,z,vx,vz}。あたりの範囲にいる生き物と、重さを返す(乱数は使わない)
 export const isBig = (c) => SPECIES[c.kind].weight >= SPECIES.demekin.weight;
 
-// paper: PAPERS の 1 つ。逃げている最中の魚は紙に残らず、slid に入る
+// paper: PAPERS の 1 つ。見えている生き物は、逃げていても全部数える
 export function survey(poi, creatures, loadScale = 1, paper = null) {
   const R = poi.r ?? T.poi.R;                        // 客のポイは小さい(r = 0.8)
-  const hits = [], edge = [], slid = [];
+  const hits = [], edge = [];
   let load = 0, relMax = 0, closeMax = 0;
   for (const c of creatures) {
-    if (c.gone || c.y > 0.15) continue;            // 跳んでいる最中はすくえない
+    if (c.gone || c.held || c.y > 0.15) continue;   // 跳んでいる最中と、だれかの紙の上はすくえない
     const q = seen(c), d = hyp(q.x - poi.x, q.z - poi.z);
-    if (d > T.poi.reach * R) { if (d < 1.3 * R) edge.push(c); continue; }
-    if (c.fleeT > 0) { slid.push(c); continue; }
+    if (d > reachOf(c, R) + 1e-9) { if (d < 1.3 * R) edge.push(c); continue; }
     const v = creatureVel(c);
     const rel = hyp(v.x - (poi.vx || 0), v.z - (poi.vz || 0));
     // 後ろ寄せ: 寄せ始めと乗った時の向きで決まる(fish.js)。少し止まっても消えない
@@ -62,26 +67,28 @@ export function survey(poi, creatures, loadScale = 1, paper = null) {
     for (const h of hits) h.load *= paper.multi;
     load *= paper.multi;
   }
-  return { hits, edge, slid, load, relMax, closeMax };
+  return { hits, edge, load, relMax, closeMax };
 }
 
-// 実際の「上げ」。rng を使うのは すり抜け と 破れ の 2 つだけ。
-export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = false, loadScale = 1, paper = null }) {
-  const pre = survey(poi, creatures, loadScale, paper);
-  const slipped = [...pre.slid];
-  if (!unbreakable) {
-    for (const h of pre.hits) {
-      if (h.c.alert > T.poi.slipAlert && h.d > T.poi.slipRing * (poi.r ?? T.poi.R) && rng() < T.poi.slipChance) slipped.push(h.c);
-    }
-  }
-  const caughtHits = pre.hits.filter((h) => !slipped.includes(h.c));
+// 乾いた紙の守り: 軽い生き物 1〜2 匹のときの上限
+export function safeCap(sv, wet, paper) {
+  const S = T.safe;
+  if (wet >= S.wet || !sv.hits.length || sv.hits.length > 2 || sv.hits.some((h) => SPECIES[h.c.kind].weight > S.weight)) return 1;
+  return sv.hits.length === 1 ? 0 : paper?.multi ? 1 : S.two;
+}
+export const tearRisk = (sv, strengthNow, wet, paper) => Math.min(safeCap(sv, wet, paper), tearChance(sv.load, strengthNow));
+
+// 実際の「上げ」。rng を使うのは破れだけ。pre は、はなした瞬間の survey
+export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = false, loadScale = 1, paper = null, pre = null }) {
+  pre = pre || survey(poi, creatures, loadScale, paper);
+  const caughtHits = pre.hits.filter((h) => !h.c.gone);
   const load = caughtHits.reduce((s, h) => s + h.load, 0);
   const S = strength(kigen, wet) * (paper?.strength ?? 1);
-  const p = unbreakable ? 0 : tearChance(load, S);
+  const p = unbreakable ? 0 : tearRisk({ hits: caughtHits, load }, S, wet, paper);
   const torn = caughtHits.length > 0 && !unbreakable && rng() < p;
   let reason = null;
-  if (torn) reason = wet > 0.45 ? 'wet' : pre.relMax > 1.8 ? 'speed' : pre.closeMax > 0.45 ? 'center' : 'heavy';
-  else if (!caughtHits.length) reason = pre.slid.length ? 'fled' : slipped.length ? 'slip' : pre.edge.length ? 'edge' : 'empty';
+  if (torn) reason = wet > 0.45 ? 'wet' : caughtHits.length > 1 ? 'over' : pre.relMax > 1.8 ? 'speed' : 'heavy';
+  else if (!caughtHits.length) reason = pre.edge.length ? 'edge' : 'empty';
   const heavy = caughtHits.reduce((a, h) => (!a || h.load > a.load ? h : a), null);
   return {
     ushiro: !torn && caughtHits.some((h) => h.ushiro),
@@ -89,8 +96,8 @@ export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = fa
     caught: torn ? [] : caughtHits.map((h) => h.c),
     lost: torn ? caughtHits.map((h) => h.c) : [],
     fuchi: !torn && isFuchi(caughtHits, poi.r ?? T.poi.R),
-    slipped, edge: pre.edge, torn, p, load, strength: S, reason,
-    nearMiss: (torn && p < T.nearMissP) || (!torn && !caughtHits.length && slipped.length > 0),
+    edge: pre.edge, torn, p, load, strength: S, reason,
+    nearMiss: torn && p < T.nearMissP,
   };
 }
 

@@ -10,9 +10,10 @@ export const T = {
   toBucket: '手前の桶へ引くと、\nやめる', modeRelease: 'はなしてすくう', modeButton: 'ボタンですくう', quit: '夜を切り上げる', quitAsk: 'もう一度たたくと、今夜はおしまい',
   quitHead: '今夜はおしまいにする?', keep: 'やめておく', saveFail: 'この端末には書き残せませんでした',
   scoop: 'すくう', coins: '銭',
-  put: 'おく', near: 'うしろから よせる', release: 'はなす', press: 'おす',
+  put: 'おく', near: 'よせる', release: 'はなす', press: 'おす',
   hintRim: 'ふちで受けると、やぶれにくい',
-  reasons: { over: '乗せすぎ', heavy: '重い', wet: '濡れすぎ', speed: '速すぎ', center: 'まんなかに乗った', edge: 'ふちの外', fled: '逃げられた', slip: 'すべり落ちた' },
+  reasons: { over: '乗せすぎ', heavy: '重い', wet: '濡れすぎ', speed: '速すぎ', edge: 'ふちの外' },
+  soon: (name) => `まもなく ${name}`, turn: (i, name) => `其の${kanji(i + 1)} ${name}`,
   multi: ['', '', '二匹', '三匹', '四匹', '大漁'],
   big: { namazu: 'なまずの夕立', kame: 'かめの昼寝', kaeru: 'かえるの合唱', mikoshi: 'かに神輿', moon: '満月', nushi: '夜の主', nushiUp: '大あげ', fuku: '福亀' },
   board: '今夜の番付', resultEnd: 'ひと晩、おつかれさん', watched: '今夜は、ながめて帰った', nextSet: (name, n) => `次の縁日「${name}」まで あと${n}枚`, resultEarly: '銭がつきた。早じまいだ',
@@ -26,8 +27,8 @@ export const T = {
   papers: { nami: ['並の紙', 'ふつう'], atsu: ['厚紙', '大物と、まとめ取りに'], usu: ['薄紙', '一匹ずつ。銭が二倍'] },
   sheets: (n) => `${kanji(n)}枚`, chain: (n) => `おみごと ${kanji(n)}連`,
   paperSwap: '紙を替える', paperOpen: '右下の束をたたくと、紙が替わる', paperBack: '銭が足りない。並の紙にもどした', paperPoor: '銭が足りない', paperWait: '水から上げてから替える',
-  odai: 'お題', stamp: '済', fuchi: 'ふち受け', omigoto: 'おみごと', fromBehind: '後ろから、\n同じ向きにそっと', left: 'あと', odaiResult: (n, all) => `お題 ${kanji(n) || '〇'}つ/${kanji(all)}つ`, odaiBonus: (n) => `八つそろった +${n}枚`,
-  hints: { early: '沈むまで待ちな', front: '前からは見えてる', drop: '離れて入れな', cancel: '桶へ引けば、やめられる', lantern3: 'あと二つで神輿だ', moon: (n) => `あと${kanji(n)}匹で満月`, beat: '拍で上げると軽い', demekin_back: '後ろは見えてねえ', ranchu_heavy: '重いのは、ふちで' },
+  odai: 'お題', stamp: '済', fuchi: 'ふち受け', omigoto: 'おみごと', chase: '追えば、つかまる。\n後ろなら紙が長もち', gain: '得', left: 'あと', odaiResult: (n, all) => `お題 ${kanji(n) || '〇'}つ/${kanji(all)}つ`, odaiBonus: (n) => `八つそろった +${n}枚`,
+  hints: { early: '沈むまで待ちな', front: '追えば、つかまる', ushiro: '後ろからだと、紙が長もちする', drop: '離れて入れな', cancel: '桶へ引けば、やめられる', lantern3: 'あと二つで神輿だ', moon: (n) => `あと${kanji(n)}匹で満月`, beat: '拍で上げると軽い', demekin_back: '後ろは見えてねえ', ranchu_heavy: '重いのは、ふちで' },
   oyaji: 'おやじ', setNote: { natsu: '朱の提灯の、いつもの縁日', yoimiya: '白い提灯と、朱の鳥居', kawadoko: '青竹の灯と、川の風', yako: '鬼火の提灯、紫の水' },
   nushiSeenAs: '会えた主', nushiNames: { nishiki: '三色の錦鯉', gin: '白銀の鯉', ougon: '黄金の鯉', ryu: '黒い竜の鯉' },
   kazari: '飾り', kazariTitle: '鉢の飾り', purse: '持ち銭', buy: '買う', put2: '置く', stow: 'しまう', poor: '銭が足りない',
@@ -69,3 +70,11 @@ export const KIND_ORDER = ['wakin', 'medaka', 'demekin', 'ryukin', 'shubunkin', 
 export const NAMES = { nushi: '夜の主', hakuko: '白狐', ayu: '鮎', ebi: '川えび', hone: '骨金魚', onibi: '鬼火めだか' };
 const KAN = '〇一二三四五六七八九十';
 export const kanji = (n) => (n <= 10 ? KAN[n] : (n < 20 ? '' : KAN[Math.floor(n / 10)]) + '十' + (n % 10 ? KAN[n % 10] : ''));
+
+// 場が替わる時の、主役の一言(縁日ごと・場の順)
+export const VENUE_LINES = {
+  natsu: ['和金とめだかの刻', '出目金の刻', '琉金の刻', '朱文金、風に乗る', 'らんちゅうと、ざりがに', '蓮の下に、振り袖', '月の金魚が映る', '花火と、夜の主'],
+  yoimiya: ['出目金の刻', '白狐がまぎれる', '琉金と白狐', '宵宮の白い子', '蝶尾と土佐金', '月の金魚が映る', '白狐の夜', '花火と、白銀の主'],
+  kawadoko: ['鮎が走る', '和金と鮎', '川えびと蝶尾', '鮎の早瀬', '琉金と川えび', 'えびは後ろへ跳ぶ', '月の金魚が映る', '花火と、黄金の主'],
+  yako: ['骨金魚が浮かぶ', '蝶尾と骨金魚', '出目金と骨金魚', '鬼火の手水鉢', '鬼火と朱文金', '月のない水', '琉金と骨金魚', '青い花火と、黒い主'],
+};

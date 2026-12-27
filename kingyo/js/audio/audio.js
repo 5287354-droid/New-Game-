@@ -4,7 +4,7 @@ import { SR, peak, mulberry } from './dsp.js';
 import { SFX, renderSfx } from './sfx.js';
 import { LOOPS, AMBIENCE, VENUE_AMBIENCE, ambienceFor, renderLoop } from './ambience.js';
 import { compile, noteBuffer, noteKey, putNote, PARTS, SCENE_MUSIC, TRACKS } from './music.js';
-import { EVENT_SOUNDS } from './events.js';
+import { EVENT_SOUNDS, WEIGHT } from './events.js';
 
 export { EVENT_SOUNDS, SFX, LOOPS, AMBIENCE, VENUE_AMBIENCE, TRACKS, SCENE_MUSIC };
 
@@ -180,7 +180,7 @@ export function createAudio({ base = '', context = null } = {}) {
       worker.onmessage = safe((e) => received(e.data));
       worker.onerror = safe(() => { worker.terminate(); worker = null; const s = ambScene; ambScene = null; setAmbience(s); });
     } catch { worker = null; return; }
-    const first = ['poi_in', 'scoop', 'drip', 'plop', 'tear_s', 'tear_m', 'tear_l', 'chime', 'coin', 'paper'];
+    const first = ['poi_in', 'scoop', 'drip', 'plop', 'koron', 'ki_kan', 'ki_chon', 'ki_cho', 'ki_turn', 'tear_s', 'tear_m', 'tear_l', 'chime', 'coin', 'paper'];
     const sfx = (n) => { for (let v = 0; v < (SFX[n]?.n || 0); v++) ask('sfx', n + ':' + v, [n, v]); };
     first.forEach(sfx);
     for (const n of Object.keys(LOOPS)) ask('loop', n, [n]);
@@ -209,15 +209,17 @@ export function createAudio({ base = '', context = null } = {}) {
     s.connect(g);
     g.connect(panner(ctx, Math.max(-1, Math.min(1, pan)), buses.sfx));
     if (d.rev > 0) { const r = ctx.createGain(); r.gain.value = d.rev; g.connect(r); r.connect(rev); }
-    s.start(ctx.currentTime + Math.max(0, delay), custom ? custom[v].offset : 0);
+    const at = ctx.currentTime + Math.max(0, delay);
+    s.start(at, custom ? custom[v].offset : 0);
     s.onended = () => { s.disconnect(); g.disconnect(); };
+    return { at, cancel() { if (at > ctx.currentTime + 0.01) { g.gain.value = 0; try { s.stop(); } catch {} } } };   // 鳴る前だけ取り消せる
   }
 
-  function duck(to = 0.4, sec = 1) {
+  function duck(to = 0.4, sec = 1, hold = sec * 0.65) {
     if (!ready()) return;
     const g = ducker.gain, t = ctx.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
-    g.linearRampToValueAtTime(to, t + 0.06); g.setValueAtTime(to, t + Math.max(0.07, sec * 0.65)); g.linearRampToValueAtTime(1, t + sec + 0.4);
+    g.linearRampToValueAtTime(to, t + 0.06); g.setValueAtTime(to, t + Math.max(0.07, hold)); g.linearRampToValueAtTime(1, t + Math.max(sec, hold + 0.05) + 0.4);
   }
 
   function setMusic(sceneId) {
@@ -367,7 +369,45 @@ export function createAudio({ base = '', context = null } = {}) {
     fledAt = ctx.currentTime;
     play('dart', { pan: Math.max(-0.8, Math.min(0.8, (e?.x || 0) / 4.5)), vol: Math.max(0.35, 1 - dist / 4) });
   }
-  // 毎フレーム state を渡す: ポイの近くで逃げだした生き物がいれば鳴らす
+  // ---- 場が替わる合図 ----
+  // 柝の割りふり: [替わる何秒前, 音]。カン…カン… チョン、チョン、チョチョチョ
+  const CLACKS = [[5, 'ki_kan'], [4, 'ki_kan'], [3, 'ki_chon'], [2, 'ki_chon'], [1, 'ki_cho'], [0.72, 'ki_cho'], [0.46, 'ki_cho']];
+  let pend = [], turnedAt = -9;
+  function cancelWarn() { for (const h of pend) h.cancel(); pend = []; }
+  // core は 1 秒ごとに呼ぶ(left = 5..1)。その 1 秒ぶんだけ予約するので、一時停止しても鳴り続けない
+  function warn(left) {
+    if (!ready() || !(left > 0)) return;
+    cancelWarn();
+    for (const [before, name] of CLACKS) {
+      if (before > left + 0.05 || before <= left - 0.95) continue;
+      const h = play(name, { delay: Math.max(0, left - before) });
+      if (h) pend.push(h);
+    }
+    duck(0.55, 1.4, 1.15);                                             // 曲を少し下げて合図を立てる
+  }
+  function turn(next) {
+    cancelWarn();
+    if (!ready()) return;
+    turnedAt = ctx.currentTime;
+    duck(0.25, 1.5, 1.0);
+    play('ki_turn');
+    play('noren', { delay: 0.07 });
+    if (SFX['jingle_' + next]) play('jingle_' + next, { delay: 0.3 });
+    play('akeru', { delay: 1.25 });
+  }
+  const turned = () => ready() && ctx.currentTime - turnedAt < 3;
+
+  // 紙に魚が乗った瞬間の ころん(重いほど低く)
+  let rodeAt = -9;
+  const riding = new Set();
+  function ride(e) {
+    if (!ready() || ctx.currentTime - rodeAt < 0.14) return;
+    rodeAt = ctx.currentTime;
+    const w = WEIGHT[e?.kind] ?? 0.32;
+    play('koron', { pan: Math.max(-0.8, Math.min(0.8, (e?.x || 0) / 4.5)), rate: Math.max(0.75, Math.min(1.25, 1.2 - w * 0.55)) });
+  }
+
+  // 毎フレーム state を渡す: ポイの近くで逃げだした生き物、紙に乗った生き物がいれば鳴らす
   function observe(state) {
     const p = state?.poi;
     if (!p) return;
@@ -381,11 +421,24 @@ export function createAudio({ base = '', context = null } = {}) {
     }
     fleeing.clear();
     for (const id of seenIds) fleeing.add(id);
+    const on = new Set();
+    for (const c of state.creatures || []) {
+      if (!c.on) continue;
+      on.add(c.id);
+      if (!riding.has(c.id) && p.phase === 'water' && !p.sinking) ride(c);
+    }
+    riding.clear();
+    for (const id of on) riding.add(id);
   }
 
   const api = {
     combo: 0,
     tornAt: -1,
+    warn: safe(warn),
+    cancelWarn: safe(cancelWarn),
+    turn: safe(turn),
+    turned: safe(turned),
+    ride: safe(ride),
     flee: safe(flee),
     observe: safe(observe),
     unlock: () => { try { return unlock(); } catch (err) { if (globalThis.KINGYO_AUDIO_DEBUG) console.warn('unlock', err); worker?.terminate(); worker = null; pending.clear(); ctx = context; master = null; return Promise.resolve(false); } },

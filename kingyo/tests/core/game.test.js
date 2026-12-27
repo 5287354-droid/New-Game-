@@ -48,7 +48,7 @@ test('どの場でも、2 匹以上が重なる瞬間が必ず何度も来る', 
     for (const seed of [1, 2, 3]) {
       const g = createGame({ seed });
       g.debug.state.venue.t = 0;
-      for (let i = 0; i < v; i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+      for (let i = 0; i < v; i++) { g.state.venue.t = 35; run(g, 1.3); }
       assert.equal(g.state.venue.index, v);
       let moments = 0;
       for (let k = 0; k < 120; k++) {
@@ -161,14 +161,14 @@ test('どの場でも主役が 4〜6 割(水鏡は月の金魚が 3 匹以上、
     let have = 0, all = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const g = createGame({ seed });
-      for (let i = 0; i < VENUES.findIndex((v) => v.id === id); i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+      for (let i = 0; i < VENUES.findIndex((v) => v.id === id); i++) { g.state.venue.t = 35; run(g, 1.3); }
       run(g, 6);
       for (const c of g.state.creatures) if (!c.leave && !c.kogani && !['medaka', 'kani', 'tsuki'].includes(c.kind) && !c.special) { all++; if (kinds.includes(c.kind)) have++; }
     }
     assert.ok(have / all >= 0.4 && have / all <= 0.65, `${id} ${have / all}`);
   }
   const g = createGame({ seed: 1 });
-  for (let i = 0; i < 6; i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+  for (let i = 0; i < 6; i++) { g.state.venue.t = 35; run(g, 1.3); }
   run(g, 4);
   assert.ok(g.state.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length >= 3);
 });

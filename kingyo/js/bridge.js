@@ -2,6 +2,7 @@
 // stage は読み書き、state は読むだけ。
 import * as THREE from '../vendor/three.min.js';
 import { makeCreature, KINDS } from './gfx/creatures/index.js';
+import { SAKANA } from './gfx/look.js';
 import { BOWL } from './gfx/actions.js';
 import { SPECIES } from './core/species.js';
 
@@ -23,7 +24,11 @@ export function modelOf(kind) {
 }
 export function makeModel(theme, c) {
   const [kind, k] = modelOf(c.kogani ? 'kogani' : c.kind);
-  return makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro, variant: NUSHI_LOOK[c.variant] });
+  const m = makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro, variant: NUSHI_LOOK[c.variant], style: SAKANA });
+  // 紙の上の影とたわみを、芯の当たり(体の中心)と同じ点に合わせる
+  m.mid = (c.mid ?? SPECIES[c.kind]?.mid ?? 0) * (c.size || 1); m.grip = c.grip ?? SPECIES[c.kind]?.grip ?? 0;
+  m.sakana = SAKANA;
+  return m;
 }
 
 export function createBridge(stage, theme) {
@@ -33,6 +38,7 @@ export function createBridge(stage, theme) {
   const dying = [];              // 水槽から消える途中の子
   const held = [];               // すくった子。紙の上ではねるのを見せてから桶へ飛ばす
   const bowl = [];               // 桶の中で泳いでいる子(すくうほど、にぎやかになる)
+  let catchable = 0;
   let guests = [], nushi = null, lastSet = '', lastVenue = '', lastStones = null, lastLeaves = null;
   let mood = null, full = false, swayT = 0, time = 0, tearUntil = 0, depth = 0, restT = 0;
 
@@ -94,6 +100,27 @@ export function createBridge(stage, theme) {
   let ringGlow = 0.045, ringPulse = 0, ringRiding = 0;
   stage.poi.top.parent?.add(ring);
 
+  // 紙が入る勢いの波の輪。輪の中の生き物が押し流される時は、はっきり広がる
+  const waveMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uA: { value: 0 }, uR: { value: 1 } },
+    vertexShader: ringMat.vertexShader,
+    fragmentShader: `uniform float uA, uR; varying vec2 vP; void main(){ float r = length(vP);
+      float a = exp(-pow((r-uR)/0.09, 2.0)) + exp(-pow((r-uR*0.74)/0.07, 2.0)) * 0.5;
+      gl_FragColor = vec4(vec3(0.72,0.9,1.0), a*uA); }`,
+  });
+  const wave = new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), waveMat);
+  wave.renderOrder = 4; wave.visible = false;
+  stage.poi.top.parent?.add(wave);
+  let waveT = 1, waveK = 0;
+  function moveWave(dt) {
+    if (!wave.visible) return;
+    waveT += dt / 0.5;
+    wave.visible = waveT < 1;
+    waveMat.uniforms.uR.value = 0.8 + 1.7 * (1 - (1 - waveT) ** 2);
+    waveMat.uniforms.uA.value = waveK * (1 - waveT) ** 1.5;
+  }
+
   function toBucket(m, c, delay) {
     const fx = stage.fx;
     if (fx?.flyToBowl) { flying.add(m); fx.flyToBowl(m, { delay, onLand: () => { if (flying.delete(m)) { m.dispose(); addToBowl(c); } } }); } else { drop(m); addToBowl(c); }
@@ -138,7 +165,7 @@ export function createBridge(stage, theme) {
     for (const f of bowl) drop(f.m);
     bowl.length = 0; bowlCount = 0; ring.visible = false;
     if (nushi) { drop(nushi); nushi = null; }
-    stage.setMood?.(null); mood = null; full = false;
+    stage.setMood?.(null); mood = null; full = false; wave.visible = false;
     lastSet = ''; lastVenue = ''; lastStones = lastLeaves = null; tearUntil = 0; depth = 0; swayT = 0;
     restT = 0;
     stage.lanternSway?.(0);
@@ -150,6 +177,7 @@ export function createBridge(stage, theme) {
     for (const c of state.creatures) {
       seen.add(c.id);
       let m = live.get(c.id);
+      if (m && m.sakana !== SAKANA) { live.delete(c.id); born.delete(m); drop(m); m = null; }   // 試し用のページで姿を選び直した時
       if (!m) { m = makeModel(theme, c); live.set(c.id, m); m.group.position.set(c.x, c.y, c.z); m.group.rotation.y = c.h; stage.addCreature(m); born.set(m, 0); fade(m, 0, 0.3); fades.get(m).forEach((p) => { p.drawn = false; }); }
       m.group.position.set(c.x, c.y, c.z);
       m.group.rotation.y = c.h;
@@ -226,8 +254,8 @@ export function createBridge(stage, theme) {
     ring.visible = !hide && (active || restT > 0);
     ring.position.set(p.x, 0.05, p.z);
     // ふだんはごく薄く、魚が乗ると灯る。乗った瞬間はひと息だけ明るく
-    let riding = 0;
-    for (const c of state.creatures) if (c.on) riding++;
+    // いま上げたら取れる子の数(芯の preview と同じ)。ふちギリギリの子では灯らない
+    const riding = catchable;
     if (riding > ringRiding) ringPulse = 1;
     ringRiding = riding; ringPulse = Math.max(0, ringPulse - dt * 2.6);
     const glow = riding ? 0.14 + Math.min(0.11, p.sag * 0.18) : 0.04;
@@ -239,7 +267,7 @@ export function createBridge(stage, theme) {
     const v = state.venue;
     if (state.venueSet !== lastSet) { stage.setFestival?.(state.venueSet); lastSet = state.venueSet; }
     const where = v.id + (v.variant ?? '');
-    if (where !== lastVenue) { stage.setVenue?.(v.id, { instant: !lastVenue, variant: v.variant ?? null }); lastVenue = where; }
+    if (where !== lastVenue) { stage.setVenue?.(v.id, { instant: !lastVenue || state.night.turning > 0, variant: v.variant ?? null }); lastVenue = where; }   // 場替わりは、のれんの裏で一瞬で
     if (v.stones !== lastStones) { lastStones = v.stones; stage.setStones?.(v.stones); }
     if (v.leaves !== lastLeaves) { lastLeaves = v.leaves; stage.setPads?.(v.leaves); }
     const base = state.mikoshi ? 'mikoshi' : state.sawagi ? MOOD[state.sawagi.kind] : null;
@@ -272,9 +300,18 @@ export function createBridge(stage, theme) {
     event(e, state) {
       const fx = stage.fx;
       switch (e.type) {
-        case 'splash': stage.ripple?.(e.x, e.z, 0.6); break;
+        case 'splash': {
+          const pushed = state.creatures.some((c) => c.pushX || c.pushZ);
+          stage.ripple?.(e.x, e.z, pushed ? 1 : 0.6);
+          wave.position.set(e.x, 0.06, e.z); wave.visible = true; waveT = 0; waveK = pushed ? 0.75 : 0.28;
+          break;
+        }
         case 'cancel': stage.ripple?.(e.x, e.z, 0.4); break;
-        case 'scoop': stage.splash?.(e.x, e.z, 0.65); break;
+        case 'scoop':
+          stage.splash?.(e.x, e.z, 0.65);
+          // はなした瞬間に紙の上の子は、縁に近い子もみなポイに付けて上げる(置き去りにしない)
+          stage.poi.carry?.(state.creatures.filter((c) => c.held).map((c) => live.get(c.id)).filter(Boolean));
+          break;
         case 'catch':
           e.creatures.forEach((c, i) => {
             let m = live.get(c.id);
@@ -328,12 +365,14 @@ export function createBridge(stage, theme) {
     },
     /** 毎フレーム、stage.render の前に。opt.hidePoi はタイトル用 */
     sync(state, dt, opt = {}) {
+      catchable = opt.catchable ?? 0;
       time += dt; swayT = Math.max(0, swayT - dt);
       world(state);
       creatures(state, dt);
       swimBowl(dt);
       rivals(state, dt);
       playerPoi(state, dt, opt.hidePoi);
+      moveWave(dt);
       boss(state, dt);
       stage.lanternSway?.(swayT > 0 ? 1 : 0);
     },

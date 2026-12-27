@@ -15,7 +15,7 @@ test('1: 底の生き物は、画面で見えている位置で当たる', () =>
   // 見えている位置にポイを置けば当たり、本当の座標から外側にずれると外れる
   assert.equal(survey({ x: q.x, z: q.z }, [crab]).hits.length, 1);
   assert.equal(survey({ x: q.x, z: q.z + 0.84 }, [crab]).hits.length, 1);
-  assert.equal(survey({ x: q.x, z: q.z - 0.87 }, [crab]).hits.length, 0);
+  assert.equal(survey({ x: q.x, z: q.z - 0.9 }, [crab]).hits.length, 0);
   assert.deepEqual(seenAt(1, -0.255, 2), { x: 1, z: 2 });
 });
 
@@ -23,7 +23,7 @@ test('2: 客の主への上げは、客のポイが主の所にある時だけ',
   let rivalHits = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const g = createGame({ seed });
-    for (let i = 0; i < 7; i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+    for (let i = 0; i < 7; i++) { g.state.venue.t = 35; run(g, 1.3); }
     for (let i = 0; i < 60 * 40 && !g.state.over; i++) {
       g.step(1 / 60);
       for (const e of g.drainEvents()) if (e.type === 'nushi_hit') {
@@ -74,7 +74,7 @@ test('5: すくっていない夜は、貯金にも夜数にも入らない。�
 
 test('6: 主が浮き上がる途中で夜は終わらない', () => {
   const g = createGame({ seed: 2 });
-  for (let i = 0; i < 7; i++) { g.state.venue.t = 35; run(g, 1 / 30); }
+  for (let i = 0; i < 7; i++) { g.state.venue.t = 35; run(g, 1.3); }
   run(g, 5);
   assert.ok(g.state.nushi);
   Object.assign(g.state.nushi, { done: true, doneT: 3 });

@@ -233,8 +233,8 @@ FISH.nushi_ryu = {
   barbels: 'ryu', mane: true,
 };
 
-export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
-  const F = FISH[kind];
+export function buildFish(kind, { eyeScale = 1, q = 1, shape } = {}) {
+  const F = shape ?? FISH[kind];
   const W = prof(F.w), T = prof(F.top), B = prof(F.bot);
   const round = s => Math.sqrt(Math.max(0, 1 - (1 - Math.min(s / F.round, 1)) ** 2));
   const w = s => W(s) * round(s), top = s => T(s) * round(s), bot = s => B(s) * round(s);
@@ -289,7 +289,9 @@ export function buildFish(kind, { eyeScale = 1, q = 1 } = {}) {
       body.ball([side * w(E.s) * 0.9, E.y - 0.012, zAt(E.s) - 0.01], [r * 0.95, r * 0.7, r * 0.95], null, [PART.BODY, 0, side, 0]);
       body.ball(c, [r, r, r], null, [PART.EYE, 0, side, 0], [side * 0.62, 0.72, 0.34], 14, 18);
     } else {
-      body.ball(c, [r, r * 0.92, r], null, [PART.EYE, 0, side, 0], E.up ? [side * 0.3, 0.92, 0.22] : [side * 0.72, 0.68, 0.2], 12, 14);
+      // デフォルメは目が大きいので、角ばらないように細かさを保つ
+      const k = shape ? Math.max(1, 0.85 / q) : 1;
+      body.ball(c, [r, r * 0.92, r], null, [PART.EYE, 0, side, 0], E.up ? [side * 0.3, 0.92, 0.22] : [side * 0.72, 0.68, 0.2], Math.round(12 * k), Math.round(14 * k));
     }
   }
 

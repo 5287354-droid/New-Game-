@@ -1,6 +1,6 @@
 // 効果音の作り方。SFX[name] = { n: 変化の数, db: そろえる音量, make(v, rng), rev: 残響の量, jitter: 高さの揺らし }
 import { SR, TAU, buf, mix, ping, modal, noise, filter, percEnv, fade, mulberry, mtof, level, trimHead } from './dsp.js';
-import { odaiko, shime, ka, kane, suzu, fue, koto, shout, croak, voice, kagura, shizuku, yobue } from './instruments.js';
+import { odaiko, shime, ka, kane, suzu, fue, koto, shamisen, shout, croak, voice, kagura, shizuku, yobue } from './instruments.js';
 
 // ---- 水 ----
 const bubble = (f, tau, up = 1.6) => ping(tau * 6, f, tau, { f1: f * up, glide: tau * 2.5, attack: 0.0015 });
@@ -296,6 +296,43 @@ const hone = (v, rng) => {                                       // 骨: から�
 };
 const kitsune = () => { const out = buf(2.2); mix(out, kagura(), 0, 1); mix(out, kagura(), 0.3, 0.8); mix(out, fue(88, 0.25), 0.15, 0.3); mix(out, fue(93, 0.8), 0.42, 0.3); return out; };
 
+// ---- 場が替わる合図: 柝(拍子木)・のれん・囃子の入り・鈴・水琴窟 ----
+// 柝は乾いた木の澄んだ音。f: 芯の高さ、tau: 響きの長さ
+const ki = (f, tau) => (v) => {
+  const out = buf(tau * 6 + 0.05), k = f * (v ? 1.025 : 1);
+  mix(out, modal(out.length / SR, k, [[1, 1, tau], [1.006, 0.45, tau * 0.85], [2.03, 0.42, tau * 0.45], [2.96, 0.2, tau * 0.25]]), 0, 1);
+  mix(out, percEnv(filter(noise(0.012, mulberry(33 + v)), 'bp', k * 2.4, 0.9), 0.0003, 0.0018), 0, 0.9);   // 打った瞬間
+  return fade(filter(out, 'lp', 6500), 0, 0.02);
+};
+const noren = (v, rng) => {                                      // 布の ばさっ
+  const out = buf(0.65);
+  const flap = (at, len, a, g) => mix(out, fade(filter(noise(len, rng), 'bp', (t) => 1500 - 1100 * t / len + v * 80, 0.7), a, len - a), at, g);
+  flap(0, 0.3, 0.07, 1); flap(0.17, 0.34, 0.04, 0.75);
+  mix(out, percEnv(filter(noise(0.14, rng), 'lp', 320), 0.008, 0.035), 0.18, 1.3);
+  return filter(out, 'lp', 4200);
+};
+const line = (out, inst, notes, gap, g, at = 0, dur = gap) => notes.forEach((m, i) => mix(out, inst(m, dur), at + i * gap, g));
+// 場ごとの入り(1 秒ほど)。同じ顔ぶれで、節と打ち物を変える
+const JINGLE = {
+  yoi: (o) => { line(o, fue, [74, 76, 79], 0.14, 0.5); mix(o, fue(81, 0.55), 0.42, 0.55); mix(o, shime(), 0, 0.5); mix(o, shime(), 0.42, 0.7); },
+  hitomoshi: (o) => { line(o, koto, [67, 71, 74, 79], 0.11, 0.8, 0, 0.4); mix(o, suzu(91, 0.8), 0.46, 0.55); },
+  koji: (o) => { line(o, shamisen, [67, 74, 71, 74, 79], 0.12, 0.8, 0, 0.2); mix(o, ka(), 0.48, 0.6); },
+  kaze: (o) => { line(o, fue, [86, 83, 81, 79, 81], 0.1, 0.4); mix(o, fue(83, 0.5), 0.5, 0.5); mix(o, fade(filter(noise(1.0, mulberry(12)), 'bp', (t) => 700 + 1800 * Math.sin(Math.PI * t), 1.2), 0.4, 0.5), 0, 0.25); },
+  chozu: (o) => { line(o, koto, [57, 64, 62], 0.2, 0.9, 0, 0.5); mix(o, shizuku(), 0.55, 0.8); mix(o, shizuku(), 0.78, 0.4); },
+  hasu: (o) => { line(o, koto, [69, 74, 76, 81], 0.17, 0.7, 0, 0.5); mix(o, croak(620, 8, 40, 4), 0.72, 0.5); },
+  mizukagami: (o) => { line(o, koto, [62, 63, 69], 0.24, 0.7, 0, 0.6); mix(o, suzu(86, 1.0), 0.5, 0.5); mix(o, suzu(87, 1.0), 0.72, 0.25); },
+  hanabi: (o) => { const d = odaiko(); [0, 0.11, 0.22, 0.42].forEach((t, i) => mix(o, d, t, 0.45 + i * 0.18)); line(o, fue, [81, 86, 88], 0.14, 0.45, 0.1); mix(o, fue(93, 0.45), 0.52, 0.5); mix(o, kane(true), 0.42, 0.3); },
+};
+const akeru = (v) => { const out = buf(1.6); mix(out, suzu(91 + v * 2, 0.9), 0, 1); mix(out, suzu(95 + v * 2, 0.8), 0.09, 0.6); mix(out, suzu(98 + v * 2, 0.6), 0.18, 0.4); return out; };
+const koron = (v) => {                                           // 水琴窟の ころん(瓶の中にしずく)
+  const out = buf(0.9), f = [1320, 1480, 1175, 1568][v];
+  const drop = (k) => modal(0.8, k, [[1, 1, 0.2], [1.005, 0.5, 0.2], [2.41, 0.18, 0.06], [3.9, 0.07, 0.03]]);
+  mix(out, ping(0.05, f * 0.8, 0.012, { f1: f * 1.3, glide: 0.012 }), 0, 0.35);
+  mix(out, drop(f), 0.004, 0.8);
+  mix(out, drop(f * 1.19), 0.075, 0.45);
+  return out;
+};
+
 const def = (n, dbv, make, o = {}) => ({ n, db: dbv, make, rev: 0.12, jitter: 0.04, ...o });
 export const SFX = {
   poi_in: def(4, -20, poiIn), poi_out: def(3, -24, poiOut), scoop: def(4, -14, scoopSound),
@@ -345,6 +382,14 @@ export const SFX = {
   mikoshi_last: def(1, -15, () => { const out = buf(1.8); mix(out, taikoRoll([0, 0.1, 0.2, 0.3], [0.6, 0.7, 0.8, 1.2]), 0, 1); mix(out, kane(true), 0.3, 0.4); mix(out, kagura(), 0.3, 0.6); return out; }, { rev: 0.25, jitter: 0 }),
   kazari_suzu: def(3, -26, (v) => { const out = buf(1.8); mix(out, suzu(90 + v * 2, 1.1), 0, 1); mix(out, suzu(97 + v * 2, 0.6), 0.13, 0.35); return out; }, { rev: 0.4, jitter: 0.008 }),
   kazari_put: def(2, -22, (v) => { const out = buf(0.9); mix(out, plop(v, mulberry(77 + v)), 0, 0.8); mix(out, suzu(91 + v * 2, 0.3).slice(0, buf(0.6).length), 0.15, 0.4); return out; }),
+  ki_kan: def(2, -14, ki(1180, 0.15), { rev: 0.45, jitter: 0.004 }),
+  ki_chon: def(2, -13, ki(1320, 0.1), { rev: 0.35, jitter: 0.004 }),
+  ki_cho: def(2, -15, ki(1380, 0.045), { rev: 0.2, jitter: 0.004 }),
+  ki_turn: def(1, -12, ki(1250, 0.22), { rev: 0.55, jitter: 0 }),
+  noren: def(2, -19, noren, { rev: 0.1 }),
+  ...Object.fromEntries(Object.entries(JINGLE).map(([k, f]) => ['jingle_' + k, def(1, -17, () => { const out = buf(1.7); f(out); return fade(out, 0, 0.3); }, { rev: 0.3, jitter: 0 })])),
+  akeru: def(2, -21, akeru, { rev: 0.4, jitter: 0.004 }),
+  koron: def(4, -25, koron, { rev: 0.45, jitter: 0.03 }),
   ui_tap: def(2, -26, (v) => wood(1500 + v * 120), { rev: 0.08 }),
   ui_ok: def(2, -22, (v) => { const out = buf(0.8); mix(out, wood(1400), 0, 0.5); mix(out, suzu(84 + v * 2, 0.3), 0.03, 0.6); return out; }),
 };

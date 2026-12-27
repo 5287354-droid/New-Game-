@@ -54,6 +54,20 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - 紙: 厚紙は 2 枚、大物に強く、二匹以上の加点 +1。薄紙は 1 匹なら得(2 倍)、2 匹以上乗るとまず破れる。
 - `poi.travel` は内部用(水に入れてからポイを動かした長さ)。
 
+## 第四稿の口(設計 20〜22 章)— 画面班・音班・描画班はここを先に読む(第三稿と食いちがう所はこちら)
+### 見えたとおりに取れる
+- はなした瞬間に紙の上(中心が 0.88R 以内)に見えている生き物は、逃げていても全部すくえる。上げる 0.18 秒のあいだ、その生き物は `held:true` でポイと一緒に動く(描画は紙の上に)。
+- `miss.reason` は `'edge'`(ふちの外 0.88R〜1.3R)か `'empty'`(何もない)だけ。`'slip'` `'fled'` は廃止。`tear.reason` は `'wet'|'over'|'speed'|'heavy'`(`'center'` は廃止)。
+- 濡れが浅い(wet<0.35)紙では、和金くらいの 1 匹は破れ 0%、2 匹は 5% 以下(薄紙の 2 匹は別)。`preview().risk` と `poi.sag` はこのとおりに出る。
+- 当たりの点は **見た目の体の中心**: `scoop.js` の `seen(c)` が原点から頭の向きへ `SPECIES[kind].mid × size` 進めた点を返す(`reachOf(c,R)` がその届く半径。太い種は 0.88R+少し)。紙の上の表示や灯りは、自分で距離を測らず `preview()` / `held` / `seen(c)` を使う。
+### 逃げ
+- 逃げはポイ 1 個ぶんほど。1 回逃げると `tiredT>0`(数秒、鈍い)。水に入れた所の輪の中の生き物は、水に押されて外へ流れる(連打よけ)。`poi.sinking` は変わらず。
+### 場の替わり
+- `state.venue.warn`(残り 5 秒から true)/ `state.venue.count`(5→1。それ以外 0)/ `state.venue.timeLeft`、`state.venue.span`(場の長さ秒。線香の割合 = timeLeft/span)
+- `state.night.next` = null か `{index, id, name, variant, lead}`(lead は主役の kind)
+- `state.night.turning` = 0(ふつう)か 0..1(替わる 1.2 秒)。時計・濡れ・銭・客・さわぎは止まる。`scoop()` `cancel()` `setPaper()` は false。指を置いたままなら明けた後にポイがまた入る。
+- events: `venue_warn {left:5..1, next:{index,id,name,variant,lead}}`(1 秒ごと)→ `venue_turn {next}`(のれんを出す合図)→ 0.6 秒で `scene_change`(のれんの裏で水が替わる)→ 1.2 秒で明ける。入れていたポイは `cancel {x,z,turn:true}` で銭を減らさず上がる(上げている最中なら、結果が出てから替わる)。`scene_warn` は 5 秒前に 1 回(前のまま)。
+
 ## state
 **当たりは「見えている位置」**: 判定は生き物を `scoop.js` の `seen(c)`(カメラ高さ 37・真下 z=8.5 からポイの面 y=-0.255 へ写した位置)に直してから行う。描画はそのまま state の座標でよい。画面に当たりの手引きを出す時は `preview()`(`{creatures, nushi, risk}`)か `seen(c)` を使う。主は向き h にそった線分(−1.9〜2.2)まで 1.0 以内。`result.banked` が false(1 回もすくっていない夜)は貯金・夜数に入らない。
 

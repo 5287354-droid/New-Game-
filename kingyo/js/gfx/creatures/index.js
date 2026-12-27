@@ -6,6 +6,7 @@ import * as THREE from '../../../vendor/three.min.js';
 import { SHARED } from '../shared.js';
 import { buildFish } from './fish.js';
 import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi, buildEbi } from './others.js';
+import { buildCuteFish, buildCuteCrab, buildCuteOther, tone, LOOKS, STYLES } from './cute.js';
 import { VERT, BODY_FRAG, FIN_FRAG, OUTLINE_FRAG, SHADOW_VERT, SHADOW_FRAG, HALO_VERT, HALO_FRAG } from './shaders.js';
 
 // pat: シェーダーの模様番号 / beat: [止まっているときの振り, 速さ 1 あたりの追加](Hz)
@@ -41,6 +42,9 @@ const MOTION = {
   kogani:    { pat: 21, beat: [1.2, 2.2], leg: true, ruffle: 0.07, build: buildKogani, size: 0.82, swarm: true },
 };
 export const KINDS = Object.keys(MOTION);
+// style: 'real'(いまの形)と、デフォルメの 3 案(全種で使える)
+export { STYLES };
+export const CUTE_KINDS = KINDS;
 // 夜の主の 3 変化: makeCreature('nushi', theme, { variant })
 export const NUSHI_VARIANTS = ['sanshoku', 'hakugin', 'ogon', 'ryu'];
 const NUSHI_HALO = { hakugin: 0xbcd4ff, ryu: 0x7a4cff };
@@ -50,13 +54,16 @@ export const FUKU = { font: '900 200px "Hiragino Mincho ProN", "Yu Mincho", "Not
 const cache = new Map();
 // 分割の細かさ: 大写し用 / ふつう / 群れ / 影
 const Q_HIGH = 1, Q_LOW = 0.6, Q_SWARM = 0.5, Q_SHADOW = 0.4;
-function getGeometry(kind, style, q) {
+function getGeometry(kind, style, q, look = 'real') {
   const eyeScale = style === 'candy' ? 1.32 : 1;
-  const key = kind + ':' + eyeScale + ':' + q;
+  const key = kind + ':' + eyeScale + ':' + q + ':' + look;
   let g = cache.get(key);
   if (!g) {
-    const build = MOTION[kind]?.build;
-    g = build ? build({ eyeScale, q }) : buildFish(kind, { eyeScale, q });
+    const build = MOTION[kind]?.build, opts = { eyeScale, q };
+    g = look === 'real' ? (build ? build(opts) : buildFish(kind, opts))
+      : kind === 'kani' ? buildCuteCrab(build, look, opts) : build ? buildCuteOther(kind, build, look, opts) : buildCuteFish(kind, look, opts);
+    // 模様を塗る座標。デフォルメでは、ずらす前の位置が入っている
+    for (const x of [g.body, g.fins]) if (x && !x.attributes.aRest) x.setAttribute('aRest', x.attributes.position.clone());
     g.users = 0; g.key = key;
     cache.set(key, g);
   }
@@ -107,7 +114,10 @@ function makeUniforms(kind, theme, geo, rand) {
   return {
     uTime: SHARED.uTime,
     uPhase: { value: rand() * 6.28 }, uAmp: { value: 0.5 * (M.amp ?? 0) }, uTurn: { value: 0 }, uKick: { value: 0 },
-    uNose: { value: geo.nose }, uLen: { value: geo.len }, uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
+    uNose: { value: geo.patNose ?? geo.nose }, uLen: { value: geo.patLen ?? geo.len }, uBNose: { value: geo.nose }, uBLen: { value: geo.len },
+    uCute: { value: 0 }, uMouth: { value: new THREE.Vector4(...(geo.face?.mouth ?? [0, 1, 0, 0])) },
+    uCheek: { value: new THREE.Vector4(...(geo.face?.cheek ?? [0, 0, 1]), geo.face ? (geo.face.crab ? 2 : geo.face.other ? 3 : 1) : 0) },
+    uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
     uSeedPh: { value: rand() * 6.28 }, uSeed: { value: new THREE.Vector3(rand() * 20, rand() * 20, rand() * 20) },
     uKind: { value: M.pat }, uVar: { value: 0 }, uRays: { value: M.rays ?? 1 },
     uTex: { value: kind === 'fuku' ? fukuTexture() : (blankTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1)) },
@@ -146,7 +156,7 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
   };
   const inner = new THREE.Group(), shadow = new THREE.Group();
 
-  const clear = (kind === 'medaka' || kind === 'ebi' || kind === 'hone' || kind === 'onibi') && style !== 1;
+  const clear = ((kind === 'medaka' && !u.uCute.value) || kind === 'ebi' || kind === 'hone' || kind === 'onibi') && style !== 1;
   mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: BODY_FRAG, transparent: clear }, { uAlpha: { value: clear && (kind === 'medaka' || kind === 'onibi') ? 0.9 : 1 } }), inner, 0);
   if (style === 1) {
     const small = kind === 'medaka' || kind === 'otama' || kind === 'onibi' ? 0.4 : 1;
@@ -223,25 +233,32 @@ function makeAnim(M, rand) {
   return a;
 }
 
+// デフォルメは胴が短いので、くねりを控えめに
+function tuned(kind, look) {
+  const M = MOTION[kind], L = LOOKS[look];
+  return L && !M.leg ? { ...M, amp: M.amp * tone(kind, look).amp } : M;
+}
+
 // ---- 群れ ----
 const herds = new WeakMap();      // 親の Object3D → Map(名前 → [群れ])
 const CAPACITY = 48;
-function joinHerd(parent, kind, theme) {
+function joinHerd(parent, kind, theme, look) {
   let byName = herds.get(parent);
   if (!byName) herds.set(parent, byName = new Map());
-  const name = kind + ':' + theme.name;
+  const name = kind + ':' + theme.name + ':' + look;
   let list = byName.get(name);
   if (!list) byName.set(name, list = []);
   let h = list.find(x => x.members.length < CAPACITY);
   if (!h) {
-    const geo = getGeometry(kind, theme.style, Q_SWARM), shade = getGeometry(kind, theme.style, Q_SHADOW);
+    const geo = getGeometry(kind, theme.style, Q_SWARM, look), shade = getGeometry(kind, theme.style, Q_SHADOW, look);
     const anim = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
     anim.setUsage(THREE.DynamicDrawUsage);
     const owned = [];
     const copy = g => { if (!g) return null; const c = g.clone(); c.setAttribute('iAnim', anim); owned.push(c); return c; }; // 個体属性を付けるので複製
-    const g = { body: copy(geo.body), fins: copy(geo.fins), nose: geo.nose, len: geo.len };
+    const g = { ...geo, body: copy(geo.body), fins: copy(geo.fins) };
     const sg = { body: copy(shade.body), fins: copy(shade.fins) };
     const u = makeUniforms(kind, theme, g, rng(MOTION[kind].pat * 101 + 7));
+    u.uCute.value = tone(kind, look).cute;
     const m = makeMeshes(kind, theme, g, sg, u, CAPACITY);
     const M = MOTION[kind];
     if (M.halo) {
@@ -280,8 +297,8 @@ function writeMember(h, i) {
   h.anim.setXYZW(i, c.anim.phase, c.anim.amp, c.anim.turn, c.seedPh);
   h.anim.needsUpdate = true;
 }
-function makeSwarmer(kind, theme, seed, size) {
-  const M = MOTION[kind];
+function makeSwarmer(kind, theme, seed, size, look) {
+  const M = tuned(kind, look);
   const rand = rng(seed + M.pat * 101);
   const scale = size * (M.size ?? 1) * (0.9 + rand() * 0.2);
   const group = new THREE.Group(), shadow = new THREE.Group();
@@ -302,7 +319,7 @@ function makeSwarmer(kind, theme, seed, size) {
     if (herd && group.parent && herd.parent !== group.parent) leave();
     if (!herd) {
       if (!group.parent) return;
-      herd = joinHerd(group.parent, kind, theme);
+      herd = joinHerd(group.parent, kind, theme, look);
       herd.members.push(me);
       for (const x of herd.meshes) x.count = herd.members.length;
     }
@@ -339,20 +356,22 @@ function iroOf(theme) {
 // variant: 夜の主の変化(NUSHI_VARIANTS)
 // detail: 'high' は図鑑の大写し用(夜の主と神輿はいつも細かい)。
 // update の opts.beat(0..1)は神輿の拍: はずんで、はさみを振り上げる
-export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false, variant = 'sanshoku' } = {}) {
+export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false, variant = 'sanshoku', style: shapeStyle = 'real' } = {}) {
   if (iro) theme = iroOf(theme);
-  const M = MOTION[kind];
-  if (!M) throw new Error('unknown creature: ' + kind);
-  if (M.swarm) return makeSwarmer(kind, theme, seed, size);
+  if (!MOTION[kind]) throw new Error('unknown creature: ' + kind);
+  const look = CUTE_KINDS.includes(kind) && LOOKS[shapeStyle] ? shapeStyle : 'real';
+  const M = tuned(kind, look);
+  if (M.swarm) return makeSwarmer(kind, theme, seed, size, look);
   const high = (detail ?? M.detail) === 'high';
   const vi = kind === 'nushi' ? Math.max(0, NUSHI_VARIANTS.indexOf(variant)) : 0;
   const shape = vi === 3 ? 'nushi_ryu' : kind;
-  const geo = getGeometry(shape, theme.style, high ? Q_HIGH : Q_LOW);
-  const shade = getGeometry(shape, theme.style, Q_SHADOW);
+  const geo = getGeometry(shape, theme.style, high ? Q_HIGH : Q_LOW, look);
+  const shade = getGeometry(shape, theme.style, Q_SHADOW, look);
   const rand = rng(seed + M.pat * 101);
   const style = theme.style === 'print' ? 1 : theme.style === 'candy' ? 2 : 0;
   const u = makeUniforms(kind, theme, geo, rand);
   u.uVar.value = vi;
+  u.uCute.value = tone(kind, look).cute;
   const { inner: body, shadow, materials } = makeMeshes(kind, theme, geo, shade, u, 0);
 
   const group = new THREE.Group();

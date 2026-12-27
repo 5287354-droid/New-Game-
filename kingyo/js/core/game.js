@@ -4,7 +4,7 @@ import { SETS } from './venues.js';
 import { odaiResult, odaiNushi } from './odai.js';
 import { SPECIES, SPECIAL_SAWAGI } from './species.js';
 import { makeRng, clamp, hyp, wrapAngle } from './rng.js';
-import { resolveScoop, payout, wetRate, survey, strength, tearChance, nushiTouch, seen } from './scoop.js';
+import { resolveScoop, payout, wetRate, survey, strength, tearRisk, safeCap, nushiTouch, seen } from './scoop.js';
 import { updateFish, updateGroups, separate, startle, bolt } from './fish.js';
 import { startVenue, planNight, updateSpawns, updateClock, updateCoins, trim, moonShy } from './night.js';
 import { updateEvents, lightLantern, queueSawagi, addMoon, nushiHit } from './events.js';
@@ -21,8 +21,8 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
 
   const state = {
     t: 0, seed, seat, venueSet: set.id, over: false, result: null,
-    night: { clock: 0, paused: false },
-    venue: { index: 0, id: '', name: '', t: 0, timeLeft: T.night.venueTime, warn: false, flow: { x: 0, z: 0 }, stones: [], leaves: [], firework: 0 },
+    night: { clock: 0, paused: false, turning: 0, next: null },
+    venue: { index: 0, id: '', name: '', t: 0, timeLeft: T.night.venueTime, warn: false, count: 0, span: T.night.venueTime, flow: { x: 0, z: 0 }, stones: [], leaves: [], firework: 0 },
     creatures: [], rivals: makeRivals(rng),
     paper: 'nami', paperOpen: false, odai: null, odaiDone: 0, odaiTotal: T.odai.total,
     poi: { x: 0, z: 3, vx: 0, vz: 0, speed: 0, down: false, wet: T.poi.freshWet, kigen: 1, strength: 1, sag: 0, sagAt: { x: 0, z: 0 }, sinking: false, travel: 0, phase: 'up', moon: false, t: 0 },
@@ -54,7 +54,8 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
 
   const input = { x: 0, z: 3, down: false };
   G.chain = 0;
-  let acc = 0, liftT = 0, coolT = 0, lv = { x: 0, z: 0 }, onBeat = false, free = false, used = 'nami', behind = [];
+  let turnT = 0, swapped = false;
+  let acc = 0, liftT = 0, coolT = 0, lv = { x: 0, z: 0 }, onBeat = false, taken = null, turnNext = null, free = false, used = 'nami', behind = [];
 
   G.endNight = (early) => {
     if (state.over) return;
@@ -90,6 +91,11 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       if (c.leave) continue;
       const q = seen(c), e = hyp(q.x - p.x, q.z - p.z) - R;
       if (e > A.dropFar) continue;
+      if (e <= 0) {                                 // 紙が入る勢いで、外へ流れる
+        const d = hyp(q.x - p.x, q.z - p.z), a = d > 0.05 ? Math.atan2(q.x - p.x, q.z - p.z) : c.h;
+        const k = T.push.speed * (1 - 0.3 * d / R) * power;
+        c.pushX = Math.sin(a) * k; c.pushZ = Math.cos(a) * k;
+      }
       const loose = first || c.kogani || c.sawagi ? A.loose : 1;
       // 蓋をした所(輪の中)の魚は、必ず散る
       const chance = e <= 0 ? 1 : (e <= A.drop ? 1 : 0.7 * (A.dropFar - e) / (A.dropFar - A.drop)) * power * (loose < 1 ? 0.4 : 1) * (c.tiredT > 0 ? A.tired : 1);
@@ -111,6 +117,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
   function cancel(sink = false) {
     const p = state.poi;
     input.down = false;
+    if (state.night.turning) return false;
     if (p.phase !== 'water') return false;
     p.phase = 'up'; p.down = false; p.sinking = false; p.speed = p.vx = p.vz = 0;
     G.emit('cancel', { x: p.x, z: p.z, sink });
@@ -120,10 +127,11 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
   function scoop() {
     const p = state.poi;
     input.down = false;
+    if (state.night.turning) return false;
     if (state.over || p.phase !== 'water') return false;
     if (p.z > T.CANCEL_Z) return cancel() && false;
     // 沈みきる前にはなすと「やめる」と同じ(銭は減らない)。近くの魚は散る
-    if (p.sinking) { scatter(p, 1); cancel(true); return false; }
+    if (p.sinking) { scatter(p, 0.6); cancel(true); return false; }
     free = state.moonT > 0;
     if (!free) {
       if (state.coins <= 0) return cancel() && false;
@@ -132,6 +140,9 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     }
     p.phase = 'lift'; liftT = T.poi.lift; lv = { x: p.vx, z: p.vz };
     onBeat = !!(state.sawagi?.kind === 'kaeru' && state.sawagi.onBeat);
+    // はなした瞬間に紙の上にいる生き物で決まる。上げるあいだは、紙に乗ったまま動く
+    taken = survey({ x: p.x, z: p.z, vx: lv.x, vz: lv.z }, state.creatures, onBeat ? T.sawagi.beatLoad : 1, free ? PAPERS.nami : PAPERS[state.paper]);
+    for (const h of taken.hits) { const c = h.c; c.held = true; c.leave = null; c.vx = c.vz = c.speed = 0; c.pushX = c.pushZ = 0; }
     G.stats.scoops++; if (free) G.stats.moonScoops++;
     G.stats.waterTime += p.t; G.stats.waits++;
     used = free ? 'nami' : state.paper;
@@ -147,8 +158,9 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     const res = resolveScoop({
       poi: { x: p.x, z: p.z, vx: lv.x, vz: lv.z }, creatures: state.creatures,
       kigen: p.kigen, wet: p.wet, rng, unbreakable, loadScale: onBeat ? T.sawagi.beatLoad : 1,
-      paper: PAPERS[used],
+      paper: PAPERS[used], pre: taken,
     });
+    for (const h of taken.hits) h.c.held = false;
     const nushi = nushiTouch(p, state.nushi);
     for (const c of state.creatures) {
       const d = hyp(c.x - p.x, c.z - p.z), R = T.alert.splashRange;
@@ -211,7 +223,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
 
   function setPaper(id) {
     const p = state.poi;
-    if (state.over || !Object.hasOwn(PAPERS, id) || p.phase === 'water' || p.phase === 'lift') return false;
+    if (state.over || state.night.turning || !Object.hasOwn(PAPERS, id) || p.phase === 'water' || p.phase === 'lift') return false;
     if (id !== 'nami' && (!state.paperOpen || state.coins < PAPERS[id].cost)) return false;
     if (state.paper !== id) { state.paper = id; p.strength = strengthNow(); G.emit('paper_change', { id, reason: 'set' }); }
     return true;
@@ -241,6 +253,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       liftT -= dt;
       const k = Math.max(0, liftT / T.poi.lift);
       p.x += lv.x * k * dt; p.z += lv.z * k * dt;
+      for (const h of taken.hits) { h.c.x += lv.x * k * dt; h.c.z += lv.z * k * dt; }
       p.speed = 0;
       if (liftT <= 0) resolve();
     } else {
@@ -261,7 +274,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     if (p.phase === 'water' && !p.sinking) {
       const s = survey({ x: p.x, z: p.z, vx: p.vx, vz: p.vz }, state.creatures, 1, curPaper());
       if (s.load > 0) {
-        sag = clamp(s.load / Math.max(0.05, p.strength), 0, 1);
+        sag = clamp(s.load / Math.max(0.05, p.strength), 0, safeCap(s, p.wet, curPaper()) < 1 ? T.safe.sag : 1);
         for (const h of s.hits) { x += h.rx * h.load / s.load; z += h.rz * h.load / s.load; }
       }
     }
@@ -270,9 +283,38 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     if (sag > 0) { p.sagAt.x += (x - p.sagAt.x) * k; p.sagAt.z += (z - p.sagAt.z) * k; }
   }
 
+  G.startTurn = (next) => {
+    const p = state.poi, n = state.night;
+    turnNext = next; n.turning = 1e-6; state.venue.count = 0; turnT = 0; swapped = false;
+    if (p.phase === 'water') {                       // 入れていたポイは、銭を減らさず上がる
+      p.phase = 'up'; p.down = false; p.sinking = false; p.speed = p.vx = p.vz = 0; p.sag = 0;
+      G.emit('cancel', { x: p.x, z: p.z, sink: false, turn: true });
+    }
+    G.emit('venue_turn', { next });
+  };
+
+  // 替わる 1.2 秒: 時計・濡れ・銭・客は止まり、生き物だけが泳ぐ。まんなかで水が替わる
+  function updateTurn(dt) {
+    turnT += dt;
+    state.night.turning = Math.min(1, turnT / T.turn);
+    if (!swapped && turnT >= T.turn / 2) { swapped = true; startVenue(G, turnNext.index); }
+    const flow = state.venue.flow;
+    const ctx = { rng, first: false, creatures: state.creatures, groups: G.groups, wary: set.wary, stones: state.venue.stones, leaves: state.venue.leaves, flowAt: () => flow, pois: [] };
+    updateGroups(G.groups, dt, rng, state.creatures, flow);
+    for (const c of state.creatures) updateFish(c, dt, ctx);
+    separate(state.creatures, dt);
+    if (swapped) trim(G);
+    for (let i = state.creatures.length - 1; i >= 0; i--) {
+      const c = state.creatures[i];
+      if (c.leave && (c.leave.t += dt) >= T.leaveTime) state.creatures.splice(i, 1);
+    }
+    if (turnT >= T.turn - 1e-9) state.night.turning = 0;
+  }
+
   function tick(dt) {
     if (state.over) return;
     state.t += dt;
+    if (state.night.turning) return updateTurn(dt);
     updateEvents(G, dt);
     updatePoi(dt);
     const kame = state.sawagi?.kind === 'kame';
@@ -292,7 +334,13 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       ],
     };
     updateGroups(G.groups, fdt, rng, state.creatures, flow);
-    for (const c of state.creatures) updateFish(c, fdt, ctx);
+    for (const c of state.creatures) if (!c.held) updateFish(c, fdt, ctx);
+    for (const c of state.creatures) {                // 紙が入る水に押される
+      if (!c.pushX && !c.pushZ) continue;
+      c.x = clamp(c.x + c.pushX * dt, -T.INNER.x, T.INNER.x); c.z = clamp(c.z + c.pushZ * dt, -T.INNER.z, T.INNER.z);
+      const k = Math.exp(-T.push.decay * dt); c.pushX *= k; c.pushZ *= k;
+      if (hyp(c.pushX, c.pushZ) < 0.05) c.pushX = c.pushZ = 0;
+    }
     for (const c of state.creatures) {                // めだか: 1 匹が気づくと群れごと曲がる
       if (c.gid == null || !(c.fleeT > 0) || c.fleeAge > fdt) continue;
       const g = G.groups.get(c.gid);
@@ -334,8 +382,8 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
     // いま上げたら、の見立て(画面の手引きや自動の手が使う)
     preview() {
       const p = state.poi;
-      const s = p.sinking ? { hits: [], load: 0 } : survey({ x: p.x, z: p.z, vx: p.vx, vz: p.vz }, state.creatures, 1, curPaper());
-      return { creatures: s.hits.map((h) => h.c.id), nushi: nushiTouch(p, state.nushi), risk: state.moonT > 0 ? 0 : tearChance(s.load, p.strength) };
+      const s = p.sinking || p.phase !== 'water' ? { hits: [], load: 0 } : survey({ x: p.x, z: p.z, vx: p.vx, vz: p.vz }, state.creatures, 1, curPaper());
+      return { creatures: s.hits.map((h) => h.c.id), nushi: nushiTouch(p, state.nushi), risk: state.moonT > 0 ? 0 : tearRisk(s, p.strength, p.wet, curPaper()) };
     },
   };
 }

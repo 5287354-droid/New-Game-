@@ -210,10 +210,12 @@ export function createSurface(theme, shared, venue, fxU) {
           float an = float(i)*1.5708 + 0.5;
           vec4 s = texture2D(tUnder, ruv + vec2(cos(an), sin(an))*r);
           float dark = 1.0 - smoothstep(0.018, 0.09, dot(s.rgb, vec3(0.27,0.62,0.11)));
+          dark *= 1.0 - step(abs(s.a - 0.97), 0.006);   // alpha 0.97 はデフォルメの目と黒出目金: ふちを足さない
           around = max(around, smoothstep(0.55, 0.95, s.a)*dark);
           inside = min(inside, smoothstep(0.2, 0.9, s.a));
         }
         float selfDark = 1.0 - smoothstep(0.018, 0.09, lum);
+        selfDark *= 1.0 - step(abs(us.a - 0.97), 0.006);
         // 破れた穴ごしには、逆光のふちを出さない(水色の線に見えるので)
         float rimOff = step(0.9, uCalm.z)*(1.0 - smoothstep(0.9, 1.35, length(p - uCalm.xy)));
         around *= 1.0 - rimOff; selfDark *= 1.0 - rimOff;

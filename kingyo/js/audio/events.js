@@ -57,16 +57,17 @@ export const EVENT_SOUNDS = {
   flee: (a, e) => a.flee(e),
   lantern: (a, e) => { a.duck(0.45, 1.0); a.play('lantern', { pan: pan(e), rate: 1 + 0.06 * ((e.n || 1) - 1), jitter: false }); },
   moon: (a, e) => { a.duck(0.5, 0.9); a.play('moon', { rate: comboRate((e.n || 1) - 1), jitter: false }); },
-  moon_full: (a) => { a.duck(0.3, 1.8); a.play('moon_full'); a.overlay('moon'); },
+  moon_full: (a) => { a.cancelWarn(); a.duck(0.3, 1.8); a.play('moon_full'); a.overlay('moon'); },
   moon_end: (a) => { a.overlay(null); a.play('moon_end'); },
   sawagi_start: (a, e) => {
+    a.cancelWarn();
     a.duck(0.4, 0.8);
     a.play(e.kind === 'namazu' ? 'thunder' : e.kind === 'kame' ? 'hirune' : 'gassho');
     a.music(e.kind); a.ambience(e.kind);
   },
   sawagi_end: (a) => { a.play('sawagi_end'); a.resumeScene(); },
   beat: (a, e) => { a.syncBeat(e); if (e.last) a.play('mikoshi_last'); },
-  mikoshi_start: (a) => { a.play('mikoshi_start', { vol: 0.8 }); a.music('mikoshi'); a.ambience('mikoshi'); },
+  mikoshi_start: (a) => { a.cancelWarn(); a.play('mikoshi_start', { vol: 0.8 }); a.music('mikoshi'); a.ambience('mikoshi'); },
   mikoshi_end: (a) => { a.play('mikoshi_end'); a.resumeScene(); },
   kogani: (a, e) => {
     const k = Math.min(3, Math.ceil((e.n || 1) / 3));                 // 数が多いほど、にぎやかに
@@ -88,8 +89,17 @@ export const EVENT_SOUNDS = {
     a.play('fw_crackle', { pan: pan(e), delay: 0.45 });
     a.play('fw_launch', { pan: -pan(e), delay: 2.6, vol: 0.7 });
   },
-  scene_warn: (a) => { a.play('warn'); a.play('warn', { delay: 0.55, vol: 0.8 }); a.play('warn', { delay: 1.0 }); a.play('furin', { delay: 0.2 }); },
-  scene_change: (a, e) => { a.setScene(e.id); if (e.index > 0) a.play('scene'); if (e.id === 'hanabi') a.play('fw_launch', { delay: 0.4 }); },
+  // 場が替わる合図: venue_warn(5..1 秒前)→ venue_turn → scene_change。scene_warn は同時に出るので鳴らさない
+  venue_warn: (a, e) => a.warn(e.left),
+  scene_warn: () => {},
+  venue_turn: (a, e) => a.turn(e.next?.id ?? e.next),
+  scene_change: (a, e) => {
+    const turned = a.turned();                                       // 合図を鳴らしたあとは、重ねて鳴らさない
+    a.setScene(e.id);
+    if (e.index > 0 && !turned) a.turn(e.id);
+    if (e.id === 'hanabi') a.play('fw_launch', { delay: turned ? 0.6 : 1.8 });
+  },
+  ride: (a, e) => a.ride(e),
   special: (a, e) => a.play(e.kind === 'fuku' ? 'fuku' : 'special'),
   omake: (a) => a.play('omake'),
   paper_open: (a) => { a.play('paper_atsu'); a.play('paper_usu', { delay: 0.3 }); },
@@ -100,6 +110,7 @@ export const EVENT_SOUNDS = {
   rival_catch: (a, e) => a.play('rival_catch', { pan: pan(e) }),
   rival_tear: (a, e) => a.play('rival_tear', { pan: pan(e) }),
   night_end: (a, e) => {
+    a.cancelWarn();
     a.overlay(null); a.water(0); a.play('night_end'); a.music('result'); a.ambience('result');
     if (e.result?.odaiBonus > 0) { a.play('banzuke', { delay: 1.6 }); a.play('coins', { delay: 2.3 }); }
   },

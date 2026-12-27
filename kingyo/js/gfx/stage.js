@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.min.js';
 import { SHARED } from './shared.js';
 import { createSim, createSurface } from './water.js';
 import { createTub } from './tub.js';
-import { createPoi, PAPER_TYPES } from './poi.js';
+import { createPoi, PAPER_TYPES, setPoiLook, GLARE } from './poi.js';
 import { createHachi, HACHI, KAZARI_IDS } from './hachi.js';
 import { OWN } from './guest.js';
 import { createDrops } from './fx.js';
@@ -14,6 +14,36 @@ import { createDecor } from './decor.js';
 import { createActions } from './actions.js';
 import { createCaustics } from './caustics.js';
 import { makeCreature } from './creatures/index.js';
+import { SAKANA } from './look.js';
+
+// のれんの紋: 丸の中に、ふくよかな体とひらひらの三つ尾の金魚(白い形だけ。色は布の側で付ける)
+function goldfishCrest() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const g = cv.getContext('2d'); g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
+  g.lineWidth = 11; g.beginPath(); g.arc(128, 128, 119, 0, Math.PI * 2); g.stroke();
+  g.translate(128, 128); g.rotate(0.62);                     // 右上へ泳ぐ
+  const path = (d) => { g.beginPath(); const p = new Path2D(d); g.fill(p); };
+  const cut = (d, w) => { g.save(); g.globalCompositeOperation = 'destination-out'; g.lineWidth = w; g.stroke(new Path2D(d)); g.restore(); };
+  // 三つ尾: まん中と左右。付け根は細く、先は大きくひるがえる
+  path('M -7 8 C -22 28 -70 26 -82 62 C -88 80 -80 92 -72 98 C -72 80 -58 76 -50 82 C -46 62 -22 56 -6 22 Z');
+  path('M 7 8 C 22 28 70 22 84 52 C 92 70 88 84 80 92 C 78 74 66 70 56 76 C 52 58 24 52 6 22 Z');
+  path('M -5 14 C -14 40 -34 62 -24 100 C -16 92 -6 90 0 104 C 4 86 16 82 28 92 C 30 62 14 40 5 14 Z');
+  cut('M -10 24 C -28 44 -54 48 -66 76', 4); cut('M 10 24 C 28 42 56 42 70 68', 4); cut('M -1 28 C -6 50 -10 66 -8 82', 4);
+  // 胸びれ
+  path('M -30 -34 C -50 -34 -64 -20 -66 0 C -52 -8 -40 -8 -30 -10 Z');
+  path('M 30 -34 C 50 -34 64 -20 66 0 C 52 -8 40 -8 30 -10 Z');
+  // 体: 丸くふくらんだ腹から、尾の付け根へきゅっと細く
+  path('M 0 -96 C 20 -96 30 -80 30 -66 C 46 -48 44 -14 24 4 C 14 12 9 20 8 30 L -8 30 C -9 20 -14 12 -24 4 C -44 -14 -46 -48 -30 -66 C -30 -80 -20 -96 0 -96 Z');
+  // 目(大きく外へ)
+  g.beginPath(); g.arc(-27, -70, 13, 0, Math.PI * 2); g.arc(27, -70, 13, 0, Math.PI * 2); g.fill();
+  g.save(); g.globalCompositeOperation = 'destination-out';
+  g.beginPath(); g.arc(-28, -71, 6, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(28, -71, 6, 0, Math.PI * 2); g.fill(); g.restore();
+  // 背びれの筋と、うろこ
+  cut('M 0 -54 C 4 -34 3 -14 0 4', 5);
+  cut('M -26 -40 Q -18 -30 -10 -40', 3.5); cut('M 10 -40 Q 18 -30 26 -40', 3.5); cut('M -22 -18 Q -15 -9 -8 -18', 3.5); cut('M 8 -18 Q 15 -9 22 -18', 3.5);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+  return t;
+}
 
 export { VENUE_IDS, KAZARI_IDS };
 const FOV = 28, TILT = 12 * Math.PI / 180, NEAR = 10, FAR = 120;
@@ -29,6 +59,8 @@ const rand = (a, b) => a + Math.random() * (b - a);
 export function createStage(canvas, theme, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
   let Q = QUALITY[opts.quality] ?? QUALITY.high;
+  // ポイの透けときらめきの段階(0 控えめ / 1 ほどよい / 2 たっぷり)。承認用に ?poi= で切り替えられる
+  setPoiLook(Number(new URLSearchParams(globalThis.location?.search ?? '').get('poi') ?? 1));
 
   const scene = new THREE.Scene();        // 水中(呼ぶ側の生き物もここ)
   const above = new THREE.Scene();        // 水面と、水より上の物
@@ -76,7 +108,7 @@ export function createStage(canvas, theme, opts = {}) {
   if (theme.style === 'real') {
     PAPER_TYPES.forEach((id, i) => {
       const sp = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR.real);
-      sp.reseed(9 + i * 5.3); sp.setPaper(id); sp.set({ x: 0, z: 0, depth: 0.65 });
+      sp.reseed(9 + i * 5.3); sp.setPaper(id); sp.setPlain(0.25); sp.set({ x: 0, z: 0, depth: 0.65 });
       const holder = new THREE.Group();
       holder.add(sp.top);
       spares.push({ id, sp, holder });
@@ -96,6 +128,65 @@ export function createStage(canvas, theme, opts = {}) {
   }
   layoutSpares();
 
+  // 場の替わりののれん: 画面いっぱいの布が右から左へ通る。画面の座標で描くので、どの場でも同じに見える
+  const curtainU = { uX: { value: 2 }, uPhase: { value: 0 }, uAsp: { value: 0.45 }, uColor: { value: new THREE.Color(0x1f3a6e) }, uCrest: { value: goldfishCrest() } };
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: curtainU, transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: `uniform float uX, uPhase, uAsp; uniform vec3 uColor; uniform sampler2D uCrest; varying vec2 vUv;
+      void main(){
+        float y = vUv.y, down = 1.0 - y;
+        // 布は下ほど大きく波打ち、進む向きに遅れてなびく
+        float wave = sin(y*7.0 + uPhase*14.0)*0.022 + sin(y*17.0 - uPhase*23.0)*0.007;
+        float x = vUv.x - uX - wave*(0.4 + down) - 0.09*down*down;
+        const float W = 1.60;                       // 布の幅(画面の幅を 1 として)
+        float ax = 0.004;
+        float body = smoothstep(-ax, ax, x) * (1.0 - smoothstep(W - ax, W + ax, x));
+        float shade = (1.0 - smoothstep(0.0, 0.10, -x)) * step(x, 0.0) + (1.0 - smoothstep(0.0, 0.10, x - W)) * step(W, x);
+        if(body < 0.001 && shade < 0.001) discard;
+        // 縦のひだ
+        float fx = x*13.0 + sin(y*3.0 + uPhase*9.0)*0.9*down;
+        float fold = sin(fx)*0.65 + sin(fx*2.3 + 1.7)*0.35;
+        vec3 c = uColor * (0.92 + 0.24*fold*(0.35 + 0.65*down));
+        c += vec3(1.0, 0.82, 0.55) * pow(max(fold, 0.0), 2.5) * 0.022;
+        // 織りの目
+        c *= 0.96 + 0.08*fract(sin(dot(floor(vec2(x*260.0, y*560.0)), vec2(12.9, 78.2)))*43758.5);
+        // 裾の青海波と、白い帯
+        vec2 g = vec2(x*uAsp, y)*26.0; g.x += step(1.0, mod(g.y, 2.0))*0.5;
+        float d = length(vec2(fract(g.x) - 0.5, fract(g.y)*0.5))*2.0;
+        float ring = smoothstep(0.55, 0.9, 0.5 + 0.5*cos(d*18.85)) * step(d, 1.0);
+        vec3 ivory = vec3(0.93, 0.88, 0.76) * (0.90 + 0.14*fold);
+        c = mix(c, ivory, ring*0.42*(1.0 - smoothstep(0.13, 0.19, y)));
+        c = mix(c, ivory, (1.0 - smoothstep(0.0025, 0.004, abs(y - 0.20)))*0.8);
+        // 紋: 丸に三つ尾の金魚
+        for(int i=0;i<2;i++){
+          vec2 q = vec2((x - (0.60 + float(i)*0.40))*uAsp, y - 0.70)/0.180 + 0.5;
+          if(q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) c = mix(c, ivory, texture2D(uCrest, q).a*0.95);
+        }
+        // 4 枚の布の割れ目: 下の方がゆれて開き、奥の布がのぞく(向こうは透かさない)
+        float id = floor(x/0.4 + 0.5);
+        if(id > 0.5 && id < 3.5){
+          float low = smoothstep(0.62, 0.02, y);
+          float dx = x - id*0.4 - sin(uPhase*11.0 + id*1.7 + y*3.0)*0.018*low;
+          float open = low*(0.020 + 0.016*sin(uPhase*14.0 + id*2.3));
+          c *= 1.0 - 0.38*exp(-pow((dx - open - 0.012)/0.020, 2.0))*smoothstep(0.90, 0.55, y);     // 手前の布が落とす影
+          c *= 1.0 + 0.30*exp(-pow((dx + open + 0.006)/0.006, 2.0))*smoothstep(0.92, 0.60, y);     // 布の縁
+          float gap = (1.0 - smoothstep(open - 0.002, open + 0.002, abs(dx))) * step(0.001, open);
+          c = mix(c, uColor*(0.20 + 0.22*smoothstep(-open, open, dx)), gap);
+        }
+        // 上の竹の棒と、通し紐
+        float rod = smoothstep(0.952, 0.955, y);
+        float loop = step(fract(x*6.0), 0.22) * smoothstep(0.925, 0.928, y);
+        c = mix(c, uColor*0.55, loop);
+        float roll = (y - 0.955)/0.045;
+        c = mix(c, vec3(0.46, 0.33, 0.13)*(0.40 + 0.95*max(1.0 - pow((roll - 0.55)*1.9, 2.0), 0.0)), rod*step(0.955, y));
+        gl_FragColor = vec4(mix(vec3(0.0), c, body), max(body, shade*0.45));
+      }`,
+  }));
+  curtain.renderOrder = 1000; curtain.frustumCulled = false; curtain.visible = false;
+  above.add(curtain);
+  let warn = 0;
+
   // 自分のポイの輪は、神輿や葉の下に入っても必ず見えるように、上からもう一度うすく描く
   const ghostMat = new THREE.MeshBasicMaterial({ color: opts.poiColor ?? POI_COLOR[theme.style], transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
   const ghost = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.05, 8, 80).rotateX(Math.PI / 2), ghostMat);
@@ -107,6 +198,12 @@ export function createStage(canvas, theme, opts = {}) {
   const carried = new Map();      // model → {x, z(紙の座標), h, t}
   const dropped = [];             // 紙から外れて、本来の所へ戻る途中 {c, from, t}
   let prevDepth = 0, carryOn = false, upT = 0, dripT = 0, wasUp = true;
+  // 当たりの点と同じ「見た目の体の中心」: 原点から頭の向きへ c.mid(世界の長さ。模型を作る側が入れる。無ければ原点)
+  const center = (c, out) => {
+    const m = (c.mid ?? 0) * c.group.scale.x, h = c.group.rotation.y;
+    return out.set(c.group.position.x + Math.sin(h) * m, c.group.position.y, c.group.position.z + Math.cos(h) * m);
+  };
+  const fc = new THREE.Vector3();
   function paperFish() {
     onPaper.length = 0;
     const s = poiObj.state, y = poiObj.y, g = poiObj.under, L = theme.key.dir;
@@ -114,7 +211,7 @@ export function createStage(canvas, theme, opts = {}) {
     g.updateMatrixWorld(true);
     const cam = camera.position;
     for (const [c, m] of creatures) {
-      const p = c.group.position;
+      const p = center(c, fc);
       if (m.flying || p.y < y - 0.1 || p.y > 0.1 || Math.abs(p.x - s.x) > 2.4 || Math.abs(p.z - s.z) > 2.4 || onPaper.length >= pool.length) continue;
       const f = pool[onPaper.length];
       // 目から見て紙のどこに重なるか
@@ -122,6 +219,7 @@ export function createStage(canvas, theme, opts = {}) {
       g.worldToLocal(fv).multiplyScalar(1 / 0.95);
       f.x = fv.x; f.z = fv.z; f.d = Math.hypot(fv.x, fv.z); f.c = c; f.len = m.len * c.group.scale.x;
       if (f.d > 1.5) continue;
+      f.grip = c.grip ?? 0;
       // 影: 灯りの向きにそって紙の面まで
       const k = Math.max(0, p.y - y) / L[1] * 0.8, h = c.group.rotation.y;
       fv.set(p.x - L[0] * k, y, p.z - L[2] * k);
@@ -136,7 +234,7 @@ export function createStage(canvas, theme, opts = {}) {
     }
     onPaper.sort((a, b) => a.d - b.d);
   }
-  const onHit = (f) => f.d <= 0.90;      // core の当たり(0.85R)と同じ範囲(紙の座標 = R/0.95)
+  const onHit = (f) => f.d <= 0.90 + (f.grip ?? 0) / 0.95;   // core の当たり((0.85 + grip)R)と同じ範囲(紙の座標 = R/0.95)
   /** 乗っている魚をポイに付ける。list を渡さなければ、紙の当たりの範囲の魚 */
   function carry(list) {
     const g = poiObj.under;
@@ -145,10 +243,11 @@ export function createStage(canvas, theme, opts = {}) {
     for (const c of models) {
       if (!creatures.has(c) || carried.has(c)) continue;
       const p = c.group.position, cam = camera.position, y = poiObj.y;
-      fv.copy(p).sub(cam).multiplyScalar((cam.y - y) / (cam.y - p.y)).add(cam);
-      g.worldToLocal(fv);
-      const r = Math.hypot(fv.x, fv.z);
-      if (r > 0.72) { fv.x *= 0.72 / r; fv.z *= 0.72 / r; }
+      const onto = (v) => g.worldToLocal(v.sub(cam).multiplyScalar((cam.y - y) / (cam.y - p.y)).add(cam));
+      onto(center(c, fc)); onto(fv.copy(p));
+      // 紙の内側へ寄せるのは体の中心で測る(原点は中心からのずれを保つ)
+      const r = Math.hypot(fc.x, fc.z);
+      if (r > 0.72) { fv.x -= fc.x * (1 - 0.72 / r); fv.z -= fc.z * (1 - 0.72 / r); }
       carried.set(c, { x: fv.x, z: fv.z, t: 0, ph: Math.random() * 6.28, set: null, live: false });
     }
     carryOn = carried.size > 0;
@@ -475,7 +574,8 @@ export function createStage(canvas, theme, opts = {}) {
     drops.update(dt, (x, z) => { if (Math.random() < 0.5) sim.add(x, z, 0.12, -0.012); });
     acc = Math.min(acc + dt, 0.1);
     while (acc >= 1 / 60) { sim.step(); acc -= 1 / 60; }
-    tub.sway(Math.max(lanternSway, mood.mikoshi));
+    tub.sway(Math.max(lanternSway, mood.mikoshi, warn));
+    { const h = venue.uniforms.uVFloor.value[venue.index].getHex(); const l = (0.3*(h >> 16) + 0.6*((h >> 8) & 255) + 0.1*(h & 255))/255; GLARE.value = Math.max(0, Math.min(1, (l - 0.4)/0.35)); }
     tub.update(dt);
     surface.uniforms.uLit.value = tub.uniforms.uLit.value;
     const home = inHachi();
@@ -575,7 +675,7 @@ export function createStage(canvas, theme, opts = {}) {
   // 持たせないと、遊んでいた客や魚を捨てた時にプログラムも消えて、夜に作り直しになる
   const hold = (o, root, target) => compileJob({ o, root, target });
   function sample(kind, parent) {
-    const c = makeCreature(kind, theme, { seed: 1, size: 1 }), hold = new THREE.Group();
+    const c = makeCreature(kind, theme, { seed: 1, size: 1, style: SAKANA }), hold = new THREE.Group();
     hold.add(c.group); c.update(0, {});
     keepAlpha(c.group); if (c.shadow) { hold.add(c.shadow); keepAlpha(c.shadow); }
     parent.add(hold); warmModels.push(c);
@@ -719,6 +819,7 @@ export function createStage(canvas, theme, opts = {}) {
     setPaper(id) { if (!PAPER_TYPES.includes(id)) return; paperNow = id; poiObj.setPaper(id); layoutSpares(); },
     get paper() { return paperNow; },
     /** 立てかけに並べる紙(はじめの夜は ['nami'] だけ、など) */
+    setPoiLook,
     setPaperChoices(list) { paperList = PAPER_TYPES.filter((id) => list.includes(id) || id === paperNow); layoutSpares(); },
     /** 立てかけの画面上の位置(CSS px、canvas の左上が 0)。[{id, x, y(輪の中心), r(輪の半径), rect:{x,y,w,h}(柄まで含む押せる四角), selected}] */
     paperSpots() {
@@ -732,6 +833,20 @@ export function createStage(canvas, theme, opts = {}) {
       });
     },
     lanternSway(k) { lanternSway = k; },
+    /** 場の替わりののれん。k: 0(右の外)→1(左へ抜けた)。0.4〜0.6 は画面全体が隠れる(ここで場を替える)。color: 布の色 */
+    curtain(k, color) {
+      const t = +k || 0;
+      curtain.visible = t > 0.001 && t < 0.999;
+      if (!curtain.visible) return;
+      const ease = (v) => v*v*(3 - 2*v), mix = (a, b, v) => a + (b - a)*v;
+      // 布の左の端の位置(画面の幅を 1 として)。0.4〜0.6 の間は画面をすっかり覆ったまま、ゆっくり進む
+      curtainU.uX.value = t < 0.4 ? mix(1.06, -0.18, ease(t/0.4)*0.35 + (t/0.4)*0.65) : t < 0.6 ? mix(-0.18, -0.40, (t - 0.4)/0.2) : mix(-0.40, -1.82, (t - 0.6)/0.4*0.65 + ease((t - 0.6)/0.4)*0.35);
+      curtainU.uPhase.value = t;
+      curtainU.uAsp.value = width / height;
+      if (color != null) curtainU.uColor.value.set(color);
+    },
+    /** 場が替わる前ぶれ(0〜1)。大きいほど提灯が大きくゆれる */
+    setWarn(k) { warn = Math.max(0, Math.min(1, +k || 0)); },
     setPads(list) { decor.setPads(list); },
     setStones(list) { decor.setStones(list); },
     setMikoshi(o) { decor.setMikoshi(o); },
@@ -750,7 +865,7 @@ export function createStage(canvas, theme, opts = {}) {
       for (const g of guests) g.dispose();
       for (const c of warmModels) c.dispose();
       sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); spareGlow.geometry.dispose(); spareGlow.material.dispose(); drops.dispose(); post.dispose();
-      particles.dispose(); decor.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
+      particles.dispose(); decor.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
       underRT?.depthTexture?.dispose(); underRT?.dispose(); renderer.dispose();
     },
   };

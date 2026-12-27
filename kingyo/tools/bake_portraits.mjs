@@ -8,6 +8,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CELL = 256, COLS = 8, LIMIT = 600 * 1024;
+// 生き物の姿は js/gfx/look.js の既定。試しに別の案で焼くなら: node tools/bake_portraits.mjs a
+const sakana = process.argv[2] ? '?sakana=' + process.argv[2] : '';
 const browser = await chromium.launch();
 const page = await browser.newPage();
 page.setDefaultTimeout(600000);
@@ -19,7 +21,7 @@ await page.route('http://bake.local/**', async (route) => {
   try { await route.fulfill({ contentType: p.endsWith('.js') ? 'text/javascript' : 'application/octet-stream', body: await readFile(p) }); }
   catch { await route.fulfill({ status: 404, body: '' }); }
 });
-await page.goto('http://bake.local/blank.html');
+await page.goto('http://bake.local/blank.html' + sakana);
 const out = await page.evaluate(async ({ CELL, COLS, LIMIT }) => {
   const { createPortrait } = await import('/js/ui/portrait.js');
   const { THEMES } = await import('/js/gfx/themes.js');

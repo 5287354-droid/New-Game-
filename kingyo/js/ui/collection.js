@@ -97,6 +97,8 @@ export function hachiScreen(app) {
   water.addEventListener('pointerdown', (e) => {
     const { x, z } = stage.screenToTank(e.clientX, e.clientY);
     if (Math.hypot(x, z) > H.r) return;
+    // 沈んだ鈴(底の 1.75, 0.15)にさわると鳴る
+    if (app.save.kazari.some((k) => k.id === 'suzu' && k.on) && Math.hypot(x - 1.75, z - 0.15) < 0.9) app.audio.play('kazari_suzu');
     call = { x, z, t: 3 };
     app.audio.play('drip');
     stage.ripple?.(x, z, 0.6);
@@ -111,10 +113,10 @@ export function hachiScreen(app) {
     const rows = Object.entries(KAZARI).map(([id, k]) => {
       const own = app.save.kazari.find((q) => q.id === id);
       const act = () => {
-        if (own) { placeKazari(app.save, id, !own.on); app.audio.play('plop'); }
-        else if (buyKazari(app.save, id)) app.audio.play('coin');
+        if (own) { placeKazari(app.save, id, !own.on); app.audio.play('kazari_put'); }
+        else if (buyKazari(app.save, id)) { app.audio.play('coin'); app.audio.play('kazari_put', { delay: 0.25 }); }
         else return drawShop(T.poor);
-        app.persist(); showKazari(); drawShop();
+        app.persist(); app.audio.setKazari(app.save.kazari); showKazari(); drawShop();
       };
       return el('li', { 'data-id': id }, pic('kazari:' + id), el('b', {}, k.name), el('span', {}, own ? '' : k.price + '枚'), fuda(own ? (own.on ? T.stow : T.put2) : T.buy, act, 'small' + (own?.on ? ' on' : '')));
     });

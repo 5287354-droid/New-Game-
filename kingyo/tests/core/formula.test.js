@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { strength, loadOf, tearChance, survey, resolveScoop, payout, wetRate } from '../../js/core/scoop.js';
 import { makeRng } from '../../js/core/rng.js';
 
-const fish = (o = {}) => ({ kind: 'ranchu', size: 1, x: 0, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0, ...o });
+const fish = (o = {}) => ({ mid: 0, grip: 0, kind: 'ranchu', size: 1, x: 0, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0, ...o });
 
 test('濡れると弱くなり、破れやすい', () => {
   assert.ok(strength(1, 0.8) < strength(1, 0.1));
@@ -16,15 +16,14 @@ test('ふちは軽く、向きを合わせると軽い', () => {
   const c = fish({ vx: 1.5 });
   assert.ok(survey({ x: 0, z: 0, vx: 1.5, vz: 0 }, [c]).load < survey({ x: 0, z: 0, vx: -1.5, vz: 0 }, [c]).load);
 });
-test('あたりは 0.85R、跳んでいる最中は取れない', () => {
-  assert.equal(survey({ x: 0, z: 0 }, [fish({ x: 0.84 })]).hits.length, 1);
-  assert.equal(survey({ x: 0, z: 0 }, [fish({ x: 0.87 })]).hits.length, 0);
+test('あたりは 0.88R、跳んでいる最中は取れない', () => {
+  assert.equal(survey({ x: 0, z: 0 }, [fish({ x: 0.87 })]).hits.length, 1);
+  assert.equal(survey({ x: 0, z: 0 }, [fish({ x: 0.89 })]).hits.length, 0);
   assert.equal(survey({ x: 0, z: 0 }, [fish({ y: 0.5 })]).hits.length, 0);
 });
-test('警戒した魚は外側だとすり抜けることがある。満月は破れずすり抜けない', () => {
-  const rng = makeRng(1); let slip = 0;
-  for (let i = 0; i < 200; i++) slip += resolveScoop({ poi: { x: 0, z: 0 }, creatures: [fish({ x: 0.7, alert: 0.9 })], kigen: 1, wet: 0, rng }).slipped.length;
-  assert.ok(slip > 50 && slip < 150);
+test('警戒していても、紙の上なら全部入る。満月は破れない', () => {
+  const rng = makeRng(1);
+  for (let i = 0; i < 200; i++) assert.equal(resolveScoop({ poi: { x: 0, z: 0 }, creatures: [fish({ kind: 'wakin', x: 0.85, alert: 0.9, fleeT: 0.5 })], kigen: 0.85, wet: 0.3, rng }).caught.length, 1);
   const many = Array.from({ length: 8 }, () => fish({ x: 0.7, alert: 0.9 }));
   const r = resolveScoop({ poi: { x: 0, z: 0 }, creatures: many, kigen: 1, wet: 1, rng, unbreakable: true });
   assert.equal(r.torn, false); assert.equal(r.caught.length, 8);
@@ -39,7 +38,7 @@ test('まとめ取りのおまけと、3 匹で 1 枚', () => {
 });
 
 test('客のポイは半径 0.8: あたりが狭い', () => {
-  assert.equal(survey({ x: 0, z: 0, r: 0.8 }, [fish({ x: 0.67 })]).hits.length, 1);
-  assert.equal(survey({ x: 0, z: 0, r: 0.8 }, [fish({ x: 0.7 })]).hits.length, 0);
+  assert.equal(survey({ x: 0, z: 0, r: 0.8 }, [fish({ x: 0.69 })]).hits.length, 1);
+  assert.equal(survey({ x: 0, z: 0, r: 0.8 }, [fish({ x: 0.72 })]).hits.length, 0);
   assert.equal(survey({ x: 0, z: 0 }, [fish({ x: 0.7 })]).hits.length, 1);
 });

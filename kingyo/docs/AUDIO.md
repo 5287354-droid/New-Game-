@@ -54,6 +54,11 @@ audio.setMuted(b); audio.setVolume(0..1); audio.suspend(); audio.resume();
 - 破れる音は `tear` の `lost`(または `load`)で 3 段。後ろ寄せは `catch.ushiro:true` で鳴る
 - 破れる音の 3kHz より上のエネルギー: 旧 84.5% → 新 1〜3%(重心 6.8kHz → 約 1kHz)
 
+### 場が替わる合図(画面班へ)
+- 画面側はつなぎ済み(`js/main.js`: observe / setVenueSet / setKazari・hachi / 一時停止で cancelWarn、`js/ui/collection.js`: kazari_put・kazari_suzu)
+- `handle(e)` だけで鳴る: `venue_warn{left,next}`(柝 カン…カン… チョン、チョン、チョチョチョ。1 秒ごとの出来事に合わせてその 1 秒ぶんを鳴らす。曲を下げる)→ `venue_turn{next}`(チョン! + のれん + 場ごとの囃子 8 種 + 1.25 秒後に鈴)。`scene_warn` は鳴らさない(`venue_warn` と同時に出るため)。さわぎ・神輿・満月が始まると予約した柝は取り消す
+- **紙に乗った ころん** と逃げる水音は `audio.observe(game.state)` を毎フレーム呼ぶと鳴る(呼ばないと鳴らない)
+
 ## 4. 曲
 
 | 曲 id | 使う所 | 速さ / 長さ |
@@ -70,7 +75,7 @@ audio.setMuted(b); audio.setVolume(0..1); audio.suspend(); audio.resume();
 
 ## 5. 数字で確かめたこと(聴いて確かめてはいない)
 
-- 効果音 158 個: 頭の無音 30ms 以内、ピーク 0.9 以下、狙いの音量から ±2dB、終わりの段差なし
+- 効果音 181 個: 頭の無音 30ms 以内、ピーク 0.9 以下、狙いの音量から ±2dB、終わりの段差なし
 - 環境音 12 本: つなぎ目の段差は、ふだんの隣り合う差の範囲内。曲は楽譜を予約して回すので継ぎ目がない(全パートの拍数が一致)
 - 曲の音量: -19 LUFS 前後(静かな 2 曲は -21、満月の重ねは -25、夜行はわざと 1〜2 下げ)、4 縁日とも割れなし
 - 太鼓の立ち上がりのずれ: 0.3ms 以内。ゲームの拍(beat)との合わせは実時間で約 10ms(神輿の 2.6 秒は `js/core/tuning.js` から読む)

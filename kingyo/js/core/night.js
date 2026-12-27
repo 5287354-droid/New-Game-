@@ -26,7 +26,7 @@ export function edgePoint(rng) {
 }
 
 export function sendAway(c) {
-  if (c.leave) return;
+  if (c.leave || c.held) return;
   const toSide = T.INNER.x - Math.abs(c.x) < (T.INNER.z - Math.abs(c.z)) * 1.3;
   c.leave = { a: toSide ? (c.x < 0 ? -Math.PI / 2 : Math.PI / 2) : (c.z < 0 ? Math.PI : 0), t: 0 };
   c.form = null; c.fleeT = 0;
@@ -105,7 +105,7 @@ export function startVenue(G, index, first = false) {
     G.queue.length = 0;
   }
   Object.assign(s.venue, {
-    index, id: v.id, name: v.name, variant: v.variant || null, total: G.set.def.venues.length, t: 0, timeLeft: T.night.venueTime, warn: false,
+    index, id: v.id, name: v.name, variant: v.variant || null, total: G.set.def.venues.length, t: 0, timeLeft: T.night.venueTime, warn: false, count: 0, span: T.night.venueTime,
     stones: v.stones || [], leaves: v.leaves || [], firework: v.firework || 0,
     flow: { x: v.flow?.x || 0, z: v.flow?.z || 0 },
   });
@@ -120,6 +120,7 @@ export function startVenue(G, index, first = false) {
   // はじめての夜は、3 つ目の場から厚紙と薄紙が出る
   if (!s.paperOpen && (G.nights > 0 || index >= PAPER_FROM)) { s.paperOpen = true; if (!first) G.emit('paper_open'); }
   G.emit('scene_change', { index, id: v.id, name: v.name, variant: v.variant || null });
+  s.night.next = nextVenue(G);
   newOdai(G);
 }
 
@@ -248,22 +249,30 @@ export function planNight(G) {
   G.kaniT = T.spawn.kani.delay; G.tsukiT = T.spawn.tsuki.delay;
 }
 
+// 次の場の札(名と主役)
+export function nextVenue(G) {
+  const index = G.state.venue.index + 1, v = G.set.def.venues[index];
+  return v ? { index, id: v.id, name: v.name, variant: v.variant || null, lead: v.formKind } : null;
+}
+
 // 場の時計。さわぎ・神輿・満月のあいだは止まる
 export function updateClock(G, dt) {
   const s = G.state, n = s.night;
   const paused = !!(s.sawagi || s.mikoshi || s.moonT > 0);
   n.paused = paused;
   if (paused) return;
-  s.venue.t += dt; n.clock += dt;
-  s.venue.timeLeft = Math.max(0, T.night.venueTime - s.venue.t);
-  if (!s.venue.warn && s.venue.timeLeft <= T.night.warn && s.venue.index < G.set.def.venues.length - 1) {
-    s.venue.warn = true; G.emit('scene_warn', { next: G.set.def.venues[s.venue.index + 1].id });
+  const v = s.venue;
+  v.t += dt; n.clock += dt;
+  v.timeLeft = Math.max(0, T.night.venueTime - v.t);
+  n.next = nextVenue(G);
+  if (!n.next) { if (v.timeLeft <= 0 && !G.pending.mikoshi && !G.pending.sawagi && !s.nushi?.done) G.endNight(false); return; }   // 主が浮き上がる演出は最後まで
+  if (v.timeLeft <= T.night.warn && v.timeLeft > 0) {
+    if (!v.warn) { v.warn = true; G.emit('scene_warn', { next: n.next.id }); }
+    const left = Math.ceil(v.timeLeft - 1e-6);
+    if (left > 0 && left !== v.count) { v.count = left; G.emit('venue_warn', { left, next: n.next }); }
   }
-  if (s.venue.timeLeft <= 0) {
-    if (G.pending.mikoshi || G.pending.sawagi) return;
-    if (s.venue.index < G.set.def.venues.length - 1) startVenue(G, s.venue.index + 1);
-    else if (!s.nushi?.done) G.endNight(false);      // 主が浮き上がる演出は最後まで
-  }
+  // 上げている最中なら、結果が出てから替える
+  if (v.timeLeft <= 0 && !G.pending.mikoshi && !G.pending.sawagi && s.poi.phase !== 'lift') G.startTurn(n.next);
 }
 
 // 0 枚になったらおまけ。尽きたら早じまい

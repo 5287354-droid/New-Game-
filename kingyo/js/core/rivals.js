@@ -8,11 +8,11 @@ import { clamp, hyp } from './rng.js';
 
 const DEFS = [
   { id: 'yuta', name: 'ゆうた', color: 'green', seat: 'left', home: { x: -4.7, z: 1.2 }, box: [-3.7, 0.3, -3, 4],
-    rest: [7, 11], speed: 6, wait: [0.1, 0.8], err: 0.5, patience: 2 },
+    rest: [13, 20], speed: 6, wait: [0.1, 0.8], err: 0.5, patience: 2 },
   { id: 'fumi', name: 'ふみさん', color: 'wisteria', seat: 'right', home: { x: 4.7, z: 0.6 }, box: [-0.3, 3.7, -3, 4],
-    rest: [12, 18], speed: 1.0, wait: [1.5, 6], err: 0.12, patience: 6 },
+    rest: [22, 32], speed: 1.0, wait: [1.5, 6], err: 0.12, patience: 6 },
   { id: 'kitsune', name: '狐面の子', color: 'white', seat: 'far', home: { x: 0, z: -7.2 }, box: [-3.5, 3.5, -6, -1],
-    rest: [12, 18], speed: 2.2, wait: [0.8, 3], err: 0.25, patience: 3.5 },
+    rest: [22, 32], speed: 2.2, wait: [0.8, 3], err: 0.25, patience: 3.5 },
 ];
 
 export function makeRivals(rng) {

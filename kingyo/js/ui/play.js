@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.min.js';
 import { T as CORE, PAPERS } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
 import { el, fuda, coinSvg } from './dom.js';
-import { T, NAMES, kanji } from './text.js';
+import { T, NAMES, kanji, VENUE_LINES } from './text.js';
 
 const PAPER_ORDER = ['nami', 'atsu', 'usu'];
 const nameOfKind = (k) => SPECIES[k]?.name ?? NAMES[k] ?? k;
@@ -28,13 +28,28 @@ export function odaiText(o) {
   }
 }
 
+const TURN = 1.2;                    // 場が替わるあいだ(秒)
+const CARD = 2.5;                    // のれんの後の名札(秒)
+// のれんの左の端の位置(画面の幅を 1 として)。gfx/stage.js の curtain と同じ式
+const ease = (v) => v * v * (3 - 2 * v), mix = (a, b, v) => a + (b - a) * v;
+const clothX = (t) => (t < 0.4 ? mix(1.06, -0.18, ease(t / 0.4) * 0.35 + (t / 0.4) * 0.65) : t < 0.6 ? mix(-0.18, -0.40, (t - 0.4) / 0.2) : mix(-0.40, -1.82, (t - 0.6) / 0.4 * 0.65 + ease((t - 0.6) / 0.4) * 0.35));
+// 字の動き: 布の端と一緒に入り、覆っている間は止まり、布と一緒に抜ける
+const textX = (t) => (t < 0.4 ? clothX(t) - clothX(0.4) : t > 0.6 ? clothX(t) - clothX(0.6) : 0);
+const CLOTH = { natsu: '#1d2a5c', yoimiya: '#8e2a1c', kawadoko: '#2f5434', yako: '#35245e' };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createPlay(app) {
   const root = el('div', { class: 'screen play' });
-  const noren = el('div', { class: 'noren', hidden: true });
   const clock = el('div', { class: 'clock' });
   const rest = fuda(T.rest, () => app.openPause(), 'small rest');
+  // 線香: 場の残り。燃えて短くなり、残り 5 秒で赤く
+  const stick = el('i'), senko = el('div', { class: 'senko', 'aria-hidden': 'true' }, stick);
+  // 5 秒前の小札と、3・2・1
+  const soonName = el('span'), soonNum = el('b'), soon = el('div', { class: 'soon', hidden: true }, soonName, soonNum);
+  // のれんが抜けた後の名札(ふちに 2.5 秒)
+  const cardTitle = el('b'), cardLine = el('span'), card = el('div', { class: 'card-turn', hidden: true }, cardTitle, cardLine);
+  // 場が替わる瞬間の大きなのれん(指はそのまま下の水槽に届く)
+  const turnTitle = el('b'), turnLine = el('span'), turnCloth = el('div', { class: 'turn-cloth' }, turnTitle, turnLine), turn = el('div', { class: 'turn', hidden: true }, turnCloth);
   const pile = el('div', { class: 'pile' });
   const coinNum = el('div', { class: 'coin-num' });
   const coins = el('div', { class: 'coins' }, pile, coinNum);
@@ -48,7 +63,7 @@ export function createPlay(app) {
   // お題の貼り紙と判子
   const odaiLine = el('span'), odaiNum = el('small'), stamp = el('b', { class: 'stamp', hidden: true }, T.stamp);
   const odaiBox = el('div', { class: 'odai', hidden: true }, el('em', {}, T.odai), odaiLine, odaiNum, stamp);
-  root.append(layer, noren, el('div', { class: 'topbar' }, clock, rest), odaiBox, coins, scoopBtn, paperBtn, word, hint);
+  root.append(layer, turn, el('div', { class: 'topbar' }, el('div', { class: 'time' }, clock, senko), rest), soon, card, odaiBox, coins, scoopBtn, paperBtn, word, hint);
 
   const v = new THREE.Vector3();
   function toScreen(x, z, y = 0) {
@@ -56,7 +71,7 @@ export function createPlay(app) {
     return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
   }
 
-  let paperId = '', odaiKey = '', stampT = 0, finger = null, shownCoins = 0, pileN = -1, hintT = 0, fails = 0, norenT = 0, first = false, coinTimers = [];
+  let paperId = '', odaiKey = '', stampT = 0, finger = null, shownCoins = 0, pileN = -1, hintT = 0, fails = 0, turnT = 0, cardT = 0, turned = -1, held = null, warned = -1, first = false, coinTimers = [];
 
   paperBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
@@ -127,6 +142,8 @@ export function createPlay(app) {
     }
     placePaperBtn();
     // 「休む」が 5 つ目の提灯にかかる時は下げる
+    if (!soon.hidden) placeNotice(soon);
+    if (!card.hidden) placeNotice(card);
     rest.style.marginTop = lan.x + 16 > innerWidth - 56 ? lan.y + 18 + 'px' : '';
     odaiBox.style.top = Math.round(toScreen(0, 6.5).y + 3) + 'px';   // 水槽の手前の枠の上
   }
@@ -177,15 +194,16 @@ export function createPlay(app) {
     e.preventDefault();
     finger = e.pointerId;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
-    app.game.input({ ...target(e), down: true });
+    app.game.input({ ...(held = target(e)), down: true });
   });
-  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === finger && active()) app.game.input({ ...target(e), down: true }); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === finger && active()) app.game.input({ ...(held = target(e)), down: true }); });
   function up(e, cancelled) {
     if (e.pointerId !== finger) return;
     finger = null;
     if (!app.game) return;
     const t = target(e);
     app.game.input({ x: t.x, z: t.z });
+    if (app.game.state.night.turning) { app.game.input({ down: false }); return; }   // 替わる間に離した指は、明けても入れない
     if (cancelled || t.z > CORE.CANCEL_Z) { app.game.cancel(); app.game.input({ down: false }); }
     else if (app.save.settings.button) app.game.input({ down: false });
     else if (app.game.state.poi.phase === 'water' && app.game.state.poi.t < 0.25) {   // 沈む前: 銭は減らさない
@@ -205,7 +223,7 @@ export function createPlay(app) {
     const p = toScreen(x, z), R = Math.abs(p.y - toScreen(x, z - 1).y);
     const n = el('div', { class: 'float ' + cls }, text);
     layer.append(n);
-    const role = cls.split(' ')[0], top = Math.max(120, bannerBottom() + 26);
+    const role = cls.split(' ')[0], top = Math.max(120, bannerBottom() + 26, noticeBottom() + 8);
     const rim = toScreen(0, 6.5).y, tall = n.offsetHeight / 2;
     // 手前のふちの近くでも、下にほめ言葉の場所が残るように
     const gain = Math.max(Math.min(p.y - R - 22, rim - 146), top + 48);
@@ -259,19 +277,82 @@ export function createPlay(app) {
     }
     pile.innerHTML = `<svg width="66" height="44" viewBox="0 0 66 44" aria-hidden="true">${s}</svg>`;
   }
-  function showNoren(name) {
-    noren.replaceChildren(el('div', { class: 'noren-rod' }), el('div', { class: 'noren-cloth' }, ...Array.from({ length: 4 }, () => el('i'))), el('span', {}, name));
-    noren.hidden = false; norenT = 1.6;
-    noren.classList.remove('go'); void noren.offsetWidth; noren.classList.add('go');
+  // 場が替わる: 「其の二 灯ともし」と主役の一言。同じ場を 2 度は出さない
+  function showTurn(index, name) {
+    const s = app.game.state, set = s.venueSet ?? 'natsu';
+    if (index === turned) return;
+    turned = index; turnT = TURN;
+    turnTitle.textContent = T.turn(index, name);
+    turnLine.textContent = VENUE_LINES[set]?.[index] ?? '';
+    // 字の大きさは文字数と幅で決めて、端で切れないように
+    const w = Math.min(innerWidth, 560) - 32;
+    turnTitle.style.fontSize = Math.floor(Math.min(56, w / (turnTitle.textContent.length * 1.1))) + 'px';
+    turnLine.style.fontSize = Math.floor(Math.min(24, w / (turnLine.textContent.length * 1.12 || 1))) + 'px';
+    turn.style.setProperty('--cloth', CLOTH[set] ?? CLOTH.natsu);
+    cardTitle.textContent = turnTitle.textContent; cardLine.textContent = turnLine.textContent;
+    soon.hidden = card.hidden = true; cardT = 0;
+    turn.hidden = false; moveTurn(0);
   }
-
+  // 字の位置は、のれんと同じ進み具合 t(0〜1)だけで決める
+  function moveTurn(t) {
+    if (reduced()) turnCloth.style.opacity = String(Math.max(0, Math.min(1, t / 0.2, (1 - t) / 0.2)));
+    else turnCloth.style.transform = `translateX(${(textX(t) * innerWidth).toFixed(1)}px)`;
+  }
+  // 上の知らせ(小札・名札)は「休む」の札に重ねない。大文字や上がる字は、その下に出す
+  function placeNotice(n) {
+    const far = toScreen(0, -6.5).y + 4;
+    n.style.top = Math.round(far) + 'px';
+    const a = n.getBoundingClientRect(), b = rest.getBoundingClientRect();
+    if (a.right > b.left - 6 && a.top < b.bottom + 6) n.style.top = Math.round(b.bottom + 6) + 'px';
+  }
+  function noticeBottom() {
+    const n = !soon.hidden ? soon : !card.hidden ? card : null;
+    const y = n ? n.offsetTop + n.offsetHeight : 0;
+    root.style.setProperty('--under', y ? y + 8 + 'px' : '0px');
+    return y;
+  }
+  // 場の残り: 線香、小札、舞台の提灯
+  function countdown(s, dt) {
+    const left = s.venue.timeLeft, k = Math.max(0, Math.min(1, left / (s.venue.span ?? CORE.night.venueTime)));
+    stick.style.width = (k * 100).toFixed(1) + '%';
+    // さわぎ・神輿・満月で時計が止まっている間は、札を引っこめる
+    const name = !s.over && turnT <= 0 && !s.night.paused && left > 0 && left <= 5 ? s.night.next?.name ?? '' : '';
+    senko.classList.toggle('hot', left <= 5);
+    app.stage.setWarn?.(name ? 1 - left / 5 : 0);
+    soon.hidden = !name;
+    if (name) {
+      if (soonName.textContent !== T.soon(name)) soonName.textContent = T.soon(name);
+      placeNotice(soon);
+      const n = left <= 3 ? Math.ceil(left) : 0;
+      if (n !== warned) { warned = n; soonNum.textContent = n ? kanji(n) : ''; soonNum.classList.remove('pop'); void soonNum.offsetWidth; soonNum.classList.add('pop'); }
+    }
+    if (turnT > 0) {
+      // のれんは芯の進み具合に合わせる(夜のはじめの 1 枚だけは、ここで数える)
+      turnT = s.night.turning ? TURN * (1 - s.night.turning) : turnT - (app.screen === 'pause' ? 0 : dt);
+      const t = Math.max(0, Math.min(1, 1 - turnT / TURN));
+      app.stage.curtain?.(t, CLOTH[s.venueSet] ?? CLOTH.natsu);
+      moveTurn(t);
+      if (turnT <= 0) {
+        turn.hidden = true;
+        cardT = CARD; card.hidden = false; card.style.opacity = '1'; placeNotice(card);
+        // 指を置いたままなら、そのまま続けられる
+        if (finger != null && held) app.game.input({ ...held, down: true });
+      }
+    } else if (cardT > 0) {
+      if (app.screen !== 'pause') cardT -= dt;
+      card.style.opacity = String(Math.max(0, Math.min(1, cardT / 0.5)));
+      if (cardT <= 0 || s.over || !soon.hidden) { cardT = 0; card.hidden = true; }
+    }
+    noticeBottom();
+  }
   return {
     root, toScreen,
     begin() {
-      finger = null; fails = 0; hintT = 0; norenT = 0; pileN = -1; coinTimers = [];
+      finger = null; fails = 0; hintT = 0; pileN = -1; coinTimers = [];
       first = !app.save.tutorial;
+      turnT = 0; turned = -1; warned = -1; held = null; turn.hidden = soon.hidden = card.hidden = true; cardT = 0; root.style.setProperty('--under', '0px');
       shownCoins = app.game.state.coins;
-      noren.hidden = hint.hidden = word.hidden = true;
+      hint.hidden = word.hidden = true;
       paperId = ''; odaiKey = ''; stampT = 0; heads.clear(); stamp.hidden = odaiBox.hidden = paperBtn.hidden = true;
       app.stage.setPaper?.('nami');
       layer.replaceChildren();
@@ -287,12 +368,14 @@ export function createPlay(app) {
     event(e) {
       const g = app.game, s = g.state;
       switch (e.type) {
-        case 'scene_change': showNoren(e.name); break;
+        case 'venue_turn': showTurn(e.next.index, e.next.name); break;
+        case 'scene_change': showTurn(e.index, e.name); break;
         case 'scoop':
           if (!reduced()) { canvas.classList.remove('zoom'); void canvas.offsetWidth; canvas.classList.add('zoom'); }
           break;
         case 'catch':
           if (first) { first = false; app.save.tutorial = true; app.persist(); word.hidden = true; }
+          else oyaji('ushiro');
           setTimeout(() => {
             const many = multiText(e.creatures);
             if (many) float(many, e.x, e.z - 1.6, 'multi', 1100);
@@ -310,7 +393,7 @@ export function createPlay(app) {
           if (T.reasons[tearReason(e)]) float(T.reasons[tearReason(e)], e.x, e.z, 'reason', 1300);
           break;
         case 'miss': fails++; break;
-        case 'near_miss': if (['edge', 'fled', 'slip'].includes(e.reason)) float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
+        case 'near_miss': if (e.reason === 'edge') float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
         case 'hint': oyaji(e.id, e.left); break;
         case 'paper_open': say(T.paperOpen, 4); break;
         case 'paper_change': if (e.reason === 'coins') say(T.paperBack, 2.4); else paperSay(e.id); break;
@@ -347,7 +430,7 @@ export function createPlay(app) {
       if (coinTimers.length) { coinTimers = []; coins.classList.remove('bump'); void coins.offsetWidth; coins.classList.add('bump'); }
       if (coinNum.textContent !== String(shownCoins)) coinNum.textContent = shownCoins;
       drawPile(shownCoins);
-      if (norenT > 0 && (norenT -= dt) <= 0) noren.hidden = true;
+      countdown(s, dt);
       if (stampT > 0) stampT -= dt;
       drawOdai(s.odai ?? null);
       watchFlee(s);
@@ -363,7 +446,7 @@ export function createPlay(app) {
         if (s.poi.phase === 'up') w = T.put;
         else if (s.poi.phase === 'water') w = g.preview().creatures.length ? (button ? T.press : T.release) : T.near;
       }
-      const busy = !!layer.querySelector('.banner');
+      const busy = !!layer.querySelector('.banner') || turnT > 0;
       const line = !busy && hintT > 0;
       const edge = toScreen(0, 6.5).y - 2 + 'px';
       hint.hidden = !line;

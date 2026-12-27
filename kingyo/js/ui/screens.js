@@ -15,13 +15,15 @@ const bucketGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { ht
 <path d="M88 26C74 46 58 50 45 48" fill="none" stroke="#d8432a" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
 <path d="M50 41l-9 7 10 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.toBucket));
 
-// 後ろからそっと寄せる、の絵。金の扇 = 見えるところ、紙 = 後ろから
-const behindGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
-<path d="M98 31L111 3A32 32 0 0 1 111 59Z" fill="#e9b44c" opacity=".35"/>
-<path d="M76 31c8-10 22-10 30 0-8 10-22 10-30 0z M78 31l-12-9c2 6 2 12 0 18z" fill="#e8401c"/>
-<circle cx="99" cy="28" r="2" fill="#221a18"/>
-<circle cx="26" cy="31" r="15" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
-<path d="M45 31h14m-6-6 7 6-7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.fromBehind));
+// 寄せ方の絵: 前から追っても取れる。後ろ(尾の側)からは「得」
+const chaseGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
+<path d="M62 31c8-10 22-10 30 0-8 10-22 10-30 0z M64 31l-12-9c2 6 2 12 0 18z" fill="#e8401c"/>
+<circle cx="85" cy="28" r="2" fill="#221a18"/>
+<circle cx="18" cy="31" r="13" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
+<path d="M34 31h12m-6-6 7 6-7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="132" cy="31" r="13" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
+<path d="M115 31h-14m6-6-7 6 7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="18" cy="12" r="9" fill="#e9b44c" stroke="#7a5214"/><text x="18" y="16" font-size="11" text-anchor="middle" fill="#3a2608">${T.gain}</text></svg>` }), el('figcaption', {}, T.chase));
 
 export function titleScreen(app) {
   return el('div', { class: 'screen title' },
@@ -93,7 +95,7 @@ export function pauseScreen(app) {
       fuda(T.resume, () => app.closePause(), 'main'),
       fuda(s.sound ? T.soundOn : T.soundOff, () => { s.sound = !s.sound; app.persist(); app.applySound(); draw(); }),
       el('h3', {}, T.howto),
-      el('div', { class: 'guides' }, behindGuide(), bucketGuide()),
+      el('div', { class: 'guides' }, chaseGuide(), bucketGuide()),
       el('div', { class: 'row' }, ...[false, true].map((b) => fuda(b ? T.modeButton : T.modeRelease, () => { s.button = b; app.persist(); app.play.settings(); draw(); }, 'small' + (s.button === b ? ' on' : '')))),
       fuda(T.quit, () => { asked = true; app.lock(600); draw(); }, 'small quit'));
   }
@@ -130,7 +132,7 @@ export function settingsScreen(app) {
       el('h3', {}, T.volume), vol,
       el('div', { class: 'row' }, fuda(s.sound ? T.soundOn : T.soundOff, () => { s.sound = !s.sound; app.persist(); app.applySound(); draw(); }, 'small')),
       ...choice(T.control, [[false, T.modeRelease], [true, T.modeButton]], () => s.button, (b) => { s.button = b; app.persist(); }),
-      el('div', { class: 'guides' }, behindGuide(), bucketGuide()),
+      el('div', { class: 'guides' }, chaseGuide(), bucketGuide()),
       ...choice(T.lefty, [[true, T.on], [false, T.off]], () => p.lefty, (b) => { p.lefty = b; app.savePrefs(); }),
       ...choice(T.quality, ['auto', 'high', 'mid', 'low'].map((q) => [q, T.q[q]]), () => p.quality, (q) => { p.quality = q; app.savePrefs(); app.applyQuality(); }),
       el('div', { class: 'row' }, fuda(T.back, () => app.show('title'), 'main')),

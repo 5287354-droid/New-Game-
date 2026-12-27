@@ -12,6 +12,62 @@ const FISH_MAX = 8;                                          // 紙に影が映�
 const DEEP = -1.93;                                          // 自分のポイが沈む深さ(底の少し上)。魚はいつも紙の上
 const POI_Y = -0.255;                                        // 当たりの面(core の tuning.view.poiY と同じ)
 
+export const LOOK = { value: new THREE.Vector3(1, 1, 1) };     // x: 紙の濃さ, y: 粉と光の筋, z: 輪の透け
+const LOOKS = [new THREE.Vector3(1.6, 0.4, 0.55), new THREE.Vector3(1.05, 1, 1), new THREE.Vector3(0.50, 1.8, 1.15)];
+export const GLARE = { value: 0 };   // 底の明るさ(0 暗い〜1 明るい)。明るい底では紙の白と光を控えて、底を透かす
+export function setPoiLook(level) { LOOK.value.copy(LOOKS[Math.max(0, Math.min(2, level | 0))]); }
+
+// 和紙の繊維。R: こうぞの長い繊維(太さがゆらぎ、ゆるく曲がり、ところどころ束)、G: 短く細い繊維
+let washiTex = null;
+function washi() {
+  if (washiTex) return washiTex;
+  const N = 512, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+  g.globalCompositeOperation = 'lighter';
+  let s = 12345; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const stroke = (rgb, len, w0, alpha, x, y, a, bend) => {
+    const bx = x + Math.cos(a) * len * 0.33, by = y + Math.sin(a) * len * 0.33;
+    const c1x = bx - Math.sin(a) * bend, c1y = by + Math.cos(a) * bend;
+    const c2x = x + Math.cos(a) * len * 0.66 + Math.sin(a) * bend * 0.6, c2y = y + Math.sin(a) * len * 0.66 - Math.cos(a) * bend * 0.6;
+    const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+    const at = (t, p0, p1, p2, p3) => (1-t)**3*p0 + 3*(1-t)**2*t*p1 + 3*(1-t)*t*t*p2 + t**3*p3;
+    // 1 本は塗りつぶした細長い形にする(短い線をつなぐと、継ぎ目が数珠や羽根に見える)
+    const L = [], R = [], ph = rnd() * 6.28;
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24, qx = at(t, x, c1x, c2x, ex), qy = at(t, y, c1y, c2y, ey);
+      const dx = at(Math.min(1, t + 0.02), x, c1x, c2x, ex) - at(Math.max(0, t - 0.02), x, c1x, c2x, ex);
+      const dy = at(Math.min(1, t + 0.02), y, c1y, c2y, ey) - at(Math.max(0, t - 0.02), y, c1y, c2y, ey);
+      const n = 0.5 * w0 * Math.sin(Math.PI * t) ** 0.7 * (1 + 0.28 * Math.sin(ph + t * 11)) / (Math.hypot(dx, dy) || 1);
+      L.push([qx - dy * n, qy + dx * n]); R.push([qx + dy * n, qy - dx * n]);
+    }
+    g.fillStyle = `rgba(${rgb},${alpha})`; g.beginPath();
+    for (const [px, py] of L.concat(R.reverse())) g.lineTo(px, py);
+    g.closePath(); g.fill();
+  };
+  for (let i = 0; i < 56; i++) {
+    const x = rnd() * N, y = rnd() * N, a = rnd() * Math.PI * 2, len = 130 + rnd() * 140, bend = (rnd() < 0.5 ? -1 : 1) * (18 + rnd() * 42);
+    const bundle = rnd() < 0.10 ? 2 : 1;
+    for (let k = 0; k < bundle; k++) stroke('255,0,0', len * (0.85 + 0.15 * rnd()), 2.6 + rnd() * 4.0, 0.24 + rnd() * 0.42, x - Math.sin(a) * 4 * k, y + Math.cos(a) * 4 * k, a, bend);
+  }
+  for (let i = 0; i < 700; i++) stroke('0,255,0', 10 + rnd() * 30, 1.4 + rnd() * 1.6, 0.2 + rnd() * 0.4, rnd() * N, rnd() * N, rnd() * Math.PI * 2, (rnd() - 0.5) * 12);
+  // B: すきむらと光むら(端がつながる雲)。シェーダーで fbm を重ねる代わりに読む
+  const img = g.getImageData(0, 0, N, N), lat = [12, 24, 48].map((m) => ({ m, v: Float32Array.from({ length: m * m }, rnd) }));
+  const ease = (t) => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let sum = 0, amp = 0.571;
+    for (const { m, v } of lat) {
+      const fx = x / N * m, fy = y / N * m, ix = fx | 0, iy = fy | 0, tx = ease(fx - ix), ty = ease(fy - iy), jx = (ix + 1) % m, jy = (iy + 1) % m;
+      const a = v[iy * m + ix] + (v[iy * m + jx] - v[iy * m + ix]) * tx, b = v[jy * m + ix] + (v[jy * m + jx] - v[jy * m + ix]) * tx;
+      sum += (a + (b - a) * ty) * amp; amp *= 0.5;
+    }
+    img.data[(y * N + x) * 4 + 2] = Math.round(sum * 255);
+  }
+  g.putImageData(img, 0, 0);
+  washiTex = new THREE.CanvasTexture(cv);
+  washiTex.colorSpace = THREE.NoColorSpace; washiTex.wrapS = washiTex.wrapT = THREE.RepeatWrapping; washiTex.minFilter = THREE.LinearMipmapNearestFilter;
+  return washiTex;
+}
+
 export function createPoi(theme, shared, color, opts = {}) {
   const STYLE = theme.style === 'real' ? 0 : theme.style === 'print' ? 1 : 2;
   const disposables = [];
@@ -22,7 +78,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     uGold: { value: col(theme.fish.gold) }, uGoldL: { value: col(theme.fish.goldLight) },
     uWater: { value: col(theme.water.mid) },
     uDim: { value: opts.hand ? 0.74 : 1 }, uAlpha: { value: 1 },      // 客のポイは少し暗い
-    uType: { value: 0 },
+    uType: { value: 0 }, uLook: LOOK, uGlare: GLARE, uFine: { value: 1 }, uTravel: { value: 0 }, uFibre: { value: washi() }, uGlint: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) },       // uTravel: 動いた道のり(光の筋と粉のきらめきが走る)
     // 紙に落ちる魚の影: (紙の上の位置 xy, 体の向き ÷ 体の半分の長さ zw)
     uFish: { value: Array.from({ length: FISH_MAX }, () => new THREE.Vector4()) }, uFishN: { value: 0 },
   };
@@ -36,7 +92,10 @@ export function createPoi(theme, shared, color, opts = {}) {
   Object.assign(U, T);
 
   const plasticFrag = /* glsl */`
-    uniform float uClip, uMoon, uDim, uAlpha; uniform vec3 uColor, uKey, uInk, uGold; varying vec3 vW; varying vec3 vN;
+    uniform float uClip, uMoon, uDim, uAlpha, uTime, uTravel, uGlare; uniform vec3 uColor, uKey, uInk, uGold, uLook; varying vec3 vW; varying vec3 vN;
+    #ifdef RING
+    varying float vS;          // 管の断面の向き: -1 内側、+1 外側
+    #endif
     ${OWN_GLSL}
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
@@ -49,25 +108,63 @@ export function createPoi(theme, shared, color, opts = {}) {
       vec3 c = base * mix(0.62, 1.0, step(0.72, d));
       c = mix(c, vec3(1.0,0.93,0.78), step(0.975, dot(N, normalize(vec3(-0.45,1.0,-0.35)))));
     #else
-      vec3 c = base * (0.16 + 0.88*d*d*d);
-      vec3 H = normalize(V+L);
-      c += vec3(1.0,0.93,0.82) * pow(max(dot(N,H),0.0), 90.0) * 0.90;
-      c += base * pow(1.0-abs(dot(N,V)), 3.0) * 0.5;
-      c += uKey * pow(max(dot(N, normalize(vec3(-0.5,0.7,0.4))),0.0), 20.0)*0.2;
+      float fres = 1.0 - abs(dot(N,V));
+      float k = uLook.z;
+      // 中は明るく澄み、ふちに光が回る
+      vec3 candy = mix(base, vec3(1.0,0.82,0.62), 0.14*k);
+      vec3 c = base * (0.24 + 0.70*d*d);
+      c = mix(c, candy*1.08, (1.0 - fres)*0.34*k);
+      c += mix(base, vec3(1.0), 0.35) * smoothstep(0.55, 0.98, fres) * (0.14 + 0.22*k);
+      // 通り抜けた光: 灯りと反対の側(右下)が内側から温かく灯る
+      float thr = pow(max(dot(N, normalize(vec3(0.55, 0.45, 0.70))), 0.0), 5.0);
+      c += (base*0.9 + vec3(0.30,0.20,0.08)) * thr * 0.55 * k;
+      // 左上の鋭いハイライトと、その下の細い映り込み
+      vec3 H = normalize(V + normalize(vec3(-0.50,0.72,-0.48)));
+      float nh = max(dot(N,H),0.0);
+      c += vec3(1.0,0.97,0.92) * (smoothstep(0.975, 0.995, nh)*1.0 + pow(nh, 30.0)*0.14);
+      c += uKey * pow(max(dot(N, normalize(vec3(-0.5,0.55,0.68))),0.0), 40.0)*0.35;
+      // 動かすと光が走る
+      c += vec3(1.0,0.92,0.80) * pow(0.5+0.5*sin((vW.x + vW.z*0.7)*3.2 - uTravel*3.0 - uTime*0.7), 14.0) * 0.28 * uLook.y;
     #endif
-      gl_FragColor = vec4(c*uDim, uAlpha*(uClip < -0.5 ? ownMask() : 1.0));
+    #if STYLE == 1
+      float al = 1.0;
+    #else
+      float al = 1.0 - 0.14*clamp(k, 0.0, 1.2);
+    #ifdef RING
+      // 飴細工の輪: 胴は向こうが透け、内側の縁が明るく光り、外側は濃い
+      float ndv = max(dot(N,V), 0.0);
+      vec3 body = mix(base, vec3(1.0, 0.80, 0.62), 0.08) * (0.72 + 0.40*d);
+      body += (base*0.7 + vec3(0.34,0.24,0.10)) * thr * 0.8;
+      float outer = smoothstep(-0.05, 0.50, vS);
+      float inn = exp(-pow((vS + 0.62)/0.18, 2.0));
+      c = mix(body, base*base*0.35 + base*(0.30 + 0.45*d), outer);
+      al = mix(0.44 + 0.16*uGlare, 0.98, outer);
+      c = mix(c, mix(base, vec3(1.0, 0.97, 0.93), 0.78)*1.08, inn);
+      al = max(al, inn*0.90);
+      float spec = smoothstep(0.970, 0.995, nh) + pow(nh, 26.0)*0.16;
+      c += vec3(1.0,0.97,0.92) * spec; al = max(al, clamp(spec, 0.0, 1.0));
+      float run = pow(0.5+0.5*sin((vW.x + vW.z*0.7)*3.2 - uTravel*3.0 - uTime*0.7), 14.0) * uLook.y;
+      c += vec3(1.0,0.92,0.80) * run*0.30; al = max(al, clamp(run*0.45, 0.0, 0.9));
+      al = mix(1.0, al, clamp(k, 0.0, 1.15));
+      // 輪郭の 1 画素はなめらかに
+      al *= smoothstep(0.0, clamp(fwidth(ndv)*1.7, 0.04, 0.75), ndv);
+    #endif
+    #endif
+      gl_FragColor = vec4(c*uDim, uAlpha*al*(uClip < -0.5 ? ownMask() : 1.0));
     }`;
 
   const paperFrag = /* glsl */`
-    uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
+    uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec4 uGlint[5]; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
     uniform vec4 uFish[${FISH_MAX}]; uniform int uFishN; uniform float uSag; uniform vec2 uSagAt;
     varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     ${NOISE}
     ${OWN_GLSL}
-    uniform float uTear; uniform vec2 uFib;
+    uniform float uTear; uniform vec2 uFib; uniform vec3 uLook; uniform float uTravel, uFine, uGlare; uniform sampler2D uFibre;
     #ifdef TORN
     varying vec3 vT;            // 残りの量(0 より大で紙)、舌の折れ角、根元から先への長さ
     #endif
+    // 雲の値ノイズ(fbm の代わりに、焼いた模様の B を読む。目盛りは fbm と同じ)
+    float tn(vec2 q){ return texture2D(uFibre, q/12.0).b*0.9375; }
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
       if(uClip < -0.5 && (vW.y < 0.0 || vO < 0.004)) discard;
@@ -97,65 +194,79 @@ export function createPoi(theme, shared, color, opts = {}) {
     #endif
       float wet = clamp(uWet, 0.0, 1.0);
       // 濡れすぎの紙には、小さなほつれ穴があく(あぶない合図)
-      float pin = 10.0;
+      float pin = 10.0, pinW = 0.0;
       if(wet > 0.70){
         float k = smoothstep(0.70, 1.0, wet);
-        float n = fbm(p*4.6 + uSeed*2.0) + (vnoise(p*19.0)-0.5)*0.10;
+        float n = tn(p*4.6 + uSeed*2.0);
         pin = (0.30 + 0.0*k) - n + (1.0-k)*0.10;
         pin = n - mix(0.20, 0.27, k);
-        if(pin < 0.0) discard;
+        pinW = max(fwidth(pin), 0.006);
+        if(pin < -pinW) discard;
       }
 
       // ---- しわ ----  濡れた和紙の、広くやわらかい起伏(細い線は「ひび」に見えるので引かない)
-      vec2 wp = p + (vec2(fbm(p*2.3+1.0), fbm(p*2.3+8.0))-0.5)*0.55;
       float ang = atan(p.y,p.x);
-      vec2 wq = wp*vec2(2.4, 3.6) + uSeed;
-      float relief = (fbm(wq + vec2(0.16, 0.20)) - fbm(wq)) * smoothstep(0.10, 0.80, wet);
+      float relief = 0.0;
+      if(wet > 0.11){
+        vec2 wq = p*vec2(2.4, 3.6) + uSeed + p.yx*p.x*1.3;
+        relief = (tn(wq + vec2(0.16, 0.20)) - tn(wq)) * smoothstep(0.10, 0.80, wet);
+      }
+      // 長い繊維(こうぞ)と細かい繊維: 焼いた模様を、ポイごとに向きを変えて貼る
+      float cs = cos(uSeed*1.7), sn = sin(uSeed*1.7);
+      vec2 fib = texture2D(uFibre, mat2(cs, sn, -sn, cs)*p*0.47 + 0.5 + uSeed*0.13).rg;
+      float fiber = 0.12 + fib.g*0.55;
       // ---- 濡れじみ ----
-      float n = fbm(p*1.9 + uSeed) * 0.78 + fbm(p*5.5 - uSeed)*0.22;
-      n += 0.10*r;                                   // ふちから染みる
+      float n = 0.0;
+      if(wet >= 0.04) n = tn(p*1.9 + uSeed)*0.78 + tn(p*5.5 - uSeed)*0.22;
+      n += 0.10*r + (fiber - 0.22)*0.12;          // ふちから染みる。縁は繊維でけば立つ
       float th = 0.99 - wet*0.90;                    // 濡れるほど下がる
       float soak = smoothstep(th - 0.055, th + 0.055, n) * step(0.04, wet);
       float tide = exp(-pow((n - th)/0.045, 2.0)) * step(0.04, wet) * (1.0 - smoothstep(0.85, 1.0, wet));
 
-      float fiber = vnoise(mat2(0.8,0.6,-0.6,0.8)*p*vec2(42.0,9.0)) * vnoise(mat2(0.3,-0.95,0.95,0.3)*p*vec2(48.0,10.0));
 
-      vec3 dry = vec3(0.92, 0.89, 0.80) * (0.93 + 0.22*fiber);
-      // 長い繊維(こうぞ)
-      vec2 fp = p + 0.05*vec2(vnoise(p*7.0), vnoise(p*7.0+4.0));
-      float strand = pow(1.0-abs(vnoise(mat2(0.94,0.34,-0.34,0.94)*fp*vec2(5.0,26.0))*2.0-1.0), 14.0)
-                   + pow(1.0-abs(vnoise(mat2(0.26,0.97,-0.97,0.26)*fp*vec2(5.0,24.0)+9.0)*2.0-1.0), 14.0);
-      dry = mix(dry, dry*0.80, clamp(strand,0.0,1.0)*0.7);
-      dry *= 0.90 + 0.18*fbm(p*4.5+uSeed);
-      // 乾いていても 45% ほど透ける(下の魚が見える)
-      float dryA = 0.70 - 0.09*(1.0-fiber) - 0.06*wet*wet + 0.16*clamp(strand,0.0,1.0);
+      vec3 dry = vec3(1.04, 0.950, 0.835) * (0.96 + 0.08*fiber);
+      float strand = clamp(fib.r*1.15 + fib.g*0.45, 0.0, 1.0);
+      float cloud = tn(p*3.0 + uSeed);              // すきむら
+      dry *= 0.95 + 0.09*cloud;
+      // 薄い和紙: 明るい底はよく透け、暗い底では灯りを受けた紙に見える
+      float dryA = (mix(0.20, 0.17, uGlare) + 0.10*(cloud-0.5)) * uLook.x;
+      float warm = smoothstep(0.62, 0.93, r);      // 縁の近くは温かい白が残る(紙だと分かる)
       if(uType > 1.5){            // 薄紙: ほんのり桜色に透ける
-        dry = mix(dry, vec3(1.00,0.78,0.80) * (0.95 + 0.14*fiber), 0.75); dryA -= 0.13;
+        dry = mix(dry, vec3(1.00,0.80,0.83) * (0.97 + 0.10*fiber), 0.75); dryA -= 0.08;
       } else if(uType > 0.5){     // 厚紙: 生成りの二重。粗い繊維の織り目
         float weave = vnoise(vec2(p.x*34.0, p.y*7.0))*0.5 + vnoise(vec2(p.x*7.0, p.y*34.0))*0.5;
-        dry = vec3(0.90,0.76,0.50) * (0.80 + 0.36*weave) * (0.94 + 0.12*fiber); dryA += 0.14;
+        dry = vec3(1.00,0.87,0.60) * (0.84 + 0.30*weave) * (0.95 + 0.10*fiber); dryA += 0.20;
       }
     #if STYLE == 2
       dry = vec3(0.95,0.96,0.95) * (0.95 + 0.14*fiber);
     #endif
-      vec3 damp = mix(uWater, vec3(0.55,0.58,0.54), 0.55) * (0.72+0.55*fiber + 0.5*strand*0.3);
-      float dampA = mix(0.54, 0.42, wet) + (uType > 1.5 ? -0.06 : uType*0.16);
-      damp *= 1.0 - 0.25*smoothstep(0.6,0.95,wet)*smoothstep(0.35,0.7,fbm(p*3.1+uSeed+3.0));
+      dry = mix(dry, vec3(1.08,1.03,0.92), strand*0.75); dryA = clamp(dryA + strand*0.34 + warm*0.22, 0.0, 0.95);
+      dry = mix(dry, vec3(1.08,0.94,0.74), warm*0.45);
+      vec3 damp = mix(uWater, vec3(0.74,0.74,0.70), 0.60) * (0.82+0.40*fiber + 0.45*strand);
+      // 濡れた所は乾いた所よりさらに透ける
+      float dampA = mix(0.07, 0.05, wet) * uLook.x + (uType > 1.5 ? -0.03 : uType*0.12);
+      damp *= 1.0 - 0.25*smoothstep(0.6,0.95,wet)*smoothstep(0.35,0.7,tn(p*3.1+uSeed+3.0));
       vec3 c = mix(dry, damp, soak);
       float a = mix(dryA, dampA, soak);
       // しみの縁はほんのり濃い
-      c = mix(c, vec3(0.26,0.25,0.21), tide*0.34);
-      a = max(a, tide*0.55);
+      c = mix(c, vec3(0.20,0.27,0.27), tide*0.50);
+      a = max(a, tide*0.52);
+      // つや: 濡れた面が灯りを返す(じみのふちの内側と、ゆっくり動く照り)
+      float gl = 0.0;
+      gl = smoothstep(0.54, 0.72, tn(p*2.4 + vec2(uTime*0.10 + uTravel*0.5, -uTime*0.07) + uSeed*5.0)) * soak;
+      float lip = exp(-pow((n - th - 0.070)/0.022, 2.0)) * step(0.04, wet) * (1.0 - smoothstep(0.88, 1.0, wet));
+      c = mix(c, vec3(1.02,1.05,1.04), clamp(gl*0.75 + lip*0.65, 0.0, 1.0));
+      a = max(a, gl*0.44 + lip*0.40);
       c *= 1.0 + clamp(relief*2.6, -0.24, 0.24);
       // 破れたあとの紙は、水を吸ってよれた和紙
       if(uTear > 0.5){
-        float mott = fbm(p*3.6 + uSeed*3.0);
-        c = mix(c, vec3(0.66,0.65,0.59)*(0.80 + 0.42*mott) + 0.10*fiber, 0.55);
+        float mott = tn(p*3.6 + uSeed*3.0);
+        c = mix(c, vec3(0.76,0.70,0.59)*(0.80 + 0.42*mott) + 0.10*fiber, 0.55);
         a = max(a, 0.60 + 0.20*mott + 0.12*fiber);
       }
       // 輪に貼った所は白く残る
-      float glue = smoothstep(0.86, 0.95, r/1.0);
-      c = mix(c, dry*0.92, glue*0.7); a = max(a, glue*0.72);
+      float glue = smoothstep(0.91, 0.955, r/1.0);
+      c = mix(c, dry*0.92, glue*0.6); a = max(a, glue*0.55);
       if(uType > 0.5 && uType < 1.5){      // 厚紙は二重: 内側にもう 1 枚のふちと、とじ目
         float in2 = exp(-pow((r - 0.775)/0.022, 2.0));
         float stitch = step(0.45, fract(ang*5.0)) * exp(-pow((r - 0.835)/0.016, 2.0));
@@ -167,6 +278,30 @@ export function createPoi(theme, shared, color, opts = {}) {
       float edgeInk = exp(-pow((n-th)/0.012, 2.0)) * step(0.04,wet) * (1.0-smoothstep(0.85,1.0,wet));
       c = mix(c, uInk, edgeInk*0.6); a = max(a, edgeInk*0.7);
     #endif
+
+      // ---- 灯りを受けた紙: やわらかい光と、真珠のつや ----
+      {
+        float lamp = exp(-dot(p - vec2(-0.30,-0.34), p - vec2(-0.30,-0.34))*2.2);
+        float see = 1.0 - 0.45*soak;
+        c += vec3(0.075,0.052,0.020) * lamp * (1.0 - 0.75*uGlare) * see;
+        // 水ごしにゆれる、ぼんやりした明るみ
+        vec2 w1 = mat2(0.80,0.60,-0.60,0.80)*p*2.2 + vec2(uTime*0.16, -uTime*0.11);
+        float soft = 0.0;
+        if(wet < 0.5) soft = smoothstep(0.47, 0.72, tn(w1))*(1.0 - smoothstep(0.3, 0.5, wet));   // 濡れた紙では省く(重さのため)
+        c += vec3(0.075,0.065,0.040) * soft * (1.0 - 0.7*uGlare) * see;
+        // 桃・水色・金の、淡い虹の帯。動かすと紙の上をすべる
+        float warp = cloud*0.9;
+        float hue = fract(dot(p, vec2(0.62, 0.78))*0.55 + warp*0.5 + uTravel*0.45 + uTime*0.06);
+        vec3 pearl = vec3(0.82,0.80,0.66) + vec3(0.20,0.18,0.34)*cos(6.2832*(hue + vec3(0.0, 0.62, 0.30)));   // 桃 → 水色 → 金
+        float band = 0.5 + 0.5*sin(dot(p, vec2(0.80, 0.50))*3.4 + warp*2.0 - uTravel*2.6 - uTime*0.45);
+        float pw = (0.12 + 0.88*band*band) * 0.52 * uLook.y * see * (0.4 + 0.6*uFine);
+        c = mix(c, pearl * (1.0 - 0.06*uGlare), clamp(pw, 0.0, 0.72));
+        a = clamp(a + pw*0.10, 0.0, 1.0);
+        // 紙の張りのつや
+        float sheen = exp(-pow((dot(p, vec2(0.78, 0.62)) + 0.55 - 0.25*sin(uTravel*1.7 + uTime*0.3))/0.20, 2.0)) * (1.0 - 0.8*uGlare);
+        c += vec3(0.05,0.045,0.035) * sheen; a = clamp(a + 0.05*sheen, 0.0, 1.0);
+        c *= mix(vec3(1.0), vec3(0.93,0.915,0.88), uGlare);
+      }
 
       // ---- たわみとのび ----  重い所が下へくぼみ、紙がのびて薄くなる
       if(uSag > 0.001){
@@ -189,39 +324,74 @@ export function createPoi(theme, shared, color, opts = {}) {
       }
 
       // ほつれ穴のまわりは、繊維が薄く白く残る
-      if(pin < 0.05){ float e = 1.0 - smoothstep(0.0, 0.050, pin); a *= 1.0 - 0.55*e; }
+      if(pin < 0.075){ float e = 1.0 - smoothstep(0.0, 0.075, pin); c = mix(c, vec3(1.0,1.02,0.98), e*0.8); a = max(a, e*0.72); }   // 穴のふちは白く光る(透けた紙でも見える)
+      if(pinW > 0.0){ float e = exp(-pow((pin - 0.09)/max(0.028, pinW*1.3), 2.0)); c = mix(c, vec3(0.12,0.22,0.26), e*0.70); a = max(a, e*0.55); }      // その外は濃い(明るい底でも見える)
       if(holeEdge < 0.09){       // 破れ目: ほぐれて白っぽく薄くなる
         float t = 1.0 - smoothstep(0.0, 0.030 + 0.060*vnoise(p*9.0), holeEdge);
         c = mix(c, vec3(0.86,0.84,0.76)*(0.82 + 0.4*fiber), t*0.70);
         a = mix(a, a*(0.70 + 0.30*fiber), t);
+      }
+      // ---- 繊維に混じる細かい金銀の粒。一度に光るのは 1〜2 割 ----
+      {
+        vec2 g = p*6.0 + uSeed*3.0, id = floor(g);
+        float h = hash12(id);
+        if(h < (0.30 + 0.30*uLook.y + 0.10*uMoon)*uFine){
+          vec2 q = fract(g) - 0.5 - (vec2(hash12(id + 7.0), hash12(id + 19.0)) - 0.5)*0.60;
+          float tw = smoothstep(0.78, 0.97, sin(uTime*(1.3 + 2.2*hash12(id + 3.0)) + hash12(id + 5.0)*40.0 + uTravel*7.0));
+          float big = hash12(id + 29.0);
+          float rad = (0.075 + 0.085*big*big + 0.030*tw) * (0.80 + 0.20*uLook.y);
+          float soft = fwidth(p.x)*6.0*0.6;
+          float dot_ = 1.0 - smoothstep(rad - soft, rad + soft, length(q));
+          bool gold = hash12(id + 11.0) < 0.62;
+          vec3 metal = gold ? mix(vec3(0.76,0.48,0.06), vec3(1.30,1.04,0.40), tw) : mix(vec3(0.48,0.56,0.76), vec3(1.22,1.28,1.45), tw);
+          float m = dot_ * (0.82 + 0.18*tw);
+          c = mix(c, metal, m); a = max(a, m*0.92);
+        }
+      }
+      // ---- きらっ: 3〜5 個だけが、やわらかい十字ににじんで光って消える ----
+      if(uFine > 0.5){
+        for(int i=0;i<5;i++){
+          vec4 gn = uGlint[i];                       // 位置 xy、明るさ z、大きさ w
+          if(gn.z <= 0.0) continue;
+          vec2 aq = abs(p - gn.xy)/gn.w;
+          if(max(aq.x, aq.y) > 0.45) continue;
+          float env = gn.z;
+          float arm = exp(-aq.x*aq.x*2600.0)*exp(-aq.y*8.0) + exp(-aq.y*aq.y*2600.0)*exp(-aq.x*8.0);
+          float gl2 = (arm*0.95 + exp(-dot(aq,aq)*2400.0) + exp(-dot(aq,aq)*55.0)*0.36) * env;
+          float m = clamp(gl2, 0.0, 1.0);
+          c = mix(c, mix(vec3(1.05,0.74,0.26), vec3(1.22,1.18,1.05), smoothstep(0.25, 0.80, m)), m);
+          a = max(a, m);
+        }
       }
       // ---- 満月の金紙 ----
       if(uMoon > 0.001){
         float sh = 0.5+0.5*sin((p.x*0.7+p.y)*5.0 - uTime*2.2);
         vec3 g = mix(uGold, uGoldL, pow(sh,3.0)*0.8 + 0.25*fiber);
         float md = 1.0 - smoothstep(0.40-aa, 0.40+aa, r);
-        g = mix(g, vec3(1.15,1.08,0.78), md*(0.65+0.35*fbm(p*5.0)));
+        g = mix(g, vec3(1.15,1.08,0.78), md*(0.65+0.35*tn(p*5.0)));
         float rays = pow(0.5+0.5*cos(ang*12.0 + uTime*0.6), 8.0) * smoothstep(0.45,0.6,r)*(1.0-smoothstep(0.8,0.93,r));
         g += uGoldL*rays*0.45;
         float spark = step(0.985, vnoise(p*26.0 + floor(uTime*5.0)*7.3)*1.0);
         g += vec3(0.8)*spark;
-        c = mix(c, g, uMoon); a = mix(a, 0.93, uMoon);
+        c = mix(c, g, uMoon); a = mix(a, clamp(0.56*uLook.x + 0.45*spark + 0.20*rays + 0.15*md, 0.0, 0.95), uMoon);
       }
     #if STYLE == 0
       // 夜の灯り。左上が暖かい
-      c *= mix(vec3(0.60,0.63,0.68), vec3(0.88,0.81,0.70), clamp(0.55 - p.y*0.35 + p.x*0.15, 0.0, 1.0));
+      c *= mix(vec3(0.95,0.93,0.92), vec3(1.04,1.00,0.92), clamp(0.55 - p.y*0.35 + p.x*0.15, 0.0, 1.0));
       c *= mix(1.0, 1.25, uMoon);
     #endif
-      if(uClip > 0.5){ c = mix(c, uWater, 0.07); }
+      if(uClip > 0.5){ c = mix(c, uWater, 0.035); }
       // ---- 紙の上を泳ぐ魚の影 ----  影が落ちて「乗った」と分かる
       if(uFishN > 0 && holeEdge > 0.0){
-        float sh = 0.0;
+        float sh = 0.0, halo = 0.0;
         for(int i=0;i<${FISH_MAX};i++){
           if(i >= uFishN) break;
           vec2 q = p - uFish[i].xy;
           float d = length(vec2(dot(q, uFish[i].zw), dot(q, vec2(-uFish[i].w, uFish[i].z))*2.2));
           if(d < 1.5) sh = max(sh, 1.0 - smoothstep(0.45, 1.40, d));
+          if(d < 2.3) halo = max(halo, 1.0 - smoothstep(0.9, 2.3, d));
         }
+        c = mix(c, vec3(1.04,1.00,0.92), halo*0.35); a = max(a, halo*0.34);
         c = mix(c, vec3(0.020,0.040,0.060), sh*0.72);
         a = max(a, sh*0.62);
       }
@@ -230,8 +400,8 @@ export function createPoi(theme, shared, color, opts = {}) {
         float ang2 = vT.y, w = vT.z;
         // 水を吸ってくたくたの紙: 大小のしわ
         {
-          vec2 cq = p*5.5 + vec2(fbm(p*2.6 + uSeed), fbm(p*2.6 + uSeed + 5.0))*3.2;
-          float cr = fbm(cq + vec2(0.20, 0.26)) - fbm(cq);
+          vec2 cq = p*5.5 + vec2(tn(p*2.6 + uSeed), tn(p*2.6 + uSeed + 5.0))*3.2;
+          float cr = tn(cq + vec2(0.20, 0.26)) - tn(cq);
           c *= 1.0 + clamp(cr*2.3, -0.26, 0.30)*smoothstep(0.0, 0.2, ang2 + 0.12);
           a = clamp(a + abs(cr)*0.5, 0.0, 1.0);
         }
@@ -244,7 +414,7 @@ export function createPoi(theme, shared, color, opts = {}) {
             c = mix(c, uWater*1.15, 0.34*deep);
             c += vec3(0.20,0.20,0.17)*(1.0 - smoothstep(0.0, 0.030, vT.x))*bent;
           }
-          if(w > 0.0){ c = mix(c, vec3(0.62,0.62,0.56)*(0.8 + 0.5*fbm(p*5.0 + uSeed)), 0.45*bent); a = mix(a, max(a, 0.86), bent); }
+          if(w > 0.0){ c = mix(c, vec3(0.62,0.62,0.56)*(0.8 + 0.5*tn(p*5.0 + uSeed)), 0.45*bent); a = mix(a, max(a, 0.86), bent); }
           c *= 1.0 + 0.55*exp(-pow((w + 0.016)/0.026, 2.0))*bent;
           c *= 1.0 - 0.52*exp(-pow((w - 0.050)/0.045, 2.0))*bent;
           c *= 1.0 - 0.38*smoothstep(0.35, 1.45, ang2);
@@ -270,6 +440,7 @@ export function createPoi(theme, shared, color, opts = {}) {
         c = mix(c, vec3(0.80,0.79,0.72), step(cover, 0.3)*0.8);
       }
     #endif
+      if(pinW > 0.0) a *= smoothstep(-pinW, pinW*1.5, pin);      // ほつれ穴の縁は 1〜2 画素かけて消える
       gl_FragColor = vec4(c*uDim, clamp(a, 0.0, 1.0)*uAlpha*(uClip < -0.5 ? ownMask() : 1.0));
       if(uClip < -0.5) gl_FragColor.a *= vO;
     }`;
@@ -316,16 +487,22 @@ export function createPoi(theme, shared, color, opts = {}) {
     }`;
   const plasticVert = /* glsl */`
     uniform float uClip, uBias; varying vec3 vW; varying vec3 vN;
+    #ifdef RING
+    varying float vS;
+    #endif
     void main(){
       vec4 w = modelMatrix * vec4(position,1.0);
       ${LIFT}
       if(modelMatrix[3].y > -0.12 && w.y < 0.08) ${RAY('w', '0.08 + (w.y - 0.08)*0.03')}       // 水面をまたぐ瞬間に輪が割れない
       vW = w.xyz; vN = mat3(modelMatrix) * normal;
+    #ifdef RING
+      vS = dot(normal.xz, normalize(position.xz));
+    #endif
       gl_Position = projectionMatrix * viewMatrix * w;
       ${BIAS}
     }`;
 
-  const torus = keep(new THREE.TorusGeometry(1.0, 0.062, 14, 80)); torus.rotateX(Math.PI / 2);
+  const torus = keep(new THREE.TorusGeometry(1.0, 0.062, 18, 128)); torus.rotateX(Math.PI / 2);
   const inner = keep(new THREE.TorusGeometry(0.952, 0.018, 8, 80)); inner.rotateX(Math.PI / 2);
   // 持ち手: 輪から手前へ、少し持ち上がる平たい柄
   const hs = new THREE.Shape();
@@ -349,12 +526,14 @@ export function createPoi(theme, shared, color, opts = {}) {
   U.uBias = bias;
   const build = (clip) => {
     const uClip = { value: clip };
-    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: ownU, uBias: bias }, defines: { STYLE }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: !!opts.hand }));
+    const plastic = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: ownU, uBias: bias }, defines: { STYLE }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: true }));
     const pm = keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip, uOwn: ownU, uBias: bias }, defines: { STYLE }, vertexShader: paperVert, fragmentShader: paperFrag, transparent: true, depthWrite: true, side: THREE.DoubleSide }));
     const g = new THREE.Group();
     // 自分の紙は魚のひれ(順 2)より先、底の影(順 -2 以下)より後に描く
     const pmesh = new THREE.Mesh(paper, pm); pmesh.renderOrder = own ? -1 : 5;
-    const solid = [new THREE.Mesh(torus, plastic), new THREE.Mesh(inner, plastic), new THREE.Mesh(handle, plastic)];
+    const candy = STYLE === 1 ? plastic : keep(new THREE.ShaderMaterial({ uniforms: plastic.uniforms, defines: { STYLE, RING: 1 }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: true }));
+    const solid = [new THREE.Mesh(torus, candy), new THREE.Mesh(handle, plastic)];
+    if (STYLE === 1) solid.push(new THREE.Mesh(inner, plastic));    // 内ふちの管は版画だけ(透ける輪では中の線になる)
     g.add(pmesh, ...solid);
     const tm = keep(new THREE.ShaderMaterial({ uniforms: pm.uniforms, defines: { STYLE, TORN: 1 }, vertexShader: paperVert, fragmentShader: paperFrag, transparent: true, depthWrite: true, side: THREE.DoubleSide }));
     tear.attach(g, pmesh, tm, own ? -1 : 5);
@@ -380,7 +559,7 @@ export function createPoi(theme, shared, color, opts = {}) {
   const cam = opts.camera ?? null;           // 自分のポイだけ: 深く沈んでも画面の位置と大きさを変えないために使う
   let autoSag = 0;
   const autoAt = { x: 0, z: 0 };             // 乗っている魚の重心(紙の座標)。舞台が入れる
-  let load = 0;
+  let load = 0, lastX = 0, lastZ = 0;
   const yOf = () => cam ? 0.85 + (DEEP - 0.85) * Math.max(0, Math.min(1, state.depth / 0.85)) : 0.85 - state.depth * 1.3;
   // 指の位置(当たりの面の x,z)→ 紙の座標(半径 1)
   const toPaper = (p) => {
@@ -393,6 +572,9 @@ export function createPoi(theme, shared, color, opts = {}) {
     const y = yOf();
     // 深く沈むほど、目から見た線にそって外へ・大きく(画面では同じ所・同じ大きさ)
     const k = cam && y < POI_Y ? (cam.position.y - y) / (cam.position.y - POI_Y) : 1;
+    const moved = Math.hypot(state.x - lastX, state.z - lastZ);
+    if (moved < 1.5) U.uTravel.value += moved;          // 飛んで置き直した時は数えない
+    lastX = state.x; lastZ = state.z;
     for (const g of [under, top]) {
       g.position.set(state.x, y, state.z);
       if (k !== 1) { g.position.x = cam.position.x + (state.x - cam.position.x) * k; g.position.z = cam.position.z + (state.z - cam.position.z) * k; }
@@ -411,6 +593,17 @@ export function createPoi(theme, shared, color, opts = {}) {
     const at = state.sagAt ? toPaper(state.sagAt) : autoAt;
     T.uSagAt.value.set(at.x, at.z);
   };
+  // 「きらっ」の 3〜5 個: 時間と動いた道のりで、場所を変えながら光って消える
+  const rand01 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  function glint() {
+    const y = LOOK.value.y, t0 = U.uTime.value;
+    U.uGlint.value.forEach((v, i) => {
+      const t = t0 * (0.55 + 0.07 * i) + U.uTravel.value * 0.40 + i * 0.37, n = Math.floor(t), f = t - n;
+      if (i >= 2.3 + 1.55 * y || f > 0.72) { v.z = 0; return; }
+      const an = rand01(n, i + 1) * Math.PI * 2, rr = Math.sqrt(rand01(n + 9, i + 4)) * 0.76, env = Math.sin(f / 0.72 * Math.PI) ** 2;
+      v.set(Math.cos(an) * rr, Math.sin(an) * rr, env, (0.48 + 0.48 * y) * (0.6 + 0.4 * env));
+    });
+  }
   /** 破れる。hole: 水槽の位置 {x,z}(魚の乗っていた所)、load: 重さ(0.7 軽い〜1.7 重い)、wet: 濡れ、seed: 形のたね。0.7 秒の動き */
   function startTear({ hole, load: l, wet, seed } = {}) {
     const h = hole ? toPaper(hole) : (load > 0 ? autoAt : null);
@@ -419,6 +612,7 @@ export function createPoi(theme, shared, color, opts = {}) {
   apply();
   return {
     under, top, state, arm: arm?.arm ?? null,
+    setPlain(k) { U.uFine.value = k; },
     setAlpha(k) { U.uAlpha.value = Math.max(0, Math.min(1, k)); apply(); },
     get y() { return yOf(); },
     set(o) {
@@ -437,7 +631,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     paperPoint(x, z, lift = 0) { top.updateMatrixWorld(true); return top.localToWorld(new THREE.Vector3(x * PAPER_R, lift, z * PAPER_R)); },
     get holeAt() { return tear.hole; },
     /** 毎フレーム(舞台が呼ぶ): 破れとたわみを進める */
-    update() { applySag(tear.update()); },
+    update() { applySag(tear.update()); glint(); },
     /** 乗っている魚の重さと重心(舞台が入れる)。n: 重さ(0 で無し) */
     setLoad(n, x = 0, z = 0) {
       load = n; const want = Math.max(0, Math.min(0.85, (n - 0.35) * 0.7));
@@ -448,6 +642,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     setCarrying(on) { bias.value = on ? 0 : 0.032; },
     reseed(s) { U.uSeed.value = s; },
     setDim(k) { U.uDim.value = k; },
+    setPlain(k) { U.uFine.value = k; },        // 網と粉の量(小さな替えのポイは控える)
     /** 紙の種類: 'nami' | 'atsu' | 'usu'。輪の色も替わる */
     setPaper(id) {
       const i = Math.max(0, PAPER_TYPES.indexOf(id));

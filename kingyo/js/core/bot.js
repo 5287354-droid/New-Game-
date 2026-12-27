@@ -1,7 +1,7 @@
 // 自動で遊ぶ手(測定とテスト用)。state を読み、input / scoop / cancel だけで遊ぶ。
 import { T, PAPERS } from './tuning.js';
 import { SPECIES } from './species.js';
-import { survey, tearChance, creatureWeight, seen, seenAt, nushiDist, strength, payout } from './scoop.js';
+import { survey, tearChance, tearRisk, creatureWeight, seen, seenAt, nushiDist, strength, payout } from './scoop.js';
 import { makeRng, clamp, hyp } from './rng.js';
 
 export const LEVELS = {
@@ -26,7 +26,7 @@ function choosePaper(s, c, paper) {
     const got = payout(sv.hits.map((h) => h.c), 0, undefined, P.plus || 0).coins;
     // 厚紙は、このあと何匹か増えても耐える分も値打ち(神輿や群れで)
     const room = id === 'atsu' && (s.mikoshi || sv.hits.length >= 2) ? got * 0.4 : 0;
-    const ev = (1 - tearChance(sv.load, S * P.strength)) * (got * P.mult + room) - P.cost;
+    const ev = (1 - tearRisk(sv, S * P.strength, 0.25, P)) * (got * P.mult + room) - P.cost;
     if (ev > bs + (id === 'nami' ? -1e-9 : 0.1)) { bs = ev; best = id; }
   }
   return best;
@@ -78,13 +78,12 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
     for (const h of sv.hits) {
       let w = worth(s, h.c);
       if (h.c.kind === 'tsuki' && holdMoon(s)) held = true;
-      if (h.c.alert > T.poi.slipAlert && h.d > T.poi.slipRing) w *= 0.5;
       v += w; if (SPECIES[h.c.kind].small) small++; else big++;
     }
     const count = big + Math.floor(small / 3);
     v += count >= 5 ? 6 : T.multiBonus[count] || 0;
     if (s.moonT <= 0) v *= PAPERS[s.paper].mult;
-    const risk = s.moonT > 0 ? 0 : tearChance(sv.load, p.strength);
+    const risk = s.moonT > 0 ? 0 : tearRisk(sv, p.strength, p.wet, PAPERS[s.paper]);
     return { n: sv.hits.length, value: v, risk, held };
   }
 
@@ -116,7 +115,7 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
 
   return function act(game, dt = T.STEP) {
     const s = game.state, p = s.poi;
-    if (s.over || p.phase === 'lift' || p.phase === 'cool') return;
+    if (s.over || s.night.turning || p.phase === 'lift' || p.phase === 'cool') { if (s.night.turning) game.input({ down: false }); return; }
     const moon = s.moonT > 0, hot = moon || (s.mikoshi && L.smart);
     if (p.phase === 'up') {
       timer -= dt * (moon ? 2.5 : hot ? 1.15 : 1);
@@ -136,7 +135,7 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
     let c = find(s, target);
     const a0 = appraise(s, game);
     // 逃げられた: 近くの別の相手へ
-    if (target !== 'nushi' && (!c || (c.fleeT > 0 && !a0.n))) {
+    if (target !== 'nushi' && !c) {
       const next = choose(s, new Set([target]));
       const o = next != null && next !== 'nushi' ? find(s, next) : null;
       if (o && wait < limit * 0.6) { target = next; c = o; behind = rng() < L.behind && !loose(s, o); }

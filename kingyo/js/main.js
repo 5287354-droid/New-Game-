@@ -96,10 +96,12 @@ async function boot() {
     app.game = null;
     stopShowcase();
     bridge.reset();
+    stage.curtain?.(0); stage.setWarn?.(0);
     attract = createGame({ seed: opt.seed ?? (Date.now() % 100000), save: structuredClone(app.save), venueSet: unlockedSets(app.save).includes(app.prefs.set) ? app.prefs.set : 'natsu' });
     attractT = 0;
     for (let i = 0; i < 60 * 3; i++) attract.step(1 / 60);
     attract.drainEvents();
+    audio.setVenueSet(attract.state.venueSet);
     audio.setScene('title');
   }
 
@@ -129,7 +131,7 @@ async function boot() {
     app.node?.destroy?.();
     app.screen = name;
     let node;
-    if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setScene('title'); }
+    if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setKazari(app.save.kazari); audio.setScene('hachi'); }
     if ((name === 'title' || name === 'seats' || name === 'settings' || name === 'zukan') && !attract) startAttract();
     if (name === 'title') node = titleScreen(app);
     else if (name === 'seats') node = seatScreen(app);
@@ -154,6 +156,7 @@ async function boot() {
     nightSeen = new Set(Object.keys(app.save.zukan));
     const game = createGame({ seed, save: app.save, seat, venueSet: set });
     if (opt.venue) { game.drainEvents(); startVenue(game.debug, opt.venue); game.state.night.clock = opt.venue * CORE.night.venueTime; }
+    audio.setVenueSet(game.state.venueSet);
     app.game = game; endT = 0; slowT = 0; pauseNode = null;
     window.__kingyo.game = game;
     bot = opt.auto ? makeBot('expert', seed) : null;
@@ -164,7 +167,7 @@ async function boot() {
   app.openPause = () => {
     if (app.screen !== 'play' || !app.game || app.game.state.over) return;
     app.game.cancel(); play.release();
-    audio.water(0);
+    audio.water(0); audio.cancelWarn();
     app.screen = 'pause';
     pauseNode = pauseScreen(app);
     ui.append(pauseNode);
@@ -194,6 +197,7 @@ async function boot() {
     bridge.dispose();
     stage.poi.set({ visible: false });
     stage.setLanterns?.(5);
+    stage.curtain?.(0); stage.setWarn?.(0);        // 場替わりの途中で切り上げても、のれんを残さない
     app.game = null;
     if (best) { showcase = best; showT = 0; stage.addCreature(showcase); }
     app.show('result', { node });
@@ -227,8 +231,11 @@ async function boot() {
       } else for (let left = gdt; left > 0; left -= 0.2) game.step(Math.min(0.2, left));
       events(game, game.drainEvents());
       const vis = Math.min(0.1, gdt);
-      bridge.sync(game.state, vis);
+      const p = game.state.poi;
+      // 灯りは「いま上げたら取れる」時だけ(沈む前はまだ取れないので灯さない)
+      bridge.sync(game.state, vis, { catchable: p.phase === 'water' && !p.sinking ? game.preview().creatures.length : 0 });
       audio.water(s === 'play' && game.state.poi.phase === 'water' ? game.state.poi.speed : 0);
+      if (s === 'play') audio.observe(game.state);       // 紙に乗った「ころん」と、逃げる水音
       play.update(dt);
       stage.render(s === 'pause' ? 0.0001 : Math.max(0.0001, vis));
       if (game.state.over && (endT -= dt * Math.min(4, opt.fast)) <= 0) toResult();

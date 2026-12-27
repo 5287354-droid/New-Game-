@@ -57,6 +57,9 @@ btn('demo', '連続で 6 匹(音階が上がる)', () => { a.combo = 0; seq([0, 
 btn('demo', '重い大物', () => seq([[0, 'splash'], [1, 'scoop'], [1.2, 'catch', one('kame')], [1.2, 'coin', { n: 3 }]]));
 for (const [n, kinds] of [['破れる(軽い)', ['wakin']], ['破れる(中)', ['ranchu']], ['破れる(重い)', ['kame', 'ranchu']]]) btn('demo', n, () => seq([[0, 'splash'], [1, 'scoop'], [1.2, 'tear', { lost: kinds.map((kind) => ({ kind })), t: 1 }], [1.2, 'paper', { t: 1 }]]));
 btn('demo', '魚が身をひるがえす', () => seq([[0, 'flee'], [0.5, 'flee', { x: 2 }], [1, 'flee', { x: -2 }]]));
+btn('demo', '場が替わる(5 秒前から)', () => seq([...[5, 4, 3, 2, 1].map((left) => [5 - left, 'venue_warn', { left }]), [5, 'venue_turn', { next: 'hitomoshi' }], [6.2, 'scene_change', { id: 'hitomoshi', index: 1 }]]));
+for (const [id, n] of Object.entries({ yoi: '宵の口', hitomoshi: '灯ともし', koji: '金魚小路', kaze: '風の場', chozu: '石の手水鉢', hasu: '蓮の池', mizukagami: '水鏡', hanabi: '花火' })) btn('demo', '入り: ' + n, () => ev('venue_turn', { next: id }));
+btn('demo', '紙に乗った ころん', () => ev('ride', { kind: 'wakin' }));
 btn('demo', '後ろ寄せ成功', () => seq([[0, 'splash'], [1, 'scoop'], [1.2, 'catch', { ...one('wakin'), ushiro: true }]]));
 btn('demo', '神輿(拍つき 12 秒)', () => { seq([[0, 'mikoshi_start'], [0.6, 'beat', { wasshoi: true }], [3, 'beat', { wasshoi: true }], [3.05, 'kogani'], [5.4, 'beat', { wasshoi: true }], [5.45, 'kogani'], [12, 'mikoshi_end']]); });
 btn('demo', 'かえるの合唱(12 秒)', () => { seq([[0, 'sawagi_start', { kind: 'kaeru' }], [12, 'sawagi_end', { kind: 'kaeru' }]]); });
@@ -67,7 +70,7 @@ btn('demo', '番付(8 つそろい)', () => seq([[0, 'night_end', { result: { od
 btn('demo', '紙を替える 3 種', () => seq([[0, 'paper_change', { id: 'nami' }], [0.9, 'paper_change', { id: 'atsu' }], [1.8, 'paper_change', { id: 'usu' }]]));
 for (const [k, n] of [['onibi', '鬼火めだか'], ['hone', '骨金魚'], ['hakuko', '白狐']]) btn('demo', n + 'をすくう', () => seq([[0, 'scoop'], [0.2, 'catch', one(k)]]));
 
-const ARG = { paper_change: { id: 'atsu' }, odai_done: {}, night_end: { result: {} }, catch: one('wakin'), coin: { n: 1 }, lantern: { n: 3 }, moon: { n: 2 }, sawagi_start: { kind: 'namazu' }, scene_change: { id: 'yoi', index: 1 }, special: { kind: 'kame' }, nushi_hit: { hits: 3 }, beat: {} };
+const ARG = { venue_warn: { left: 5, next: 'koji' }, venue_turn: { next: 'koji' }, paper_change: { id: 'atsu' }, odai_done: {}, night_end: { result: {} }, catch: one('wakin'), coin: { n: 1 }, lantern: { n: 3 }, moon: { n: 2 }, sawagi_start: { kind: 'namazu' }, scene_change: { id: 'yoi', index: 1 }, special: { kind: 'kame' }, nushi_hit: { hits: 3 }, beat: {} };
 for (const type of Object.keys(EVENT_SOUNDS)) if (type !== 'beat') btn('events', type, () => ev(type, ARG[type]));
 for (const [name, d] of Object.entries(SFX)) btn('sfx', `${name} (${d.n})`, () => a.play(name));
 

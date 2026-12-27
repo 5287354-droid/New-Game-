@@ -56,43 +56,23 @@ test('真上から入れると、近くの魚の 7 割以上が輪の外へ出�
   assert.ok(near > 40 && out / near >= 0.7, `${out}/${near}`);
 });
 
-test('疲れた魚は取れる: 鈍くなり、正面からでも乗る', () => {
-  let on = 0;
-  for (let s = 1; s <= 100; s++) {
-    const rng = makeRng(s), c = makeFish(1, 'wakin', rng, { x: 0, z: -1, h: 0 });
-    const ctx = { rng, creatures: [c], flowAt: () => ({ x: 0, z: 0 }), leaves: [], stones: [], groups: new Map(), wary: 1, pois: [] };
-    c.tiredT = 10;
-    const p = { x: 0, z: 1.6, vx: 0, vz: 0, speed: 0, inWater: true, main: true };
-    ctx.pois = [p];
-    for (let i = 0; i < 300; i++) {
-      const q = seen(c), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
-      p.vx = dx / d * 1.6; p.vz = dz / d * 1.6; p.speed = 1.6; p.x += p.vx * DT; p.z += p.vz * DT;
-      updateFish(c, DT, ctx); c.tiredT = 10;
-      if (c.on) { on++; break; }
-      if (c.fleeT > 0) break;
-    }
-  }
-  assert.ok(on >= 60, String(on));
-});
-
-test('2 回続けて逃げると疲れる。逃げた魚は数秒で落ち着く。蹴って滑り、向きは飛ばない', () => {
+test('1 回逃げると鈍くなる: 2 回目の逃げは遅く、短い。向きは飛ばず、数秒で落ち着く', () => {
   const rng = makeRng(3), c = makeFish(1, 'wakin', rng, { x: 0, z: 0, h: 0 });
   const ctx = { rng, creatures: [c], flowAt: () => ({ x: 0, z: 0 }), leaves: [], stones: [], groups: new Map(), wary: 1, pois: [] };
+  const fast = [], len = [];
   for (let n = 0; n < 2; n++) {
     c.alert = 1; c.scareX = c.x; c.scareZ = c.z + 1;
-    let h = c.h, fast = 0, t = 0;
+    let h = c.h, v = 0, t = 0;
     do {
-      updateFish(c, DT, ctx); t += DT; fast = Math.max(fast, c.speed);
+      updateFish(c, DT, ctx); t += DT; v = Math.max(v, c.speed);
       assert.ok(Math.abs(wrapAngle(c.h - h)) <= 0.2); h = c.h;
     } while (c.fleeT > 0);
-    assert.ok(fast >= 2 && c.speed < 1.2 && t < 2, `${fast} ${c.speed} ${t}`);
-    assert.ok(c.alert < 0.4);
+    fast.push(v); len.push(t);
+    assert.ok(t < 1.5 && c.tiredT > 3 && c.alert < 0.4);
   }
-  assert.ok(!(c.tiredT > 0), '追われている間は疲れが出ない');
-  for (let i = 0; i < 90; i++) updateFish(c, DT, ctx);   // いちど離れて落ち着くと出る
-  assert.ok(c.tiredT > 2);
+  assert.ok(fast[0] >= 2.5 && fast[1] < fast[0] * 0.75 && len[1] < len[0], `${fast} ${len}`);
   for (let i = 0; i < 60 * 6; i++) updateFish(c, DT, ctx);
-  assert.ok(c.alert < 0.05 && !(c.fleeT > 0));
+  assert.ok(c.alert < 0.05 && !(c.fleeT > 0) && !(c.tiredT > 0));
 });
 
 test('どの場でも、10 秒以上ひとつも取れる機会が無い時間が続かない', () => {
@@ -160,38 +140,6 @@ test('沈みきる前にはなすと銭は減らず、輪の中の魚は必ず�
     assert.equal(s.coins, coins); assert.equal(s.poi.phase, 'up');
     assert.ok(g.drainEvents().some((e) => e.type === 'cancel' && e.sink));
   }
-});
-
-test('逃げている魚は紙に残らない', () => {
-  const rng = () => 0.99;
-  const c = { kind: 'wakin', size: 1, x: 0, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0, fleeT: 0.5 };
-  const r = resolveScoop({ poi: { x: 0, z: 0 }, creatures: [c], kigen: 1, wet: 0, rng });
-  assert.ok(!r.caught.length && r.reason === 'fled');
-});
-
-test('正面から追い回しても、取れるのは後ろ寄せの半分以下', () => {
-  let front = 0, back = 0, n = 0;
-  for (let seed = 1; seed <= 100; seed++) {
-    for (const mode of ['front', 'back']) {
-      const rng = makeRng(seed), c = makeFish(1, 'wakin', rng, { x: 0, z: 0, h: seed });
-      const ctx = { rng, creatures: [c], flowAt: () => ({ x: 0, z: 0 }), leaves: [], stones: [], groups: new Map(), wary: 1, pois: [] };
-      const dir = mode === 'front' ? 1 : -1, q0 = seen(c);
-      const p = { x: q0.x + Math.sin(c.h) * 2.4 * dir, z: q0.z + Math.cos(c.h) * 2.4 * dir, vx: 0, vz: 0, speed: 0, inWater: true, main: true, travel: 0 };
-      ctx.pois = [p];
-      let on = 0;
-      for (let i = 0; i < 180; i++) {
-        const q = seen(c), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1;
-        const k = Math.min(mode === 'front' ? 3.3 : 0.7, d * 6);
-        p.vx = dx / d * k + (mode === 'back' ? c.vx : 0); p.vz = dz / d * k + (mode === 'back' ? c.vz : 0);
-        p.speed = Math.hypot(p.vx, p.vz); p.x += p.vx * DT; p.z += p.vz * DT; p.travel += p.speed * DT;
-        updateFish(c, DT, ctx);
-        on = c.on && c.fleeT <= 0 && d < 0.5 ? on + 1 : 0;
-        if (on >= 7) { if (mode === 'front') front++; else back++; break; }
-      }
-    }
-    n++;
-  }
-  assert.ok(back / n >= 0.75 && front <= back / 2, `front ${front} back ${back}`);
 });
 
 test('後ろから寄せれば、途中で少し止まっても「おみごと」(85% 以上)', () => {
@@ -266,7 +214,8 @@ test('お題: 場ごとに 2 つ以上、続けて同じにならない。花火
   for (let i = 0; i < 3; i++) {
     g.state.creatures.length = 0;
     g.input({ x: 0, z: 0, down: true });
-    for (let k = 0; k < 20; k++) { Object.assign(n, { x: g.state.poi.x, z: g.state.poi.z, y: -0.255 }); g.step(DT); }
+    for (let k = 0; k < 20; k++) { g.state.creatures.length = 0; Object.assign(n, { x: g.state.poi.x, z: g.state.poi.z, y: -0.255 }); g.step(DT); }
+    g.state.creatures.length = 0;
     g.scoop();
     while (g.state.poi.phase !== 'up') { Object.assign(n, { x: g.state.poi.x, z: g.state.poi.z, y: -0.255 }); g.step(DT); }
   }
