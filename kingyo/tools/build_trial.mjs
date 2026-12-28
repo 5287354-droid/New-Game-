@@ -9,7 +9,7 @@ fs.rmSync(path.join(out, 'assets/fonts/chars.txt'), { force: true });
 fs.renameSync(path.join(out, 'vendor/three.LICENSE'), path.join(out, 'vendor/three.LICENSE.txt'));
 fs.writeFileSync(path.join(out, 'js/trial.js'), `import { setSakana, SAKANA } from './gfx/look.js';
 import { setPoiLook } from './gfx/poi.js';
-const KEY = 'kingyo.trial', pick = { s: SAKANA, p: 1 };
+const KEY = 'kingyo.trial', pick = { s: SAKANA, p: 0 };
 try { Object.assign(pick, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* 保存できない所でも遊べる */ }
 const rows = [['金魚', 's', [['real', '前の'], ['a', 'A'], ['b', 'B'], ['c', 'C']]], ['ポイ', 'p', [[0, '控えめ'], [1, 'ほどよい'], [2, 'たっぷり']]]];
 const box = document.createElement('div'); box.id = 'trial';

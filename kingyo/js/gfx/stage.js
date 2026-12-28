@@ -59,8 +59,8 @@ const rand = (a, b) => a + Math.random() * (b - a);
 export function createStage(canvas, theme, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
   let Q = QUALITY[opts.quality] ?? QUALITY.high;
-  // ポイの透けときらめきの段階(0 控えめ / 1 ほどよい / 2 たっぷり)。承認用に ?poi= で切り替えられる
-  setPoiLook(Number(new URLSearchParams(globalThis.location?.search ?? '').get('poi') ?? 1));
+  // ポイの透けときらめきの段階(0 控えめ / 1 ほどよい / 2 たっぷり)。ユーザーが選んだのは 0。?poi= で切り替えられる
+  setPoiLook(Number(new URLSearchParams(globalThis.location?.search ?? '').get('poi') ?? 0));
 
   const scene = new THREE.Scene();        // 水中(呼ぶ側の生き物もここ)
   const above = new THREE.Scene();        // 水面と、水より上の物
