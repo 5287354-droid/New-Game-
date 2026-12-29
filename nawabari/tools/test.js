@@ -9,7 +9,7 @@ for (const c of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(P)
     if (p.sol.filter(j => (j / N | 0) === r).length !== p.k || p.sol.filter(j => j % N === r).length !== p.k) fail(id, '行か列の数'); }
   if (p.sol.some(j => n8[j].some(x => S.has(x)))) fail(id, 'となり合っている');
   for (const x in p.clue) if (S.has(+x) || p.clue[x] !== n8[x].filter(j => S.has(j)).length || p.fog.includes(+x)) fail(id, '足あと');
-  const r = E.solve(p); if (!r.ok || r.cats.join() !== p.sol.join()) fail(id, '推理で解けない'); if (r.score !== p.score) fail(id, '点数');
+  const r = E.solve(p); if (!r.ok || r.cats.join() !== p.sol.join()) fail(id, '推理で解けない'); const g = E.solve(p, { c1: 1.5, c2: 3, c3: 3, c4: 4 }[c] || 5); if (!g.ok) fail(id, '町の難しさをこえている'); if (g.score !== p.score) fail(id, '点数');
   const so = E.solutions(p, 2, 4e7); if (!so.exhausted) fail(id, '数えきれない'); else if (so.length !== 1 || so[0].join() !== p.sol.join()) fail(id, '答えが' + so.length);
   for (let t = 1; t < 8; t++) { const q = E.turn(p, t), z = E.solve(q); if (!z.ok || z.cats.join() !== q.sol.join()) fail(id, '向き' + t + 'で解けない'); }
 });

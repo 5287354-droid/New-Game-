@@ -8,9 +8,9 @@ const cat = (i, c) => `<svg viewBox="0 -6 100 110" ${c ? `class="${c}"` : ''} ar
 
 const CH = [
   { id: 'c1', name: '路地裏', c: '#f2b632', t: '#231f36', size: '8×8', d: '1匹ずつ。まずはここで、ねこの気持ちになる', lives: 3 },
-  { id: 'c2', name: '商店街', c: '#e4573d', t: '#231f36', size: '9〜10マス', d: '盤が広がる。なわばりを2つ3つ、まとめて考える', lives: 3 },
-  { id: 'c3', name: '神社の境内', c: '#3aa583', t: '#231f36', size: '9〜10マス', d: '足あとの数字は、まわり8マスのねこの数', lives: 3 },
-  { id: 'c4', name: '朝霧の港', c: '#8fc1d4', t: '#231f36', size: '9〜10マス', d: '霧で、なわばりの色が見えない。そばのねこを見つけると晴れる', lives: 3 },
+  { id: 'c2', name: '商店街', c: '#e4573d', t: '#231f36', size: '8〜9マス', d: '盤が少し広がる。なわばりを2つ3つ、まとめて考える', lives: 3 },
+  { id: 'c3', name: '神社の境内', c: '#3aa583', t: '#231f36', size: '8〜9マス', d: '足あとの数字は、まわり8マスのねこの数', lives: 3 },
+  { id: 'c4', name: '朝霧の港', c: '#8fc1d4', t: '#231f36', size: '8〜9マス', d: '霧で、なわばりの色が見えない。そばのねこを見つけると晴れる', lives: 3 },
   { id: 'c5', name: '屋根の上', c: '#ee9296', t: '#231f36', size: '9〜10マス', d: '行・列・なわばりに、2匹ずついる', lives: 3 },
   { id: 'c6', name: '真夜中の集会', c: '#34316b', t: '#fff6df', size: '10〜12マス', d: '最大12×12。足あとも霧も2匹もまざる。にぼしは2本だけ', lives: 2 },
 ];
@@ -93,6 +93,9 @@ function load(pid) {
   if (k === 's') return { pid, ch, p: E.unpack(PUZZLES[a].stage[+b]), title: `${ch.name} ${+b + 1}` };
   return { pid, ch, p: E.turn(E.unpack(PUZZLES[a].free[+b]), +t), title: `${ch.name}・はてなし` };
 }
+// 途中の記録は、同じ問題のときだけ使う(問題を入れかえた版のあとに、ちがう盤へ重ねない)
+const sigOf = p => hash(E.pack(p));
+function checkCur() { const c = D.cur; if (!c) return; try { const q = load(c.pid); if (c.sig === undefined ? q.ch.id !== 'c6' : c.sig !== sigOf(q.p)) throw 0; } catch (e) { D.cur = null; save(); } }
 function nextStage() { for (let i = 0; i < CH.length; i++) if (opened(i)) for (let j = 0; j < 15; j++) if (!D.st[CH[i].id + '-' + j]) return `s:${CH[i].id}:${j}`; return null; }
 
 function home() {
@@ -160,7 +163,7 @@ function settings() {
 /* ---- あそぶ ---- */
 let S = null, tick = 0;
 function stop() { if (S) { keep(); clearInterval(tick); S = null; } }
-function keep() { if (S && !S.done && S.lives > 0) { const { pid, v, bad, lives, hints, miss, time, fog, any } = S; if (any) D.cur = { pid, v: v.join(''), bad: [...bad], lives, hints, miss, time, fog: [...fog], t: S.t && S.t.join('') }; } save(); }
+function keep() { if (S && !S.done && S.lives > 0) { const { pid, v, bad, lives, hints, miss, time, fog, any } = S; if (any) D.cur = { pid, sig: sigOf(S.p), v: v.join(''), bad: [...bad], lives, hints, miss, time, fog: [...fog], t: S.t && S.t.join('') }; } save(); }
 function start(pid, fresh) {
   stop(); let q; try { q = load(pid); } catch (e) { D.cur = null; save(); return home(); }
   const c = !fresh && D.cur && D.cur.pid === pid ? D.cur : null, p = q.p, N = p.n * p.n;
@@ -338,5 +341,5 @@ function win() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); }); addEventListener('pagehide', keep);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { });
 window.__neko = { get S() { return S; }, get D() { return D; }, start, home, chapter, findHint, putCat, TOOL };
-home();
+checkCur(); home();
 }

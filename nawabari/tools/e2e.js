@@ -31,6 +31,11 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok' : 'NG', 
     for (let k = 0; k < 2; k++) { const i = await p.evaluate(() => __neko.S.v.findIndex((x, i) => !x && !__neko.S.sol.has(i))); await p.evaluate(i => __neko.putCat(i), i); } await p.waitForSelector('[data-a=see]'); await p.click('[data-a=see]'); await p.click('[data-t=re]');
     ok(await p.evaluate(() => __neko.S.lives === 3 && !__neko.S.v.includes(1)), '負けたら最初から');
     for (const i of sol) { await tap(p, i); await tap(p, i); } await p.waitForSelector('dialog[open] .res'); ok(await p.evaluate(() => __neko.D.st['c1-0'].p) === 7, 'ノーミス・ヒントなしの肉球3つ');
+    { // 問題が入れかわったあとの古い「つづき」は使わない。クリア記録は残る
+      const q = await open(390, 844), cur = { pid: 's:c2:3', v: '1' + '0'.repeat(99), bad: [], lives: 2, hints: 0, miss: 0, time: 9, fog: [] };
+      await q.addInitScript(c => { localStorage.setItem('nawabari1', JSON.stringify({ st: { 'c1-0': { p: 7, t: 50 } }, cur: c })); }, cur); await q.reload();
+      ok(await q.evaluate(() => !__neko.D.cur && !!__neko.D.st['c1-0']), '前の版のつづきは捨て、クリア記録は残す');
+    }
     await p.click('[data-a=nx]'); ok(await p.evaluate(() => __neko.S.pid) === 's:c1:1', 'つぎの面へ');
   };
   // ヒントだけで解く(文に undefined がない、まちがったことを言わない)

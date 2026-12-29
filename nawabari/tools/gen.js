@@ -5,11 +5,12 @@ let S = (+seed * 2654435761) >>> 0; const rnd = () => { S |= 0; S = S + 0x6D2B79
 const ri = n => rnd() * n | 0, pick = a => a[ri(a.length)], shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = ri(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // lo..hi = 難しさの点、tier = 使う推理の上限
 const KIND = {
-  c1: { n: [8], k: 1, lo: 28, hi: 90, tier: [3, 4] },
-  c2: { n: [9, 10], k: 1, lo: 75, hi: 190, tier: [4, 5] },
-  c3: { n: [9, 10], k: 1, clue: [4, 7], lo: 80, hi: 220, tier: [4, 5] },
-  c4: { n: [9, 10], k: 1, fog: [10, 20], lo: 100, hi: 260, tier: [4, 5] },
-  c5: { n: [9, 10], k: 2, lo: 90, hi: 300, tier: [4, 5] },
+  // max = 使ってよい推理(1.5 は元のゲームと同じ範囲)。small = 3マス以下の小さななわばりの数(はじめの手がかり)
+  c1: { n: [8], k: 1, lo: 8, hi: 26, tier: [2, 2], max: 1.5, small: 2 },
+  c2: { n: [8, 9], k: 1, lo: 16, hi: 48, tier: [2, 3], max: 3, small: 2 },
+  c3: { n: [8, 9], k: 1, clue: [3, 6], lo: 18, hi: 70, tier: [2, 3], max: 3 },
+  c4: { n: [8, 9], k: 1, fog: [7, 14], lo: 30, hi: 110, tier: [3, 4], max: 4 },
+  c5: { n: [9, 10], k: 2, lo: 45, hi: 200, tier: [3, 5] },
   c6a: { n: [11, 12], k: 1, lo: 190, hi: 460, tier: [5, 5] },
   c6b: { n: [11], k: 1, clue: [4, 7], fog: [12, 22], lo: 190, hi: 460, tier: [5, 5] },
   c6c: { n: [10], k: 2, clue: [2, 5], fog: [8, 16], lo: 190, hi: 460, tier: [5, 5] },
@@ -78,26 +79,27 @@ function make() {
   }
   while (Object.keys(p.clue).length < nClue) { const c = ri(n * n); if (S0.has(c) || c in p.clue || n8[c].some(j => j in p.clue)) { if (rnd() < 0.02) break; continue; } p.clue[c] = count(c); }
   if (K.clue && Object.keys(p.clue).length < K.clue[0]) return null;
+  if (K.small && Array.from({ length: n }, (_, r) => reg.filter(x => x === r).length).filter(x => x <= 3).length < K.small) return null;
   climb(p);
   if (K.fog) {
     // 霧はひとかたまりずつ足し、そのたびに解けることを確かめる
-    let r = E.solve(p, 5); if (!r.ok) return null;
+    let r = E.solve(p, K.max || 5); if (!r.ok) return null;
     const goal = K.fog[0] + ri(K.fog[1] - K.fog[0] + 1);
     for (let tr = 0; tr < 40 && p.fog.length < goal; tr++) {
       const f = new Set(p.fog); let c = ri(n * n), len = 3 + ri(5);
       while (len--) { if (!(c in p.clue)) f.add(c); c = pick(n4[c]); }
       const vis = new Set(); reg.forEach((x, i) => { if (!f.has(i)) vis.add(x); }); if (vis.size < n) continue;
       const old = p.fog; p.fog = [...f].sort((a, b) => a - b);
-      const q = E.solve(p, 5); if (q.ok && q.score <= K.hi) r = q; else p.fog = old;
+      const q = E.solve(p, K.max || 5); if (q.ok && q.score <= K.hi) r = q; else p.fog = old;
     }
     return p.fog.length >= K.fog[0] && good(r) ? fin(p, r) : null;
   }
-  const r = E.solve(p, 5); return good(r) ? fin(p, r) : null;
+  const r = E.solve(p, K.max || 5); return good(r) ? fin(p, r) : null;
 }
 // 境目のマスを少しずつ動かして、難しい盤に育てる(solver で最後まで解ければ答えはひとつ)
 function climb(p) {
   const { n, reg } = p, { n4 } = E.geo(n), S0 = new Set(p.sol);
-  let cur = E.solve(p, 5); if (!cur.ok) return;
+  let cur = E.solve(p, K.max || 5); if (!cur.ok) return;
   const goal = K.lo + (K.hi - K.lo) * (0.05 + rnd() * 0.6) * (K.fog ? 0.6 : 1);
   for (let i = 0, end = Date.now() + 2500; i < 400 && cur.score < goal && Date.now() < end; i++) {
     const undo = [];
@@ -108,7 +110,7 @@ function climb(p) {
       undo.push([c, reg[c]]); reg[c] = pick(to);
     }
     if (!undo.length) continue;
-    const r = E.solve(p, 5);
+    const r = E.solve(p, K.max || 5);
     if (r.ok && r.score >= cur.score - 1 && r.score <= K.hi) cur = r;
     else for (const [c, x] of undo.reverse()) reg[c] = x;
   }

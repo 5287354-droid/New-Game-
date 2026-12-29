@@ -97,12 +97,13 @@
       return { tier: 1, why: 'only', groups: [i], cat: s.opens(i) };
     return null;
   }
-  function enumRule(s, maxTier) {
+  function enumRule(s, maxTier, lite) { // lite: 候補が2マスのとき、両方のとなりだけを見る(元のゲームと同じ範囲)
     const found = [];
     for (let i = 0; i < s.gs.length; i++) {
       const nd = s.need[i]; if (!s.gs[i].exact || nd <= 0 || s.open[i] <= 0) continue;
       const pl = placements(s, i, 24); if (!pl.length || pl.length > 24) continue;
       const tier = nd === 1 ? (pl.length <= 3 ? 2 : pl.length <= 7 ? 3 : 4) : (pl.length <= 3 ? 2 : pl.length <= 8 ? 3 : 4);
+      if (lite && (nd > 1 || pl.length > 2)) continue;
       if (tier > maxTier || (found[0] && found[0].tier <= tier)) continue;
       if (nd > 1) {
         const cnt = new Map(); pl.forEach(q => q.forEach(c => cnt.set(c, (cnt.get(c) || 0) + 1)));
@@ -112,7 +113,7 @@
         if (none.length) { found[0] = { tier, why: 'nofit', groups: [i], x: none }; continue; }
       }
       const mine = new Set(s.gs[i].cells), x = [];
-      for (let c = 0; c < s.v.length; c++) if (!s.v[c] && !mine.has(c) && pl.every(q => q.some(a => s.clash(a, c)))) x.push(c);
+      for (let c = 0; c < s.v.length; c++) if (!s.v[c] && !mine.has(c) && pl.every(q => q.some(a => lite ? s.g.n8s[a].has(c) : s.clash(a, c)))) x.push(c);
       if (x.length) found[0] = { tier, why: 'kill', groups: [i], x };
     }
     return found[0] || null;
@@ -180,7 +181,8 @@
   }
   const MAXCHAIN = 5;
   function next(s, maxTier = 5) {
-    let d = basic(s); if (d || maxTier < 2) return d;
+    let d = basic(s); if (d || maxTier < 1.5) return d;
+    if (maxTier < 2) return setRule(s, 1) || enumRule(s, 2, true); // 1.5 = 元のゲームで使う推理だけ
     d = enumRule(s, 2) || setRule(s, 1); if (d || maxTier < 3) return d;
     d = enumRule(s, 3) || setRule(s, 2); if (d || maxTier < 4) return d;
     d = enumRule(s, 4) || setRule(s, 3) || lookRule(s, 1); if (d || maxTier < 5) return d;
