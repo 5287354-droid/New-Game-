@@ -1,0 +1,106 @@
+/* なわばりねこ — マッチ箱のラベル調。平らな色、太い墨の線、影なし */
+@font-face{font-family:Dela;src:url(fonts/dela.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Maru;src:url(fonts/maru.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--ink:#231f36;--paper:#fff6df;--red:#d8392b;--yel:#f2b632;--g:#f2b632;color-scheme:light}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--g);color:var(--ink);font:700 16px/1.6 Maru,"Hiragino Maru Gothic ProN","Yu Gothic UI",sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2,h3,.d{font-family:Dela,"Hiragino Sans",sans-serif;font-weight:400;line-height:1.15;margin:0}
+p{margin:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;text-align:inherit}
+:focus-visible{outline:4px solid #2f5fa8;outline-offset:2px}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+.wrap{max-width:1080px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:8px 20px;border:3px solid var(--ink);border-radius:6px;background:var(--paper);text-align:center;line-height:1.35}
+.btn.main{background:var(--ink);color:var(--paper)}
+.btn:active,.tool:active,.st:active,.ch:active{transform:translateY(2px)}
+
+/* 表紙 */
+.hero{position:relative;background:var(--red);border-bottom:3px solid var(--ink);overflow:hidden}
+.hero svg{display:block;width:100%;height:clamp(330px,56vh,520px)}
+.hero h1{position:absolute;left:0;right:0;top:calc(max(18px,env(safe-area-inset-top)) + 4px);text-align:center;font-size:clamp(42px,12.5vw,84px);color:var(--paper);-webkit-text-stroke:10px var(--ink);paint-order:stroke fill;letter-spacing:.01em}
+.hero p{position:absolute;left:0;right:0;bottom:14px;margin:auto;width:max-content;max-width:92%;background:var(--paper);border:3px solid var(--ink);padding:5px 16px;text-align:center;line-height:1.4}
+.top{display:grid;gap:12px;padding:18px 0 6px}
+.sec{margin:28px 0 12px;font-size:24px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec small{font:700 14px Maru,sans-serif}
+.chs{display:grid;gap:12px}
+.ch{position:relative;display:grid;grid-template-columns:92px 1fr;width:100%;border:3px solid var(--ink);border-radius:6px;overflow:hidden;background:var(--paper);min-height:104px}
+.ch .art{background:var(--c);border-right:3px solid var(--ink);display:grid;place-items:center;padding:8px}
+.ch .art svg{width:74px;height:74px;overflow:visible}
+.ch .tx{padding:10px 14px;display:grid;align-content:center;gap:2px}
+.ch h3{font-size:20px}
+.ch .n{font-size:14px;line-height:1.45}
+.ch .bar{height:10px;border:2px solid var(--ink);border-radius:5px;margin-top:6px;overflow:hidden;background:#fff}
+.ch .bar i{display:block;height:100%;background:var(--c)}
+.ch.lock .art svg.i{width:38px;height:38px}
+.ch.lock{background:#ecdcb4}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pick .btn{flex-direction:column;gap:0;background:var(--c);color:var(--t,var(--ink));min-height:64px}
+.pick small{font-size:13px}
+
+/* 章の画面 */
+.bar0{display:flex;align-items:center;gap:8px;padding:max(8px,env(safe-area-inset-top)) 0 8px}
+.ib{width:46px;height:46px;border:3px solid var(--ink);border-radius:6px;background:var(--paper);color:var(--ink);display:grid;place-items:center;flex:none}
+.bar0 h2{flex:1;font-size:22px;text-align:center}
+.sts{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:14px 0}
+.st{aspect-ratio:1/1.12;border:3px solid var(--ink);border-radius:6px;background:var(--paper);color:var(--ink);display:grid;place-content:center;justify-items:center;gap:4px}
+.st b{font:400 24px/1 Dela,sans-serif}
+.paws{display:flex;gap:2px}.paws svg{width:14px;height:14px;fill:#dccfab}.paws svg.on{fill:var(--red)}
+.note{background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:6px;padding:12px 16px}
+.dex{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.dex button{border:3px solid var(--ink);border-radius:6px;background:var(--paper);padding:14% 8% 8%;color:var(--ink)}
+.dex svg{width:100%;display:block;overflow:visible}
+.dex .un{background:rgba(35,31,54,.16)}.dex .un path{fill:var(--ink);opacity:.35}
+.dark{color:var(--paper)}
+
+/* あそぶ画面 */
+.play{height:100dvh;display:flex;flex-direction:column;align-items:center;padding:max(6px,env(safe-area-inset-top)) 10px max(8px,env(safe-area-inset-bottom));gap:8px;overflow:hidden}
+.play>*{flex:none;width:100%;max-width:min(640px,calc(100dvh - 300px));min-width:min(100%,350px)}
+.ph{display:flex;align-items:center;gap:8px}
+.ph .t{flex:1;text-align:center;line-height:1.2}.ph .t h2{font-size:19px}.ph .t span{font-size:15px;font-variant-numeric:tabular-nums}
+.inf{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:6px;padding:4px 12px}
+.inf .c{display:flex;align-items:center;gap:6px}.inf .c svg{width:30px;height:30px}.inf .c b{font:400 22px/1 Dela}
+.lv{display:flex;gap:5px}.lv svg{width:32px;height:16px;fill:var(--ink)}.lv .x{opacity:.18}
+.rule{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;line-height:1.35;justify-content:center}
+.rule span{display:flex;align-items:center;gap:5px}
+.rule i{font:400 15px/1 Dela;background:var(--ink);color:var(--paper);min-width:20px;height:20px;border-radius:3px;display:grid;place-items:center}
+.rule i svg{width:14px;height:14px;fill:var(--paper)}
+#bd{display:block;height:auto;aspect-ratio:1;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border:4px solid var(--ink);border-radius:6px;background:var(--ink);cursor:pointer;outline-offset:3px}
+#bd.try{border-color:#2f5fa8;border-style:dashed;background:#fff}
+.msg{flex:0 1 auto;min-height:58px;display:flex;flex-direction:column;justify-content:center;font-size:15px;line-height:1.5;text-align:center;overflow:auto}
+.msg.on{background:var(--paper);color:var(--ink);border:3px solid var(--ink);border-radius:6px;padding:6px 12px;text-align:left}
+.msg .row{display:flex;gap:8px;margin-top:6px}.msg .btn{min-height:44px;flex:1;padding:4px 8px;font-size:15px}
+.tools{margin-top:auto;flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tool{display:grid;justify-items:center;gap:1px;padding:7px 2px 5px;border:3px solid var(--ink);border-radius:6px;background:var(--paper);color:var(--ink);font-size:14px;line-height:1.3}
+.tool.on{background:#2f5fa8;color:#fff}
+.pop{animation:pop .32s cubic-bezier(.3,1.7,.5,1);transform-box:fill-box;transform-origin:50% 90%}
+@keyframes pop{0%{transform:scale(.2)}100%{transform:none}}
+.hop{animation:hop .5s ease-in-out 3;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes hop{0%,100%{transform:none}40%{transform:translateY(-22%) scale(1.04,.98)}}
+.fogout{animation:fogout .7s ease-out forwards;pointer-events:none}@keyframes fogout{to{opacity:0;transform:translateX(16px)}}
+#bd.bad{animation:shake .32s}@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.glow{animation:gl 1s ease-in-out infinite alternate}@keyframes gl{from{opacity:.45}}
+
+dialog{border:3px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);padding:20px 18px;width:min(430px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto}
+dialog::backdrop{background:rgba(35,31,54,.62)}
+dialog h2{font-size:26px;text-align:center;margin-bottom:12px}
+dialog .st2{display:grid;gap:10px;margin-top:16px}
+dialog .big{width:150px;height:150px;margin:6px auto 4px;display:block;overflow:visible}
+.how{display:grid;grid-template-columns:104px 1fr;gap:12px 14px;align-items:center;font-size:15px;line-height:1.55}
+.how svg{width:104px;border:3px solid var(--ink);border-radius:4px;display:block}
+.res{display:flex;justify-content:center;gap:8px}.res div{text-align:center;font-size:13px;flex:1}.res svg{width:46px;height:46px;fill:#dccfab;display:block;margin:auto}.res .on svg{fill:var(--red);animation:pop .4s backwards}
+.time{text-align:center;font:400 34px/1.2 Dela;margin:8px 0 2px;font-variant-numeric:tabular-nums}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:2px solid #e3d3a4;line-height:1.4}
+.sw small{display:block;font-size:13px}
+.sw i{width:58px;height:32px;border:3px solid var(--ink);border-radius:18px;background:#fff;position:relative;flex:none}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:var(--ink)}
+.sw[aria-checked=true] i{background:var(--yel)}.sw[aria-checked=true] i::after{left:29px}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:6px;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:calc(100vw - 32px);text-align:center;font-size:15px;line-height:1.45;z-index:9}
+#toast.on{opacity:1}
+@media(min-width:760px){.chs{grid-template-columns:1fr 1fr}.top{grid-template-columns:1fr 1fr}.sts{max-width:640px;margin-inline:auto}.dex{grid-template-columns:repeat(10,1fr)}}
+@media(max-height:700px){.play{gap:5px}.rule{font-size:13px;gap:2px 10px}.msg{min-height:46px;font-size:14px}.inf{padding:1px 10px}.ib{width:42px;height:42px}}
+@media(max-height:760px){.hh .tools{display:none}.msg.on{line-height:1.4;padding:4px 10px}.msg .row{margin-top:4px}}
+@media(max-height:680px){.hh .rule{display:none}.ph .t h2{font-size:17px}}
+@media(min-width:700px){.play>*{max-width:min(640px,calc(100dvh - 340px))}.play>.msg{max-width:640px}}
+@media(max-height:600px){.hh .inf{display:none}.rule{display:none}.ph .t{display:flex;justify-content:center;gap:10px;align-items:baseline}.ib{width:38px;height:38px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.fogout{display:none}}
