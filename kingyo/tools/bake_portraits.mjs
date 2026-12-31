@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CELL = 256, COLS = 8, LIMIT = 680 * 1024;
+const CELL = 256, COLS = 8, LIMIT = 960 * 1024;
 // 生き物の姿は js/gfx/look.js の既定。試しに別の案で焼くなら: node tools/bake_portraits.mjs a
 const sakana = process.argv[2] ? '?sakana=' + process.argv[2] : '';
 // 3 つのブラウザーで手分けして描き、最後に 1 枚へまとめる
@@ -32,6 +32,7 @@ const parts = await Promise.all(Array.from({ length: PART }, async (_, n) => {
     const { THEMES } = await import('/js/gfx/themes.js');
     const { SPECIES } = await import('/js/core/species.js');
     const { KAZARI } = await import('/js/core/save.js');
+    const { ITEMS, POIS } = await import('/js/core/shop.js');
     const port = createPortrait(THEMES.yomise);
     const kinds = Object.keys(SPECIES);
     const jobs = [
@@ -39,6 +40,8 @@ const parts = await Promise.all(Array.from({ length: PART }, async (_, n) => {
       ...kinds.map((k) => [k + '*', () => port.snap({ kind: k, seed: 5, size: 1, iro: true }, CELL)]),
       ...['nishiki', 'gin', 'ougon', 'ryu', 'sora'].map((v, i) => [i ? 'nushi:' + v : 'nushi', () => port.snap({ kind: 'nushi', seed: 5, size: 1, variant: v }, CELL)]),
       ...Object.keys(KAZARI).map((id) => ['kazari:' + id, () => port.snapKazari(id, CELL)]),
+      ...Object.keys(ITEMS).map((id) => ['item:' + id, () => port.snapItem(id, CELL)]),
+      ...Object.keys(POIS).map((id) => ['poi:' + id, () => port.snapPoi(id, CELL)]),
     ];
     // 同じ種(ふつう・色ちがい)は同じ組に。シェーダーを作り直さない
     const mine = (key, i) => (i < kinds.length * 2 ? i % kinds.length : i) % PART === n;

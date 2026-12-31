@@ -12,6 +12,8 @@ export const LOOKS = {
   b: { eye: 1.7, head: 1.25, len: 0.84, wide: 1.3, drop: 0.7, tail: 1.02, spread: 1.22, pec: 1.3, dorsal: 1.15, fork: 0.5, amp: 0.78, cute: 0.8, face: 1, lump: 0.024, eyeS: 0.18, eyeOut: 0.94, round: 0.24, profile: 'b' },
   c: { eye: 2.1, head: 1.35, len: 0.74, wide: 1.45, drop: 0.9, tail: 0.92, spread: 1.34, pec: 0.85, dorsal: 0.8, fork: 0.35, amp: 0.68, cute: 1.0, face: 1, lump: 0.036, eyeS: 0.23, eyeOut: 0.9, round: 0.32, profile: 'c' },
 };
+// 稚魚(生まれたばかりの子): 頭と目が大きく、胴は短く、ひれは小さい。姿の案ではないので STYLES には入れない
+LOOKS.fry = { ...LOOKS.a, eye: 1.7, head: 1.5, len: 0.72, wide: 1.2, drop: 0.4, tail: 0.58, spread: 1.0, pec: 0.7, dorsal: 0.55, fork: 0.7, lump: 0.008, eyeS: 0.19, round: 0.22 };
 // 種ごとの崩し具合。k: 体の崩し(0 = 本物のまま)/ e: 目の大きさの崩し / paint: 絵の目と顔を使うか
 // 長い魚・大きな主・骨や鬼火は、可愛くしすぎると値打ちが下がるので控えめに
 const FISH_CUTE = {

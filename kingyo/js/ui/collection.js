@@ -2,6 +2,8 @@
 import { SPECIES } from '../core/species.js';
 import { removeFromHachi, buyKazari, placeKazari, KAZARI } from '../core/save.js';
 import { el, phrased, fuda, paper, coinSvg, pic } from './dom.js';
+import { price } from './goods.js';
+import { feed, FOOD } from '../core/shop.js';
 import { T, ZUKAN, KIND_ORDER, NAMES, say } from './text.js';
 import { nameOf } from './screens.js';
 import { makeModel } from '../bridge.js';
@@ -81,9 +83,11 @@ export function zukanScreen(app) {
 }
 
 // 金魚鉢は本物の水の画面(舞台の 'hachi')。その上に字と札だけを重ねる
-export function hachiScreen(app) {
+export function hachiScreen(app, { feed: feeding = false } = {}) {
   const root = el('div', { class: 'screen hachi' });
   const stage = app.stage, H = stage.hachi, R = H.swim;
+  // 大鉢と池は縦に長い。泳ぐ計算は丸のまま、置く時に z を伸ばす。数が多い時は少し小さく
+  const KZ = H.pond ? H.pond[1] / H.pond[0] : 1, shrink = () => (app.save.hachi.length > 14 ? 0.8 : 1);
   const water = el('div', { class: 'water-touch' });
   const tag = el('div', { class: 'tag' });
   let fish = [], call = null;
@@ -93,23 +97,56 @@ export function hachiScreen(app) {
     clear();
     fish = app.save.hachi.map((c, i) => {
       const a = i / Math.max(1, app.save.hachi.length) * 6.283;
+      // 大鉢・池は数が多いので、内と外に散らす
+      const rr = R * (i % 2 && app.save.hachi.length > 8 ? 0.32 : 0.6);
       const m = makeModel(app.theme, c);
       stage.addCreature(m);
-      return { c, i, m, x: Math.cos(a) * R * 0.6, z: Math.sin(a) * R * 0.6, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 4) / 4 * (H.yTop - H.yBottom) };
+      return { c, i, m, x: Math.cos(a) * rr, z: Math.sin(a) * rr, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 5) / 5 * (H.yTop - H.yBottom) };
     });
     tag.replaceChildren(paper('note', el('p', {}, phrased(fish.length ? T.hachiHint : say('hachiEmpty', app.prefs.set)))));
   }
   water.addEventListener('pointerdown', (e) => {
     const { x, z } = stage.screenToTank(e.clientX, e.clientY);
-    if (Math.hypot(x, z) > H.r) return;
+    if (Math.hypot(x, z / KZ) > H.r) return;
     // 沈んだ鈴(底の 1.75, 0.15)にさわると鳴る
     if (app.save.kazari.some((k) => k.id === 'suzu' && k.on) && Math.hypot(x - 1.75, z - 0.15) < 0.9) app.audio.play('kazari_suzu');
-    call = { x, z, t: 3 };
+    call = { x, z: z / KZ, t: 3 };
+    if (feeding) return scatter(x, z);
     app.audio.play('drip');
     stage.ripple?.(x, z, 0.6);
-    const hit = fish.find((f) => Math.hypot(f.x - x, f.z - z) < 1);
-    if (hit) tag.replaceChildren(paper('note', el('p', {}, nameOf(hit.c.kind)), fuda(T.release1, () => { removeFromHachi(app.save, hit.i); app.persist(); app.audio.play('plop'); load(); }, 'small')));
+    const hit = fish.find((f) => Math.hypot(f.x - x, f.z * KZ - z) < 1);
+    if (hit) tag.replaceChildren(paper('note', el('p', {}, nameOf(hit.c.kind) + (hit.c.gara ? '・' + T.gara[hit.c.gara] : '')), el('p', { class: 'grown' }, T.size((hit.c.size || 1).toFixed(1))), fuda(T.release1, () => { removeFromHachi(app.save, hit.i); app.persist(); app.audio.play('plop'); load(); }, 'small')));
   });
+
+  // ---- えさ: 指でまく。大きくなるのは一夜に 1 回 ----
+  const feedBtn = fuda(T.feed, () => { feeding = !feeding; drawFeed(); }, 'small feed');
+  feedBtn.append(price(FOOD.price));
+  const purse = el('p', { class: 'hachi-purse', hidden: true });
+  function drawFeed() {
+    feedBtn.classList.toggle('on', feeding);
+    purse.hidden = !feeding; purse.innerHTML = `${coinSvg(20)} <b>${app.save.bank}</b>`;
+    water.classList.toggle('feeding', feeding);
+  }
+  function scatter(x, z) {
+    const r = feed(app.save);
+    for (let i = 0; i < 4; i++) stage.ripple?.(x + rand(-0.5, 0.5), z + rand(-0.5, 0.5), 0.35);
+    if (!r.ok) {
+      app.audio.play('deny');
+      tag.replaceChildren(paper('note', el('p', {}, r.reason === 'poor' ? T.poor : fish.length ? T.feedDone : T.hachiEmpty)));
+      return;
+    }
+    app.persist(); app.audio.play('paku'); app.audio.play('paku', { delay: 0.3 });
+    // 大きくなった姿に作り直す(場所はそのまま)
+    for (const f of fish) {
+      const c = app.save.hachi.find((q) => q.uid === f.c.uid);
+      if (!c || !r.fed.includes(c.uid)) continue;
+      stage.removeCreature(f.m); f.m.dispose(); f.c = c; f.m = makeModel(app.theme, c); stage.addCreature(f.m);
+      f.m.group.position.set(f.x, f.y, f.z * KZ); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
+    }
+    tag.replaceChildren();
+    for (const f of fish) if (r.fed.includes(f.c.uid)) f.eating = 4;     // 4 秒ほど、ぱくぱく
+    drawFeed();
+  }
 
   // ---- 飾り: 貯金で買って、置いたりしまったり ----
   const shop = el('div', { class: 'screen shop dim', hidden: true });
@@ -132,7 +169,8 @@ export function hachiScreen(app) {
   }
   const openShop = () => { drawShop(); shop.hidden = false; app.lock(); };
 
-  root.append(water, el('h2', {}, T.hachi), tag, el('div', { class: 'footer row' }, fuda(T.back, () => app.show('title'), 'main'), fuda(T.kazari, openShop, 'small kazari')), shop);
+  root.append(water, el('h2', {}, T.hachi), purse, tag, el('div', { class: 'footer row' }, fuda(T.back, () => app.show('title'), 'main'), feedBtn, fuda(T.kazari, openShop, 'small kazari')), shop);
+  drawFeed();
   showKazari();
   load();
   root.tick = (dt) => {
@@ -150,8 +188,10 @@ export function hachiScreen(app) {
       const l = Math.hypot(f.x, f.z);
       if (l > R) { f.x *= R / l; f.z *= R / l; f.wander = Math.atan2(-f.x, -f.z); }
       if (!call) f.wander += Math.atan2(Math.sin(f.h - f.wander), Math.cos(f.h - f.wander)) * dt * 0.3;
-      f.m.group.position.set(f.x, f.y, f.z); f.m.group.rotation.y = f.h;
-      f.m.update(dt, { speed: f.v, turn: f.turn, alert: 0 });
+      f.m.group.position.set(f.x, f.y, f.z * KZ); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
+      if (f.eating > 0) f.eating -= dt;
+      f.eatK = (f.eatK ?? 0) + ((f.eating > 0 ? 1 : 0) - (f.eatK ?? 0)) * Math.min(1, dt * 12);
+      f.m.update(dt, { speed: f.v, turn: f.turn, alert: 0, eat: f.eatK });
     }
   };
   root.destroy = clear;

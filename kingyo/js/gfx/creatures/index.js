@@ -55,6 +55,15 @@ export const CUTE_KINDS = KINDS;
 // sora は昼の主(空くじら)。姿は別だが、長さと中心は錦鯉と同じ
 export const NUSHI_VARIANTS = ['sanshoku', 'hakugin', 'ogon', 'ryu', 'sora'];
 const NUSHI_HALO = { hakugin: 0xbcd4ff, ryu: 0x7a4cff, sora: 0xcfe9ff };
+// ごほうびの柄(育て屋で生まれる子)。makeCreature(kind, theme, { gara })。金魚の仲間だけに付く
+export const GARA = ['sakura', 'yozora', 'kinran', 'sumie', 'garasu', 'niji'];
+export const GARA_NAMES = { sakura: '桜', yozora: '夜空', kinran: '金襴', sumie: '墨絵', garasu: '硝子', niji: '虹' };
+export const GARA_KINDS = ['wakin', 'demekin', 'ryukin', 'shubunkin', 'ranchu', 'chobi', 'tosakin', 'tsuki', 'hakuko', 'hinata', 'tancho', 'seibun', 'pinpon'];
+// これより小さい金魚は、稚魚の姿になる(遊びの中の大きさは 0.85..1.2)。opts.fry で直接も指定できる
+export const FRY_SIZE = 0.75;
+// まわりの淡い光。柄の子が、ひと目で特別に見えるように
+const GARA_HALO = { sakura: [0xff86b0, 0.2], yozora: [0x3f6bff, 0.42], kinran: [0xffb030, 0.22], sumie: [0xfff0d0, 0.14], garasu: [0x66dcff, 0.3], niji: [0xf2e4ff, 0.15] };
+
 // 福亀の字の書体。差し替えたいときは createStage の前にここを変える
 export const FUKU = { font: '900 200px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif', char: '福' };
 
@@ -146,7 +155,7 @@ function makeUniforms(kind, theme, geo, rand) {
     uCheek: { value: new THREE.Vector4(...(geo.face?.cheek ?? [0, 0, 1]), geo.face ? (geo.face.crab ? 2 : geo.face.other ? 3 : 1) : 0) },
     uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
     uSeedPh: { value: rand() * 6.28 }, uSeed: { value: new THREE.Vector3(rand() * 20, rand() * 20, rand() * 20) },
-    uKind: { value: M.pat }, uVar: { value: 0 }, uIro: { value: theme.name.endsWith('#iro') ? 1 : 0 }, uRays: { value: M.rays ?? 1 },
+    uKind: { value: M.pat }, uVar: { value: 0 }, uGara: { value: 0 }, uOpen: { value: 0 }, uPitch: { value: 0 }, uIro: { value: theme.name.endsWith('#iro') ? 1 : 0 }, uRays: { value: M.rays ?? 1 },
     uTex: { value: kind === 'fuku' ? fukuTexture() : (blankTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1)) },
     cRed: tint(F.red, 1), cRedDark: tint(F.redDark, 1), cWhite: col(F.white), cBlack: col(F.black),
     cGold: tint(F.gold, 0.5), cGoldLight: col(F.goldLight), cYellow: tint(F.yellow, 1), cBlue: col(F.blue),
@@ -184,7 +193,8 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
   };
   const inner = new THREE.Group(), shadow = new THREE.Group();
 
-  const clear = ((kind === 'medaka' && !u.uCute.value) || kind === 'ebi' || kind === 'hone' || kind === 'onibi') && style !== 1;
+  const glass = u.uGara.value === 5;
+  const clear = glass || ((kind === 'medaka' && !u.uCute.value) || kind === 'ebi' || kind === 'hone' || kind === 'onibi') && style !== 1;
   mesh(geo.body, mat({ vertexShader: VERT, fragmentShader: BODY_FRAG, transparent: clear }, { uAlpha: { value: clear && (kind === 'medaka' || kind === 'onibi') ? 0.9 : 1 } }), inner, 0);
   if (style === 1) {
     const small = kind === 'medaka' || kind === 'otama' || kind === 'onibi' ? 0.4 : 1;
@@ -204,7 +214,7 @@ function makeMeshes(kind, theme, geo, shade, u, capacity) {
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     return m;
   };
-  const sa = theme.shadow.alpha * (kind === 'medaka' || kind === 'otama' ? 0.65 : kind === 'ebi' || kind === 'hone' ? 0.6 : kind === 'onibi' ? 0.25 : 1);
+  const sa = theme.shadow.alpha * (glass ? 0.45 : 1) * (kind === 'medaka' || kind === 'otama' ? 0.65 : kind === 'ebi' || kind === 'hone' ? 0.6 : kind === 'onibi' ? 0.25 : 1);
   const cast = (g, m, order) => {
     const x = mesh(g, m, shadow, order);
     x.frustumCulled = false;
@@ -236,7 +246,8 @@ function makeHalo(theme, u, H) {
 
 // 泳ぎの数字を進める
 function makeAnim(M, rand) {
-  const a = { phase: rand() * 6.28, amp: 0.5 * (M.amp ?? 0), turn: 0, ruffle: M.ruffle, kick: 1, beat: 0 };
+  const a = { phase: rand() * 6.28, amp: 0.5 * (M.amp ?? 0), turn: 0, ruffle: M.ruffle, kick: 1, beat: 0, open: 0, pitch: 0 };
+  let eat = 0, gaze = 0, clock = rand() * 6.28;
   let speed = 0, turn = 0, alert = 0, started = false;
   a.step = (dt, o) => {
     const k = started ? 1 - Math.exp(-dt * 6) : 1;
@@ -244,10 +255,17 @@ function makeAnim(M, rand) {
     speed += ((o.speed ?? 0) - speed) * k;
     turn += ((o.turn ?? 0) - turn) * k;
     alert += ((o.alert ?? 0) - alert) * k;
-    const sp = Math.min(Math.abs(speed), 4);
-    const hz = M.beat[0] + M.beat[1] * sp + alert * (M.pat === 18 ? 0.3 : 2.2);
+    eat += (Math.max(0, Math.min(1, o.eat ?? 0)) - eat) * k;
+    gaze += (Math.max(0, Math.min(1, o.gaze ?? 0)) - gaze) * (started && dt > 0 ? 1 - Math.exp(-dt * 3) : 1);
+    clock += dt;
+    const sp = Math.min(Math.abs(speed), 4) * (1 - gaze);
+    const hz = (M.beat[0] + M.beat[1] * sp + alert * (M.pat === 18 ? 0.3 : 2.2) + eat * 1.8) * (1 - 0.45 * gaze);
+    // ぱくぱく: 口を開けては閉じ、頭をつつくように下げる / 見とれる: 鼻先を上げて、口をまるくあける
+    const bite = Math.max(0, Math.sin(clock * 11));
+    a.open = Math.max(eat * bite, gaze * (0.88 + 0.12 * Math.sin(clock * 2.1)));
+    a.pitch = gaze * 0.5 - eat * (1 - gaze) * 0.16 * bite;
     a.phase = (a.phase + dt * hz * Math.PI * 2) % (Math.PI * 2000);
-    a.amp = (M.amp ?? 0) * (0.42 + 0.34 * Math.min(sp, 2.6)) * (1 - 0.4 * alert);
+    a.amp = (M.amp ?? 0) * (0.42 + 0.34 * Math.min(sp, 2.6)) * (1 - 0.4 * alert) * (1 + 0.55 * eat) * (1 - 0.65 * gaze);
     a.turn = M.leg ? 0 : Math.max(-1.4, Math.min(1.4, turn * 0.6));
     if (M.leg) a.ruffle = M.ruffle * (0.4 + 0.6 * Math.min(sp, 1)); // 脚は速さに合わせて大きく動く
     a.beat = Math.max(0, Math.min(1, o.beat ?? 0));
@@ -384,10 +402,12 @@ function iroOf(theme) {
 // variant: 夜の主の変化(NUSHI_VARIANTS)
 // detail: 'high' は図鑑の大写し用(夜の主と神輿はいつも細かい)。
 // update の opts.beat(0..1)は神輿の拍: はずんで、はさみを振り上げる
-export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false, variant = 'sanshoku', style: shapeStyle = 'real' } = {}) {
+export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = false, variant = 'sanshoku', style: shapeStyle = 'real', gara, fry } = {}) {
   if (iro) theme = iroOf(theme);
   if (!MOTION[kind]) throw new Error('unknown creature: ' + kind);
-  const look = CUTE_KINDS.includes(kind) && LOOKS[shapeStyle] ? shapeStyle : 'real';
+  // 小さい金魚(size < FRY_SIZE)は、稚魚の姿
+  const young = (fry ?? size < FRY_SIZE) && GARA_KINDS.includes(kind) && LOOKS[shapeStyle];
+  const look = young ? 'fry' : CUTE_KINDS.includes(kind) && LOOKS[shapeStyle] ? shapeStyle : 'real';
   const M = tuned(kind, look);
   if (M.swarm) return makeSwarmer(kind, theme, seed, size, look);
   const high = (detail ?? M.detail) === 'high';
@@ -400,6 +420,8 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
   const u = makeUniforms(kind, theme, geo, rand);
   u.uVar.value = vi;
   u.uCute.value = tone(kind, look).cute;
+  const gi = GARA_KINDS.includes(kind) ? GARA.indexOf(gara) : -1;
+  u.uGara.value = gi + 1;
   const { inner: body, shadow, materials } = makeMeshes(kind, theme, geo, shade, u, 0);
 
   const group = new THREE.Group();
@@ -411,11 +433,12 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
   group.add(inner);
 
   // 灯り
-  if (M.halo) {
-    const tone = NUSHI_HALO[variant], h = makeHalo(theme, u, tone ? { ...M.halo, color: tone } : M.halo);
+  const gh = gi >= 0 && { color: GARA_HALO[gara][0], a: GARA_HALO[gara][1], r: 1.05, z: -0.1 };
+  if (M.halo || gh) {
+    const tone = NUSHI_HALO[variant], H = gh || (tone ? { ...M.halo, color: tone } : M.halo), h = makeHalo(theme, u, H);
     materials.push(h.material);
     const mesh = new THREE.Mesh(haloGeo, h.material);
-    mesh.renderOrder = -1; mesh.position.set(0, -0.3, M.halo.z);
+    mesh.renderOrder = -1; mesh.position.set(0, -0.3, H.z);
     if (vi === 4) {
       // 空くじら: 光の輪ではなく、深い藍の大きな影。底から上がってきた大きさが、明るい水でも分かる
       const m = h.material;
@@ -431,6 +454,7 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
     anim.step(dt, o);
     u.uPhase.value = anim.phase; u.uAmp.value = anim.amp * (vi === 4 ? 0.5 : 1); u.uTurn.value = anim.turn;
     u.uRuffle.value = anim.ruffle; u.uKick.value = M.kick ? anim.kick : 0;
+    u.uOpen.value = anim.open; u.uPitch.value = anim.pitch;
     if (M.curl) {
       // えび: 速いときや驚いたときに、腹を丸めて水を蹴る
       const burst = Math.max(0, Math.min(1, ((o.speed ?? 0) - 0.6) / 1.4 + (o.alert ?? 0)));

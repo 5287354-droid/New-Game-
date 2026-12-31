@@ -1,6 +1,6 @@
 // 通しの確かめ: node tests/e2e/smoke.mjs(要 playwright。WebGL が遅い環境では数分かかる)
 // 組に分けて並べて走らせる(JOBS=同時の数、既定 2)。1 組だけ: node tests/e2e/smoke.mjs hiru
-// 組: menu(はじめ〜設定) play(字・場替わり・音・紙) end(番付・鉢・店・記録) hiru(昼の縁日) auto(自動で一夜)
+// 組: menu(はじめ〜設定) play(字・場替わり・音・紙) end(番付・鉢・店・記録) hiru(昼の縁日) yatai(屋台通り) auto(自動で一夜)
 // はじめ → 席 → 夜(指で置く・寄せる・はなす・桶でやめる・ボタン式)→ 休む → 番付 → もう一夜 → 図鑑・鉢・設定 → 自動で一夜
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -10,12 +10,12 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const NAMES = ['menu', 'play', 'end', 'hiru', 'auto'];
+const NAMES = ['menu', 'play', 'end', 'hiru', 'yatai', 'auto'];
 const group = process.argv[2];
 const self = fileURLToPath(import.meta.url);
 if (!group) {
   // 親: 組ごとに子を立てる。長い組から先に
-  const queue = ['auto', 'play', 'menu', 'end', 'hiru'];
+  const queue = ['auto', 'play', 'menu', 'end', 'yatai', 'hiru'];
   let bad = 0;
   const run = async () => {
     for (let g; (g = queue.shift());) {
@@ -541,6 +541,103 @@ const groups = {
   await until(() => document.body.dataset.screen === 'result');
   const board = await page.locator('.result').innerText();
   ok(board.includes('今日の番付') && board.includes('もう一日') && !board.includes('今夜'), '昼の番付');
+  },
+  async yatai() {
+  await page.goto(url + '?seed=5&quality=low&mute=1');
+  await until(() => window.__kingyo);
+  await page.evaluate(() => {
+    const s = window.__kingyo.app.save, au = window.__kingyo.app.audio;
+    s.bank = 900; s.bankTotal = 900; s.nights = 1; s.tutorial = true; s.kifu = 90;
+    s.hachi = ['wakin', 'shubunkin', 'demekin'].map((kind, i) => ({ uid: i + 1, kind, seed: i + 2, size: 1.3, iro: false, gara: null, fed: 0 })); s.nextUid = 9;
+    window.__sound = [];
+    for (const k of ['setScene', 'play', 'setKifu']) { const f = au[k]; au[k] = (...a) => { window.__sound.push(k + ':' + a[0]); return f?.(...a); }; }
+    window.__kingyo.app.show('title');
+  });
+  const sounds = () => page.evaluate(() => window.__sound.splice(0));
+  await click('屋台通り');
+  await until(() => document.body.dataset.screen === 'yatai' && window.__kingyo.stage.venue === 'yatai');
+  ok((await sounds()).includes('setScene:yatai'), '屋台通り: 曲が替わる');
+  // 指で横に流す
+  await unlocked();
+  const x0 = await page.evaluate(() => window.__kingyo.stage.yataiX);
+  await page.mouse.move(320, 420); await page.mouse.down(); await page.mouse.move(60, 420, { steps: 4 }); await page.mouse.up();
+  const x1 = await page.evaluate(() => window.__kingyo.stage.yataiX);
+  ok(x1 > x0 + 0.05 && !(await page.locator('.goods').isVisible()), '通りは指で横に流れる(流しただけでは店は開かない) ' + x0.toFixed(2) + '→' + x1.toFixed(2));
+  // 店をさわると開く
+  await page.evaluate(() => window.__kingyo.stage.setYataiX(0, true));
+  const spot = await page.evaluate(() => window.__kingyo.stage.yataiSpots().find((s) => s.id === 'shikake'));
+  await page.mouse.click(spot.x, spot.rect.y + spot.rect.h * 0.55);
+  await page.locator('.goods li[data-id=esa]').waitFor();
+  ok((await sounds()).includes('play:shop_shikake'), 'さわった店が開き、店の音');
+  const buy = async (id, label = '買う') => { await unlocked(); await page.locator(`.goods li[data-id=${id}]`).getByRole('button', { name: label, exact: true }).click(); };
+  await buy('esa');
+  let s = await saved();
+  ok(s.bank === 875 && s.items.join() === 'esa' && (await page.locator('.yatai-purse b').textContent()) === '875', '安い品は 1 回で買え、持ち銭が減る');
+  await buy('dekapoi');
+  s = await saved();
+  ok(s.items.length === 1 && s.bank === 875, '100 枚以上は 1 回たたいただけでは買わない');
+  await page.waitForTimeout(600); await buy('dekapoi', 'もう一度');
+  s = await saved();
+  ok(s.items.join() === 'esa,dekapoi' && s.bank === 755 && (await page.locator('.goods li[data-id=esa]').innerText()).includes('懐がいっぱい'), 'もう一度で買える。懐は 2 つ');
+  await click('とじる');
+  await page.evaluate(() => window.__kingyo.app.node.openShop('poi'));
+  ok((await page.locator('.goods li[data-id=niji] .fuda').innerText()).replace(/\s/g, '') === 'あと745', '銭が足りない品は、足りない枚数だけ');
+  await buy('take'); await page.waitForTimeout(600); await buy('take', 'もう一度');
+  await buy('momo', '持つ');
+  s = await saved();
+  ok(s.pois.own.includes('take') && s.pois.use === 'momo' && s.bank === 555, 'ポイを買う・持ち替える');
+  await click('とじる');
+  await page.evaluate(() => window.__kingyo.app.node.openShop('sodate'));
+  for (const uid of [1, 2]) { await unlocked(); await page.locator(`.parents button[data-uid="${uid}"]`).click(); }
+  await unlocked(); await page.locator('.nest-go .buy').click();
+  s = await saved();
+  ok(s.nest && s.bank === 495 && (await page.locator('.book figure').count()) === 6, '寝床に 2 匹。品種帳は 6 つ');
+  await click('とじる');
+  await page.evaluate(() => window.__kingyo.app.node.openShop('fuda'));
+  await sounds();
+  await unlocked(); await page.locator('.gifts [data-n="10"]').click();
+  s = await saved();
+  const after = await sounds();
+  ok(s.kifu === 100 && s.bank === 485 && after.includes('play:town_up') && after.includes('setKifu:1'), '寄進で段が上がり、町と音が育つ');
+  // 戻ると曲も舞台も元に戻る
+  await click('とじる'); await click('もどる');
+  const home = await sounds();
+  ok(await screen() === 'title' && home.includes('setScene:title') && (await page.evaluate(() => window.__kingyo.stage.venue !== 'yatai')), '題名に戻ると曲と水槽が戻る');
+  await click('夜へ出かける');
+  ok((await page.locator('.kit').innerText()).includes('桃') && (await page.locator('.kit .slot svg, .kit .slot .pic').count()) === 2, '席えらびで、持っていくポイと懐が見える');
+  await unlocked(); await page.locator('.kit-poi').click();
+  ok((await saved()).pois.use === 'take', '席えらびでポイを替えられる');
+  await click('もどる');
+  // 鉢でえさ
+  await click('金魚鉢');
+  await until(() => document.body.dataset.screen === 'hachi');
+  await unlocked(); await page.locator('.fuda.feed').click();
+  await unlocked(); await page.mouse.click(206, 450);
+  s = await saved();
+  ok(s.bank === 482 && s.hachi.every((c) => c.size > 1.3), '鉢でえさをまくと大きくなる(3 枚)');
+  await click('もどる');
+  // 夜: 仕掛けはさわる / 水へ引く
+  await page.evaluate(() => { const a = window.__kingyo.app; a.startNight(0, 'natsu'); a.hold = true; for (let i = 0; i < 40; i++) a.step(1 / 10); });
+  ok(await page.locator('.item-btn').count() === 2, '遊ぶ画面に、持っている数だけ仕掛け');
+  const from = await page.locator('.item-btn[data-id=esa]').boundingBox();
+  await unlocked();
+  await page.mouse.move(from.x + 24, from.y + 24); await page.mouse.down(); await page.mouse.move(206, 420, { steps: 3 }); await page.mouse.up();
+  const used = await page.evaluate(() => { const a = window.__kingyo.app; a.step(1 / 30); const g = a.game.state; return { id: g.item?.id, x: g.item?.x, z: g.item?.z, left: g.items.join(), saved: a.save.items.join(), down: g.poi.down }; });
+  ok(used.id === 'esa' && used.left === 'dekapoi' && used.saved === 'dekapoi' && Math.abs(used.x) < 1.5 && !used.down, '水へ引くと、その場所に使う (' + JSON.stringify(used) + ')');
+  await page.locator('.item-use').waitFor();
+  ok(true, '使っている間は残りの輪');
+  await page.evaluate(() => { const a = window.__kingyo.app; for (let i = 0; i < 90; i++) a.step(1 / 10); });
+  await page.locator('.item-btn[data-id=dekapoi]').click();
+  ok(await page.evaluate(() => { const a = window.__kingyo.app; a.step(1 / 30); return a.game.state.item?.id === 'dekapoi' && a.game.state.poi.r === 2; }), 'さわると使う(特大ポイ)');
+  // 番付のあとに子が生まれる → 屋台通りへ寄る
+  await page.evaluate(() => { const a = window.__kingyo.app, g = a.game; g.debug.stats.scoops = 1; g.endNight(); a.hold = false; });
+  await until(() => document.body.dataset.screen === 'result');
+  await click('屋台通りへ寄る');
+  await page.locator('.birth').waitFor();
+  ok((await page.locator('.birth').innerText()).includes('子が生まれた') && (await saved()).hachi.length === 4, '次の夜から帰ると子が生まれ、番付のあとに見せる');
+  await click('迎える');
+  await until(() => document.body.dataset.screen === 'yatai');
+  ok(true, '番付から屋台通りへ');
   },
   async auto() {
   await page.goto(url + '?quality=low&mute=1');

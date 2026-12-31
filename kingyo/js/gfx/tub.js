@@ -4,7 +4,7 @@ import { WORLD_VERT } from './glsl.js';
 import { NOISE_TEX, noiseUniforms } from './noise.js';
 import { CAUSTIC_TEX } from './caustics.js';
 import { CAUSTIC_GLSL, FLOOR_Y } from './shared.js';
-import { VENUE_GLSL } from './venue.js';
+import { VENUE_GLSL, POND_GLSL } from './venue.js';
 
 const col = (h) => new THREE.Color(h);
 const styleOf = (t) => (t.style === 'real' ? 0 : t.style === 'print' ? 1 : 2);
@@ -473,12 +473,13 @@ export function createTub(theme, shared, sim, venue) {
   // ---- 台 ----
   const tableGeo = keep(new THREE.PlaneGeometry(70, 60)); tableGeo.rotateX(-Math.PI / 2);
   const table = new THREE.Mesh(tableGeo, mat(/* glsl */`
+    ${POND_GLSL}
     float sdBox(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return min(max(q.x,q.y),0.0)+length(max(q,0.0))-r; }
     void main(){
       vec2 p = vW.xz; float aa = fwidth(p.x)*1.1;
       float d = sdBox(p - vec2(-0.25, 0.3), vec2(4.62,7.12), 0.6);  // 器の落とす影
     #if STYLE == 0
-      if(venueAt(p, uTime) == 8) d = length(p - vec2(0.45, 0.55)) - 4.2;      // 鉢の影(月は左奥)
+      if(venueAt(p, uTime) == 8) d = -pondEdge(p - vec2(0.45, 0.55)) - 0.45;      // すみかの影(月は左奥)
     #endif
       float sh = smoothstep(-0.1, 0.9, d);
       vec3 c;
@@ -534,6 +535,13 @@ export function createTub(theme, shared, sim, venue) {
         gd = mix(gd, vec3(0.040,0.055,0.075)*(0.5+fbm(p*5.0)), (1.0-smoothstep(0.26,0.40,length(cb.xy)))*step(0.6,cb.w));
         c = mix(c, gd, garden);
         c += vec3(0.070,0.080,0.110)*(1.0-smoothstep(0.02,0.07,abs(p.y+7.35)));
+        if(uPond.w > 1.5){        // 庭の池: 苔と白砂の掃き目、石
+          vec3 moss = vec3(0.006,0.024,0.012)*(0.45 + 1.6*fbm(p*3.4) + 0.8*vnoise(p*14.0));
+          float rake = 0.5 + 0.5*sin((length(p - vec2(3.6, 8.2)) + 0.12*vnoise(p*1.3))*17.0);
+          vec3 sand = vec3(0.060,0.064,0.082)*(0.70 + 0.55*rake) * (0.85 + 0.3*vnoise(p*30.0));
+          c = mix(moss, sand, smoothstep(0.05, -0.05, length(p - vec2(3.6, 8.2)) - 2.7 + 0.5*fbm(p*1.7)));
+          c += vec3(0.018,0.032,0.070)*smoothstep(1.5, -4.0, moonl);
+        }
       } else if(uFest == 1){          // 宵宮: 白木の台に、朱の布の帯
         float id = floor(p.x/1.3);
         float grain = fbm(vec2(p.x*6.0 + hash12(vec2(id,4.0))*20.0, p.y*0.45));

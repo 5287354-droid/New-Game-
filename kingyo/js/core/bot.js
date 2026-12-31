@@ -16,11 +16,11 @@ export const LEVELS = {
 function choosePaper(s, c, paper) {
   if (paper !== 'auto') return paper;
   if (s.poi.used) return s.paper;                  // 使いかけの紙は使いきる
-  const at = seen(c), poi = { x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0 };
+  const at = seen(c), poi = { x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0, r: s.poi.r };
   if (!survey(poi, s.creatures).hits.length) return 'nami';
   let best = 'nami', bs = -1e9;
   for (const [id, P] of Object.entries(PAPERS)) {
-    if (id !== 'nami' && (!s.paperOpen || s.coins < P.cost + 4)) continue;
+    if (id !== 'nami' && (!s.paperOpen || s.coins < s.paperCost[id] + 4)) continue;
     const sv = survey(poi, s.creatures, 1, P);
     const got = payout(sv.hits.map((h) => h.c), 0, undefined, P.plus || 0).coins;
     const w = Math.min(1, Math.max(0.06, wearOf(sv, 1, P)));       // 1 回の傷み → 1 枚で何回使えるか
@@ -30,7 +30,7 @@ function choosePaper(s, c, paper) {
   return best;
 }
 
-export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
+export function makeBot(level = 'normal', seed = 7, paper = 'auto', useAt = null) {
   const L = typeof level === 'string' ? LEVELS[level] : level;
   const rng = makeRng(seed * 7919 + 13);
   let timer = rng.range(0.5, 2), target = null, wait = 0, limit = 4, nx = 0, nz = 0, fx = 0, fz = 0, goT = -1, behind = false, onT = 0, wx = 0, wz = 0, ex_ = 0, ez_ = 0;
@@ -56,12 +56,16 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
       if (k) return k.id;
     }
     let best = null, bs = -1e9;
+    const bulk = !!s.item && ['esa', 'hanabi', 'dekapoi'].includes(s.item.id);   // まとめて取れる時は、かたまりを狙う
     for (const c of s.creatures) {
       if (c.leave || c.fleeT > 0 || Math.abs(c.x) > 3.3 || Math.abs(c.z) > 5.6 || skip.has(c.id)) continue;
       const risk = L.smart ? Math.min(0.5, T.paper.wear * creatureWeight(c)) : 0;
       let sc = L.smart ? worth(s, c) * (1 - risk) - c.alert * 2 - c.speed * 0.25 * L.look : rng() * 3;
       if (L.smart) for (const o of s.creatures) if (o !== c && hyp(o.x - c.x, o.z - c.z) < 1.1) sc += 0.5 * L.look;
       if (L.smart && c.tiredT > 0) sc += 1;
+      if (bulk) for (const o of s.creatures) if (o !== c && !o.leave && hyp(o.x - c.x, o.z - c.z) < (s.item.id === 'dekapoi' ? 2 : 1)) sc += 1;
+      if (s.item?.id === 'yobi' || c.called > 0) sc += isMoon(c.kind) ? 3 : 0;
+      if (s.item?.id === 'esa' && c.feeding) sc += 2;
       sc -= (L.smart ? c.alert : 0) + hyp(c.x - s.poi.x, c.z - s.poi.z) * (s.poi.down ? 0.5 : 0.05) + rng() * (L.smart ? 0.6 : 0);
       if (sc > bs) { bs = sc; best = c; }
     }
@@ -75,7 +79,7 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
       const d = T.poi.lift * L.look;
       return { kind: c.kind, size: c.size, weight: c.weight, y: c.y, alert: c.alert, on: c.on, fromBack: c.fromBack, fleeT: c.fleeT, h: c.h, speed: c.speed, vx: c.vx, vz: c.vz, kogani: c.kogani, value: c.value, x: c.x + c.vx * d, z: c.z + c.vz * d, ref: c };
     });
-    const sv = survey({ x: p.x + p.vx * T.poi.lift * 0.4, z: p.z + p.vz * T.poi.lift * 0.4, vx: p.vx, vz: p.vz }, ahead, 1, s.moonT > 0 ? null : PAPERS[s.paper]);
+    const sv = survey({ x: p.x + p.vx * T.poi.lift * 0.4, z: p.z + p.vz * T.poi.lift * 0.4, vx: p.vx, vz: p.vz, r: p.r }, ahead, 1, s.moonT > 0 || s.item?.id === 'dekapoi' ? null : PAPERS[s.paper]);
     let v = 0, big = 0, small = 0, held = false;
     for (const h of sv.hits) {
       let w = worth(s, h.c);
@@ -120,9 +124,11 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
   return function act(game, dt = T.STEP) {
     const s = game.state, p = s.poi;
     if (s.over || s.night.turning || p.phase === 'lift' || p.phase === 'cool') { if (s.night.turning) game.input({ down: false }); return; }
-    const moon = s.moonT > 0, hot = moon || (s.mikoshi && L.smart);
+    const moon = s.moonT > 0, rush = s.item?.id === 'esa' || s.item?.id === 'hanabi', hot = moon || rush || (s.mikoshi && L.smart);
     if (p.phase === 'up') {
-      timer -= dt * (moon ? 2.5 : hot ? 1.15 : 1);
+      // 仕掛け: 夜の 20 秒と 70 秒のころに使う(使えなければ、次の回にまた)
+      if (s.items.length && s.t > (useAt ?? (s.items.length > 1 ? 15 : 45)) && !s.item && game.useItem(0).ok) timer = Math.max(timer, s.item?.id === 'esa' ? 1.5 : 0.5);
+      timer -= dt * (moon || rush ? 2.5 : hot ? 1.15 : 1);
       if (timer > 0) return;
       nx = rng.range(-1, 1) * L.noise * 0.6; nz = rng.range(-1, 1) * L.noise * 0.6;
       const t = aim(s);
@@ -188,7 +194,8 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
       const centred = c && hyp(seen(c).x - p.x, seen(c).z - p.z) < 0.75;
       if (a.n && !a.held && (centred || restless || onT > 0.5) && (!L.smart || (ev >= need && a.risk < (L.hold ? 0.25 : 0.45)))) go = true;
       if (a.n && !a.held && restless && a.risk < 0.6) go = true;
-      if (moon && a.n) go = true;
+      if ((moon || (rush && onT > 0.25)) && a.n) go = true;
+      if (s.item?.id === 'dekapoi' && a.n < (L.smart ? 5 : 3) && wait < limit) go = false;
       if (L.beat && s.sawagi?.kind === 'kaeru' && go && !s.sawagi.onBeat && !restless) go = false;
       if (soaked) { if (a.n) go = true; else quit = true; }
       if (!go && !quit && wait > limit) {

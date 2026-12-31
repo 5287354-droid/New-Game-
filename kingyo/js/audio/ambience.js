@@ -193,6 +193,7 @@ export const AMBIENCE = {
   somen: { loops: { seseragi: 1.3, semi: 0.6 }, calls: [['drip', 4, 0.8], ['chirin', 16, 0.6]] },
   niji: { loops: { seseragi: 0.35, breeze: 1, semi: 0.7 }, calls: [['furin', 7, 0.9], ['drip', 5, 0.8]] },
   yuyake: { loops: { breeze: 1, hazure: 0.4 }, calls: [['higurashi', 5.5, 1], ['furin', 13, 0.6]] },
+  yatai: { loops: { crowd: 0.35, insects: 0.7, faraway: 0.25 }, calls: [['furin', 11, 0.7], ['korogi', 9, 0.6]] },
   hachi: { loops: { hachi: 1, insects: 0.35 }, calls: [['drip', 7, 0.7], ['suzumushi', 9, 0.6]] },
   result: { loops: { insects: 1, faraway: 0.5, breeze: 0.6 }, calls: [['suzumushi', 4, 1], ['furin', 10, 0.8]] },
 };
@@ -204,9 +205,24 @@ export const VENUE_AMBIENCE = {
   kawadoko: { loops: { seseragi: 1, breeze: 1 }, mute: { crowd: 0.45, faraway: 0.5 }, calls: [['furin', 9, 0.6], ['kaeru', 14, 0.5]] },
   yako: { loops: { unari: 1, sakabue: 1 }, mute: { crowd: 0.2, faraway: 0.15, insects: 0.6 }, calls: [['sakabue', 17, 0.7], ['drip', 8, 0.6]] },
 };
-const PLAIN = new Set(['title', 'result', 'hachi']);
+const PLAIN = new Set(['title', 'result', 'hachi', 'yatai']);
 const NIGHT_CALLS = new Set(['suzumushi', 'korogi']);
-export function ambienceFor(scene, set) {
+// 屋台通りは、寄進の段が上がるほど人が増え、にぎやかになる
+export function yataiAmbience(level) {
+  const calls = [...AMBIENCE.yatai.calls];
+  if (level >= 1) calls.push(['shop_kishin', 16, 0.35]);
+  if (level >= 2) calls.push(['furin', 6, 0.6]);
+  if (level >= 5) calls.push(['fw_burst', 9, 0.3], ['fw_crackle', 11, 0.4]);
+  return { loops: { crowd: 0.35 + 0.17 * level, insects: 0.7 - 0.07 * level, faraway: 0.25 + 0.1 * level }, calls };
+}
+export function ambienceFor(scene, set, kifu = 0) {
+  if (scene === 'yatai') return yataiAmbience(kifu);
+  const d = venueAmbience(scene, set);
+  if (scene === 'title' && kifu > 0) return { loops: { ...d.loops, crowd: Math.max(d.loops.crowd || 0, 0.08 * kifu) }, calls: d.calls };
+  if (kifu >= 5 && scene != null && !PLAIN.has(scene)) return { loops: d.loops, calls: [...d.calls, ['fw_burst', 22, 0.2]] };   // 寄進の段 5: 遠くの花火
+  return d;
+}
+function venueAmbience(scene, set) {
   if (set === 'hiru' && (scene === 'title' || scene === 'result')) scene = scene === 'title' ? 'asagao' : 'yuyake';
   const def = AMBIENCE[scene] || (scene == null ? { loops: {}, calls: [] } : AMBIENCE.yoi);
   const v = VENUE_AMBIENCE[set];

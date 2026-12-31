@@ -1,9 +1,12 @@
 // はじめ・席えらび・休む・番付・設定
 import { T as CORE } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
-import { addToHachi, unlockedSets, seatStory } from '../core/save.js';
+import { addToHachi, unlockedSets, seatStory, capacity } from '../core/save.js';
+import { ITEMS, POIS, BAG, usePoi } from '../core/shop.js';
+import { itemIcon, poiIcon, portraitOf } from './goods.js';
 import { el, phrased, fuda, paper, coinSvg, fishSvg, pic } from './dom.js';
 import { T, TITLE, NAMES, say } from './text.js';
+import { GARA_TINT } from './yatai.js';
 
 export const nameOf = (kind) => SPECIES[kind]?.name ?? NAMES[kind] ?? kind;
 // 主は姿で名が変わる(昼は空くじら)
@@ -31,6 +34,7 @@ export function titleScreen(app) {
     el('h1', { class: 'logo' }, TITLE),
     el('div', { class: 'title-menu' },
       fuda(say('go', app.prefs.set), () => app.show('seats'), 'main'),
+      fuda(T.yatai, () => app.show('yatai'), 'small to-yatai'),
       el('div', { class: 'row' },
         fuda(T.zukan, () => app.show('zukan'), 'small'),
         fuda(T.hachi, () => app.show('hachi'), 'small'),
@@ -75,12 +79,26 @@ export function seatScreen(app) {
     seats.forEach((b, j) => b.classList.toggle('on', j === i));
     story.replaceChildren(paper('note', el('p', {}, phrased(seatStory(i, app.prefs.set)))));
   }
+  // 持っていくポイと懐。ポイは持っている中から替える。懐はさわると仕掛け屋へ
+  const kit = el('div', { class: 'kit' });
+  function drawKit() {
+    const own = app.save.pois.own, use = app.save.pois.use;
+    const poiBtn = el('button', { type: 'button', class: 'kit-poi', 'aria-label': T.yourPoi, onclick: () => {
+      if (own.length < 2) return app.show('yatai', { open: 'poi' });
+      const next = own[(own.indexOf(app.save.pois.use) + 1) % own.length];
+      usePoi(app.save, next); app.persist(); app.audio.setPoi?.(next); app.audio.play('poi_' + next); drawKit();
+    } }, el('i', { html: poiIcon(use, 34) }), el('span', {}, POIS[use].name));
+    const bag = el('button', { type: 'button', class: 'kit-bag', 'aria-label': T.bag, onclick: () => app.show('yatai', { open: 'shikake' }) }, el('span', {}, T.bag),
+      ...Array.from({ length: BAG }, (_, i) => el('i', { class: 'slot', html: app.save.items[i] ? itemIcon(app.save.items[i], 28) : '' })));
+    kit.replaceChildren(poiBtn, bag);
+  }
+  drawKit();
   function go() { app.prefs.seat = seat; app.savePrefs(); app.startNight(seat, app.prefs.set); }
 
   const tank = el('div', { class: 'tankmap' }, el('div', { class: 'water', html: ['18% 22%', '62% 38%', '35% 63%', '70% 76%'].map((p, i) => `<i style="left:${p.split(' ')[0]};top:${p.split(' ')[1]};transform:rotate(${i * 77}deg)">${fishSvg(i === 2 ? '#2a1c24' : '#e8401c', 26)}</i>`).join('') }), ...seats);
   root.append(
     setHead, sets, setNote,
-    el('h2', {}, T.pickSeat), tank, story,
+    el('h2', {}, T.pickSeat), tank, story, kit,
     el('div', { class: 'row seat-go' }, fuda(T.back, () => app.show('title'), 'small'), fuda(T.start, go, 'main')));
   pick(seat);
   words();
@@ -158,6 +176,10 @@ export function settingsScreen(app) {
 const worth = (c) => (SPECIES[c.kind] ? SPECIES[c.kind].value / (SPECIES[c.kind].small ? 3 : 1) : 0) * 10 + c.size + (c.iro ? 2 : 0);
 export const bestOf = (list) => list.filter((c) => !c.kogani).sort((a, b) => worth(b) - worth(a))[0] ?? list[0];
 
+// 屋台通りで、いま買える物があるか
+const canBuy = (save) => (save.items.length < BAG && Object.values(ITEMS).some((i) => save.bank >= i.price))
+  || Object.entries(POIS).some(([id, p]) => !save.pois.own.includes(id) && save.bank >= p.price);
+
 export function resultScreen(app, { result, fresh }) {
   const root = el('div', { class: 'screen result' });
   const set = app.nightSet;
@@ -194,7 +216,7 @@ export function resultScreen(app, { result, fresh }) {
       (groups.get(k) ?? groups.set(k, []).get(k)).push(c);
     }
     const list = [...groups.values()].flatMap((g) => g.sort((a, b) => b.size - a.size).slice(0, 3));
-    const msg = el('p', {}, app.save.hachi.length >= 8 ? T.bowlFull : T.bowlPick);
+    const msg = el('p', {}, app.save.hachi.length >= capacity(app.save) ? T.bowlFull : T.bowlPick);
     const items = list.map((c) => {
       const b = el('button', { type: 'button', class: c.inBowl ? 'done' : '' }, pic(c.kind + (c.iro ? '*' : ''), nameOf(c.kind)), el('small', {}, nameOf(c.kind)));
       b.addEventListener('click', () => {
@@ -209,13 +231,32 @@ export function resultScreen(app, { result, fresh }) {
     app.lock();
   }
 
+  // 屋台通りへ。はじめの 2 夜は、買える物がある時だけ、そっと
+  const early = app.save.nights <= 2;
+  const street = early && !canBuy(app.save) ? null : fuda(T.toYatai, () => leave('yatai'), 'small to-yatai' + (early ? ' glow' : ''));
+  // 生まれた子は、番付のあとで 1 度だけ見せる
+  const born = result.born;
+  let birthSeen = !born;
+  const birth = el('div', { class: 'screen birth dim', hidden: true });
+  function leave(to) {
+    if (birthSeen) return app.leaveResult(to);
+    birthSeen = true;
+    const face = el('div', { class: 'birth-pic' }, portraitOf(app, born) ?? el('i', { html: fishSvg(GARA_TINT[born.gara] ?? '#e8401c', 120) }));
+    birth.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h2', {}, result.bornWaiting ? T.bornWaiting : T.born), face,
+      el('p', {}, nameOf(born.kind) + (born.gara ? ' ・ ' + T.gara[born.gara] : '')), born.first && born.gara ? el('p', { class: 'bonus' }, T.newGara) : null,
+      fuda(T.welcome, () => app.leaveResult(to), 'main'))));
+    birth.hidden = false;
+    app.audio.play('birth'); if (born.first) app.audio.play('pattern', { delay: 0.7 });
+    app.lock(600);
+  }
   const buttons = el('div', { class: 'result-buttons' },
-    fuda(say('again', set), () => app.leaveResult('seats'), 'main'),
+    fuda(say('again', set), () => leave('seats'), 'main'),
+    street,
     el('div', { class: 'row' },
       result.caught.some((c) => !c.kogani) ? fuda(T.toBowl, openPicker, 'small') : null,
-      fuda(T.home, () => app.leaveResult('title'), 'small')));
+      fuda(T.home, () => leave('title'), 'small')));
   const scroll = el('div', { class: 'result-scroll' }, ...parts);
-  root.append(paper('banzuke', scroll, buttons), picker);
+  root.append(paper('banzuke', scroll, buttons), picker, birth);
 
   // 銭を数え上げる(タップで飛ばせる)
   let start = null, skip = false;

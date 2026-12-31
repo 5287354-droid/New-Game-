@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.min.js';
 import { VENUE_GLSL } from './venue.js';
 
-export const P = { SASA: 0, TANZAKU: 1, GLOW: 2, CONFETTI: 3, STAR: 4, SHARD: 5, LEAF: 6 };
+export const P = { SASA: 0, TANZAKU: 1, GLOW: 2, CONFETTI: 3, STAR: 4, SHARD: 5, LEAF: 6, RING: 7, BLOT: 8 };
 const N = 320;
 
 export function createParticles(shared, venue) {
@@ -53,6 +53,10 @@ export function createParticles(shared, venue) {
         } else if(vShape == 5){    // 紙片
           float e = abs(p.x) + abs(p.y)*0.8 + 0.22*sin(p.x*13.0)*sin(p.y*11.0);
           a = 1.0 - smoothstep(0.80, 0.86, e); c *= 0.85 + 0.2*p.y; c = mix(c, vec3(1.0), smoothstep(0.62,0.80,e));
+        } else if(vShape == 7){    // ひろがる輪
+          float d = length(p); add = (exp(-pow((d - 0.86)/0.055, 2.0)) + 0.22*exp(-pow((d - 0.78)/0.17, 2.0)))*step(d, 1.0);
+        } else if(vShape == 8){    // ぼんやりした丸(墨・餌・玉)
+          a = 1.0 - smoothstep(0.35, 1.0, length(p));
         } else {                   // 丸い葉(切れ込みつき)
           float d = length(p); float an = atan(p.y, p.x);
           a = (1.0 - smoothstep(0.94-aa, 0.94+aa, d)) * step(0.22, abs(an - 1.57) + max(0.25-d, 0.0));
@@ -89,6 +93,7 @@ export function createParticles(shared, venue) {
         if (p.gravity) { p.vy -= p.gravity * dt; if (p.y <= 0.04 && p.vy < 0) { p.y = 0.04; p.vy = 0; p.vx *= 0.9; p.vz *= 0.9; p.vr *= 0.9; } }
         if (p.drag) { const k = Math.exp(-p.drag * dt); p.vx *= k; p.vz *= k; if (p.gravity) p.vy *= k; }
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.rot += p.vr * dt;
+        if (p.grow) { p.sx += p.grow * dt; p.sy += p.grow * dt; }
         if (p.wrap) { if (p.x < -3.8) p.x += 7.6; if (p.x > 3.8) p.x -= 7.6; if (p.z < -6.2) p.z += 12.4; if (p.z > 6.2) p.z -= 12.4; }
         let x = p.x, z = p.z, alpha = p.alpha;
         if (p.sway) { x += Math.sin(p.age * 0.7 + p.seed) * p.sway; z += Math.cos(p.age * 0.9 + p.seed * 1.7) * p.sway; }

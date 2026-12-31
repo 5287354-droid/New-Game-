@@ -7,6 +7,8 @@ import { createArm, guestYaw, OWN, OWN_GLSL } from './guest.js';
 const col = (h) => new THREE.Color(h);
 const PAPER_R = 0.95;
 export const PAPER_TYPES = ['nami', 'atsu', 'usu'];          // 並・厚紙・薄紙
+// ポイ 8 本(設計 34 章)。番号はシェーダーの uKind
+export const POI_KINDS = ['momo', 'take', 'ai', 'suzu', 'hotaru', 'oban', 'kitsune', 'niji'];
 export const PAPER_FRAME = { atsu: 0xc87a1c, usu: 0xffb4cc };  // 並は createPoi に渡した色
 const FISH_MAX = 8;                                          // 紙に影が映る数
 const DEEP = -1.93;                                          // 自分のポイが沈む深さ(底の少し上)。魚はいつも紙の上
@@ -81,6 +83,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     uType: { value: 0 }, uLook: LOOK, uGlare: GLARE, uFine: { value: 1 }, uTravel: { value: 0 }, uFibre: { value: washi() }, uGlint: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) },       // uTravel: 動いた道のり(光の筋と粉のきらめきが走る)
     // 紙に落ちる魚の影: (紙の上の位置 xy, 体の向き ÷ 体の半分の長さ zw)
     uFish: { value: Array.from({ length: FISH_MAX }, () => new THREE.Vector4()) }, uFishN: { value: 0 },
+    uKind: { value: 0 }, uFill: { value: 0 },
   };
   // 自分のポイ(水の外)は、客のポイや神輿より手前に写るように奥行きを手前へずらす。
   // 水の中の側はずらさない(魚が必ず紙と輪の上を泳ぐ)。魚を乗せている間もずらさない
@@ -96,11 +99,94 @@ export function createPoi(theme, shared, color, opts = {}) {
     #ifdef RING
     varying float vS;          // 管の断面の向き: -1 内側、+1 外側
     #endif
+    ${NOISE}
     ${OWN_GLSL}
+    uniform float uKind, uFill; varying vec3 vL;
+    // ---- 8 本の輪と柄。戻り値 a は透け具合 ----
+    vec4 kindLook(vec3 N, vec3 V){
+      int k = int(uKind + 0.5);
+      vec3 L = normalize(vec3(-0.45,0.85,-0.30));
+      float d = dot(N,L)*0.5+0.5, ndv = max(dot(N,V), 0.0);
+      float nh = max(dot(N, normalize(V + normalize(vec3(-0.50,0.72,-0.48)))), 0.0);
+      bool ring = length(vL.xz) < 1.10 && vL.y < 0.09 && vL.y > -0.09;
+      float an = atan(vL.z, vL.x), rr = length(vL.xz) - 1.0;
+      // along: 輪なら一周、柄なら手元への長さ。across: 断面の向き
+      float along = ring ? an : vL.z*1.9, across = ring ? atan(vL.y, rr)/3.14159 : vL.x*5.0;
+      vec3 c; float a = 1.0, gloss = 0.3, pw = 30.0, glow = 0.0;
+      if(k == 1){                  // 青竹: 縦の繊維と節
+        float fib = 0.5 + 0.5*sin(across*24.0 + sin(along*3.0)*1.5);
+        c = mix(vec3(0.075,0.215,0.030), vec3(0.230,0.420,0.060), 0.35 + 0.35*fib + 0.3*sin(along*1.3 + 1.0));
+        float nq = ring ? abs(fract(an/6.2832*5.0 + 0.11) - 0.5)*6.2832/5.0 : abs(fract(vL.z*1.25 + 0.2) - 0.5)/1.25;
+        float node = 1.0 - smoothstep(0.015, 0.045, nq), lip = 1.0 - smoothstep(0.012, 0.026, abs(nq - 0.066));
+        c = mix(c, vec3(0.055,0.090,0.012), node*0.85); c = mix(c, vec3(0.62,0.66,0.26), lip*0.8);
+        gloss = 0.35; pw = 18.0;
+      } else if(k == 2){           // 藍染: 鹿の子しぼりの藍の布を巻く
+        vec2 g = vec2(along*(ring ? 6.0*6.0/6.2832*2.0 : 4.2), across*(ring ? 4.0 : 1.3));
+        g.x += step(1.0, mod(g.y, 2.0))*0.5;
+        vec2 f = fract(g) - 0.5; float q = max(abs(f.x + f.y), abs(f.x - f.y))*0.707;
+        float kanoko = smoothstep(0.17, 0.22, q) * (1.0 - smoothstep(0.27, 0.34, q)) + (1.0 - smoothstep(0.04, 0.09, q));
+        c = mix(vec3(0.006,0.028,0.165), vec3(0.62,0.70,0.82), clamp(kanoko, 0.0, 1.0));
+        c *= 0.86 + 0.28*vnoise(vec2(along*9.0, across*7.0));
+        gloss = 0.08; pw = 10.0;
+      } else if(k == 3){           // 鈴: 深紅の漆に金の線
+        c = vec3(0.30,0.012,0.006);
+        float line = 1.0 - smoothstep(0.03, 0.07, abs(abs(across) - (ring ? 0.30 : 0.36)));
+        c = mix(c, vec3(1.0,0.66,0.16), line*(ring ? 0.85 : 0.6));
+        gloss = 1.0; pw = 70.0; glow = 0.12*line;
+      } else if(k == 4){           // 蛍: ほのかに光るすりガラス
+        float pulse = 0.72 + 0.28*sin(uTime*2.1 + along*2.0);
+        float core = pow(ndv, 1.6);
+        c = mix(vec3(0.020,0.22,0.035), vec3(0.62,0.92,0.10), core*core*pulse);
+        glow = 0.22 + 0.30*pulse; a = 0.62 + 0.36*core; gloss = 0.6; pw = 50.0;
+      } else if(k == 5){           // 大判: 朱漆を厚く塗り、金の覆輪
+        c = vec3(0.56,0.050,0.006);
+        float rim = ring ? 1.0 - smoothstep(0.035, 0.07, abs(abs(across) - 0.14)) : 1.0 - smoothstep(0.02,0.05, abs(fract(vL.z*1.6) - 0.5) - 0.02);
+        if(!ring) rim *= step(1.7, vL.z);
+        vec3 gold = vec3(1.0,0.64,0.10)*(0.75 + 0.5*vnoise(vec2(along*30.0, across*9.0)));
+        c = mix(c, gold, rim); gloss = 1.1; pw = 60.0; glow = 0.16*rim;
+      } else if(k == 6){           // 狐: 白木に朱の焔の紋
+        float grain = vnoise(vec2(along*2.5, across*11.0));
+        c = vec3(0.80,0.71,0.55)*(0.86 + 0.24*grain);
+        float u = fract(along*(ring ? 8.0/6.2832 : 0.75) + 0.1);
+        float tongue = 0.5 - abs(across)*(ring ? 1.0 : 0.6);
+        float flame = smoothstep(0.0, 0.05, tongue*1.5 - u - 0.10*sin(across*11.0)) * step(0.02, u);
+        if(!ring) flame = max(flame*step(1.4, vL.z), step(2.82, vL.z));
+        c = mix(c, vec3(0.62,0.035,0.004), flame); gloss = 0.35; pw = 26.0;
+      } else if(k == 7){           // 虹: ガラスの輪。5 つの色が順に満ちる
+        float f = pow(1.0 - ndv, 1.6);
+        float u = ring ? fract((an - 1.5708)/6.2832) : fract(vL.z*0.35);
+        float seg = floor(u*5.0), edge = abs(fract(u*5.0) - 0.5);
+        vec3 hue = 0.5 + 0.5*cos(6.2832*(seg/5.0*0.86 + vec3(0.0, 0.67, 0.33)));
+        vec3 iri = 0.5 + 0.5*cos(6.2832*(an/6.2832*2.0 + ndv*1.2 + uTime*0.08 + vec3(0.0, 0.67, 0.33)));
+        float on = ring ? step(seg + 0.5, uFill) : 0.0;
+        c = mix(vec3(0.62,0.78,0.92)*0.75 + iri*f*0.8, hue*hue*1.25, on*0.92);
+        a = mix(0.20 + 0.65*f, 0.96, on);
+        glow = on*(0.30 + 0.12*sin(uTime*3.0 + seg));
+        float joint = ring ? smoothstep(0.455, 0.49, edge) : 0.0;
+        c = mix(c, vec3(1.0,0.80,0.34), joint); a = max(a, joint*0.95);
+        gloss = 1.2; pw = 80.0;
+      } else if(k == 8){           // 金の鈴
+        c = vec3(0.86,0.52,0.06)*(0.85 + 0.3*vnoise(vL.xz*30.0));
+        gloss = 1.6; pw = 30.0; glow = 0.14;
+      } else {                     // 青い鬼火
+        float f = pow(ndv, 1.4);
+        c = mix(vec3(0.004,0.05,0.60), vec3(0.10,0.55,1.0), f);
+        glow = 0.55; a = 0.35 + 0.6*f; gloss = 0.0;
+      }
+      vec3 o = c*(0.20 + 0.85*d*d) + c*glow;
+      o += (k == 8 || k == 5 ? vec3(1.0,0.82,0.45) : vec3(1.0,0.97,0.92)) * (smoothstep(0.965, 0.995, nh)*gloss + pow(nh, pw)*0.22*gloss);
+      o += c*pow(1.0 - ndv, 3.0)*0.35;
+      return vec4(o, clamp(a, 0.0, 1.0));
+    }
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
       if(uClip < -0.5 && vW.y < 0.0) discard;
       vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW);
+      if(uKind > 0.5){
+        vec4 lk = kindLook(N, V);
+        gl_FragColor = vec4(mix(lk.rgb, lk.rgb*uGold*1.3, uMoon*0.7)*uDim, uAlpha*lk.a*(uClip < -0.5 ? ownMask() : 1.0));
+        return;
+      }
       vec3 base = mix(uColor, uGold, uMoon);
       vec3 L = normalize(vec3(0.35,1.0,-0.45));
       float d = dot(N,L)*0.5+0.5;
@@ -155,7 +241,7 @@ export function createPoi(theme, shared, color, opts = {}) {
 
   const paperFrag = /* glsl */`
     uniform float uTime, uWet, uWear, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec4 uGlint[5]; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
-    uniform vec4 uFish[${FISH_MAX}]; uniform int uFishN; uniform float uSag; uniform vec2 uSagAt;
+    uniform vec4 uFish[${FISH_MAX}]; uniform int uFishN; uniform float uSag, uKind; uniform vec2 uSagAt;
     varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     ${NOISE}
     ${OWN_GLSL}
@@ -165,6 +251,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     #endif
     // 雲の値ノイズ(fbm の代わりに、焼いた模様の B を読む。目盛りは fbm と同じ)
     float tn(vec2 q){ return texture2D(uFibre, q/12.0).b*0.9375; }
+    float seg(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; return length(p - a - d*clamp(dot(p - a, d)/dot(d, d), 0.0, 1.0)); }
     void main(){
       if(uClip > 0.5 && vW.y > 0.0) discard;
       if(uClip < -0.5 && (vW.y < 0.0 || vO < 0.004)) discard;
@@ -427,6 +514,67 @@ export function createPoi(theme, shared, color, opts = {}) {
       c *= mix(1.0, 1.25, uMoon);
     #endif
       if(uClip > 0.5){ c = mix(c, uWater, 0.035); }
+      // ---- 透かし(ポイごと)。紙がうすく白く浮く。魚の邪魔にならない濃さで ----
+      if(uKind > 0.5 && uMoon < 0.5){
+        int k = int(uKind + 0.5);
+        vec2 q = p; float m = 0.0; vec3 ink = vec3(1.05,1.03,0.96);
+        float w = fwidth(p.x)*1.5;
+        if(k == 1){                  // 笹の葉 3 枚
+          for(int i=0;i<3;i++){
+            float an2 = -0.5 + float(i)*0.85;
+            vec2 v = mat2(cos(an2), sin(an2), -sin(an2), cos(an2))*(q - vec2(-0.12, 0.14));
+            float x = (v.x - 0.30)/0.30;
+            m = max(m, 1.0 - smoothstep(-w, w, abs(v.y) - 0.085*max(1.0 - x*x, 0.0)*(1.0 - 0.3*x)));
+          }
+          ink = vec3(0.14,0.42,0.06);
+        } else if(k == 2){           // 青海波(下の半分)
+          vec2 g = q*4.2; g.x += step(1.0, mod(g.y, 2.0))*0.5;
+          float dd = length(vec2(fract(g.x) - 0.5, fract(g.y)*0.5))*2.0;
+          m = smoothstep(0.5, 0.85, 0.5 + 0.5*cos(dd*18.85))*step(dd, 1.0)*smoothstep(-0.05, 0.35, p.y)*(1.0 - smoothstep(0.75, 0.9, r));
+          ink = vec3(0.02,0.09,0.40);
+        } else if(k == 3){           // 鈴の紋
+          q *= 1.0;
+          float body = abs(length(q - vec2(0.0, 0.06)) - 0.30) - 0.028;
+          float slit = max(abs(q.y - 0.16) - 0.025, abs(q.x) - 0.20);
+          float hole = min(length(q - vec2(-0.20, 0.16)), length(q - vec2(0.20, 0.16))) - 0.05;
+          float eye = abs(length(q - vec2(0.0, -0.29)) - 0.08) - 0.025;
+          float belt = max(abs(q.y - 0.02) - 0.018, abs(q.x) - 0.28);
+          m = 1.0 - smoothstep(-w, w, min(min(body, slit), min(min(hole, eye), belt)));
+          ink = vec3(0.82,0.46,0.04);
+        } else if(k == 4){           // 蛍の点
+          for(int i=0;i<7;i++){
+            float fi = float(i);
+            vec2 at = vec2(sin(fi*2.4 + 1.0), cos(fi*2.4 + 1.0))*(0.22 + 0.09*fi) + 0.04*vec2(sin(uTime*0.9 + fi), cos(uTime*0.7 + fi*2.0));
+            float bl = 0.55 + 0.45*sin(uTime*2.3 + fi*1.9);
+            float dd = length(q - at);
+            m = max(m, (exp(-dd*dd*900.0) + 0.45*exp(-dd*dd*90.0))*bl);
+          }
+          ink = vec3(0.80,1.10,0.20);
+        } else if(k == 5){           // 大判
+          vec2 v = q/vec2(0.34, 0.50); float l = length(v);
+          float ringm = 1.0 - smoothstep(0.035, 0.07, abs(l - 1.0));
+          float rows = step(0.45, fract(q.y*13.0))*(1.0 - smoothstep(0.78, 0.84, l));
+          float crest = 1.0 - smoothstep(-w, w, min(length(q - vec2(0.0,-0.24)), length(q - vec2(0.0, 0.24))) - 0.075);
+          m = max(ringm, max(rows*0.45, crest));
+          ink = vec3(1.0,0.62,0.06);
+        } else if(k == 6){           // 狐の面: 輪郭の線と、つり目
+          vec2 v = vec2(abs(q.x), q.y);
+          float dl = min(min(seg(v, vec2(0.0,0.42), vec2(0.38,0.02)), seg(v, vec2(0.38,0.02), vec2(0.43,-0.50))),
+                         min(seg(v, vec2(0.43,-0.50), vec2(0.16,-0.24)), seg(v, vec2(0.16,-0.24), vec2(0.0,-0.24))));
+          float eye = seg(v, vec2(0.09,0.02), vec2(0.24,-0.07)) - 0.028;
+          float nose = length(q - vec2(0.0, 0.30)) - 0.045;
+          float brow = seg(v, vec2(0.0,-0.16), vec2(0.0,-0.04)) - 0.016;
+          m = 1.0 - smoothstep(-w, w, min(min(dl - 0.020, eye), min(nose, brow)));
+          ink = vec3(0.72,0.045,0.01);
+        } else if(k == 7){           // 虹の紙
+          float u = fract(atan(p.y, p.x)/6.2832 + 0.25 + uTime*0.02);
+          ink = 0.62 + 0.45*cos(6.2832*(u + vec3(0.0, 0.67, 0.33)));
+          m = (0.35 + 0.65*smoothstep(0.2, 0.85, r))*(0.75 + 0.25*sin(r*22.0 - uTime*1.2));
+        }
+        float soft2 = k == 4 ? 0.95 : k == 7 ? 0.50 : 0.80;
+        c = mix(c, ink, clamp(m, 0.0, 1.0)*soft2);
+        a = max(a, clamp(m, 0.0, 1.0)*soft2*(k == 7 ? 0.75 : 0.85)*(holeEdge < 0.05 ? 0.3 : 1.0));
+      }
       // ---- 紙の上を泳ぐ魚の影 ----  影が落ちて「乗った」と分かる
       if(uFishN > 0 && holeEdge > 0.0){
         float sh = 0.0, halo = 0.0;
@@ -532,12 +680,13 @@ export function createPoi(theme, shared, color, opts = {}) {
       ${BIAS}
     }`;
   const plasticVert = /* glsl */`
-    uniform float uClip, uBias; varying vec3 vW; varying vec3 vN;
+    uniform float uClip, uBias; varying vec3 vW; varying vec3 vN; varying vec3 vL;
     #ifdef RING
     varying float vS;
     #endif
     void main(){
       vec4 w = modelMatrix * vec4(position,1.0);
+      vL = position;
       ${LIFT}
       if(modelMatrix[3].y > -0.12 && w.y < 0.08) ${RAY('w', '0.08 + (w.y - 0.08)*0.03')}       // 水面をまたぐ瞬間に輪が割れない
       vW = w.xyz; vN = mat3(modelMatrix) * normal;
@@ -593,7 +742,46 @@ export function createPoi(theme, shared, color, opts = {}) {
     }
     return g;
   };
+  // ---- 輪に付く物: 金の鈴 3 つ(鈴ポイ)と青い鬼火 2 つ(狐ポイ)。輪と同じシェーダー ----
+  const bellGeo = keep(new THREE.SphereGeometry(0.155, 16, 12));
+  const slitGeo = keep(new THREE.TorusGeometry(0.157, 0.016, 6, 24, Math.PI * 2)); slitGeo.rotateX(Math.PI / 2);
+  const flameGeo = keep(new THREE.LatheGeometry([[0, -0.11], [0.085, -0.075], [0.11, 0], [0.075, 0.10], [0.03, 0.21], [0, 0.34]].map((v) => new THREE.Vector2(...v)), 14));
+  const BELLS = [0.42, 0.10, -0.24];          // 輪の上の角度(手前右側)
+  const extras = [];
+  const attach = (g, clip) => {
+    const make = (kind) => keep(new THREE.ShaderMaterial({ uniforms: { ...U, uClip: { value: clip }, uOwn: ownU, uBias: bias, uKind: { value: kind } }, defines: { STYLE }, vertexShader: plasticVert, fragmentShader: plasticFrag, transparent: true }));
+    const gold = make(8), dark = make(3), fire = make(9);
+    const bells = BELLS.map((an) => {
+      const h = new THREE.Group(), ball = new THREE.Mesh(bellGeo, gold), slit = new THREE.Mesh(slitGeo, dark);
+      slit.position.y = -0.035;
+      const tie = new THREE.Mesh(slitGeo, dark); tie.scale.setScalar(0.34); tie.position.y = 0.165; tie.rotation.x = Math.PI / 2;
+      h.add(ball, slit, tie); g.add(h);
+      return { h, an };
+    });
+    const flames = [0, 1].map((i) => { const f = new THREE.Mesh(flameGeo, fire); f.renderOrder = 6; g.add(f); return { f, i }; });
+    extras.push({ bells, flames });
+  };
   const under = build(1), top = build(-1);
+  if (!opts.hand && !opts.plain) { attach(under, 1); attach(top, -1); }          // 立てかけには鈴や鬼火を付けない
+  let swingX = 0, swingZ = 0, velX = 0, velZ = 0;
+  // 鈴は手の動きにゆれ、鬼火は輪のまわりを回る
+  function extrasStep() {
+    const kind = U.uKind.value, t = U.uTime.value;
+    velX = velX * 0.90 - swingX * 0.14; velZ = velZ * 0.90 - swingZ * 0.14; swingX += velX; swingZ += velZ;
+    for (const e of extras) {
+      for (const { h, an } of e.bells) {
+        h.visible = kind === 3;
+        h.position.set(Math.cos(an) * 1.14 + swingX * 0.5, 0.0, Math.sin(an) * 1.14 + swingZ * 0.5);
+      }
+      for (const { f, i } of e.flames) {
+        f.visible = kind === 6;
+        const an = t * 0.9 + i * Math.PI, fl = 1 + 0.18 * Math.sin(t * 9 + i * 2);
+        f.position.set(Math.cos(an) * 1.32, 0.22 + 0.06 * Math.sin(t * 3 + i), Math.sin(an) * 1.32);
+        // 尾が上へ、少し進む向きの後ろへなびく
+        f.rotation.set(-0.9, 0, 0.35 * Math.sin(t * 2.2 + i * 3)); f.scale.set(1, fl, 1);
+      }
+    }
+  }
   let arm = null;
   if (opts.hand) {                                   // 客の手と袖(持ち手の端をにぎる)
     // 手が画面に入るように、客の柄は短い
@@ -601,7 +789,8 @@ export function createPoi(theme, shared, color, opts = {}) {
     arm = createArm(opts.from, top, U.uAlpha, keep);
   }
 
-  const state = { x: 0, z: 2, depth: 0, wet: 0, wear: 0, tilt: 0, broken: 0, moon: 0, yaw: 0, visible: true, sag: null, sagAt: null };
+  const state = { x: 0, z: 2, depth: 0, wet: 0, wear: 0, tilt: 0, broken: 0, moon: 0, yaw: 0, visible: true, sag: null, sagAt: null, r: 1, skin: 'momo', rainbow: 0 };
+  let sizeNow = 1, full = 0, lastRain = 0;          // 大きさ(大判 1.12・特大 2)と、虹が満ちた直後の見せ時間
   const cam = opts.camera ?? null;           // 自分のポイだけ: 深く沈んでも画面の位置と大きさを変えないために使う
   let autoSag = 0;
   const autoAt = { x: 0, z: 0 };             // 乗っている魚の重心(紙の座標)。舞台が入れる
@@ -609,7 +798,7 @@ export function createPoi(theme, shared, color, opts = {}) {
   const yOf = () => cam ? 0.85 + (DEEP - 0.85) * Math.max(0, Math.min(1, state.depth / 0.85)) : 0.85 - state.depth * 1.3;
   // 指の位置(当たりの面の x,z)→ 紙の座標(半径 1)
   const toPaper = (p) => {
-    const s = (opts.hand ? 0.8 : 1) * (1 + Math.max(0, yOf()) * 0.09), dx = (p.x - state.x) / s, dz = (p.z - state.z) / s;
+    const s = sizeNow * (opts.hand ? 0.8 : 1) * (1 + Math.max(0, yOf()) * 0.09), dx = (p.x - state.x) / s, dz = (p.z - state.z) / s;
     if (Math.hypot(dx, dz) > 1.4) return { x: Math.max(-1, Math.min(1, p.x)), z: Math.max(-1, Math.min(1, p.z)) };   // 紙の座標で渡された
     const c = Math.cos(under.rotation.y), n = Math.sin(under.rotation.y);
     return { x: (dx * c - dz * n) / PAPER_R, z: (dx * n + dz * c) / PAPER_R };
@@ -619,12 +808,12 @@ export function createPoi(theme, shared, color, opts = {}) {
     // 深く沈むほど、目から見た線にそって外へ・大きく(画面では同じ所・同じ大きさ)
     const k = cam && y < POI_Y ? (cam.position.y - y) / (cam.position.y - POI_Y) : 1;
     const moved = Math.hypot(state.x - lastX, state.z - lastZ);
-    if (moved < 1.5) U.uTravel.value += moved;          // 飛んで置き直した時は数えない
+    if (moved < 1.5) { U.uTravel.value += moved; swingX -= (state.x - lastX) * 0.12; swingZ -= (state.z - lastZ) * 0.12; swingX = Math.max(-0.3, Math.min(0.3, swingX)); swingZ = Math.max(-0.3, Math.min(0.3, swingZ)); }          // 飛んで置き直した時は数えない
     lastX = state.x; lastZ = state.z;
     for (const g of [under, top]) {
       g.position.set(state.x, y, state.z);
       if (k !== 1) { g.position.x = cam.position.x + (state.x - cam.position.x) * k; g.position.z = cam.position.z + (state.z - cam.position.z) * k; }
-      g.scale.setScalar((opts.hand ? 0.8 : 1) * (1 + Math.max(0, y) * 0.09) * k);   // 持ち上げると少し大きく。客のは 0.8 倍
+      g.scale.setScalar(sizeNow * (opts.hand ? 0.8 : 1) * (1 + Math.max(0, y) * 0.09) * k);   // 持ち上げると少し大きく。客のは 0.8 倍
       const yaw = opts.hand ? guestYaw(opts.from, state.x) + state.yaw : state.yaw;
       g.rotation.set(-state.tilt * 0.5, yaw, state.tilt * 0.22, 'YXZ');
       g.visible = state.visible && U.uAlpha.value > 0.005;
@@ -664,6 +853,10 @@ export function createPoi(theme, shared, color, opts = {}) {
     set(o) {
       const before = state.depth;
       Object.assign(state, o);
+      if (o.skin !== undefined) U.uKind.value = Math.max(0, POI_KINDS.indexOf(o.skin));
+      if (o.r !== undefined && !(Math.abs(state.r - sizeNow) < 0.3)) sizeNow += (state.r - sizeNow) * 0.25;       // 特大はぐいと広がる
+      else if (o.r !== undefined) sizeNow = state.r;
+      if (o.r !== undefined) apply();
       apply();
       // 次の 1 枚: 水に入れ直した、または破れの絵が終わって broken が下りた
       if (tear.active && ((before < 0.05 && state.depth > before + 0.02) || (!(state.broken > 0) && tear.age > 1.1))) tear.stop();
@@ -677,7 +870,20 @@ export function createPoi(theme, shared, color, opts = {}) {
     paperPoint(x, z, lift = 0) { top.updateMatrixWorld(true); return top.localToWorld(new THREE.Vector3(x * PAPER_R, lift, z * PAPER_R)); },
     get holeAt() { return tear.hole; },
     /** 毎フレーム(舞台が呼ぶ): 破れとたわみを進める */
-    update() { applySag(tear.update()); glint(); },
+    update() {
+      applySag(tear.update()); glint();
+      const want = state.rainbow | 0;
+      if (want === 0 && lastRain === 4) full = 100;       // 5 つ目は、満ちた輪をしばらく見せる
+      lastRain = want; if (full > 0) full--;
+      U.uFill.value = full > 0 ? 5 : want;
+      extrasStep();
+      if (Math.abs(state.r - sizeNow) > 0.002) { sizeNow += (state.r - sizeNow) * 0.18; apply(); }
+    },
+    /** ポイの見た目: POI_KINDS の id */
+    setKind(id) { U.uKind.value = Math.max(0, POI_KINDS.indexOf(id)); state.skin = POI_KINDS[U.uKind.value]; extrasStep(); apply(); },
+    get kind() { return POI_KINDS[U.uKind.value]; },
+    /** 大きさを今すぐ合わせる(見本・店の絵) */
+    setSize(r) { state.r = sizeNow = r; apply(); },
     /** 乗っている魚の重さと重心(舞台が入れる)。n: 重さ(0 で無し) */
     setLoad(n, x = 0, z = 0) {
       load = n; const want = Math.max(0, Math.min(0.85, (n - 0.35) * 0.7));

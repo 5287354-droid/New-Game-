@@ -1,6 +1,7 @@
 // 保存(kingyo.v1)。壊れた値は直して、かならず始められるようにする。
 import { T } from './tuning.js';
 import { SPECIES } from './species.js';
+import { ITEMS, BAG, POIS, SUMIKA, FOOD, GARA } from './catalog.js';
 
 export const KEY = 'kingyo.v1';
 export const SEAT_STORIES = [
@@ -25,6 +26,7 @@ export function defaultSave() {
     v: 1, bank: 0, bankTotal: 0, nights: 0, best: 0, zukan: {}, hachi: [],
     seats: SEAT_STORIES.map((story, i) => ({ moon: [2, 0, 2, 1][i], story })),
     settings: { button: false, sound: true }, tutorial: false, kazari: [],
+    items: [], pois: { own: ['momo'], use: 'momo' }, sumika: 'hachi', nest: null, hinshu: [], kifu: 0, nextUid: 1,
   };
 }
 
@@ -50,7 +52,9 @@ const num = (v, d = 0, lo = 0, hi = 1e9) => (Number.isFinite(v) ? Math.min(hi, M
 const int = (v, d, lo, hi) => Math.floor(num(v, d, lo, hi));
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
-const creatureRec = (c) => ({ kind: c.kind, seed: int(c.seed, 1, 0, 2147483647), size: num(c.size, 1, 0.5, 2), iro: !!c.iro });
+export const creatureRec = (c) => ({ kind: c.kind, seed: int(c.seed, 1, 0, 2147483647), size: num(c.size, 1, 0.5, FOOD.max), iro: !!c.iro,
+  gara: Object.hasOwn(GARA, c.gara) ? c.gara : null, fed: int(c.fed, 0, 0, 1e9) });
+export const capacity = (save) => SUMIKA[Object.hasOwn(SUMIKA, save.sumika) ? save.sumika : 'hachi'].cap;
 
 export function sanitize(raw) {
   const d = defaultSave(), s = obj(raw);
@@ -64,7 +68,26 @@ export function sanitize(raw) {
     d.zukan[k] = { n: int(e.n, 0, 0, 1e9), max: num(e.max, 0, 0, 3), iro: !!e.iro, seen: true };
     if (k === 'nushi' && Array.isArray(e.variants)) d.zukan[k].variants = NUSHI.filter((x) => e.variants.includes(x));
   }
-  if (Array.isArray(s.hachi)) d.hachi = s.hachi.filter((c) => c && Object.hasOwn(SPECIES, c.kind)).slice(0, 8).map(creatureRec);
+  if (Object.hasOwn(SUMIKA, s.sumika)) d.sumika = s.sumika;
+  if (Array.isArray(s.hachi)) {
+    const used = new Set();
+    let next = int(s.nextUid, 1, 1, 1e9);
+    for (const c of s.hachi) if (c && Object.hasOwn(SPECIES, c.kind) && d.hachi.length < capacity(d)) {
+      let uid = int(c.uid, 0, 0, 1e9);
+      if (!uid || used.has(uid)) uid = next;
+      used.add(uid); next = Math.max(next, uid + 1);
+      d.hachi.push({ uid, ...creatureRec(c) });
+    }
+    d.nextUid = next;
+  } else d.nextUid = int(s.nextUid, 1, 1, 1e9);
+  if (Array.isArray(s.items)) d.items = s.items.filter((id) => Object.hasOwn(ITEMS, id)).slice(0, BAG);
+  const ps = obj(s.pois);
+  if (Array.isArray(ps.own)) d.pois.own = Object.keys(POIS).filter((id) => id === 'momo' || ps.own.includes(id));
+  if (d.pois.own.includes(ps.use)) d.pois.use = ps.use;
+  const nest = obj(s.nest), child = obj(nest.child);
+  if (Object.hasOwn(SPECIES, child.kind)) d.nest = { a: int(nest.a, 0, 0, 1e9), b: int(nest.b, 0, 0, 1e9), child: creatureRec(child), born: nest.born === true };
+  if (Array.isArray(s.hinshu)) d.hinshu = Object.keys(GARA).filter((id) => s.hinshu.includes(id));
+  d.kifu = int(s.kifu, 0, 0, 1e9);
   if (Array.isArray(s.seats)) d.seats.forEach((seat, i) => { const e = obj(s.seats[i]); seat.moon = int(e.moon, seat.moon, 0, 2); });
   if (Array.isArray(s.kazari)) {
     for (const k of s.kazari) {
@@ -92,8 +115,8 @@ export function store(storage, save) {
 export const unlockedSets = (save) => T.unlock.filter((u) => save.bankTotal >= u.need).map((u) => u.id);
 
 export function addToHachi(save, creature) {
-  if (!Object.hasOwn(SPECIES, creature?.kind) || save.hachi.length >= 8) return false;
-  save.hachi.push(creatureRec(creature)); return true;
+  if (!Object.hasOwn(SPECIES, creature?.kind) || save.hachi.length >= capacity(save)) return false;
+  save.hachi.push({ uid: save.nextUid++, ...creatureRec(creature) }); return true;
 }
 export function removeFromHachi(save, i) { if (i >= 0 && i < save.hachi.length) save.hachi.splice(i, 1); }
 

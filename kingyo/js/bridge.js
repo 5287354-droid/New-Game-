@@ -24,7 +24,7 @@ export function modelOf(kind) {
 }
 export function makeModel(theme, c) {
   const [kind, k] = modelOf(c.kogani ? 'kogani' : c.kind);
-  const m = makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro, variant: NUSHI_LOOK[c.variant], style: SAKANA });
+  const m = makeCreature(kind, theme, { seed: c.seed, size: (c.size || 1) * k, iro: !!c.iro, variant: NUSHI_LOOK[c.variant], style: SAKANA, gara: c.gara ?? undefined });
   // 紙の上の影とたわみを、芯の当たり(体の中心)と同じ点に合わせる
   m.mid = (c.mid ?? SPECIES[c.kind]?.mid ?? 0) * (c.size || 1); m.grip = c.grip ?? SPECIES[c.kind]?.grip ?? 0;
   m.sakana = SAKANA;
@@ -195,6 +195,9 @@ export function createBridge(stage, theme) {
     held.length = 0;
     stage.fx?.clear?.();
     for (const f of bowl) drop(f.m);
+    for (const m of visitors.values()) drop(m);
+    visitors.clear();
+    stage.setItem?.(null);
     bowl.length = 0; bowlCount = 0; ring.visible = false;
     if (nushi) { drop(nushi); nushi = null; }
     stage.setMood?.(null); mood = null; full = false; wave.visible = false; spent = null; flakeT = 1; flakes.forEach((p) => { p.f.visible = false; });
@@ -214,7 +217,11 @@ export function createBridge(stage, theme) {
       m.group.position.set(c.x, c.y, c.z);
       m.group.rotation.y = c.h;
       appear(m, dt);
-      m.update(dt, { speed: c.speed, turn: c.turn, alert: c.alert, mode: c.mode });
+      // しぐさ: 食べる(撒き餌・香り餌)、見上げる(花火玉)。0.2 秒ほどでなめらかに
+      const step = Math.min(1, dt * 12);
+      m.eatK = (m.eatK ?? 0) + ((c.feeding ? 1 : 0) - (m.eatK ?? 0)) * step;
+      m.gazeK = (m.gazeK ?? 0) + ((state.item?.id === 'hanabi' && !c.held ? 1 : 0) - (m.gazeK ?? 0)) * step;
+      m.update(dt, { speed: c.speed, turn: c.turn, alert: c.alert, mode: c.mode, eat: m.eatK, gaze: m.gazeK });
     }
     for (let i = held.length - 1; i >= 0; i--) {
       const h = held[i];
@@ -238,6 +245,21 @@ export function createBridge(stage, theme) {
       l.m.update(dt, { speed: 3, turn: 4, alert: 1 });
       if (u >= 1) { leaving.splice(i, 1); drop(l.m); }
     }
+  }
+
+  // ごあいさつに泳いで来る、鉢の柄のある子(取れない)
+  const visitors = new Map();
+  function visit(state, dt) {
+    const seen = new Set();
+    for (const c of state.visitors ?? []) {
+      seen.add(c.id);
+      let m = visitors.get(c.id);
+      if (!m) { m = makeModel(theme, c); visitors.set(c.id, m); stage.addCreature(m); born.set(m, 0); fade(m, 0, 0.3); }
+      m.group.position.set(c.x, c.y, c.z); m.group.rotation.y = c.h;
+      appear(m, dt);
+      m.update(dt, { speed: c.speed, turn: 0, alert: 0 });
+    }
+    for (const [id, m] of visitors) if (!seen.has(id)) { visitors.delete(id); born.delete(m); drop(m); }
   }
 
   function rivals(state, dt) {
@@ -281,6 +303,7 @@ export function createBridge(stage, theme) {
       x: p.x, z: p.z, depth, wet: spent ? 1 : p.wet, wear: spent ? 1 : p.wear ?? 0, broken: torn ? 1 : 0, moon: state.moonT > 0 ? 1 : 0,
       sag: p.sag > 0.01 ? p.sag : null, sagAt: p.sag > 0.01 ? { x: p.x + p.sagAt.x, z: p.z + p.sagAt.z } : null,
       // 手を離してしばらくしたら片づける(手前の替えのポイが次の 1 枚)
+      skin: p.skin, r: p.r, rainbow: p.rainbow,
       tilt: p.phase === 'water' ? 0 : 0.14, visible: !hide && (active || restT > 0 || torn || !!spent),
     });
     ring.visible = !hide && (active || restT > 0);
@@ -404,6 +427,8 @@ export function createBridge(stage, theme) {
       time += dt; swayT = Math.max(0, swayT - dt);
       world(state);
       creatures(state, dt);
+      visit(state, dt);
+      stage.setItem?.(state.item ?? null);
       swimBowl(dt);
       rivals(state, dt);
       playerPoi(state, dt, opt.hidePoi);

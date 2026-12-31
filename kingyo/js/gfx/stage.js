@@ -4,7 +4,8 @@ import { SHARED } from './shared.js';
 import { createSim, createSurface } from './water.js';
 import { createTub } from './tub.js';
 import { createPoi, PAPER_TYPES, setPoiLook, GLARE } from './poi.js';
-import { createHachi, HACHI, KAZARI_IDS } from './hachi.js';
+import { createHachi, KAZARI_IDS } from './hachi.js';
+import { createYatai, createTownTrim, YATAI_IDS } from './yatai.js';
 import { OWN } from './guest.js';
 import { createDrops } from './fx.js';
 import { createPost } from './post.js';
@@ -13,6 +14,7 @@ import { createVenueState, VENUE_IDS } from './venue.js';
 import { createParticles, P } from './particles.js';
 import { createDecor } from './decor.js';
 import { createActions } from './actions.js';
+import { createItems } from './items.js';
 import { createCaustics } from './caustics.js';
 import { makeCreature } from './creatures/index.js';
 import { SAKANA } from './look.js';
@@ -95,6 +97,18 @@ export function createStage(canvas, theme, opts = {}) {
   const causU = { value: null };
   const hachi = createHachi(SHARED, causU);
   const inHachi = () => venue.uniforms.uVB.value === 8;
+  // 屋台通り: 自分の場面とカメラを持つ別の見え方。初めて要る時に組む
+  let yatai = null, onYatai = false, kifu = 0;
+  const getYatai = () => {
+    if (!yatai) { yatai = createYatai(theme); yatai.resize(width, height, height * renderer.getPixelRatio()); yatai.setStage(kifu); }
+    return yatai;
+  };
+  // 寄進の段が題名と水槽のまわりにも少しずつ出る(手前の台の上)
+  let trim = null, trimFw = 4;
+  function setTrim(n) {
+    if (!trim && n > 0) { trim = createTownTrim(); above.add(trim.group); }
+    trim?.set(n);
+  }
   // 昼の縁日の器と水(昼の場の間だけ見える)
   const day = createDay(SHARED, { surface: surface.uniforms, tub: tub.uniforms });
   const DAY_CLOTH = { left: 0x58b4dc, right: 0x86b4ec, back: 0xf6f4ea };     // 客の袖は昼の浴衣の色
@@ -119,7 +133,7 @@ export function createStage(canvas, theme, opts = {}) {
   spareGlow.renderOrder = -6; spareGlow.position.y = -0.2;
   if (theme.style === 'real') {
     PAPER_TYPES.forEach((id, i) => {
-      const sp = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR.real);
+      const sp = createPoi(theme, SHARED, opts.poiColor ?? POI_COLOR.real, { plain: true });
       sp.reseed(9 + i * 5.3); sp.setPaper(id); sp.setPlain(0.25); sp.set({ x: 0, z: 0, depth: 0.65 });
       const holder = new THREE.Group();
       holder.add(sp.top);
@@ -402,6 +416,7 @@ export function createStage(canvas, theme, opts = {}) {
     const W = Math.round(width * dpr), H = Math.round(height * dpr);
     const us = dpr < 1.5 && Q.dpr > 1 ? 1 : Q.under;
     const uw = Math.max(2, Math.round(W * us)), uh = Math.max(2, Math.round(H * us));
+    yatai?.resize(width, height, H);
     underRT?.depthTexture?.dispose(); underRT?.dispose();
     underRT = new THREE.WebGLRenderTarget(uw, uh, { depthTexture: new THREE.DepthTexture(uw, uh, THREE.UnsignedIntType) });
     underRT.texture.colorSpace = THREE.SRGBColorSpace;
@@ -537,6 +552,16 @@ export function createStage(canvas, theme, opts = {}) {
     remove: (c) => api.removeCreature(c),
   });
 
+  // 仕掛けの絵とポイの水の跡
+  const items = createItems({
+    particles, ripple, splash, gold: (...a) => actions.fx.gold(...a), isDay: () => venue.day,
+    balloon: (x, z) => day.balloon(x, z),
+    firework: (x, z, color) => {
+      const slot = fxU.uFw.value.reduce((a, v, i, l) => ((v.w <= 0 ? 9 : v.z) > (l[a].w <= 0 ? 9 : l[a].z) ? i : a), 0);
+      fxU.uFw.value[slot].set(x, z, 0, 1.15); fxU.uFwC.value[slot].set(color);
+    },
+  });
+
   function updateMoods(dt, poiSpeed) {
     for (const m of MOODS) mood[m] += Math.sign(moodTo[m] - mood[m]) * Math.min(Math.abs(moodTo[m] - mood[m]), dt * 2.0);
     const real = theme.style === 'real';
@@ -595,6 +620,7 @@ export function createStage(canvas, theme, opts = {}) {
 
   function step(dt) {
     SHARED.uTime.value += dt; time += dt;
+    if (onYatai) { yatai.update(dt); return; }
     if (venue.update(dt)) {
       const front = venue.front;                        // 大波が水も押す
       if (Math.abs(front) < 6.4) for (let i = 0; i < 6; i++) sim.add(-3.4 + i * 1.35 + rand(-0.3, 0.3), front + rand(-0.2, 0.2), 0.45, 0.022);
@@ -608,6 +634,17 @@ export function createStage(canvas, theme, opts = {}) {
     updateMoods(dt, speed);
     updateFireworks(dt);
     decor.update(dt, mood.mikoshi, scene, keepAlpha);
+    items.update(dt);
+    if (trim) {
+      trim.group.visible = !inHachi() && !venue.day;
+      trim.update(time);
+      if (kifu >= 5 && !venue.day && !inHachi() && (trimFw -= dt) <= 0) {      // 段 5: ときどき遠花火が水に映る
+        trimFw = rand(7, 12);
+        const slot = fxU.uFw.value.reduce((a, v, i, l) => ((v.w <= 0 ? 9 : v.z) > (l[a].w <= 0 ? 9 : l[a].z) ? i : a), 0);
+        fxU.uFw.value[slot].set(rand(-2.5, 2.5), rand(-5.2, -3.5), 0, 0.55); fxU.uFwC.value[slot].set([0xff6040, 0xffc040, 0x60b0ff, 0xff70b0][(Math.random() * 4) | 0]);
+      }
+    }
+    if (poiObj.state.visible && !inHachi()) items.trail(dt, poiObj.kind, poiObj.state.x, poiObj.state.z, speed, poiObj.state.depth > 0.05);
     particles.update(dt);
     drops.update(dt, (x, z) => { if (Math.random() < 0.5) sim.add(x, z, 0.12, -0.012); });
     acc = Math.min(acc + dt, 0.1);
@@ -623,12 +660,21 @@ export function createStage(canvas, theme, opts = {}) {
     surface.uniforms.uLit.value = tub.uniforms.uLit.value;
     const home = inHachi();
     hachi.show(home);
+    if (spares.length && spares[0].sp.kind !== poiObj.kind) spares.forEach((s) => s.sp.setKind(poiObj.kind));
     spares.forEach((s) => { s.holder.visible = !home && paperList.includes(s.id); });
     spareGlow.visible = !home && !venue.day && spares.length > 0;
     surface.uniforms.uMoon.value = home ? (hachi.kazari.includes('tsukiishi') ? 3 : 0) : moon;
   }
 
   function draw() {
+    if (onYatai) {
+      post.setDay(false);
+      renderer.setRenderTarget(post.target);
+      renderer.setClearColor(0x04040c, 1); renderer.clear();
+      renderer.render(yatai.scene, yatai.camera);
+      post.render(SHARED.uTime.value % 100);
+      return;
+    }
     updatePoiShadow();
     updateOwnPoi();
     surface.uniforms.tWave.value = sim.texture;
@@ -761,6 +807,23 @@ export function createStage(canvas, theme, opts = {}) {
       console.warn('warmup', e);
     }
     for (const h of temp) h.removeFromParent();
+    try {                                   // 屋台通り(初めて開く時に引っかからないように)
+      const y = getYatai(), was = y.stage;
+      await y.ready;
+      if (!disposed) {
+        y.setStage(6);
+        await build(listJobs(y.scene, post.target, false), 1, 1);
+        y.setStage(was);
+        // 水槽のまわりの品(光の当たり方は屋台と同じ素材。水槽の場面で 1 度描いておく)
+        if (!trim) { trim = createTownTrim(); above.add(trim.group); trim.set(kifu); }
+        const made = [];
+        trim.group.traverse((o) => { if (o.material) made.push({ o, root: above, target: post.target }); });
+        await build(made.slice(0, 1), 1, 1);
+        if (!onYatai) y.release();
+      }
+    } catch (e) {
+      console.warn('warmup', e);
+    }
     rested = true;
   }
 
@@ -835,14 +898,44 @@ export function createStage(canvas, theme, opts = {}) {
     get festival() { return venue.festival; },
     /** 金魚鉢の飾り: ['mizukusa','biidama','hashi','tourou','suzu','tsukiishi'] の中から */
     setKazari(ids) { hachi.setKazari(ids); },
+    /** 仕掛け: state.item をそのまま毎フレーム渡す(無い時は null)。始まりと終わりは舞台が見分ける */
+    setItem(it) { items.setItem(it); },
+    /** ポイの見た目 'momo'..'niji'(stage.poi.set の skin でも同じ)。手前右の立てかけも同じ柄になる */
+    setPoiKind(id) { poiObj.setKind(id); spares.forEach((s) => s.sp.setKind(id)); },
+    /** 寄進の段 0..6。屋台通りと、題名・水槽のまわりに出る */
+    setKifu(n) {
+      kifu = Math.max(0, Math.min(6, n | 0));
+      yatai?.setStage(kifu, onYatai && kifu > yatai.stage);        // 通りを見ている時に上がったら、立ち上がる演出
+      setTrim(kifu);
+    },
+    get kifu() { return kifu; },
+    /** 屋台通り(setVenue('yatai') の時)。u: 0(左の端)..1(右の端) */
+    setYataiX(u, instant) { getYatai().setX(u, instant); },
+    get yataiX() { return yatai?.x ?? 0; },
+    get yatai() { return yatai; },
+    /** 指の横の動き 1px あたりの setYataiX の量 */
+    get yataiDrag() { return yatai?.dragScale ?? 0; },
+    /** さわった所の店: 'shikake'|'poi'|'sodate'|'fuda'、なければ null(px,py は canvas の左上からの CSS px) */
+    yataiAt(px, py) { return onYatai ? yatai.at(px, py) : null; },
+    /** 店へ寄る。null で通りへ戻る。縦長では屋台が画面の上半分に来る(下は品書きの場所) */
+    focusYatai(id, instant) { const y = getYatai(); if (id && YATAI_IDS.includes(id)) y.setX(y.xOf(id)); y.focus(id, instant); },
+    yataiSpots() { return onYatai ? yatai.spots() : []; },
     /** 金魚鉢の形(setVenue('hachi') の時): 中心 x,z・水面の半径 r・泳げる半径 swim と深さ */
-    get hachi() { return HACHI; },
+    get hachi() { return hachi.shape; },
+    /** 金魚のすみか: 'hachi' | 'oobachi' | 'ike' */
+    setSumika(id) { hachi.setSumika(id); venue.uniforms.uPond.value.set(...hachi.shape.pond); },
     setVenue(id, o) {
+      if (id === 'yatai') {
+        const y = getYatai();
+        if (!onYatai) { onYatai = true; y.focus(null); y.resize(width, height, height * renderer.getPixelRatio()); }
+        return;
+      }
+      if (onYatai) { onYatai = false; yatai.release(); }
       const was = venue.day;
       venue.set(id, !!o?.instant); decor.syncVenue();
       if (venue.day !== was) for (const g of guests) dressGuest(g);
     },
-    get venue() { return venue.id; },
+    get venue() { return onYatai ? 'yatai' : venue.id; },
     /** id: yuudachi/hirune/gassho/mikoshi は入れ替わり、mangetsu は重なる。null で全部消す */
     setMood(id, k = 1) {
       const v = Math.max(0, Math.min(1, k));
@@ -916,7 +1009,7 @@ export function createStage(canvas, theme, opts = {}) {
       for (const g of guests) g.dispose();
       for (const c of warmModels) c.dispose();
       sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); spareGlow.geometry.dispose(); spareGlow.material.dispose(); drops.dispose(); post.dispose();
-      particles.dispose(); decor.dispose(); day.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
+      particles.dispose(); decor.dispose(); day.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); yatai?.dispose(); trim?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
       underRT?.depthTexture?.dispose(); underRT?.dispose(); renderer.dispose();
     },
   };

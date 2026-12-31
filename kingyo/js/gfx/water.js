@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.min.js';
 import { SWELL, WORLD_VERT } from './glsl.js';
 import { NOISE_TEX, noiseUniforms } from './noise.js';
 import { CAUSTIC_TEX } from './caustics.js';
-import { VENUE_GLSL } from './venue.js';
+import { VENUE_GLSL, POND_GLSL } from './venue.js';
 
 const MAXD = 24;
 const QUAD_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`;
@@ -90,6 +90,7 @@ export function createSurface(theme, shared, venue, fxU) {
     uniform vec4 uPoi; uniform vec3 uCalm, uCalmG[4];
     uniform float uTaps, uRain, uFlash, uSun, uFrog, uMiko, uFull, uBeatAge, uBeatPow; uniform vec3 uRimC;
     uniform vec4 uFw[3]; uniform vec3 uFwC[3];
+    ${POND_GLSL}
     varying vec3 vW;
     ${NOISE_TEX}
     ${SWELL}
@@ -182,7 +183,7 @@ export function createSurface(theme, shared, venue, fxU) {
     #else
       int v = venueAt(p, t);
     #endif
-      if(v == 8 && length(p) > 3.75) discard;              // 金魚鉢は丸い水面
+      if(v == 8 && pondEdge(p) < 0.0) discard;             // すみかの水面(鉢は丸、池はうねる)
       // under の alpha は「主役」(生き物・ポイ)。底は暗く、主役は色を保つ
       float fm = smoothstep(0.02, 0.85, us.a);
       // 映りこみは生き物の上に重ねない。cover = 生き物とそのふち
@@ -500,7 +501,7 @@ export function createSurface(theme, shared, venue, fxU) {
       float rad = (v == 2) ? 1.15 : 0.05;
       vec2 bq = abs(p) - vec2(4.0, 6.5) + rad;
       edge = -(min(max(bq.x,bq.y),0.0) + length(max(bq,0.0)) - rad);
-      if(v == 8) edge = 3.75 - length(p);
+      if(v == 8) edge = pondEdge(p);
       float lip = edge + 0.022*sin((p.x+p.y)*4.0 + t*2.2) + slope.x*0.3;
       c *= mix(0.45 + 0.55*smoothstep(0.0, 0.65, edge), 1.0, fm*0.5);
       c += mix(uKey, lanC, 0.35) * (1.0-smoothstep(0.010, 0.048, lip)) * (0.05 + 0.45*smoothstep(0.35,0.8,vnoise(p*1.6+t*0.35)));

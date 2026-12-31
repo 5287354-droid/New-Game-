@@ -54,6 +54,39 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - 紙: 厚紙は 2 枚、大物に強く、二匹以上の加点 +1。薄紙は 1 匹なら得(2 倍)、2 匹以上乗るとまず破れる。
 - `poi.travel` は内部用(水に入れてからポイを動かした長さ)。
 
+## 第六稿の口(設計 32〜37 章)— 4 班はここを最初に読む
+
+### 店と保存: `js/core/shop.js`(新)。どれも `save` を書きかえて `{ok:true,...}` か `{ok:false,reason}` を返す。呼んだら `store()`
+| 口 | 中身 / reason |
+|---|---|
+| 表 `ITEMS[id]={name,price}` | esa nioi yobi hanabi dekapoi |
+| 表 `POIS[id]={name,price,perk}` | momo take ai suzu hotaru oban kitsune niji |
+| 表 `SUMIKA[id]={name,price,cap}` | hachi(8) → oobachi(14) → ike(24) |
+| 表 `GARA[id]={name,hint}` | sakura yozora kinran sumie garasu niji |
+| 表 `KIFU_STEPS`(累計) / `FOOD={price:3}` / `NEST={price:60,need:1.25}` | |
+| `buyItem(save,id)` | 懐は 2 つ(`save.items` = id の配列)。'poor' 'full' 'unknown' |
+| `buyPoi(save,id)` / `usePoi(save,id)` | `save.pois={own:[id],use:id}`。'owned' 'poor' 'unknown' |
+| `buySumika(save,id)` | 順にだけ。`save.sumika`。`capacity(save)`。'owned' 'order' 'poor' |
+| `feed(save, uids?)` | 3 枚。今夜まだ食べていない子が育つ(上限 1.7。鉢 +.065/大鉢 +.075/池 +.085。生まれた子は 0.6 の稚魚で、10/9/8 夜で 1.25)。`{fed:[uid]}`。'full'(みんな食べた・いない。銭は減らない)'poor' |
+| `breed(save, uidA, uidB)` | 寝床へ(60 枚・1 組まで)。'busy' 'small'(1.25 未満)'kind'(金魚でない)'same' 'poor' |
+| `takeChild(save)` | 鉢がいっぱいで寝床に残った子を迎える。'none' 'full' |
+| `hinshu(save)` | `[{id,name,hint,found}]` 6 つ |
+| `donate(save, n\|'all')` | `save.kifu` に足す。`{paid,kifu,stage,up}`。'poor' |
+| `kifuStage(save)` | 0..6 |
+
+- 鉢の魚 `save.hachi[] = {uid, kind, seed, size(≤1.7), iro, gara(null|柄), fed}`。**いっぱいの判定は `capacity(save)`**(8 と決め打ちしない)。`addToHachi` はそのまま。
+- 寝床 `save.nest` = null | `{a:uid, b:uid, child:{kind,seed,size,iro,gara}, born:false|true}`。寝床に入れたあと夜を 1 回遊んで帰ると生まれる。空きがあれば鉢へ(`result.born` = 子の記録、`result.bornWaiting:false`)。いっぱいなら寝床に残る(`bornWaiting:true` → `takeChild`)。親は残る。`result.born.first` = その柄をはじめて見つけた。
+- `createGame` はいまの save の `items` `pois.use` `kifu` を読む。
+
+### 遊ぶ画面: state と口
+- `game.useItem(slot, {x,z}?)` → `{ok,id}` | `{ok:false,reason}`。reason: 'empty' 'over' 'turn'(幕の間)'mikoshi' 'busy'(使っている途中・さわぎ中の香り餌・満月中の呼び鈴)'lift'。失敗では無くならない。x,z は世界座標(省くと魚の多い所)。
+- `state.items` = 懐の id 配列(最大 2)。`state.item` = null | `{id, x, z, left(残り秒。dekapoi は null), dur}`。
+- events: `item_start {id,x,z,dur}` / `item_end {id,x,z}`。撒き餌中の魚は `creatures[].feeding`。花火玉中は魚が止まり `catch.hanabi:true`(銭 2 倍)。特大ポイ中は `state.poi.r`=2、次のすくい 1 回で終わる(水の中で傷まない・破れない)。
+- `state.poi.r` = いまの当たりの半径(ふつう 1、大判 1.12、特大 2)。**ポイの絵はこれに合わせる**。`state.poi.skin` = ポイ id。`state.poi.rainbow` 0..4(虹ポイ: 次に満ちるまでの数。`catch.rainbow:true` の回は銭 2 倍)。
+- `state.paperCost = {nami,atsu,usu}`(大判は +2)。紙の値段の表示はこれを使う。
+- `state.kifuStage` 0..6(はじめの銭 +段)。
+- `state.visitors[] = {id,kind,seed,size,iro,gara,x,y,z,h,speed}`: 鉢の柄のある子がときどき泳いで来る(取れない。当たりに関係ない)。描くだけ。`creatures[]` には入らない。
+
 ## 第五稿の口(設計 26・27・30・31 章)— 画面班・音班・描画班はここを最初に読む(第四稿までと食いちがう所はこちら)
 ### 紙(26 章)
 - **紙は 1 枚を何度も使う。** 傷みが満ちるか破れるまで同じ紙。銭は「新しい紙を使いはじめる時」に払う(沈みきった瞬間。それ以後、その紙ですくうのはただ)。値段は `PAPERS[id].cost`(nami 6 / atsu 10 / usu 7。正は tuning.js)。紙 3 種はそれぞれ自分の傷みを持ち、替えても直らない。

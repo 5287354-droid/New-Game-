@@ -1,5 +1,6 @@
 // 効果音の作り方。SFX[name] = { n: 変化の数, db: そろえる音量, make(v, rng), rev: 残響の量, jitter: 高さの揺らし }
 import { SR, TAU, buf, mix, ping, modal, noise, filter, percEnv, fade, mulberry, mtof, level, trimHead } from './dsp.js';
+import { YATAI_SFX } from './yatai.js';
 import { odaiko, shime, ka, kane, suzu, fue, koto, shamisen, shout, croak, voice, kagura, shizuku, yobue, mokkin } from './instruments.js';
 
 // ---- 水 ----
@@ -492,6 +493,7 @@ export const SFX = {
   kishimi: def(3, -24, kishimi, { rev: 0.04, jitter: 0.08 }), spent: def(2, -20, spent, { rev: 0.3, jitter: 0.004 }),
   kazari1: def(2, -24, kazari1, { rev: 0.3, jitter: 0.004 }), kazari2: def(2, -22, kazari2, { rev: 0.3, jitter: 0.004 }),
   minmin: def(2, -31, minmin, { rev: 0.35 }), higurashi: def(3, -29, higurashi, { rev: 0.6, jitter: 0.015 }), chirin: def(2, -29, chirin, { rev: 0.4 }),
+  ...YATAI_SFX,
   ui_tap: def(2, -26, (v) => wood(1500 + v * 120), { rev: 0.08 }),
   ui_ok: def(2, -22, (v) => { const out = buf(0.8); mix(out, wood(1400), 0, 0.5); mix(out, suzu(84 + v * 2, 0.3), 0.03, 0.6); return out; }),
 };

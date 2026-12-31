@@ -174,7 +174,7 @@ export function trim(G) {
   let over = all.length + G.queue.filter((q) => counts(q.kind)).length - limit;
   for (let i = G.queue.length - 1; i >= 0 && over > 0; i--) if (counts(G.queue[i].kind)) { G.queue.splice(i, 1); over--; }
   if (over > 0) {
-    const free = all.filter((c) => !c.special && !isMoon(c.kind));
+    const free = all.filter((c) => !c.special && !(c.called > 0) && !isMoon(c.kind));
     const wanted = st.odai && !st.odai.done ? st.odai.kind : null;   // お題の生き物は最後まで残す
     const rank = (c) => (c.kind === wanted ? -1 : SPECIES[c.kind].small ? 2 : c.kind === 'wakin' ? 1 : 0);
     free.sort((p, q) => rank(q) - rank(p));
@@ -221,7 +221,7 @@ export function updateSpawns(G, dt) {
   const rich = v.tsuki > 2 && first ? v.tsuki + T.moon.firstExtra : v.tsuki;
   const keep = s.mikoshi ? (two ? 1 : 0) : shy ? T.moon.lastKeep + (v.tsuki > 2 ? 1 : 0) : rich + G.set.moon;
   if (shy || s.mikoshi) {
-    const moons = s.creatures.filter((c) => isMoon(c.kind) && !c.leave);
+    const moons = s.creatures.filter((c) => isMoon(c.kind) && !c.leave && !(c.called > 0));
     if (moons.length > keep) { for (const c of moons.slice(keep)) sendAway(c); G.tsukiT = T.moon.lastDelay; }
   }
   if (!s.mikoshi && count(G.moonKind) < keep) {   // 神輿のあいだは、新しい月の金魚は出ない
@@ -294,14 +294,14 @@ export function updateClock(G, dt) {
 export function updateCoins(G) {
   const s = G.state;
   if (s.moonT > 0 || s.poi.phase !== 'up' || s.poi.used) return;
-  if (s.coins >= PAPERS[s.paper].cost) return;
+  if (s.coins >= G.cost(s.paper) || s.item?.id === 'dekapoi') return;
   const paid = G.paidSheet();
   if (s.paper !== 'nami' || paid) {
     const id = paid || 'nami';
     if (id !== s.paper) { G.useSheet(id); G.emit('paper_change', { id, reason: 'coins' }); return; }
   }
   if (s.omakeLeft > 0) {
-    const line = OMAKE_LINES[T.night.omake - s.omakeLeft], n = PAPERS.nami.cost - s.coins;
+    const line = OMAKE_LINES[T.night.omake - s.omakeLeft], n = G.cost('nami') - s.coins;
     s.omakeLeft--; s.coins += n; G.emit('omake', { line, left: s.omakeLeft, n });
   } else G.endNight(true);
 }

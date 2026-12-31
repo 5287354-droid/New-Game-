@@ -5,6 +5,8 @@ import * as THREE from '../../vendor/three.min.js';
 import { SHARED } from '../gfx/shared.js';
 import { makeModel } from '../bridge.js';
 import { createHachi } from '../gfx/hachi.js';
+import { createPoi } from '../gfx/poi.js';
+import { createItemModel } from '../gfx/yatai.js';
 
 const PASS = {
   vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
@@ -101,7 +103,7 @@ export function createPortrait(theme) {
     if (id === 'mizukusa') shop.under.children.filter((o) => o.isGroup && o.visible).forEach((g) => g.children.forEach((m, i) => { m.visible = i === 0; }));
     const scene = new THREE.Scene(), root = new THREE.Group(), box = new THREE.Box3();
     root.add(shop.under, shop.above);
-    for (const g of [shop.under, shop.above]) for (const o of g.children) if (!o.isGroup) o.visible = false;
+    for (const g of [shop.under, shop.above]) for (const o of g.children) if (!o.isGroup || o.userData.base) o.visible = false;
     scene.add(root); root.updateMatrixWorld(true);
     for (const g of [shop.under, shop.above]) for (const item of g.children) {
       if (item.isGroup && item.visible) item.traverse((o) => { if (o.isMesh && o.visible && o.geometry.type !== 'PlaneGeometry') box.expandByObject(o); });
@@ -113,8 +115,39 @@ export function createPortrait(theme) {
     return canvas;
   }
 
+  // 仕掛けの絵(店と懐)
+  function snapItem(id, px) {
+    snaps++;
+    const scene = new THREE.Scene(), m = createItemModel(id);
+    scene.add(m.group);
+    size(px, px, 0.68); camera.position.set(0, 20, 0.5); camera.lookAt(0, 0, 0.5); camera.updateMatrixWorld();
+    draw(scene);
+    camera.position.set(0, 20, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    scene.remove(m.group); m.dispose();
+    return canvas;
+  }
+  // ポイ 8 本の絵: 遊ぶ時の形そのものを、斜めに寝かせて撮る
+  let net = null;
+  function snapPoi(id, px) {
+    snaps++;
+    net ??= createPoi(theme, SHARED, 0xff5c7a);
+    net.setKind(id); net.reseed(5.1); net.set({ x: 0, z: 0, depth: 0, yaw: -0.72, rainbow: id === 'niji' ? 5 : 0 }); net.update();
+    const scene = new THREE.Scene();
+    scene.add(net.top);
+    net.top.updateMatrixWorld(true);
+    const box = new THREE.Box3(), part = new THREE.Box3();
+    net.top.traverse((o) => { if (o.isMesh && o.visible) { let shown = true; for (let n = o; n; n = n.parent) shown &&= n.visible; if (shown) box.union(part.setFromObject(o)); } });
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+    size(px, px, Math.max(s.x, s.z) / 2 * 1.02 || 2);
+    camera.position.set(c.x, 20, c.z + 4.3); camera.lookAt(c.x, 0, c.z); camera.updateMatrixWorld();          // 遊ぶ時と同じ傾き(真上だと柄の面が光りきる)
+    draw(scene);
+    camera.position.set(0, 20, 0); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    scene.remove(net.top);
+    return canvas;
+  }
+
   return {
-    canvas, size, draw, prepare, snap, snapKazari,
+    canvas, size, draw, prepare, snap, snapKazari, snapItem, snapPoi,
     get snaps() { return snaps; },
     tick(dt) { SHARED.uTime.value += dt; },
   };

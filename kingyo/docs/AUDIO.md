@@ -66,6 +66,12 @@ audio.setMuted(b); audio.setVolume(0..1); audio.suspend(); audio.resume();
 - 字の代わり: まとめた数と後ろ寄せの連で銭の音が上がり、鈴の飾りがふえる
 - 紙: `poi.wet` 0.68 から「きしみ」(`observe`)。`paper_spent` は ほろり、`pay` は銭と紙
 
+### 第六稿ぶん(画面班へ)
+- 遊ぶ画面は今の `handle(e)` `observe(state)` だけで鳴る: 仕掛け(`item_start`/`item_end`)、ポイの色(`state.poi.skin`)、虹(`poi.rainbow` `catch.rainbow`)、花火玉の 2 倍、撒き餌のぱくぱく、子の誕生(`night_end` の `result.born`)
+- 屋台通り: `audio.setKifu(kifuStage(save)); audio.setScene('yatai')`(題名に戻る時も `setKifu` 済みなら題名が少しにぎやかに)
+- 店は画面から `play()`: 寄る `shop_shikake` `shop_poi` `shop_sodate` `shop_kishin` / 買えた `buy` / 買えない `deny` / 寄進 `kishin` / 段が上がった `town_up`(そのあと `setKifu`)/ 鉢で食べた `paku` / 迎えた子 `birth` / 品種帳の新しい柄 `pattern` / 店でポイを試す `setPoi(id); play('poi_'+id)`
+- 曲 `yatai0`…`yatai6`(100 BPM。段ごとに楽器が 1 つ増える。3 でやぐらの太鼓、6 で鉦と笛。替わる時は拍を保つ)。コードは `js/audio/yatai.js`
+
 ## 4. 曲
 
 | 曲 id | 使う所 | 速さ / 長さ |
@@ -82,7 +88,7 @@ audio.setMuted(b); audio.setVolume(0..1); audio.suspend(); audio.resume();
 
 ## 5. 数字で確かめたこと(聴いて確かめてはいない)
 
-- 効果音 212 個: 頭の無音 30ms 以内、ピーク 0.9 以下、狙いの音量から ±2dB、終わりの段差なし
+- 効果音 262 個: 頭の無音 30ms 以内、ピーク 0.9 以下、狙いの音量から ±2dB、終わりの段差なし
 - 環境音 12 本: つなぎ目の段差は、ふだんの隣り合う差の範囲内。曲は楽譜を予約して回すので継ぎ目がない(全パートの拍数が一致)
 - 曲の音量: -19 LUFS 前後(静かな 2 曲は -21、満月の重ねは -25、夜行はわざと 1〜2 下げ)、4 縁日とも割れなし
 - 太鼓の立ち上がりのずれ: 0.3ms 以内。ゲームの拍(beat)との合わせは実時間で約 10ms(神輿の 2.6 秒は `js/core/tuning.js` から読む)

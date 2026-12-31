@@ -15,13 +15,14 @@ export const weightRate = (w) => Math.max(0.7, Math.min(1.2, 1.22 - w * 0.55));
 const SFX_PAPER = { nami: 'paper_nami', atsu: 'paper_atsu', usu: 'paper_usu' };
 
 export const EVENT_SOUNDS = {
-  splash: (a, e) => a.play('poi_in', { pan: pan(e) }),
+  splash: (a, e) => { a.play('poi_in', { pan: pan(e) }); a.flavor(0.8, 0.03, pan(e)); },
   cancel: (a, e) => { a.play('poi_out', { pan: pan(e) }); a.play('drip', { pan: pan(e), delay: 0.25 }); },
   scoop: (a, e) => {
     a.water(0);
     a.play('scoop', { pan: pan(e), vol: e.moon ? 0.9 : 1 });
     a.play('drip', { pan: pan(e), delay: 0.38 }); a.play('drip', { pan: pan(e), delay: 0.62, vol: 0.6 });
     if (e.onBeat) a.play('don', { vol: 0.8 });
+    a.flavor(1, 0.06, pan(e));
   },
   catch: (a, e) => {
     const list = e.creatures || [];
@@ -34,6 +35,8 @@ export const EVENT_SOUNDS = {
     a.coinTier = Math.min(6, tier);
     if (tier >= 1) a.play('kazari1', { rate: comboRate(Math.min(5, tier - 1)), delay: 0.34, jitter: false });
     if (tier >= 3) a.play('kazari2', { rate: comboRate(Math.min(3, tier - 3)), delay: 0.5, jitter: false });
+    if (e.rainbow) a.play('niji_full', { delay: 0.4 });                          // 虹が 5 つ満ちた
+    if (e.hanabi) a.play('kazari2', { delay: 0.55, rate: 1.19, jitter: false });   // 花火玉のあいだは銭 2 倍
     if (list.some((c) => c.kind === 'ahiru')) a.play('ahiru', { pan: pan(e), delay: 0.2 });
     a.play('chime', { rate: comboRate(a.combo - 1), delay: 0.18, jitter: false });
     for (let i = 1; i < Math.min(5, list.length); i++) a.play('chime', { rate: comboRate(a.combo - 1 + i), delay: 0.18 + i * 0.07, vol: 0.7, jitter: false });
@@ -116,6 +119,12 @@ export const EVENT_SOUNDS = {
   ride: (a, e) => a.ride(e),
   special: (a, e) => a.play(e.kind === 'fuku' ? 'fuku' : e.kind === 'ahiru' ? 'ahiru' : 'special'),
   omake: (a) => a.play('omake'),
+  item_start: (a, e) => {                                            // 仕掛けを使う
+    a.duck(0.55, 0.9);
+    if (e.id === 'hanabi' && a.day()) { a.play('mizufusen', { pan: pan(e) }); a.play('mizufusen', { pan: -pan(e), delay: 0.18 }); return; }
+    a.play('item_' + e.id, { pan: pan(e) });
+  },
+  item_end: (a, e) => { if (e.id === 'dekapoi') a.play('heavy', { pan: pan(e), delay: 0.05 }); },
   pay: (a, e) => { a.play('coin', { vol: 0.55, rate: 0.9 }); a.play(SFX_PAPER[e.paper] || 'paper_nami', { delay: 0.1, vol: 0.6 }); },   // 新しい紙を使いはじめる
   paper_spent: (a, e) => { a.water(0); a.spentAt = e.t ?? -1; a.play('spent', { pan: pan(e), delay: 1.0 }); },   // 獲物が桶に入ったあと
   paper_open: (a) => { a.play('paper_atsu'); a.play('paper_usu', { delay: 0.3 }); },
@@ -128,6 +137,8 @@ export const EVENT_SOUNDS = {
   night_end: (a, e) => {
     a.cancelWarn();
     a.overlay(null); a.water(0); a.play('night_end'); a.music('result'); a.ambience('result');
+    const born = e.result?.born;                                     // 寝床で子が生まれた
+    if (born) { a.play('birth', { delay: 2.8 }); if (born.first) a.play('pattern', { delay: 4.4 }); }
     if (e.result?.odaiBonus > 0) { a.play('banzuke', { delay: 1.6 }); a.play('coins', { delay: 2.3 }); }
   },
 };

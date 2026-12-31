@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>金魚夜行 — 屋台通りの見本</title>
+<style>@font-face{font-family:'Yuji';src:url(../assets/fonts/yuji-jp.woff2)}html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}</style>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// ?stage=0..6 ?x=0..1 ?shop=shikake|poi|sodate|fuda(寄った所) ?focus= ?t=秒(止めて撮る)
+import { THEMES } from '../js/gfx/themes.js';
+import { createStage } from '../js/gfx/stage.js';
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const canvas = document.getElementById('c');
+const frozen = q.has('t');
+let seed = 11; if (frozen) Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const stage = createStage(canvas, THEMES.yomise, { width: innerWidth, height: innerHeight, preserveDrawingBuffer: frozen, quality: q.get('quality') ?? 'high' });
+window.stage = stage;
+addEventListener('resize', () => stage.resize(innerWidth, innerHeight));
+stage.setKifu(num('stage', 0));
+stage.setVenue('yatai');
+if (q.has('shop')) stage.setYataiX(stage.yatai.xOf(q.get('shop')), true); else stage.setYataiX(num('x', 0.33), true);
+if (q.has('focus')) stage.focusYatai(q.get('focus'), true);
+await document.fonts.load("80px 'Yuji'", '仕掛屋');
+await stage.yatai.ready;
+if (frozen) {
+  const n = Math.round(num('t', 3) * 30);
+  for (let i = 0; i < n; i++) stage.render(1 / 30, { draw: false });
+  stage.render(1 / 60); stage.render(1 / 60);
+  if (q.has('up')) {          // &up=段: 通りを見ている時に段が上がる演出を &upt=秒 で撮る
+    stage.setKifu(num('up', 3));
+    for (let i = 0; i < num('upt', 2) * 30; i++) stage.render(1 / 30, { draw: false });
+    stage.render(1 / 60);
+  }
+  window.info = { calls: stage.renderer.info.render.calls, tris: stage.renderer.info.render.triangles, progs: stage.renderer.info.programs.length };
+  window.ready = true;
+} else {
+  let x = num('x', 0.33), px = null;
+  addEventListener('pointerdown', (e) => { px = e.clientX; window.hit = stage.yataiAt(e.clientX, e.clientY); });
+  addEventListener('pointermove', (e) => { if (px == null) return; x = Math.max(0, Math.min(1, x - (e.clientX - px) * stage.yataiDrag)); px = e.clientX; stage.setYataiX(x); });
+  addEventListener('pointerup', () => { px = null; });
+  let last = performance.now();
+  const loop = (now) => { stage.render(Math.min(0.05, (now - last) / 1000)); last = now; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); window.ready = true;
+}
+</script></body></html>

@@ -3,6 +3,7 @@ import { SR, midi, mix, buf, level } from './dsp.js';
 import * as I from './instruments.js';
 import { T } from '../core/tuning.js';
 import { HIRU_TRACKS, HIRU_SCENES } from './hiru.js';
+import { YATAI_TRACKS } from './yatai.js';
 
 export function parse(str) {
   const out = [];
@@ -173,9 +174,10 @@ const moon = {
   ],
 };
 
-export const TRACKS = { ennichi, mizukagami, hanabi, mikoshi, gassho, yudachi, hirune, result, moon, ...HIRU_TRACKS };
+export const TRACKS = { ennichi, mizukagami, hanabi, mikoshi, gassho, yudachi, hirune, result, moon, ...HIRU_TRACKS, ...YATAI_TRACKS };
 export const SCENE_MUSIC = {
   ...HIRU_SCENES,
+  yatai: 'yatai0',
   title: 'result', yoi: 'ennichi', hitomoshi: 'ennichi', koji: 'ennichi', kaze: 'ennichi', chozu: 'ennichi', hasu: 'ennichi',
   mizukagami: 'mizukagami', hanabi: 'hanabi', mikoshi: 'mikoshi', namazu: 'yudachi', kame: 'hirune', kaeru: 'gassho', result: 'result', hachi: null,
 };

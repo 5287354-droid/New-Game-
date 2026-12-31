@@ -95,7 +95,7 @@ function sense(c, dt, ctx) {
     const R = p.r ?? T.poi.R, dx = q.x - p.x, dz = q.z - p.z, d = hyp(dx, dz), e = d - R;
     const vx = p.vx || 0, vz = p.vz || 0;
     const rel = hyp((c.vx || 0) - vx, (c.vz || 0) - vz);
-    const lat = A.lat * sp.lat / Math.sqrt(ease) / moon;
+    const lat = A.lat * sp.lat / Math.sqrt(ease) / moon / (p.sneak ?? 1);
     const face = p.main ? Math.abs(wrapAngle(Math.atan2(p.x - q.x, p.z - q.z) - c.h)) : 0;
     if (c.kind === 'kani' && !c.kogani && c.fleeT <= 0 && c.tiredT <= 0 && !c.on && e < T.crab.react * (p.main ? 1 : A.rival)) { scuttle(c, rng, p, ctx); calm = false; continue; }
     if (p.main) {
@@ -113,14 +113,14 @@ function sense(c, dt, ctx) {
       else {
         c.ride += dt * (rel < A.together ? A.togetherRate : 1) * moon;
         const jerk = hyp(vx, vz) > lat && rel > lat * 2.2;
-        if (sp.flees && (c.ride >= c.settle || jerk)) bolt(c, rng, c.h);
+        if (sp.flees && !c.feeding && (c.ride >= c.settle || jerk)) bolt(c, rng, c.h);
         calm = c.ride < c.settle * 0.65;
         continue;
       }
     }
-    if (c.fleeT > 0) continue;
+    if (c.fleeT > 0 || c.feeding) continue;
     const len = sp.len * c.size;
-    let react = len * A.notice * sp.notice * ease * ctx.wary * moon * (p.main ? 1 : A.rival);
+    let react = len * A.notice * sp.notice * ease * ctx.wary * moon * (p.main ? p.sneak ?? 1 : A.rival);
     const ang = Math.abs(wrapAngle(Math.atan2(p.x - q.x, p.z - q.z) - c.h));
     if (sp.side) react *= ang < 0.6 ? 0.55 : 1.2;   // 出目金: 前が見えにくく横が広い
     const visible = ang <= Math.PI - (sp.blind * Math.PI / 180) / 2;
@@ -162,6 +162,9 @@ export function updateFish(c, dt, ctx) {
     c.fleeT -= dt;
     if (c.fleeT <= 0) endFlee(c);
   }
+  const b = ctx.bait;                              // 撒き餌: 集まって、食べるあいだは警戒しない
+  c.feeding = !!(b && !c.leave && !c.kogani && sp.style !== 'crab' && hyp(b.x - c.x, b.z - c.z) < b.r);
+  if (c.feeding) { c.fleeT = 0; c.alert = 0; if (c.mode === 'flee') c.mode = 'swim'; c.to = null; }
   if (!c.leave) sense(c, dt, ctx);
   if (!c.on && (c.mode === 'ride' || c.mode === 'fidget')) c.mode = 'swim';
 
@@ -182,6 +185,10 @@ export function updateFish(c, dt, ctx) {
     c.mode = c.ride > c.settle * 0.65 ? 'fidget' : 'ride';
     c.wander = c.mh; dirOf(c.mh);
     want = Math.min(sp.style === 'crab' ? 0.6 : 1.1, sp.speed * 0.6) * (c.mode === 'fidget' ? 1.35 : 1);
+  } else if (c.feeding) {
+    const d = hyp(b.x - c.x, b.z - c.z);
+    dirOf(Math.atan2(b.x - c.x, b.z - c.z));
+    want = clamp((d - 0.35) * 1.4, 0.1, Math.max(1.6, sp.speed)); maxTurn = Math.max(4, sp.turn); accel = 6; c.mode = 'swim'; c.form = null;
   } else if (ctx.gather && !c.kogani) {            // かえるの合唱: 拍で集まる
     const g = ctx.gather, gx = g.x + Math.sin(c.seed) * 0.7, gz = g.z + Math.cos(c.seed * 1.7) * 0.7;
     const d = hyp(gx - c.x, gz - c.z);

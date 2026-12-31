@@ -12,9 +12,45 @@ import { makeCreature, KINDS } from '../js/gfx/creatures/index.js';
 
 const q = new URLSearchParams(location.search);
 const theme = THEMES[q.get('theme') || 'yomise'];
+if (q.has('keepers')) { await keepers(); await new Promise(() => {}); }
+async function keepers() {
+  // ?keepers=1: 屋台の主 4 人を正面から。&only=shikake &t=秒 &talk=1
+  const { makeKeeper, KEEPERS } = await import('../js/gfx/creatures/keepers.js');
+  const r = new THREE.WebGLRenderer({ antialias: true });
+  r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.setSize(innerWidth, innerHeight); document.body.appendChild(r.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0c0c22);
+  const only = q.get('only'), ids = only ? [only] : KEEPERS;
+  const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 50);
+  const counter = new THREE.MeshBasicMaterial({ color: 0x3a1c10 });
+  const list = ids.map((id, i) => {
+    const k = makeKeeper(id, theme), x = only ? 0 : (i % 2 - 0.5) * 1.28, y = only ? 0 : (i < 2 ? 0.66 : -0.66);
+    k.group.position.set(x, y - 0.5, 0); scene.add(k.group);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.09, 0.62), counter); board.position.set(x, y - 0.545, 0.04); scene.add(board);
+    return k;
+  });
+  const w = only ? 1.3 : 2.62, hh = only ? 1.3 : 2.7;
+  const d = Math.max(hh, w / cam.aspect) / 2 / Math.tan(15 * Math.PI / 180);
+  const a = 8 * Math.PI / 180; cam.position.set(0, d * Math.sin(a), d * Math.cos(a)); cam.lookAt(0, 0, 0);
+  const n = Math.round((+(q.get('t') ?? 1)) * 30);
+  for (let i = 0; i < n; i++) for (const k of list) k.update(1 / 30, { talk: +(q.get('talk') ?? 0) });
+  r.render(scene, cam);
+  window.__info = { calls: r.info.render.calls, tris: r.info.render.triangles }; window.__ready = true;
+}
+if (q.has('yatai')) { await yataiView(); await new Promise(() => {}); }
+async function yataiView() {
+  // ?yatai=shikake(寄る店。通りは ?yatai=all&u=0.5): 屋台通りの中の主
+  const { createStage } = await import('../js/gfx/stage.js');
+  const canvas = document.createElement('canvas'); document.body.appendChild(canvas); canvas.style.cssText = 'width:100vw;height:100vh';
+  const stage = createStage(canvas, theme, { width: innerWidth, height: innerHeight, preserveDrawingBuffer: true, quality: 'high' });
+  stage.setVenue('yatai'); await stage.yatai.ready;
+  const id = q.get('yatai');
+  if (id === 'all') stage.setYataiX(+(q.get('u') ?? 0.5), true); else stage.focusYatai(id, true);
+  for (let i = 0; i < 30; i++) stage.render(1 / 30);
+  window.__info = {}; window.__ready = true;
+}
 if (q.has('water')) { await water(); await new Promise(() => {}); }
 async function water() {
-  if (['compare', 'tank', 'all'].includes(q.get('water'))) return cute();
+  if (['compare', 'tank', 'all', 'gara', 'fry'].includes(q.get('water'))) return cute();
   // ?water=新しい生き物を舞台の水の中で。?venue=場 ?mood=
   const { createStage } = await import('../js/gfx/stage.js');
   const canvas = document.createElement('canvas'); document.body.appendChild(canvas);
@@ -144,6 +180,31 @@ async function cute() {
     }));
     looks.forEach((l, i) => labels.push([(i - 1.5) * 1.5, -6.05, l]));
     K.forEach(([, name], j) => labels.push([-3.3, -5.0 + j * 1.45, name]));
+  } else if (q.get('water') === 'gara') {
+    // ?water=gara: 柄 6(横)× 代表の種(縦)。&gara=none,sakura &kinds=wakin,ryukin &size= &dz= &h=
+    const { GARA, GARA_NAMES } = await import('../js/gfx/creatures/index.js');
+    const kinds = (q.get('kinds') || 'wakin,ryukin,ranchu,chobi').split(',');
+    const cols = (q.get('gara') || GARA.join(',')).split(',');
+    const dx = 7.2 / cols.length, size = +(q.get('size') ?? Math.min(1.05, dx * 0.85));
+    cols.forEach((g, i) => {
+      const x = (i - (cols.length - 1) / 2) * dx;
+      labels.push([x, -5.9, GARA_NAMES[g] || '素']);
+      kinds.forEach((k, j) => {
+        const c = makeCreature(k, theme, { seed: 3 + j, size, style: q.get('look') || 'a', gara: g });
+        c.group.position.set(x, -0.55, -4.3 + j * +(q.get('dz') ?? 2.7)); c.group.rotation.y = +(q.get('h') ?? 0.35); stage.addCreature(c); list.push({ c, speed: 0.45 });
+      });
+    });
+  } else if (q.get('water') === 'fry') {
+    // ?water=fry: 上から 親 / 稚魚 / 餌を食べる / 花火に見とれる
+    const kinds = ['wakin', 'ryukin', 'ranchu', 'demekin'], gara = [undefined, 'sakura', undefined, 'yozora'];
+    kinds.forEach((k, i) => {
+      const x = (i - 1.5) * 1.75;
+      [[1.05, {}, -3.9], [0.6, {}, -1.3], [1.05, { eat: 1 }, 1.4], [1.05, { gaze: 1 }, 4.2]].forEach(([size, o, z]) => {
+        const c = makeCreature(k, theme, { seed: 3 + i, size, style: 'a', gara: gara[i] });
+        c.group.position.set(x, -0.55, z); c.group.rotation.y = 0.35; stage.addCreature(c); list.push({ c, speed: 0.45, o });
+      });
+    });
+    labels.push([0, -5.7, '親'], [0, -2.5, '稚魚'], [0, 0.0, '餌'], [0, 2.8, '花火に見とれる']);
   } else if (q.get('water') === 'all') {
     // ?water=all&look=b: 全 27 種(と夜の主の 4 変化)。大きいものは縮めて並べる
     const look = q.get('look') || 'b';
@@ -193,7 +254,7 @@ async function cute() {
   }
   if (q.has('noshadow')) for (const o of list) o.c.shadow.visible = false;
   if (q.has('hide') || q.has('noshadow')) labels.length = 0;
-  const step = dt => { for (const o of list) o.c.update(dt, { speed: o.speed, turn: 0.15 }); stage.render(dt); };
+  const step = dt => { for (const o of list) o.c.update(dt, { speed: o.speed, turn: 0.15, ...o.o }); stage.render(dt); };
   const n = Math.round((+(q.get('t') ?? 1)) * 30);
   for (let i = 0; i < n; i++) step(1 / 30);
   for (const [x, z, text] of labels) {

@@ -2,6 +2,14 @@
 // 場の替わり目は「大きな波」: 波の手前(uFront より +z)が次の場。
 import * as THREE from '../../vendor/three.min.js';
 
+/** 金魚のすみかの水面の形を読む GLSL */
+export const POND_GLSL = /* glsl */`
+uniform vec4 uPond;
+float pondEdge(vec2 p){                       // 水面のふちまでの距離(内が正)
+  float a = atan(p.y, p.x);
+  float k = length(p/uPond.xy) * (1.0 + uPond.z*(0.6*sin(3.0*a + 1.2) + 0.4*sin(5.0*a + 0.3)));
+  return (1.0 - k)*min(uPond.x, uPond.y);
+}`;
 export const VENUE_IDS = ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi', 'hachi'];
 const HACHI_I = 8;
 // 昼の 8 場(設計 31 章)。場の番号は夜と同じ 0..7 の席を借りて、day の印で分ける(絵は day.js)
@@ -35,6 +43,7 @@ export function createVenueState() {
   const col = (h) => new THREE.Color(h);
   const vec = (a) => new THREE.Vector3(...a);
   const uniforms = {
+    uPond: { value: new THREE.Vector4(3.75, 3.75, 0, 0) },
     uVA: { value: 0 }, uVB: { value: 0 }, uFront: { value: -100 },
     uVDeep: { value: T.map((t) => col(t[0])) }, uVMid: { value: T.map((t) => col(t[1])) }, uVFog: { value: T.map((t) => t[2]) },
     uVLampC: { value: T.map((t) => vec(t[3])) }, uVLampE: { value: T.map((t) => vec(t[4])) },

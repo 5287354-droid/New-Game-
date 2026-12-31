@@ -14,6 +14,8 @@ import { createPortrait } from './ui/portrait.js';
 import { createPlay } from './ui/play.js';
 import { titleScreen, seatScreen, pauseScreen, settingsScreen, resultScreen, bestOf } from './ui/screens.js';
 import { zukanScreen, hachiScreen } from './ui/collection.js';
+import { yataiScreen } from './ui/yatai.js';
+import { kifuStage } from './core/shop.js';
 import { el, fuda, paper, bindAudio, loadSheet } from './ui/dom.js';
 import { createAutoQuality } from './ui/quality.js';
 import { loadPrefs, savePrefs, clearPrefs } from './ui/prefs.js';
@@ -82,6 +84,8 @@ async function boot() {
   };
   app.locked = () => performance.now() < lockUntil;
   app.savePrefs = () => savePrefs(app.prefs);
+  // 寄進の段は、通り・水槽のまわり・囃子に出る
+  const townUp = () => { const n = kifuStage(app.save); stage.setKifu?.(n); audio.setKifu?.(n); };
   app.applySound = () => { audio.setVolume(app.prefs.volume); audio.setMuted(opt.mute || !app.save.settings.sound); };
 
   // ---- 画質 ----
@@ -99,6 +103,7 @@ async function boot() {
     stage.curtain?.(0); stage.setWarn?.(0);
     attract = createGame({ seed: opt.seed ?? (Date.now() % 100000), save: structuredClone(app.save), venueSet: unlockedSets(app.save).includes(app.prefs.set) ? app.prefs.set : 'natsu' });
     attractT = 0;
+    townUp();
     for (let i = 0; i < 60 * 3; i++) attract.step(1 / 60);
     attract.drainEvents();
     audio.setVenueSet(attract.state.venueSet);
@@ -127,18 +132,23 @@ async function boot() {
     stage.warmRest(true).then(() => { const f = waiting; waiting = null; expose(); loading.classList.add('done'); setTimeout(() => loading.remove(), 500); f(); });
   };
   app.show = (name, args) => {
-    if (name === 'hachi' && stage.warmed === false) return whenReady(() => app.show(name, args));
+    if ((name === 'hachi' || name === 'yatai') && stage.warmed === false) return whenReady(() => app.show(name, args));
     app.node?.destroy?.();
+    // 屋台通りを出る時は、舞台を水槽に戻す
+    if (app.screen === 'yatai' && name !== 'yatai') stage.setVenue?.('yoi', { instant: true });
     app.screen = name;
     document.body.dataset.set = name === 'play' || name === 'result' ? app.nightSet ?? app.prefs.set : app.prefs.set;   // 昼の札の色
     let node;
     if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setKazari(app.save.kazari); audio.setScene('hachi'); }
+    if (name === 'yatai') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); townUp(); stage.setVenue?.('yatai'); audio.setScene('yatai'); }
+    if (name === 'hachi') stage.setSumika?.(app.save.sumika);
     if ((name === 'title' || name === 'seats' || name === 'settings' || name === 'zukan') && !attract) startAttract();
     if (name === 'title') node = titleScreen(app);
     else if (name === 'seats') node = seatScreen(app);
     else if (name === 'settings') node = settingsScreen(app);
     else if (name === 'zukan') node = zukanScreen(app);
-    else if (name === 'hachi') node = hachiScreen(app);
+    else if (name === 'hachi') node = hachiScreen(app, args);
+    else if (name === 'yatai') node = yataiScreen(app, args);
     else if (name === 'result') node = args.node;
     else node = play.root;
     app.node = node;
@@ -152,7 +162,8 @@ async function boot() {
   app.slow = (sec) => { slowT = sec; };
   app.startNight = (seat = app.prefs.seat, set = app.prefs.set) => {
     if (stage.warmed === false) return whenReady(() => app.startNight(seat, set));
-    attract = null; stopShowcase(); bridge.reset();
+    if (app.screen === 'yatai') stage.setVenue?.('yoi', { instant: true });
+    attract = null; stopShowcase(); bridge.reset(); townUp();
     const seed = opt.seed ?? ((Math.random() * 1e9) | 0);
     nightSeen = new Set(Object.keys(app.save.zukan));
     const game = createGame({ seed, save: app.save, seat, venueSet: set });
@@ -252,7 +263,7 @@ async function boot() {
       stage.render(dt);
     } else if (s === 'zukan') {
       app.node.tick?.(dt);
-    } else if (s === 'hachi') {
+    } else if (s === 'hachi' || s === 'yatai') {
       app.node.tick?.(dt);
       stage.render(dt);
     } else if (attract) {

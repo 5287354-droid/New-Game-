@@ -13,7 +13,7 @@ uniform float uRuffle;
 #else
 uniform float uPhase, uAmp, uTurn, uSeedPh, uRuffle;
 #endif
-uniform float uKick;
+uniform float uKick, uPitch, uOpen;
 attribute vec3 aDelta;
 attribute vec4 aFx;
 attribute vec2 aUv;
@@ -71,11 +71,13 @@ void deform(inout vec3 p, inout vec3 n){
   } else if(ph > 7.5){
     p.x += f * f * 0.06 * sin(uPhase);
   }
+  p.z += uOpen * 0.035 * smoothstep(uBNose - 0.16*uBLen, uBNose, p.z) * step(part, 0.5);   // 口先を突き出す
   float x0 = spineX(p.z, lag), x1 = spineX(p.z - 0.03, lag);
   float a = atan((x0 - x1) / 0.03);
   float c = cos(a), s = sin(a);
   p = vec3(x0 + p.x * c, p.y, p.z - p.x * s);
   n = vec3(n.x*c + n.z*s, n.y, -n.x*s + n.z*c);
+  p.y += (p.z - (uBNose - uBLen*0.55)) * uPitch;      // 鼻先の上げ下げ
 }
 `;
 
@@ -112,12 +114,12 @@ void main(){
 const COMMON = /* glsl */`
 uniform float uTime, uSeedPh, uNose, uLen;
 uniform sampler2D uTex;
-uniform float uKick;
+uniform float uKick, uOpen;
 uniform vec3 uSeed;
 uniform vec3 cRed, cRedDark, cWhite, cBlack, cGold, cGoldLight, cYellow, cBlue;
 uniform vec3 uKeyDir, uKeyCol, uRimCol, uSky, uGround, uWater, uCausCol, uInk;
 uniform float uKeyPow, uRimPow, uAbsorb, uCausPow, uCausScale, uCausSpeed, uCausSharp, uGrain;
-uniform int uKind, uVar;
+uniform int uKind, uVar, uGara;      // uGara: 0 = 種の色, 1 桜 2 夜空 3 金襴 4 墨絵 5 硝子 6 虹
 float gAlpha = 1.0;      // 模様が決める透け具合
 uniform float uCute;     // デフォルメの度合い(0 = real)
 uniform float uIro;      // 色ちがい(色を直に書いている種だけが読む)
@@ -145,6 +147,164 @@ vec2 hexCell(vec2 p){
   vec2 q = abs(g);
   float d = 0.5 - max(q.x, q.x*0.5 + q.y*0.866);
   return vec2(hash(vec3(floor((p-g)*7.0+0.5), 1.0)), d);
+}
+
+// ---- ごほうびの柄(第六稿)。金魚の仲間の上に塗る。座標は上から見た体(q.x = 左右, q.y = 鼻 0 → 尾の付け根 1) ----
+float flower(vec2 d, float r, float rot){        // 桜の花: 5 枚で、先に切れ込み
+  float a = atan(d.x, d.y) + rot, l = abs(cos(a*2.5));
+  return length(d) - r*(0.66 + 0.34*sqrt(l) - 0.2*pow(l, 24.0));
+}
+// 升目に散らす。戻り値: xy = 粒の中心からのずれ(升目を 1 として), z = その升の乱数
+vec3 speck(vec2 q, float cell, float seed){
+  vec2 g = q/cell, i = floor(g), f = fract(g) - 0.5;
+  vec2 o = vec2(hash(vec3(i, seed)), hash(vec3(i.yx, seed + 3.0))) - 0.5;
+  return vec3(f - o*0.45, hash(vec3(i, seed + 7.0)));
+}
+float fourStar(vec2 e, float r){ return max(1.0 - cut(sqrt(e.x) + sqrt(e.y), sqrt(r)), 1.0 - cut(length(vec2(e)), r*0.2)); }
+vec3 garaColor(vec3 p, out vec3 glow){
+  float part = vFx.x;
+  bool fin = part > 9.5;
+  float tip = fin ? vUv.y : 0.0;
+  vec2 q = vec2(p.x, uNose - p.z)/uLen;
+  vec3 c; glow = vec3(0.0);
+  float seed = uSeed.x;
+  if(uGara == 1){           // 桜: 淡い桜色の地に、花と花びら
+    vec3 base = vec3(0.86, 0.40, 0.50), white = vec3(0.93, 0.82, 0.80), deep = vec3(0.60, 0.035, 0.16);
+    c = mix(base, vec3(0.90, 0.62, 0.66), smoothstep(0.25, 0.75, fbm(p*4.0 + uSeed))*0.8);
+    if(fin) c = mix(base*vec3(1.0, 0.9, 0.95), white, smoothstep(0.1, 0.8, tip));
+    vec3 k = speck(q + vec2(q.y*0.3, 0.0), 0.12, seed);       // 舞う花びら
+    float an = k.z*40.0; vec2 kf = mat2(cos(an), sin(an), -sin(an), cos(an))*k.xy;
+    float notch = 0.12*smoothstep(0.1, 0.3, kf.x)*smoothstep(0.1, 0.0, abs(kf.y));
+    float petal = 1.0 - cut(length(kf*vec2(1.0, 1.7)) + notch, 0.3);
+    c = mix(c, fract(k.z*7.0) > 0.5 ? white : deep*1.3, petal*step(0.3, k.z));
+    if(!fin && p.y > -0.02){      // 背の大きな花を 3 つ
+      vec3 F3[3] = vec3[3](vec3(0.05, 0.17, 0.12), vec3(-0.085, 0.47, 0.16), vec3(0.07, 0.76, 0.11));
+      for(int i = 0; i < 3; i++){
+        vec2 d = q - F3[i].xy; float r = F3[i].z, rot = seed + float(i)*1.9;
+        c = mix(c, deep, 1.0 - cut(flower(d, r*1.14, rot), 0.0));
+        c = mix(c, mix(deep*1.4, white, smoothstep(0.1, 0.65, length(d)/r)), 1.0 - cut(flower(d, r, rot), 0.0));
+        c = mix(c, vec3(0.95, 0.55, 0.04), 1.0 - cut(length(d), r*0.2));
+      }
+    }
+    glow = c*0.07;
+  } else if(uGara == 2){    // 夜空: 紺の地に、天の川と星
+    vec3 navy = vec3(0.012, 0.022, 0.135), violet = vec3(0.09, 0.04, 0.26);
+    c = mix(navy, violet, smoothstep(0.35, 0.75, fbm(p*3.0 + uSeed)));
+    float d = dot(q - vec2(0.0, 0.5), vec2(0.86, 0.5)) + (fbm(p*6.0 + uSeed.zxy) - 0.5)*0.16;
+    float band = exp(-d*d/0.0075);
+    float cloud = smoothstep(0.3, 0.75, fbm(p*13.0 + uSeed));
+    c = mix(c, vec3(0.20, 0.26, 0.75), band*0.85);
+    c = mix(c, vec3(0.70, 0.66, 0.92), band*band*cloud*0.9);
+    if(fin){ c = mix(c, vec3(0.05, 0.10, 0.45), smoothstep(0.2, 0.8, tip)); c = mix(c, vec3(0.30, 0.55, 0.95), smoothstep(0.82, 1.0, tip)); }
+    vec3 st = speck(q, 0.065, seed);
+    float star = (1.0 - smoothstep(0.08, 0.28, length(st.xy)))*step(0.62 - 0.3*band, st.z);
+    float tw = 0.65 + 0.35*sin(uTime*2.6 + st.z*60.0);
+    vec3 sc = st.z > 0.9 ? vec3(1.0, 0.78, 0.30) : vec3(0.85, 0.92, 1.0);
+    c = mix(c, sc, star*tw);
+    // 明るい星を 4 つ(十字の光)
+    vec3 B4[4] = vec3[4](vec3(0.1, 0.2, 0.08), vec3(-0.1, 0.56, 0.095), vec3(0.07, 0.82, 0.065), vec3(-0.06, 1.3, 0.09));
+    float big = 0.0;
+    for(int i = 0; i < 4; i++) big = max(big, fourStar(abs(q - B4[i].xy), B4[i].z*(0.85 + 0.15*sin(uTime*2.0 + float(i)*2.0))));
+    big *= step(-0.03, p.y);
+    c = mix(c, vec3(1.0, 0.88, 0.45), big);
+    glow = c*0.08 + sc*star*tw*0.45 + vec3(1.0, 0.8, 0.4)*big*0.5 + vec3(0.10, 0.13, 0.4)*band*0.3;
+  } else if(uGara == 3){    // 金襴: 朱の地に、織りの金。照り返さず、糸の目で見せる
+    vec3 shu = vec3(0.50, 0.030, 0.014), gold = vec3(0.68, 0.38, 0.045), cream = vec3(0.80, 0.62, 0.24);
+    float cell = 0.19;                 // 七宝つなぎ
+    vec2 g = fract((q + vec2(0.5*cell, 0.02))/cell) - 0.5;
+    float d = 9.0;
+    for(int i = 0; i < 4; i++) d = min(d, abs(length(g - vec2(float(i/2) - 0.5, float(i - i/2*2) - 0.5)) - 0.62));
+    float line = 1.0 - cut(d, 0.062);
+    float bloom = 1.0 - cut(sqrt(abs(g.x)) + sqrt(abs(g.y)), 0.66);      // 中の四弁の花
+    float thread = 0.86 + 0.14*sin(p.z*210.0)*smoothstep(1.2, 0.3, fwidth(p.z*210.0));
+    c = mix(shu, shu*0.55, smoothstep(0.5, 0.0, fbm(p*9.0 + uSeed))*0.5);
+    c = mix(c, gold*thread, line);
+    c = mix(c, cream*thread, bloom);
+    c = mix(c, shu*0.6, 1.0 - cut(length(g), 0.05));
+    if(fin){
+      vec3 gr = mix(shu*1.15, gold, smoothstep(0.38, 0.8, tip));
+      float bar = 1.0 - cut(abs(fract(tip*4.5 - abs(vUv.x - 0.5)*1.4) - 0.5), 0.1);
+      c = mix(gr, mix(cream, shu, smoothstep(0.45, 0.6, tip)), bar*0.85);
+      c = mix(c, cream, smoothstep(0.9, 0.95, tip));
+    }
+    glow = c*0.05;
+  } else if(uGara == 4){    // 墨絵: 和紙の白に、にじむ墨の筆あと。落款をひとつ
+    vec3 paper = vec3(0.78, 0.73, 0.60), ink = vec3(0.010, 0.011, 0.018);
+    float fiber = noise(vec3(p.x*120.0, p.y*60.0, p.z*30.0)) - 0.5;
+    c = paper*(1.0 + fiber*0.09);
+    float wob = fbm(p*11.0 + uSeed) - 0.5;
+    float dry = noise(vec3(q.x*140.0 + wob*6.0, q.y*7.0, seed));      // かすれ
+    float cx = 0.085*sin(q.y*6.2 + seed) - 0.01;                       // 背の一筆
+    float wd = 0.085*smoothstep(0.14, 0.3, q.y)*(1.0 - 0.55*smoothstep(0.45, 1.0, q.y));
+    float d = abs(q.x - cx) + wob*0.09;
+    float core = (1.0 - smoothstep(wd*0.55, wd*0.75 + 0.004, d))*step(0.15, q.y);
+    core *= 1.0 - 0.75*smoothstep(0.5, 0.95, q.y)*cut(dry, 0.52);
+    float bleed = (1.0 - smoothstep(wd*0.6, wd*1.9 + 0.01, d))*step(0.14, q.y);
+    float bd = length((q - vec2(-0.075, 0.16))*vec2(1.1, 1.0)) + wob*0.11;   // 頭のにじみ
+    core = max(core, 1.0 - smoothstep(0.07, 0.092, bd));
+    bleed = max(bleed, 1.0 - smoothstep(0.07, 0.19, bd));
+    c = mix(c, vec3(0.20, 0.20, 0.22), bleed*0.62);
+    c = mix(c, ink, core);
+    vec2 h = q - vec2(0.105, 0.66);                                    // 落款
+    float seal = 1.0 - cut(max(abs(h.x), abs(h.y)) + wob*0.02, 0.055);
+    seal *= 1.0 - 0.8*(1.0 - cut(abs(max(abs(h.x), abs(h.y)) - 0.03), 0.007));
+    c = mix(c, vec3(0.62, 0.025, 0.012), seal*step(part, 0.5)*step(0.0, p.y));
+    if(fin){
+      c = paper*(1.0 + fiber*0.08);
+      float ru = vUv.x*7.0 + wob*1.6;
+      float stroke = 1.0 - smoothstep(0.12, 0.4, abs(fract(ru) - 0.5));
+      c = mix(c, vec3(0.17, 0.17, 0.19), smoothstep(0.35, 0.95, tip + wob*0.7)*0.6);
+      c = mix(c, ink, stroke*smoothstep(0.3, 0.75, tip + wob)*step(0.42, hash(vec3(floor(ru), part, seed))));
+      // 水を含んだ墨のにじみ: 淡い輪が広がり、芯は濃い
+      float blot = fbm(p*vec3(5.5, 2.0, 4.0) + uSeed.zxy) + 0.10*smoothstep(0.45, 0.0, tip);
+      c = mix(c, vec3(0.19, 0.19, 0.22), smoothstep(0.43, 0.54, blot)*0.85);
+      c = mix(c, vec3(0.055, 0.057, 0.072), smoothstep(0.55, 0.63, blot));
+      c = mix(c, ink, smoothstep(0.64, 0.69, blot));
+    }
+    glow = paper*0.03*(1.0 - bleed);
+  } else if(uGara == 5){    // 硝子: 透ける体に、とんぼ玉の色の渦。ふちの水色は、明るさのところで足す
+    vec3 pale = vec3(0.45, 0.78, 0.90);
+    c = pale;
+    float span = fin ? 0.0 : smoothstep(0.2, 0.34, q.y)*smoothstep(1.0, 0.8, q.y);
+    // ビー玉のひねり: 1 本のリボンが、表(紅)と裏(青)を見せながら、ゆっくり回る
+    float th = q.y*8.0 + seed - uTime*0.5;
+    float cx = 0.022*sin(th);
+    float face = cos(th);
+    float wd = (0.012 + 0.058*abs(face))*span;
+    float u = (q.x - cx)/max(wd, 1e-4);
+    float a = (1.0 - cut(abs(u), 1.0))*step(0.01, span);
+    vec3 rib = mix(vec3(0.06, 0.30, 0.92), vec3(0.95, 0.18, 0.38), smoothstep(-0.12, 0.12, face));
+    rib *= 0.75 + 0.45*(1.0 - u*u);
+    rib = mix(rib, vec3(0.97), (1.0 - cut(abs(u - 0.25*face), 0.16))*0.8);
+    c = mix(c, rib, a);
+    float b = 0.0;
+    vec3 bub = speck(q, 0.13, seed);
+    float bb = fin ? 0.0 : (1.0 - cut(abs(length(bub.xy) - 0.12), 0.035))*step(0.72, bub.z);
+    c = mix(c, vec3(0.95), bb);
+    gAlpha = 0.34 + 0.6*max(max(a, b), bb);
+    if(fin) c = mix(pale, vec3(0.88, 0.97, 1.0), smoothstep(0.6, 0.95, tip));
+    glow = c*0.10;
+  } else {                  // 虹: 真珠貝の内側。乳白の地に、淡い七色がゆらいで移る
+    float n1 = fbm(p*vec3(4.0, 3.0, 3.0) + uSeed);
+    float h = q.y*0.85 + abs(q.x)*0.5 + n1*0.55 - uTime*0.09 + seed*0.05;
+    if(fin) h += tip*0.3;
+    vec3 r = 0.5 + 0.5*cos(6.2831*(h + vec3(0.0, 0.67, 0.33)));
+    vec3 pearl = vec3(0.66, 0.60, 0.60);
+    c = mix(pearl, r*0.86 + 0.10, 0.46);
+    float sheen = smoothstep(0.55, 0.9, 0.5 + 0.5*sin(h*19.0 + n1*7.0));      // 貝の細い層
+    c = mix(c, vec3(0.82, 0.78, 0.76), sheen*0.4);
+    if(fin) c = mix(c, vec3(0.80, 0.77, 0.80), smoothstep(0.75, 1.0, tip)*0.55);
+    glow = c*0.035;
+  }
+  // ごほうびのしるし: ときどき、ちいさく瞬く星
+  vec3 tk = speck(q, 0.16, seed + 11.0);
+  float tw = pow(max(sin(uTime*2.2 + tk.z*40.0), 0.0), 10.0)*step(0.6, tk.z);
+  float spark = fourStar(abs(tk.xy), 0.38)*tw;
+  vec3 sc = uGara == 4 ? vec3(0.85, 0.58, 0.12) : vec3(1.0, 0.96, 0.80);
+  c = mix(c, sc, spark);
+  glow += sc*spark*0.55;
+  if(uGara == 5) gAlpha = max(gAlpha, spark);
+  return c;
 }
 
 // 模様(体とひれで共通)。p は変形前の座標
@@ -647,6 +807,7 @@ vec3 albedo(vec3 p, out vec3 glow){
       }
     } else if(part > 2.5 && part < 4.5){ c = mix(c, cGold, 0.25); glow += c*0.08; }
   }
+  if(uGara > 0) c = garaColor(p, glow);
   return c;
 }
 
@@ -712,7 +873,7 @@ void main(){
   else if(uCute > 0.0){
     // 色を澄んで明るく
     float l = dot(alb, vec3(0.3, 0.6, 0.1));
-    if(uKind != 0 && uKind != 9) alb = max(mix(vec3(l), alb, 1.0 + 0.2*uCute), 0.0) * (1.0 + 0.07*uCute);
+    if(uKind != 0 && uKind != 9 && uGara == 0) alb = max(mix(vec3(l), alb, 1.0 + 0.2*uCute), 0.0) * (1.0 + 0.07*uCute);
   }
 
   bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || (uKind == 18 && uVar != 4) || uKind == 22 || uKind == 23 || (uKind >= 27 && uKind <= 30);
@@ -728,13 +889,14 @@ void main(){
     scFade = smoothstep(uLen*0.25, uLen*0.36, vUv.x) * smoothstep(uLen*1.02, uLen*0.85, vUv.x);
     scFade *= 1.0 - smoothstep(0.35, 0.9, length(fwidth(q)));
     scFade *= 1.0 - 0.7*uCute;
+    if(uGara > 0) scFade *= 0.45;
     if(uKind == 4 || uKind == 23) scFade *= 0.35;
     if(uKind == 22) scFade *= 0.7;
     if(uKind == 30) scFade = smoothstep(uLen*0.2, uLen*0.3, vUv.x) * smoothstep(uLen*0.98, uLen*0.82, vUv.x);   // 粒は、はっきり
   }
 
   // 背びれの付け根の筋
-  if(part < 0.5 && (uKind < 4 || uKind == 8 || uKind == 10 || uKind == 11 || uKind == 27)){
+  if(part < 0.5 && uGara == 0 && (uKind < 4 || uKind == 8 || uKind == 10 || uKind == 11 || uKind == 27)){
     float sr = (uNose - vObj.z)/uLen;
     float ridge = smoothstep(0.028, 0.004, abs(vObj.x)) * smoothstep(0.02, 0.07, vObj.y) * smoothstep(0.3, 0.42, sr) * smoothstep(0.85, 0.68, sr);
     alb *= 1.0 - 0.3*ridge;
@@ -752,7 +914,7 @@ void main(){
     float au = 2.0*abs(u) - 1.0;
     float curve = uMouth.x + uMouth.z*sqrt(max(0.0, 1.0 - au*au));   // 鼻先の「ω」
     float line = (1.0 - smoothstep(uMouth.w*0.7, uMouth.w*1.3, abs(p2.y - curve))) * step(abs(u), 1.0) * step(1e-4, uMouth.w);
-    vec3 ink = uKind == 1 ? vec3(1.0, 0.55, 0.45) : mix(cRedDark, cBlack, 0.55);
+    vec3 ink = uKind == 1 && uGara == 0 ? vec3(1.0, 0.55, 0.45) : mix(cRedDark, cBlack, 0.55);
     alb = mix(alb, ink, line*up*0.92);
     glow *= 1.0 - line*up;
   }
@@ -785,7 +947,7 @@ void main(){
   float gl = uKind == 7 ? 0.6 : uKind == 6 || uKind == 13 || uKind == 14 ? 0.5 : uKind == 1 ? 0.25 : 1.0;
   col += mix(alb, vec3(1.0), 0.45) * pow(max(dot(N, H), 0.0), 14.0) * 0.06 * gl;
   // 背にそって 1 本だけ、うすい照り
-  if(part < 0.5 && (scaled && uKind != 4 && uKind != 13 && uKind != 30 || uKind == 7)){
+  if(part < 0.5 && uGara == 0 && (scaled && uKind != 4 && uKind != 13 && uKind != 30 || uKind == 7)){
     float sr = (uNose - vObj.z)/uLen;
     float wide = max(uLen, 1.0);
     float wx = (vObj.x - 0.045*wide)/wide - 0.012*sin(sr*14.0 + uSeedPh);
@@ -798,7 +960,11 @@ void main(){
     col *= mix(0.66, 1.14, form);
     col += alb * pow(max(dot(N, H), 0.0), 7.0) * 0.2;
   }
-  if(uKind == 30 && part < 0.5){     // 真珠の粒: 1 枚ごとに盛り上がる
+  if(uKind == 30 && part < 0.5 && uGara > 0){     // 柄の子の真珠の粒は、陰と照りだけ
+    float r = length(sc - vec2(-0.05, 0.0));
+    col *= 1.0 + (0.28*(1.0 - smoothstep(0.1, 0.6, r)) - 0.24*smoothstep(0.55, 1.0, r))*scFade*2.0;
+  }
+  if(uKind == 30 && part < 0.5 && uGara == 0){     // 真珠の粒: 1 枚ごとに盛り上がる
     float r = length(sc - vec2(-0.05, 0.0));
     col *= 1.0 - 0.22*smoothstep(0.55, 1.0, r)*scFade;
     col = mix(col, mix(col, cWhite*0.95, 0.7), (1.0 - smoothstep(0.18, 0.55, r))*scFade);
@@ -866,6 +1032,18 @@ void main(){
     col *= mix(1.0, 0.56 + 0.7*d, head);
   }
   col += glow * (uKind == 18 && uVar == 4 ? 0.0 : 0.85);
+  if(uGara > 0 && isEye < 0.5){
+    float side = 1.0 - max(N.y, 0.0);
+    if(uGara == 5){          // 硝子: ふちは水色に光り、面の照りは細くひとすじ
+      float rim = smoothstep(0.22, 0.72, side);
+      col = mix(col, vec3(0.50, 0.90, 1.0), rim*0.9);
+      float gl2 = smoothstep(0.955, 0.985, dot(N, normalize(vec3(-0.5, 0.85, -0.2))));
+      col = mix(col, vec3(1.0), gl2*0.75);
+      gAlpha = max(max(gAlpha, rim*0.95), gl2*0.85);
+    } else if(uGara == 2){   // 夜空: 暗い水でも形が分かるように、青い星明かりのふち
+      col = mix(col, vec3(0.16, 0.36, 0.95), smoothstep(0.35, 0.8, side)*0.85);
+    }
+  }
   col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.55, 0.0, 0.6) * (uKind == 18 && uVar == 4 ? 0.12 : 1.0));   // 雲の白は沈ませない
 #elif STYLE == 1
   // ---- 木版: 平らな塗りと墨 ----
@@ -930,6 +1108,15 @@ void main(){
       col = mix(col, vec3(1.0), h3*0.85);
     }
   }
+  // ぱくぱくの口: 上から見える、まるい口とくちびる
+  if(uOpen > 0.02 && part < 0.5 && uKind != 5){
+    vec2 m = vec2(vObj.x, (uNose - vObj.z) - 0.058*uLen);
+    float r = length(m*vec2(1.0, 1.15)), R = (0.022 + 0.04*uOpen)*uLen;
+    float on = smoothstep(0.02, 0.15, uOpen)*step(-0.03, vObj.y);
+    float lip = (1.0 - cut(r, R + 0.019*uLen))*on;
+    col = mix(col, mix(col, vec3(0.95, 0.30, 0.24), 0.7), lip);
+    col = mix(col, vec3(0.05, 0.003, 0.006), (1.0 - cut(r, R))*on);
+  }
   // カニの黒いふちは、青い逆光をのせない(下に青い三日月が出るので)。漆の赤茶にする
   if((uKind == 5 || uKind == 21) && isEye < 0.5 && col.b > col.r*0.6 && dot(col, vec3(0.27, 0.62, 0.11)) < 0.25)
     col = vec3(0.20, 0.050, 0.022) + vec3(0.10, 0.02, 0.0)*max(dot(N, L), 0.0);
@@ -947,7 +1134,7 @@ void main(){
       float small = smoothstep(0.987, 0.992, dot(e, normalize(vec3(0.34, 0.88, 0.33))));
       col = mix(c, vec3(1.0), max(big, small*0.9));
       if(uKind == 22) col = mix(col, vec3(0.45, 0.75, 1.0), smoothstep(0.16, 0.3, e.y)*(1.0 - smoothstep(0.4, 0.5, e.y)));   // 白狐は青い虹彩
-    } else if(uKind == 1 && isEye < 0.5){
+    } else if(uKind == 1 && uGara == 0 && isEye < 0.5){
       // 黒出目金: まっ黒に近い墨。ふちの外側にだけ、ほの明るい線
       float d = max(dot(N, L), 0.0);
       col = mix(vec3(0.0035, 0.0033, 0.0042), vec3(0.014, 0.013, 0.018), d*d);
@@ -1066,12 +1253,21 @@ void main(){
     col = alb*(part < 10.5 ? 0.9 : 1.1) + vec3(0.1, 0.2, 0.35)*(1.0 - smoothstep(0.05, 0.4, t));
     alpha = smoothstep(1.0, 0.2, t + (fl - 0.5)*0.9) * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.7, u) * smoothstep(0.0, 0.22, t) * 0.95;
   }
+  if(uGara == 3) alpha = min(alpha + 0.18, 1.0);
+  if(uGara == 4) alpha = max(alpha, (1.0 - smoothstep(0.05, 0.4, alb.g))*0.94*fade);
+  if(uGara == 2){ alpha = min(alpha + 0.2, 1.0); col += vec3(0.05, 0.16, 0.45)*smoothstep(0.75, 0.97, v); }
+  if(uGara == 5){
+    float rim = max(smoothstep(0.84, 0.94, v), 1.0 - smoothstep(0.0, 0.07, min(u, 1.0 - u)));
+    alpha = (0.22 + ray*0.38)*fade;
+    col = mix(col, vec3(0.65, 0.94, 1.0), max(rim, ray*0.6));
+    alpha = max(alpha, rim*0.85*fade);
+  }
   if(uKind == 2 || uKind == 11 || uKind == 28) col *= mix(1.0, 0.84, smoothstep(0.45, 0.8, alb.g));   // 大きな白い尾は、白飛びさせない
-  if(uKind != 1 && uKind != 10 && uCute > 0.1){        // 暗いひれも、水面の青い点々が出ない明るさに
+  if((uKind != 1 && uKind != 10 || uGara > 0) && uCute > 0.1){        // 暗いひれも、水面の青い点々が出ない明るさに
     float lm = dot(col, vec3(0.27, 0.62, 0.11));
     if(lm > 1e-3 && lm < 0.11) col *= 0.11/lm;
   }
-  if(uKind == 1 && uCute > 0.2){
+  if(uKind == 1 && uGara == 0 && uCute > 0.2){
     col = mix(vec3(0.0050, 0.0046, 0.0060), vec3(0.016, 0.015, 0.020), ray*0.6);     // 黒が透ける薄墨
     col = mix(col, vec3(0.11, 0.125, 0.19), smoothstep(0.90, 0.935, v)*(1.0 - smoothstep(0.95, 0.98, v))*0.5);
     alpha = (mix(0.98, 0.76, smoothstep(0.15, 0.9, v)) + ray*0.2) * mix(0.55, 1.0, side) * fade;

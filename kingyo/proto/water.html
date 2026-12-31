@@ -26,6 +26,13 @@ if (frozen) Math.random = rnd;
 const canvas = document.getElementById('c');
 const stage = createStage(canvas, theme, { width: innerWidth, height: innerHeight, preserveDrawingBuffer: frozen, quality: q.get('quality') ?? 'high' });
 window.stage = stage;
+if (q.has('kifu')) stage.setKifu(+q.get('kifu'));
+// ?sumika=hachi|oobachi|ike(venue=hachi と一緒に) &kazari=a,b,c ?item=esa|nioi|yobi|hanabi|dekapoi(&iwait=秒)
+if (q.has('sumika')) stage.setSumika(q.get('sumika'));
+if (q.has('kazari')) stage.setKazari(q.get('kazari').split(','));
+// ?kind=momo..niji(ポイの見た目) &fill=0..4(虹の輪) &size=1.12|2
+if (q.has('kind')) stage.setPoiKind(q.get('kind'));
+if (q.has('fill') || q.has('size')) stage.poi.set({ rainbow: num('fill', 0), r: num('size', 1) });
 addEventListener('resize', () => stage.resize(innerWidth, innerHeight));
 
 let lib = null;

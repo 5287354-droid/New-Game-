@@ -3,6 +3,8 @@ import * as THREE from '../../vendor/three.min.js';
 import { T as CORE, PAPERS } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
 import { el, phrased, fuda, coinSvg } from './dom.js';
+import { itemIcon } from './goods.js';
+import { ITEMS } from '../core/catalog.js';
 import { T, NAMES, kanji, VENUE_LINES, sayIn } from './text.js';
 
 const PAPER_ORDER = ['nami', 'atsu', 'usu'];
@@ -61,8 +63,11 @@ export function createPlay(app) {
   const paperBtn = el('button', { class: 'paper-pick', type: 'button', 'aria-label': T.paperSwap, hidden: true });
   // お題の貼り紙と判子
   const odaiLine = el('span'), odaiNum = el('small'), stamp = el('b', { class: 'stamp', hidden: true }, T.stamp);
+  // 懐の仕掛け(持っている数だけ)と、使っている物の残り。字は足さない
+  const bag = el('div', { class: 'items' }), inUse = el('i', { class: 'item-use', hidden: true });
+  const ghost = el('i', { class: 'item-ghost', hidden: true });
   const odaiBox = el('div', { class: 'odai', hidden: true }, el('em', {}, T.odai), odaiLine, odaiNum, stamp);
-  root.append(layer, turn, el('div', { class: 'topbar' }, el('div', { class: 'time' }, clock, senko), rest), soon, card, odaiBox, coins, scoopBtn, paperBtn, word, hint);
+  root.append(layer, turn, el('div', { class: 'topbar' }, el('div', { class: 'time' }, clock, senko), rest), soon, card, odaiBox, coins, bag, scoopBtn, paperBtn, word, hint, ghost);
 
   const v = new THREE.Vector3();
   function toScreen(x, z, y = 0) {
@@ -84,7 +89,7 @@ export function createPlay(app) {
     for (let k = 1; k < 3; k++) if (g.setPaper(PAPER_ORDER[(i + k) % 3])) return;
     if (once('poor')) say(T.paperPoor, 2);
   });
-  const paperSay = (id) => once('paper:' + id) && say(`${T.papers[id][0]} ${T.sheets(PAPERS[id].cost)}  ${T.papers[id][1]}`, 2.6);
+  const paperSay = (id) => once('paper:' + id) && say(`${T.papers[id][0]} ${T.sheets(app.game.state.paperCost?.[id] ?? PAPERS[id].cost)}  ${T.papers[id][1]}`, 2.6);
 
   function placePaperBtn() {
     const spots = app.stage.paperSpots?.() ?? [];
@@ -149,6 +154,7 @@ export function createPlay(app) {
     if (!card.hidden) placeNotice(card);
     rest.style.marginTop = lan.x + 16 > innerWidth - 56 ? lan.y + 18 + 'px' : '';
     odaiBox.style.top = Math.round(toScreen(0, 6.5).y + 3) + 'px';   // 水槽の手前の枠の上
+    placeItems();
   }
 
   function drawOdai(o) {
@@ -162,6 +168,77 @@ export function createPlay(app) {
       const num = o.need > 1 && ['sheet', 'nushi', 'chain'].includes(o.id) ? `${Math.min(o.n, o.need)}/${o.need}` : '';
       if (odaiNum.textContent !== num) odaiNum.textContent = num;
     }
+  }
+
+  // ---- 仕掛け: さわると使う / 水へ引くとその場所に使う ----
+  let bagKey = '', pull = null;
+  const inWater = (t) => Math.abs(t.x) <= 4 && Math.abs(t.z) <= 6.5;
+  const aim = (e) => app.stage.screenToTank(e.clientX, e.clientY - (e.pointerType === 'mouse' ? 0 : 40));   // 指の少し上に落とす
+  function useItem(slot, at, node) {
+    const g = app.game;
+    if (!g || app.opt.auto || g.state.over || app.screen !== 'play') return;
+    const r = g.useItem(slot, at);
+    if (r.ok) app.persist();
+    else if (node) { app.audio.play('deny'); node.classList.remove('no'); void node.offsetWidth; node.classList.add('no'); }
+    bagKey = ''; drawItems(g.state);
+  }
+  function itemButton(id, slot) {
+    const n = el('button', { type: 'button', class: 'item-btn', 'data-id': id, 'data-slot': slot, 'aria-label': ITEMS[id].name, html: itemIcon(id, 36) });
+    n.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (pull || e.button > 0) return;
+      pull = { id: e.pointerId, x: e.clientX, y: e.clientY, slot, moved: false };
+      try { n.setPointerCapture(e.pointerId); } catch {}
+    });
+    n.addEventListener('pointermove', (e) => {
+      if (!pull || e.pointerId !== pull.id) return;
+      if (Math.hypot(e.clientX - pull.x, e.clientY - pull.y) > 14) pull.moved = true;
+      if (!pull.moved) return;
+      ghost.hidden = false; ghost.innerHTML = itemIcon(id, 44);
+      ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY - (e.pointerType === 'mouse' ? 0 : 40) + 'px';
+      ghost.classList.toggle('ok', inWater(aim(e)));
+    });
+    const end = (e, cancelled) => {
+      if (!pull || e.pointerId !== pull.id) return;
+      const moved = pull.moved; pull = null; ghost.hidden = true;
+      if (cancelled) return;
+      if (!moved) return useItem(slot, undefined, n);
+      const t = aim(e);
+      if (inWater(t)) useItem(slot, { x: t.x, z: t.z }, n);      // 水の外で離したら、使わない
+    };
+    n.addEventListener('pointerup', (e) => end(e, false));
+    n.addEventListener('pointercancel', (e) => end(e, true));
+    return n;
+  }
+  function drawItems(s) {
+    const list = s.items ?? [], key = list.join(',');
+    if (key !== bagKey && !pull) { bagKey = key; bag.replaceChildren(inUse, ...list.map(itemButton)); }
+    const w = s.item;
+    inUse.hidden = !w;
+    if (w) {
+      if (inUse.dataset.id !== w.id) { inUse.dataset.id = w.id; inUse.innerHTML = `<b>${itemIcon(w.id, 30)}</b>`; }
+      const k = w.left == null || !w.dur ? 1 : Math.max(0, Math.min(1, w.left / w.dur));
+      inUse.style.setProperty('--left', (k * 360).toFixed(0) + 'deg');
+    } else inUse.dataset.id = '';
+  }
+  // 銭の山のすぐ上。せまい画面は、銭を下の 1 行にして空け、お題を少し上へずらす
+  function placeItems() {
+    const has = bag.childElementCount > 1 || !inUse.hidden, button = app.save.settings.button && !scoopBtn.hidden;
+    const rim = toScreen(0, 6.5).y, short = innerHeight - rim < 190;
+    if (!button) coins.classList.toggle('flat', has && short);
+    bag.classList.toggle('small', short);
+    const size = short ? 40 : 48, c = coins.getBoundingClientRect();
+    let x = c.left + c.width / 2, y = c.top - 2;
+    if (button) {
+      const b = scoopBtn.getBoundingClientRect();
+      if (Math.abs(b.left + b.width / 2 - x) < b.width / 2 + size) y = Math.min(y, b.top - 4);
+    }
+    const top = Math.min(y - size, innerHeight - size - 2);
+    bag.style.left = x + 'px';
+    bag.style.top = top + 'px';
+    // お題の貼り紙は、仕掛けに重ねない
+    const h = odaiBox.offsetHeight || 28;
+    odaiBox.style.top = Math.round(has ? Math.min(rim + 3, top - h - 2) : rim + 3) + 'px';
   }
 
   // ---- 指 ----
@@ -336,6 +413,7 @@ export function createPlay(app) {
       turnT = 0; turned = -1; warned = -1; held = null; turn.hidden = soon.hidden = card.hidden = true; cardT = 0; root.style.setProperty('--under', '0px');
       shownCoins = app.game.state.coins;
       hint.hidden = word.hidden = true;
+      bagKey = ''; pull = null; ghost.hidden = inUse.hidden = true; bag.replaceChildren(); delete bag.dataset.at;
       paperId = ''; odaiKey = ''; stampT = 0; heads.clear(); stamp.hidden = odaiBox.hidden = paperBtn.hidden = true;
       app.stage.setPaper?.('nami');
       layer.replaceChildren();
@@ -347,7 +425,7 @@ export function createPlay(app) {
       layout();
     },
     layout,
-    release() { finger = null; },
+    release() { finger = null; pull = null; ghost.hidden = true; },
     event(e) {
       const g = app.game, s = g.state;
       switch (e.type) {
@@ -399,6 +477,9 @@ export function createPlay(app) {
       if (coinTimers.length) { coinTimers = []; coins.classList.remove('bump'); void coins.offsetWidth; coins.classList.add('bump'); }
       if (coinNum.textContent !== String(shownCoins)) coinNum.textContent = shownCoins;
       drawPile(shownCoins);
+      drawItems(s);
+      const at = [coinNum.textContent.length, innerWidth, innerHeight, bag.childElementCount, inUse.hidden, odaiBox.hidden].join();
+      if (bag.dataset.at !== at) { bag.dataset.at = at; placeItems(); }
       countdown(s, dt);
       if (stampT > 0) stampT -= dt;
       drawOdai(s.odai ?? null);
