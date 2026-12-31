@@ -587,12 +587,14 @@ void main(){
       c += vec3(0.75,1.00,0.45)*(exp(-pow((d-R)/0.05,2.0))*exp(-uBeatAge*2.6)*uBeatPow + exp(-pow((d-1.05)/0.035,2.0))*0.35)*uFrog*open;
     }
   }
-  if(uMiko > 0.001){     // かに神輿: 水は濃い藍に沈み、子ガニが浮く
+  if(uMiko > 0.001){     // かに神輿: 昼は明るいまま、水を少し濃い青緑にして、金の光
     float rr = length((p - vec2(0.0,0.2))*vec2(1.0,0.8));
-    vec3 deep = mix(vec3(0.10,0.07,0.22), vec3(0.015,0.05,0.16), smoothstep(1.0, 4.6, rr));
-    deep += vec3(0.50,0.30,0.05)*pow(max(sin(rr*5.2 - t*5.0 + slope.x*10.0),0.0), 18.0)*0.30*exp(-rr*0.18);
-    c = mix(c, deep + c*0.18, uMiko*0.80*(1.0 - fm*0.96));
-    c += vec3(0.42,0.27,0.09)*near*uMiko;
+    float an = atan(p.y - 0.2, p.x);
+    c = mix(c, c*vec3(0.62,0.93,0.92) + vec3(0.0,0.012,0.014), uMiko*(1.0 - fm));
+    float rays = smoothstep(0.55, 1.0, sin(an*14.0 + t*0.55 + slope.x*6.0))*exp(-rr*0.22);
+    float ring = pow(max(sin(rr*5.2 - t*5.0 + slope.x*8.0),0.0), 24.0)*exp(-rr*0.20);
+    float beat = exp(-pow((rr-0.3-uBeatAge*5.0)/0.14, 2.0))*exp(-uBeatAge*2.2)*uBeatPow;
+    c += vec3(1.0,0.68,0.14)*(rays*0.11 + ring*0.28 + beat*0.45)*uMiko*open;
   }
   if(uFull > 0.001){     // 日ざかり: 白金の日ざし
     c = mix(c, c*vec3(1.28,1.10,0.70) + vec3(0.06,0.035,0.0), uFull*0.7*(1.0-fm*0.85));

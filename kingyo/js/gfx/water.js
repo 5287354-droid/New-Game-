@@ -455,16 +455,9 @@ export function createSurface(theme, shared, venue, fxU) {
         water += vec3(0.45,0.27,0.05) * pow(max(wv,0.0), 18.0) * 0.30 * exp(-rr*0.18);
         water += vec3(0.50,0.30,0.06) * exp(-pow((rr-0.3-uBeatAge*5.0)/0.14, 2.0)) * exp(-uBeatAge*2.2) * uBeatPow * 0.6;
         c = mix(c, water + c*vec3(0.22,0.14,0.12), uMiko*0.86*(1.0-fm*0.96));
-        // 子ガニや魚のまわりに、影と金色のふちを付けて浮かせる
-        float nb = 0.0;          // まわりの平均 = ふちほど濃く、外へなめらかに消える
-        for(int i=0;i<6;i++){
-          float g = float(i)*1.0472;
-          nb += texture2D(tUnder, ruv + vec2(cos(g), sin(g))*0.052/uVis).a;
-        }
-        nb /= 6.0;
+        // 子ガニや魚は影で浮かせる(まわりの光のふちは、白いにじみに見えるので付けない)
         float shadowA = texture2D(tUnder, ruv + vec2(-0.16, 0.20)/uVis).a;
         c *= 1.0 - 0.55*smoothstep(0.3, 0.9, shadowA)*(1.0-fm)*uMiko;
-        c += vec3(0.42,0.27,0.09) * smoothstep(0.02, 0.55, nb)*(1.0-fm)*uMiko;
       }
     #endif
     #if MK == -1 || MK == 5

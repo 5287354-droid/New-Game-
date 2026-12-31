@@ -1,6 +1,7 @@
 // ホーム画面のアイコンと、リンクを送った時の絵を焼く: node tools/serve.mjs 8177 を立ててから node tools/bake_icons.mjs 8177
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { SHEET } from '../js/ui/portraits.js';
 const { chromium } = createRequire('/opt/node-tools/x.js')('playwright');
 const base = `http://localhost:${process.argv[2] || 8177}/`, out = fileURLToPath(new URL('../assets/icons/', import.meta.url));
 const b = await chromium.launch();
@@ -8,7 +9,7 @@ const b = await chromium.launch();
 const icon = (pad) => `<!doctype html><base href="${base}"><style>body{margin:0;width:512px;height:512px;overflow:hidden;background:radial-gradient(circle at 38% 30%,#2b5f78,#1d2440 72%)}
 .p{position:absolute;left:50%;top:50%;width:${pad}px;height:${pad}px;transform:translate(-50%,-50%)}
 .r{position:absolute;inset:0;border-radius:50%;box-sizing:border-box;border:${pad * 0.055}px solid #ff5a86;background:radial-gradient(circle at 40% 35%,#fbf6e8,#d9d3c4)}
-.f{position:absolute;left:3%;top:3%;width:94%;height:94%;background:url(assets/portraits.webp) 0 0/800% 800%;filter:drop-shadow(${pad * 0.02}px ${pad * 0.04}px ${pad * 0.02}px rgba(40,40,50,.45))}</style><div class="p"><div class="r"></div><div class="f"></div></div>`;
+.f{position:absolute;left:3%;top:3%;width:94%;height:94%;background:url(assets/portraits.webp) 0 0/${SHEET.cols * 100}% ${SHEET.rows * 100}%;filter:drop-shadow(${pad * 0.02}px ${pad * 0.04}px ${pad * 0.02}px rgba(40,40,50,.45))}</style><div class="p"><div class="r"></div><div class="f"></div></div>`;
 const p = await b.newPage({ viewport: { width: 512, height: 512 } });
 for (const [name, size, pad] of [['icon-512', 512, 430], ['icon-192', 192, 430], ['icon-maskable-512', 512, 350], ['apple-touch-icon', 180, 400]]) {
   await p.goto(base + 'package.json');

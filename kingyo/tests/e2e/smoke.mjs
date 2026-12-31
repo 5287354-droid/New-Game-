@@ -11,7 +11,6 @@ import { spawn } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const NAMES = ['menu', 'play', 'end', 'hiru', 'auto'];
-const NEW_KINDS = ['hinata', 'tancho', 'seibun', 'pinpon', 'ahiru'];       // 絵を焼き直すまでは、焼いた絵が無い
 const group = process.argv[2];
 const self = fileURLToPath(import.meta.url);
 if (!group) {
@@ -188,7 +187,7 @@ const groups = {
     const { INDEX } = await import('./js/ui/portraits.js');
     return { n: pics.length, missing: pics.filter((p) => !(p.dataset.key in INDEX)).map((p) => p.dataset.key), snaps: window.__kingyo.app.portrait.snaps };
   });
-  ok(zukanMs <= 300 && baked.n === 30 && baked.missing.every((k) => NEW_KINDS.includes(k.split(':')[0])) && baked.snaps === 0, '図鑑を開くのは 300ms 以下、描かずに焼いた絵 (' + zukanMs + 'ms ' + JSON.stringify(baked) + ')');
+  ok(zukanMs <= 300 && baked.n === 30 && baked.missing.length === 0 && baked.snaps === 0, '図鑑を開くのは 300ms 以下、描かずに焼いた絵 (' + zukanMs + 'ms ' + JSON.stringify(baked) + ')');
   await unlocked();
   await page.locator('.card[data-kind=wakin]').click();
   ok(await page.locator('.pond .pic').count() === 1, '図鑑の 1 枚は、まず絵がすぐ出る');

@@ -81,6 +81,7 @@ export function createPortrait(theme) {
     m.group.rotation.y = Math.PI * 0.72;
     m.update(0.016, { speed: 0.8, turn: 0.4, alert: 0 });
     m.update(0.3, { speed: 0.8, turn: 0.4, alert: 0 });
+    if (c.variant === 'sora') m.group.traverse((o) => { if (o.renderOrder < 0) o.visible = false; });   // 空くじらの下の濃い影は、紙の上ではしみに見える
     const half = ['medaka', 'otama'].includes(c.kind) ? 0.45 : fit(m) || 1;
     size(px, px, half * 1.04);
     draw(scene);

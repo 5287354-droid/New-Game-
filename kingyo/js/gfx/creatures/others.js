@@ -507,7 +507,7 @@ export function buildSora({ q = 1 } = {}) {
     // 水平の尾びれ
     f.sheet(16, 14, (u, v) => {
       const chord = 0.68 * Math.pow(Math.max(0, 1 - v * 0.92), 0.7);
-      const x = side * (0.02 + 1.28 * v);
+      const x = side * (1.3 * v - 0.012);
       const lead = zAt(0.95) - 0.62 * Math.pow(v, 1.5);
       return [x, 0.02 + 0.06 * Math.sin(v * 2.5), lead - u * chord - 0.14 * u * v + 0.05 * Math.sin(u * 9 + v * 11) * u];
     }, PART.TAIL, side, side * 0.5, 0.7);

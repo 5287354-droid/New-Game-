@@ -735,7 +735,7 @@ export function createTub(theme, shared, sim, venue) {
 
   // ---- 鬼火(夜行の提灯)。水の上に浮き、炎の形でゆらめく ----
   const flameMat = keep(new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uOn: { value: 0 } }, transparent: true, depthWrite: false,
+    uniforms: { ...noiseUniforms(), uTime: shared.uTime, uOn: { value: 0 } }, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: `attribute float aOn; uniform float uTime; varying vec2 vP; varying float vOn, vS;
       void main(){ vP = vec2(position.x, -position.z); vOn = aOn; vS = instanceMatrix[3].x;
