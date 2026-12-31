@@ -15,7 +15,7 @@ export const POIS = {
   hotaru: { name: '蛍', price: 600, perk: '小さい子の銭が 3 倍', small: 3 },
   oban: { name: '大判', price: 800, perk: 'ひとまわり大きい。紙代 +1', r: 1.15, cost: 1 },
   kitsune: { name: '狐', price: 1000, perk: '魚が気づきにくい', sneak: 0.7 },
-  niji: { name: '虹', price: 1500, perk: '5 回取るごとに、その回の銭が 2 倍', every: 5 },
+  niji: { name: '虹', price: 1200, perk: '5 回取るごとに、その回の銭が 2 倍', every: 5 },
 };
 export const SUMIKA = {
   hachi: { name: '鉢', price: 0, cap: 8, grow: 0.065 },
@@ -32,4 +32,4 @@ export const GARA = {                        // 並びは珍しさの順
   garasu: { name: '硝子', hint: '桜の子と、墨絵の子で' },
   niji: { name: '虹', hint: '硝子の子と、夜空の子で' },
 };
-export const KIFU_STEPS = [100, 300, 800, 1800, 3800, 7800];
+export const KIFU_STEPS = [100, 300, 700, 1400, 2400, 3800];

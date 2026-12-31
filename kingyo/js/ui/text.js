@@ -34,7 +34,7 @@ export const T = {
   erase: '記録を消す', erase1: 'ほんとうに消すかい', erase2: 'もう戻らないよ。消す', erased: 'まっさらにした',
   yatai: '屋台通り', shopNames: { shikake: '仕掛け屋', poi: 'ポイ職人', sodate: '育て屋', fuda: '寄進の札所' },
   again2: 'もう一度', bag: '懐', bagFull: '懐がいっぱい', using: '使用中', hold: '持つ', had: '済', later: 'あとで', plainPoi: 'いつものポイ',
-  itemFx: { esa: '魚が集まる', nioi: '大物が 1 匹来る', yobi: '月の子が 3 匹来る', hanabi: '魚が止まり、銭 2 倍', dekapoi: '大きいポイで 1 回' },
+  itemFx: { esa: '魚が集まる', nioi: '大物が 1 匹来る', yobi: '月の子が 3 匹来る', hanabi: '魚が止まり、銭 4 倍', dekapoi: '大きいポイで 1 回、銭 3 倍' },
   homes: 'すみか', holds: (n) => `${n}匹まで`, foodHead: 'えさ', food: 'えさ', foodFx: '食べた子は大きくなる', toPond: '鉢でまく',
   nest: '寝床', nestNeed: '大きく育った金魚が 2 匹いると使える', nestPick: '2 匹えらぶ', toNest: '寝床へ', nestBusy: '次の夜から帰ると、子が生まれる', nestWait: '子が生まれた。鉢がいっぱいで、寝床で待っている', welcome: '迎える',
   book: '品種帳', all: 'ぜんぶ', kifuNext: (n) => `次の段まで あと${n}枚`, kifuMax: '町はにぎやか', kifuGift: (n) => (n ? `夜のはじめの銭 +${n}` : '段が上がると、夜のはじめの銭 +1'),
@@ -46,7 +46,7 @@ export const T = {
 
 // 昼の縁日では、夜の言葉を言いかえる
 const HIRU = {
-  go: '縁日へ出かける', itemFx: { esa: '魚が集まる', nioi: '大物が 1 匹来る', yobi: '日の子が 3 匹来る', hanabi: '魚が止まり、銭 2 倍', dekapoi: '大きいポイで 1 回' }, pickSet: '今日の縁日', noMoon: '日の子なし', quit: '今日は切り上げる', quitAsk: 'もう一度たたくと、今日はおしまい', quitHead: '今日はおしまいにする?',
+  go: '縁日へ出かける', itemFx: { esa: '魚が集まる', nioi: '大物が 1 匹来る', yobi: '日の子が 3 匹来る', hanabi: '魚が止まり、銭 4 倍', dekapoi: '大きいポイで 1 回、銭 3 倍' }, pickSet: '今日の縁日', noMoon: '日の子なし', quit: '今日は切り上げる', quitAsk: 'もう一度たたくと、今日はおしまい', quitHead: '今日はおしまいにする?',
   board: '今日の番付', resultEnd: '夏の一日、おつかれさん', watched: '今日は、ながめて帰った', best: '今日いちばん', nothing: '今日は水をながめた。それもいい', again: 'もう一日',
   hachiEmpty: '鉢はからっぽ。縁日ですくって連れて帰ろう',
   big: { moon: '日ざかり', nushi: '空くじら' },

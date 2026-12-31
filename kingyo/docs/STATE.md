@@ -82,8 +82,8 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - `game.useItem(slot, {x,z}?)` → `{ok,id}` | `{ok:false,reason}`。reason: 'empty' 'over' 'turn'(幕の間)'mikoshi' 'busy'(使っている途中・さわぎ中の香り餌・満月中の呼び鈴)'lift'。失敗では無くならない。x,z は世界座標(省くと魚の多い所)。
 - `state.items` = 懐の id 配列(最大 2)。`state.item` = null | `{id, x, z, left(残り秒。dekapoi は null), dur}`。
 - events: `item_start {id,x,z,dur}` / `item_end {id,x,z}`。撒き餌中の魚は `creatures[].feeding`。花火玉中(12 秒)は魚が止まり `catch.hanabi:true`(銭 4 倍)。特大ポイ中は `state.poi.r`=2、次のすくい 1 回で終わる(水の中で傷まない・破れない・`catch.dekapoi:true` で銭 3 倍)。**品書きの文と値段は `ITEMS`/`POIS` の表から読む**(つり合いで変わった)。useItem は懐と `save.items` の両方から抜くので、画面はそのあと `app.persist()`。
-- `state.poi.r` = いまの当たりの半径(ふつう 1、大判 1.12、特大 2)。**ポイの絵はこれに合わせる**。`state.poi.skin` = ポイ id。`state.poi.rainbow` 0..4(虹ポイ: 次に満ちるまでの数。`catch.rainbow:true` の回は銭 2 倍)。
-- `state.paperCost = {nami,atsu,usu}`(大判は +2)。紙の値段の表示はこれを使う。
+- `state.poi.r` = いまの当たりの半径(ふつう 1、大判 1.15、特大 2)。**ポイの絵はこれに合わせる**。`state.poi.skin` = ポイ id。`state.poi.rainbow` 0..4(虹ポイ: 次に満ちるまでの数。`catch.rainbow:true` の回は銭 2 倍)。
+- `state.paperCost = {nami,atsu,usu}`(大判は +1)。紙の値段の表示はこれを使う。
 - `state.kifuStage` 0..6(はじめの銭 +段)。
 - `state.visitors[] = {id,kind,seed,size,iro,gara,x,y,z,h,speed}`: 鉢の柄のある子がときどき泳いで来る(取れない。当たりに関係ない)。描くだけ。`creatures[]` には入らない。
 

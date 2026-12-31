@@ -166,7 +166,7 @@ test('特大ポイ: 次の 1 回だけ、水の中で傷まず、乗った物は
 
 test('ポイ: 大判の大きさと紙代、虹の数え、蛍、鈴', () => {
   const o = night({ pois: { own: ['momo', 'oban'], use: 'oban' } });
-  assert.equal(o.state.poi.r, 1.12); assert.equal(o.state.paperCost.nami, 8); assert.equal(o.state.poi.skin, 'oban');
+  assert.equal(o.state.poi.r, S.POIS.oban.r); assert.equal(o.state.paperCost.nami, 6 + S.POIS.oban.cost); assert.equal(o.state.poi.skin, 'oban');
   const n = night({ pois: { own: ['momo', 'niji'], use: 'niji' } });
   const seen = [];
   for (let i = 0; i < 5; i++) {
