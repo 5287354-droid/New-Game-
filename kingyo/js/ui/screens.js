@@ -198,13 +198,16 @@ export function resultScreen(app, { result, fresh }) {
   if (best) add(el('div', { class: 'best' }, el('span', {}, say('best', set)), el('b', {}, nameOfCatch(best)), best.iro ? el('em', {}, T.iroMark) : null));
   else if (banked) add(el('div', { class: 'best' }, el('p', {}, say('nothing', set))));
   if (app.saveFailed) add(el('p', { class: 'save-fail' }, T.saveFail));
+  if (fresh.length) add(el('div', { class: 'news' }, el('h3', {}, T.newZukan), el('p', {}, fresh.map(nameOf).join('・'))));
+
+  // すくった生き物は、流れる中身の外に 1 列で(いつも見える)
+  let strip = null;
   if (result.caught.length) {
     const count = new Map();
     for (const c of result.caught) { const k = c.kind + (c.iro ? '*' : ''); const e = count.get(k) || { c, n: 0 }; e.n++; count.set(k, e); }
-    add(el('div', {}, el('h3', {}, T.caught), el('div', { class: 'thumbs' }, ...[...count.values()].map(({ c, n }) =>
-      el('figure', {}, pic(c.kind + (c.iro ? '*' : ''), nameOf(c.kind)), el('figcaption', {}, '×' + n))))));
+    strip = el('div', { class: 'caught-strip step', 'aria-label': T.caught }, el('div', { class: 'thumbs' }, ...[...count.values()].map(({ c, n }) =>
+      el('figure', {}, pic(c.kind + (c.iro ? '*' : ''), nameOf(c.kind)), el('figcaption', {}, '×' + n)))));
   }
-  if (fresh.length) add(el('div', { class: 'news' }, el('h3', {}, T.newZukan), el('p', {}, fresh.map(nameOf).join('・'))));
 
   // 金魚鉢へ入れる
   const picker = el('div', { class: 'picker', hidden: true });
@@ -241,9 +244,30 @@ export function resultScreen(app, { result, fresh }) {
   function leave(to) {
     if (birthSeen) return app.leaveResult(to);
     birthSeen = true;
-    const face = el('div', { class: 'birth-pic' }, portraitOf(app, born) ?? el('i', { html: fishSvg(GARA_TINT[born.gara] ?? '#e8401c', 120) }));
+    const still = portraitOf(app, born) ?? el('i', { html: fishSvg(GARA_TINT[born.gara] ?? '#e8401c', 120) });
+    const port = app.portrait;
+    const face = el('div', { class: 'birth-pic pond' }, still, port.canvas,
+      ...Array.from({ length: 12 }, (_, i) => el('i', { class: 'spark', style: `left:${8 + (i * 37) % 84}%;top:${8 + (i * 53) % 80}%;animation-delay:${(i * 0.23).toFixed(2)}s` })));
+    port.canvas.className = 'live';
+    let swim = null, t = 0;
+    port.prepare({ kind: born.kind, seed: born.seed, size: 1, iro: born.iro, gara: born.gara ?? undefined }).then((e) => { swim = e; }).catch((err) => console.warn('birth', err));
+    root.tick = (dt) => {
+      if (!swim || !face.isConnected) return;
+      port.tick(dt); t += dt;
+      const { model, scene, half } = swim, r = half * 0.22, w = 1.1;
+      model.group.position.set(Math.sin(t * w) * r, 0, Math.cos(t * w) * r);
+      model.group.rotation.y = t * w + Math.PI / 2;
+      model.update(dt, { speed: 1.1, turn: w, alert: 0 });
+      const box = face.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+      if (!box.width) return;
+      port.size(Math.round(box.width * d), Math.round(box.height * d), half + r * 0.7);
+      port.draw(scene);
+      face.classList.add('ready');
+    };
+    // 新しい柄は、品種帳に入る所を見せる
+    const page = born.first && born.gara ? el('figure', { class: 'birth-book' }, portraitOf(app, born), el('figcaption', {}, el('b', {}, T.gara[born.gara]), el('span', {}, T.newGara))) : null;
     birth.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h2', {}, result.bornWaiting ? T.bornWaiting : T.born), face,
-      el('p', {}, nameOf(born.kind) + (born.gara ? ' ・ ' + T.gara[born.gara] : '')), born.first && born.gara ? el('p', { class: 'bonus' }, T.newGara) : null,
+      el('p', {}, nameOf(born.kind) + (born.gara ? ' ・ ' + T.gara[born.gara] : '')), page,
       fuda(T.welcome, () => app.leaveResult(to), 'main'))));
     birth.hidden = false;
     app.audio.play('birth'); if (born.first) app.audio.play('pattern', { delay: 0.7 });
@@ -251,12 +275,12 @@ export function resultScreen(app, { result, fresh }) {
   }
   const buttons = el('div', { class: 'result-buttons' },
     fuda(say('again', set), () => leave('seats'), 'main'),
-    street,
     el('div', { class: 'row' },
+      street,
       result.caught.some((c) => !c.kogani) ? fuda(T.toBowl, openPicker, 'small') : null,
       fuda(T.home, () => leave('title'), 'small')));
   const scroll = el('div', { class: 'result-scroll' }, ...parts);
-  root.append(paper('banzuke', scroll, buttons), picker, birth);
+  root.append(paper('banzuke', ...[scroll, strip, buttons].filter(Boolean)), picker, birth);
 
   // 銭を数え上げる(タップで飛ばせる)
   let start = null, skip = false;

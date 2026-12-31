@@ -137,6 +137,9 @@ async function boot() {
     // 屋台通りを出る時は、舞台を水槽に戻す
     if (app.screen === 'yatai' && name !== 'yatai') stage.setVenue?.('yoi', { instant: true });
     app.screen = name;
+    stage.setTrimBox?.(null);
+    townUp();
+    document.body.classList.toggle('kifu', stage.kifu > 0);
     document.body.dataset.set = name === 'play' || name === 'result' ? app.nightSet ?? app.prefs.set : app.prefs.set;   // 昼の札の色
     let node;
     if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setKazari(app.save.kazari); audio.setScene('hachi'); }
@@ -261,6 +264,7 @@ async function boot() {
         showcase.update(dt, { speed: 1, turn: w, alert: 0 });
       }
       stage.render(dt);
+      app.node.tick?.(dt);
     } else if (s === 'zukan') {
       app.node.tick?.(dt);
     } else if (s === 'hachi' || s === 'yatai') {
@@ -273,6 +277,7 @@ async function boot() {
       if (attract.state.over) startAttract();
       else {
         bridge.sync(attract.state, dt, { hidePoi: true });
+        if (s === 'title' && stage.kifu > 0) stage.setTrimBox?.({ x: innerWidth / 2 - 100, y: innerHeight - 50, w: 200, h: 48 });
         stage.setLanterns?.(Math.min(5, Math.floor(attractT * 1.4) % 9));
         stage.render(dt);
       }

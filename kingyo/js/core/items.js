@@ -34,10 +34,10 @@ export function startItem(G, id, at) {
   s.item = { id, x: p.x, z: p.z, left: I.dur, dur: I.dur };
   if (id === 'nioi') {
     const kind = G.rng.pick(SPECIAL_SAWAGI);
-    spawn(G, kind, near(G, p), { special: true, life: T.spawn.special.stay });
+    spawn(G, kind, near(G, p), { special: true, life: T.spawn.special.stay, value: I.value, called: T.spawn.special.stay });
     G.emit('special', { kind });
   }
-  if (id === 'yobi') for (let i = 0; i < I.n; i++) spawn(G, G.moonKind, near(G, p), { called: I.stay });
+  if (id === 'yobi') for (let i = 0; i < I.n; i++) spawn(G, G.moonKind, near(G, p), { called: I.stay, value: I.value });
   if (id === 'dekapoi') s.poi.r = I.r;
   if (id === 'hanabi') {
     for (const c of s.creatures) if (!c.held) { c.speed = c.vx = c.vz = c.turn = 0; c.fleeT = 0; c.alert = 0; c.pushX = c.pushZ = 0; if (c.mode === 'flee') c.mode = 'swim'; }

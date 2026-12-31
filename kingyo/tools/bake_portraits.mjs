@@ -32,7 +32,7 @@ const parts = await Promise.all(Array.from({ length: PART }, async (_, n) => {
     const { THEMES } = await import('/js/gfx/themes.js');
     const { SPECIES } = await import('/js/core/species.js');
     const { KAZARI } = await import('/js/core/save.js');
-    const { ITEMS, POIS } = await import('/js/core/shop.js');
+    const { ITEMS, POIS, SUMIKA } = await import('/js/core/shop.js');
     const port = createPortrait(THEMES.yomise);
     const kinds = Object.keys(SPECIES);
     const jobs = [
@@ -42,6 +42,7 @@ const parts = await Promise.all(Array.from({ length: PART }, async (_, n) => {
       ...Object.keys(KAZARI).map((id) => ['kazari:' + id, () => port.snapKazari(id, CELL)]),
       ...Object.keys(ITEMS).map((id) => ['item:' + id, () => port.snapItem(id, CELL)]),
       ...Object.keys(POIS).map((id) => ['poi:' + id, () => port.snapPoi(id, CELL)]),
+      ...Object.keys(SUMIKA).map((id) => ['sumika:' + id, () => port.snapSumika(id, CELL)]),
     ];
     // 同じ種(ふつう・色ちがい)は同じ組に。シェーダーを作り直さない
     const mine = (key, i) => (i < kinds.length * 2 ? i % kinds.length : i) % PART === n;

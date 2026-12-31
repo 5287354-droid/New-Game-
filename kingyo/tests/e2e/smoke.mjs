@@ -572,33 +572,32 @@ const groups = {
   const buy = async (id, label = '買う') => { await unlocked(); await page.locator(`.goods li[data-id=${id}]`).getByRole('button', { name: label, exact: true }).click(); };
   await buy('esa');
   let s = await saved();
-  ok(s.bank === 875 && s.items.join() === 'esa' && (await page.locator('.yatai-purse b').textContent()) === '875', '安い品は 1 回で買え、持ち銭が減る');
+  ok(s.bank === 860 && s.items.join() === 'esa' && (await page.locator('.yatai-purse b').textContent()) === '860', '安い品は 1 回で買え、持ち銭が減る');
   await buy('dekapoi');
   s = await saved();
-  ok(s.items.length === 1 && s.bank === 875, '100 枚以上は 1 回たたいただけでは買わない');
-  await page.waitForTimeout(600); await buy('dekapoi', 'もう一度');
-  s = await saved();
-  ok(s.items.join() === 'esa,dekapoi' && s.bank === 755 && (await page.locator('.goods li[data-id=esa]').innerText()).includes('懐がいっぱい'), 'もう一度で買える。懐は 2 つ');
+  ok(s.items.join() === 'esa,dekapoi' && s.bank === 825 && (await page.locator('.goods .bag-row').innerText()).includes('懐がいっぱい') && await page.locator('.goods li.dimmed').count() === 5, '懐は 2 つ。いっぱいの表示は 1 回だけ');
   await click('とじる');
   await page.evaluate(() => window.__kingyo.app.node.openShop('poi'));
-  ok((await page.locator('.goods li[data-id=niji] .fuda').innerText()).replace(/\s/g, '') === 'あと745', '銭が足りない品は、足りない枚数だけ');
-  await buy('take'); await page.waitForTimeout(600); await buy('take', 'もう一度');
+  ok((await page.locator('.goods li[data-id=niji] .fuda').innerText()).replace(/\s/g, '') === 'あと675', '銭が足りない品は、足りない枚数だけ');
+  await buy('take');
+  ok((await saved()).bank === 825, '100 枚以上は 1 回たたいただけでは買わない');
+  await page.waitForTimeout(600); await buy('take', 'もう一度');
   await buy('momo', '持つ');
   s = await saved();
-  ok(s.pois.own.includes('take') && s.pois.use === 'momo' && s.bank === 555, 'ポイを買う・持ち替える');
+  ok(s.pois.own.includes('take') && s.pois.use === 'momo' && s.bank === 625, 'ポイを買う・持ち替える');
   await click('とじる');
   await page.evaluate(() => window.__kingyo.app.node.openShop('sodate'));
   for (const uid of [1, 2]) { await unlocked(); await page.locator(`.parents button[data-uid="${uid}"]`).click(); }
   await unlocked(); await page.locator('.nest-go .buy').click();
   s = await saved();
-  ok(s.nest && s.bank === 495 && (await page.locator('.book figure').count()) === 6, '寝床に 2 匹。品種帳は 6 つ');
+  ok(s.nest && s.bank === 565 && (await page.locator('.book figure').count()) === 6, '寝床に 2 匹。品種帳は 6 つ');
   await click('とじる');
   await page.evaluate(() => window.__kingyo.app.node.openShop('fuda'));
   await sounds();
   await unlocked(); await page.locator('.gifts [data-n="10"]').click();
   s = await saved();
   const after = await sounds();
-  ok(s.kifu === 100 && s.bank === 485 && after.includes('play:town_up') && after.includes('setKifu:1'), '寄進で段が上がり、町と音が育つ');
+  ok(s.kifu === 100 && s.bank === 555 && after.includes('play:town_up') && after.includes('setKifu:1'), '寄進で段が上がり、町と音が育つ');
   // 戻ると曲も舞台も元に戻る
   await click('とじる'); await click('もどる');
   const home = await sounds();
@@ -614,7 +613,7 @@ const groups = {
   await unlocked(); await page.locator('.fuda.feed').click();
   await unlocked(); await page.mouse.click(206, 450);
   s = await saved();
-  ok(s.bank === 482 && s.hachi.every((c) => c.size > 1.3), '鉢でえさをまくと大きくなる(3 枚)');
+  ok(s.bank === 552 && s.hachi.every((c) => c.size > 1.3), '鉢でえさをまくと大きくなる(3 枚)');
   await click('もどる');
   // 夜: 仕掛けはさわる / 水へ引く
   await page.evaluate(() => { const a = window.__kingyo.app; a.startNight(0, 'natsu'); a.hold = true; for (let i = 0; i < 40; i++) a.step(1 / 10); });
@@ -626,7 +625,7 @@ const groups = {
   ok(used.id === 'esa' && used.left === 'dekapoi' && used.saved === 'dekapoi' && Math.abs(used.x) < 1.5 && !used.down, '水へ引くと、その場所に使う (' + JSON.stringify(used) + ')');
   await page.locator('.item-use').waitFor();
   ok(true, '使っている間は残りの輪');
-  await page.evaluate(() => { const a = window.__kingyo.app; for (let i = 0; i < 90; i++) a.step(1 / 10); });
+  await page.evaluate(() => { const a = window.__kingyo.app; for (let i = 0; i < 130; i++) a.step(1 / 10); });
   await page.locator('.item-btn[data-id=dekapoi]').click();
   ok(await page.evaluate(() => { const a = window.__kingyo.app; a.step(1 / 30); return a.game.state.item?.id === 'dekapoi' && a.game.state.poi.r === 2; }), 'さわると使う(特大ポイ)');
   // 番付のあとに子が生まれる → 屋台通りへ寄る

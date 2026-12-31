@@ -1,20 +1,20 @@
 // 屋台通りの品書き(設計 33〜36 章)。値段と強さはここ
 export const ITEMS = {
-  esa: { name: '撒き餌', price: 25, dur: 12, r: 6 },
-  nioi: { name: '香り餌', price: 50, dur: 1 },
-  yobi: { name: '呼び鈴', price: 60, dur: 1, n: 3, stay: 20 },
-  hanabi: { name: '花火玉', price: 60, dur: 12, mult: 3 },
-  dekapoi: { name: '特大ポイ', price: 60, dur: null, r: 2 },
+  esa: { name: '撒き餌', price: 40, dur: 12, r: 6 },
+  nioi: { name: '香り餌', price: 30, dur: 1, value: 30 },        // 呼んだ子の銭
+  yobi: { name: '呼び鈴', price: 30, dur: 1, n: 3, stay: 20, value: 20 },
+  hanabi: { name: '花火玉', price: 45, dur: 12, mult: 4 },
+  dekapoi: { name: '特大ポイ', price: 35, dur: null, r: 2, mult: 3 },
 };
 export const BAG = 2;                       // 懐に入る数
 export const POIS = {
   momo: { name: '桃', price: 0, perk: 'なし' },
-  take: { name: '青竹', price: 200, perk: '紙の傷みが少ない', wear: 0.85 },
-  ai: { name: '藍染', price: 350, perk: '水ぬれがおそい', wet: 0.7 },
+  take: { name: '青竹', price: 200, perk: '紙の傷みが少ない', wear: 0.7 },
+  ai: { name: '藍染', price: 350, perk: '水ぬれがおそい', wet: 0.6 },
   suzu: { name: '鈴', price: 500, perk: '後ろから続けて取ると銭 +1', chain: 1 },
-  hotaru: { name: '蛍', price: 600, perk: '小さい子の銭が 2 倍', small: 2 },
-  oban: { name: '大判', price: 800, perk: 'ひとまわり大きい。紙代 +2', r: 1.12, cost: 2 },
-  kitsune: { name: '狐', price: 1000, perk: '魚が気づきにくい', sneak: 0.8 },
+  hotaru: { name: '蛍', price: 600, perk: '小さい子の銭が 3 倍', small: 3 },
+  oban: { name: '大判', price: 800, perk: 'ひとまわり大きい。紙代 +1', r: 1.15, cost: 1 },
+  kitsune: { name: '狐', price: 1000, perk: '魚が気づきにくい', sneak: 0.7 },
   niji: { name: '虹', price: 1500, perk: '5 回取るごとに、その回の銭が 2 倍', every: 5 },
 };
 export const SUMIKA = {

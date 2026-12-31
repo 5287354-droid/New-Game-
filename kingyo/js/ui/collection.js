@@ -86,8 +86,16 @@ export function zukanScreen(app) {
 export function hachiScreen(app, { feed: feeding = false } = {}) {
   const root = el('div', { class: 'screen hachi' });
   const stage = app.stage, H = stage.hachi, R = H.swim;
-  // 大鉢と池は縦に長い。泳ぐ計算は丸のまま、置く時に z を伸ばす。数が多い時は少し小さく
-  const KZ = H.pond ? H.pond[1] / H.pond[0] : 1, shrink = () => (app.save.hachi.length > 14 ? 0.8 : 1);
+  // 泳ぐ範囲は水面の形いっぱいの楕円。2〜3 匹ずつの群れが、奥と手前に分かれてゆっくり巡る
+  const RX = H.pond ? Math.max(R, H.pond[0] * 0.86) : R, RZ = H.pond ? Math.max(R, H.pond[1] * 0.84) : R;
+  const shrink = () => { const n = app.save.hachi.length; return n > 18 ? 0.52 : n > 12 ? 0.64 : n > 8 ? 0.82 : 1; };
+  let clock = 0;
+  const homeOf = (i, n) => {
+    const g = Math.floor(i / 3), groups = Math.ceil(n / 3);
+    const a = g * 2.39996 + clock * (g % 2 ? 0.07 : -0.06), d = groups > 1 ? Math.sqrt((g + 0.5) / groups) * 0.96 : 0.3;
+    const k = (i % 3) * 2.094 + g;
+    return { x: Math.cos(a) * d * RX + Math.cos(k) * 0.45, z: Math.sin(a) * d * RZ + Math.sin(k) * 0.45 };
+  };
   const water = el('div', { class: 'water-touch' });
   const tag = el('div', { class: 'tag' });
   let fish = [], call = null;
@@ -96,25 +104,23 @@ export function hachiScreen(app, { feed: feeding = false } = {}) {
   function load() {
     clear();
     fish = app.save.hachi.map((c, i) => {
-      const a = i / Math.max(1, app.save.hachi.length) * 6.283;
-      // 大鉢・池は数が多いので、内と外に散らす
-      const rr = R * (i % 2 && app.save.hachi.length > 8 ? 0.32 : 0.6);
+      const home = homeOf(i, app.save.hachi.length);
       const m = makeModel(app.theme, c);
       stage.addCreature(m);
-      return { c, i, m, x: Math.cos(a) * rr, z: Math.sin(a) * rr, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 5) / 5 * (H.yTop - H.yBottom) };
+      return { c, i, m, x: home.x, z: home.z, h: rand(0, 6.28), v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 5) / 5 * (H.yTop - H.yBottom) };
     });
     tag.replaceChildren(paper('note', el('p', {}, phrased(fish.length ? T.hachiHint : say('hachiEmpty', app.prefs.set)))));
   }
   water.addEventListener('pointerdown', (e) => {
     const { x, z } = stage.screenToTank(e.clientX, e.clientY);
-    if (Math.hypot(x, z / KZ) > H.r) return;
+    if (Math.hypot(x / RX, z / RZ) > H.r / R) return;
     // 沈んだ鈴(底の 1.75, 0.15)にさわると鳴る
     if (app.save.kazari.some((k) => k.id === 'suzu' && k.on) && Math.hypot(x - 1.75, z - 0.15) < 0.9) app.audio.play('kazari_suzu');
-    call = { x, z: z / KZ, t: 3 };
+    call = { x, z, t: 3 };
     if (feeding) return scatter(x, z);
     app.audio.play('drip');
     stage.ripple?.(x, z, 0.6);
-    const hit = fish.find((f) => Math.hypot(f.x - x, f.z * KZ - z) < 1);
+    const hit = fish.find((f) => Math.hypot(f.x - x, f.z - z) < 1);
     if (hit) tag.replaceChildren(paper('note', el('p', {}, nameOf(hit.c.kind) + (hit.c.gara ? '・' + T.gara[hit.c.gara] : '')), el('p', { class: 'grown' }, T.size((hit.c.size || 1).toFixed(1))), fuda(T.release1, () => { removeFromHachi(app.save, hit.i); app.persist(); app.audio.play('plop'); load(); }, 'small')));
   });
 
@@ -141,7 +147,7 @@ export function hachiScreen(app, { feed: feeding = false } = {}) {
       const c = app.save.hachi.find((q) => q.uid === f.c.uid);
       if (!c || !r.fed.includes(c.uid)) continue;
       stage.removeCreature(f.m); f.m.dispose(); f.c = c; f.m = makeModel(app.theme, c); stage.addCreature(f.m);
-      f.m.group.position.set(f.x, f.y, f.z * KZ); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
+      f.m.group.position.set(f.x, f.y, f.z); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
     }
     tag.replaceChildren();
     for (const f of fish) if (r.fed.includes(f.c.uid)) f.eating = 4;     // 4 秒ほど、ぱくぱく
@@ -175,20 +181,24 @@ export function hachiScreen(app, { feed: feeding = false } = {}) {
   load();
   root.tick = (dt) => {
     if (call && (call.t -= dt) <= 0) call = null;
+    clock += dt;
     for (const f of fish) {
       f.wander += rand(-1, 1) * dt * 2;
       let want = f.wander;
       let speed = 0.55;
       if (call) { const d = Math.hypot(call.x - f.x, call.z - f.z); want = Math.atan2(call.x - f.x, call.z - f.z); speed = d > 0.9 ? 1.4 : 0.25; }
-      else if (Math.hypot(f.x, f.z) > R * 0.68) want = Math.atan2(-f.x, -f.z) + 0.7;
+      else {
+        const home = homeOf(f.i, fish.length);
+        if (Math.hypot(home.x - f.x, home.z - f.z) > 0.8) want = Math.atan2(home.x - f.x, home.z - f.z) + Math.sin(f.wander) * 0.5;
+      }
       const d = Math.atan2(Math.sin(want - f.h), Math.cos(want - f.h));
       f.turn = Math.max(-2.2, Math.min(2.2, d * 2));
       f.h += f.turn * dt; f.v += (speed - f.v) * Math.min(1, dt * 2);
       f.x += Math.sin(f.h) * f.v * dt; f.z += Math.cos(f.h) * f.v * dt;
-      const l = Math.hypot(f.x, f.z);
-      if (l > R) { f.x *= R / l; f.z *= R / l; f.wander = Math.atan2(-f.x, -f.z); }
+      const l = Math.hypot(f.x / RX, f.z / RZ);
+      if (l > 1) { f.x /= l; f.z /= l; f.wander = Math.atan2(-f.x, -f.z); }
       if (!call) f.wander += Math.atan2(Math.sin(f.h - f.wander), Math.cos(f.h - f.wander)) * dt * 0.3;
-      f.m.group.position.set(f.x, f.y, f.z * KZ); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
+      f.m.group.position.set(f.x, f.y, f.z); f.m.group.scale.setScalar(shrink()); f.m.group.rotation.y = f.h;
       if (f.eating > 0) f.eating -= dt;
       f.eatK = (f.eatK ?? 0) + ((f.eating > 0 ? 1 : 0) - (f.eatK ?? 0)) * Math.min(1, dt * 12);
       f.m.update(dt, { speed: f.v, turn: f.turn, alert: 0, eat: f.eatK });

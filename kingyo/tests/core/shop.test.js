@@ -8,6 +8,7 @@ import { SETS } from '../../js/core/venues.js';
 import { unlockedSets } from '../../js/core/save.js';
 import { spawn } from '../../js/core/night.js';
 import { SPECIES } from '../../js/core/species.js';
+import { makeBot, playNight } from '../../js/core/bot.js';
 
 const rich = (o = {}) => sanitize({ ...defaultSave(), bank: 100000, bankTotal: 100000, nights: 1, ...o });
 const fish = (kind, gara = null, size = 1.3) => ({ kind, seed: 7, size, iro: false, gara });
@@ -16,10 +17,10 @@ test('買う: 懐は 2 つ、足りない・知らない物は銭が減らない
   const s = rich({ bank: 100 });
   assert.equal(S.buyItem(s, 'x').reason, 'unknown');
   assert.equal(S.buyItem(s, '__proto__').reason, 'unknown');
-  assert.equal(S.buyItem(s, 'dekapoi').reason, 'poor');
+  s.bank = 10; assert.equal(S.buyItem(s, 'dekapoi').reason, 'poor'); s.bank = 100;
   assert.ok(S.buyItem(s, 'esa').ok); assert.ok(S.buyItem(s, 'esa').ok);
   assert.equal(S.buyItem(s, 'esa').reason, 'full');
-  assert.equal(s.bank, 50);
+  assert.equal(s.bank, 100 - 2 * S.ITEMS.esa.price);
   const r = rich({ bank: 500 });
   assert.ok(S.buyPoi(r, 'take').ok); assert.equal(S.buyPoi(r, 'take').reason, 'owned'); assert.equal(r.bank, 300);
   assert.equal(r.pois.use, 'take'); assert.ok(S.usePoi(r, 'momo').ok); assert.equal(S.usePoi(r, 'niji').reason, 'unknown');
@@ -129,11 +130,11 @@ test('仕掛け: 使うと懐と保存から減り、始まりと終わりが届
     if (id === 'nioi') assert.ok(g.state.creatures.some((c) => ['namazu', 'kame', 'kaeru'].includes(c.kind)));
     if (id === 'yobi') assert.equal(g.state.creatures.filter((c) => c.kind === 'tsuki' && c.called > 0).length, 3);
     if (id === 'dekapoi') { assert.equal(g.state.poi.r, 2); continue; }
-    ev = run(g, 9);
+    ev = run(g, 14);
     assert.equal(ev.find((e) => e.type === 'item_end').id, id);
     assert.equal(g.state.item, null);
     if (id === 'yobi') assert.ok(g.state.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length >= 3, '呼んだ子はしばらくいる');
-    assert.ok(g.state.creatures.length >= before - 3);
+    assert.ok(g.state.creatures.length >= 8, id);
   }
 });
 
@@ -147,7 +148,7 @@ test('撒き餌: 集まって、ポイを入れても逃げない。花火玉: �
   h.useItem(0); const c = h.state.creatures.find((q) => q.kind === 'wakin'), at = [c.x, c.z]; run(h, 1);
   assert.deepEqual([c.x, c.z], at);
   const e = scoopThese(h, [c]).find((q) => q.type === 'catch');
-  assert.equal(e.hanabi, true); assert.equal(e.coins, 2 * SPECIES.wakin.value);
+  assert.equal(e.hanabi, true); assert.equal(e.coins, S.ITEMS.hanabi.mult * SPECIES.wakin.value);
 });
 
 test('特大ポイ: 次の 1 回だけ、水の中で傷まず、乗った物は全部取れる', () => {
@@ -198,4 +199,14 @@ test('稚魚: 0.6 から子を生める大きさまで、すみかごとに 8〜
     assert.equal(n, want, sumika);
   }
   assert.equal(S.childOf(fish('wakin'), fish('ryukin')).size, 0.6);
+});
+
+test('詰みなし: どのポイ・仕掛けでも、夜は最後まで進む', () => {
+  const items = Object.keys(S.ITEMS);
+  Object.keys(S.POIS).forEach((poi, i) => {
+    const g = createGame({ seed: 40 + i, seat: i % 4, save: rich({ items: [items[i % 5], items[(i + 2) % 5]], pois: { own: ['momo', poi], use: poi }, kifu: 7800 }) });
+    const { result } = playNight(g, makeBot(['novice', 'normal', 'expert'][i % 3], i + 1));
+    assert.ok(g.state.over && Number.isFinite(result.coins) && result.coins >= 0 && result.duration < 1500, poi);
+    assert.equal(g.state.items.length, 0, poi);
+  });
 });

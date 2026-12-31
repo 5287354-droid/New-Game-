@@ -35,6 +35,7 @@ export function poiIcon(id, size = 40) {
 }
 export const poiName = (id) => POIS[id]?.name ?? POIS.momo.name;
 
+export const sumikaIcon = (id, size = 44) => baked('sumika:' + id, size);
 export const price = (n) => el('span', { class: 'price', html: `${coinSvg(17)}<b>${n}</b>` });
 
 /**
@@ -61,9 +62,9 @@ export function buyButton(app, { cost, label = T.buy, onbuy }) {
 // 柄のある子の絵は、本物の 3D から 1 枚撮る(同じ子は撮り直さない)
 const shots = new Map();
 export function portraitOf(app, c) {
-  const key = c.kind + ':' + c.gara + ':' + (c.seed ?? 1);
+  const key = [c.kind, c.gara, c.seed ?? 1, !!c.iro].join(':');
   if (!shots.has(key)) {
-    try { shots.set(key, app.portrait.snap({ kind: c.kind, seed: c.seed ?? 1, size: 1, iro: !!c.iro, gara: c.gara }, 200).toDataURL()); }
+    try { shots.set(key, app.portrait.snap({ kind: c.kind, seed: c.seed ?? 1, size: 1, iro: !!c.iro, gara: c.gara ?? undefined }, 200).toDataURL()); }
     catch (e) { console.warn(e); return null; }
   }
   return el('img', { class: 'shot', src: shots.get(key), alt: '' });

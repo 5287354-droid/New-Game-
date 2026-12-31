@@ -109,6 +109,39 @@ export function createHachi(shared, caustics) {
       c += vec3(0.10,0.18,0.40)*pow(1.0-abs(dot(N,V)), 3.0);
       gl_FragColor = vec4(c, 1.0);
     }`, { uGlaze, uScale }, { side: THREE.DoubleSide }), bowlA, -8);
+  // ---- 大鉢の飾り金具: 金の丸い引き手と、朱の房、ふちの金の鋲 ----
+  const fine = group(above);
+  {
+    const gold = mat(/* glsl */`
+      void main(){
+        vec3 N = normalize(vN); if(!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition - vW), L = normalize(vec3(-0.5,0.8,-0.45));
+        vec3 c = vec3(0.52,0.30,0.035)*(0.25 + 0.95*max(dot(N,L),0.0))*(0.85 + 0.3*vnoise(vW.xz*26.0));
+        c += vec3(1.0,0.85,0.45)*pow(max(dot(N,normalize(V+L)),0.0), 34.0)*0.9 + vec3(0.10,0.05,0.0);
+        gl_FragColor = vec4(c, 1.0);
+      }`);
+    const red = mat(/* glsl */`
+      void main(){ vec3 N = normalize(vN); if(!gl_FrontFacing) N = -N;
+        vec3 c = vec3(0.45,0.014,0.006)*(0.4 + 0.8*max(dot(N, normalize(vec3(-0.5,0.8,-0.45))),0.0))*(0.75 + 0.5*vnoise(vW.xz*40.0));
+        gl_FragColor = vec4(c, 1.0); }`);
+    const [rx, rz] = SUMIKA_SHAPES.oobachi.pond, sx = rx / 3.75, sz = rz / 3.75;
+    const put = (geo, m, x, y, z, order = -7) => { const e = mesh(geo, m, fine, order); e.position.set(x, y, z); return e; };
+    for (const s of [-1, 1]) {
+      const z = s * (rz + 0.62 * sz);
+      put(new THREE.SphereGeometry(0.30, 20, 14), gold, 0, 0.24, z - s * 0.06).scale.set(1.25, 0.6, 0.9);      // 獅子の座
+      for (const t of [-1, 1]) put(new THREE.SphereGeometry(0.10, 10, 8), gold, t * 0.25, 0.3, z - s * 0.2);
+      put(new THREE.TorusGeometry(0.34, 0.075, 12, 36).rotateX(-Math.PI / 2), gold, 0, 0.28, z + s * 0.26);
+      for (const t of [-1, 1]) {
+        put(new THREE.SphereGeometry(0.11, 10, 8), gold, t * 0.34, 0.25, z + s * 0.34);
+        const tassel = put(new THREE.ConeGeometry(0.17, 0.62, 12).rotateX(Math.PI / 2 * (s > 0 ? -1 : 1)), red, t * 0.46, 0.18, z + s * 0.66);
+        tassel.rotation.y = s * t * 0.28;
+      }
+    }
+    for (let i = 0; i < 28; i++) {                                           // ふちの金の鋲
+      const a = (i + 0.5) / 28 * Math.PI * 2;
+      put(new THREE.SphereGeometry(0.062, 10, 8), gold, Math.cos(a) * (HACHI.r + 0.27) * sx, 0.45, Math.sin(a) * (HACHI.r + 0.27) * sz);
+    }
+  }
   const pond = createPond({ mat, mesh, keep, group, under, above, base, shared });
 
   // ---- 飾り ----
@@ -277,6 +310,7 @@ export function createHachi(shared, caustics) {
     uScale.value.set(s.pond[0] / 3.75, s.pond[1] / 3.75);
     for (const g of [bowlU, bowlA]) { g.visible = sumika !== 'ike'; g.scale.set(uScale.value.x, 1, uScale.value.y); }
     pond.show(sumika === 'ike');
+    fine.visible = sumika === 'oobachi';
   }
   setSumika('hachi');
 
@@ -296,68 +330,156 @@ function createPond({ mat, mesh, keep, group, under, above, base }) {
   const [rx, rz, wob] = SUMIKA_SHAPES.ike.pond;
   const edge = (a) => 1 / (Math.hypot(Math.cos(a) / rx, Math.sin(a) / rz) * (1 + wob * (0.6 * Math.sin(3 * a + 1.2) + 0.4 * Math.sin(5 * a + 0.3))));
   let seed = 41; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  // 底: 泥と玉砂利
+  // 底: 澄んだ水の下の玉石。大小を重ね、所どころ砂地
   mesh(new THREE.PlaneGeometry(rx * 2.6, rz * 2.6).rotateX(-Math.PI / 2), mat(/* glsl */`
+    vec3 pebbles(vec2 p, float k, vec3 under){
+      vec4 cb = texture2D(uNCob, p*k/16.0);
+      vec2 off = cb.rg*2.0 - 1.0;
+      float inside = smoothstep(0.05, 0.16, cb.b), dome = smoothstep(0.05, 0.55, cb.b);
+      vec3 N = normalize(vec3(off.x*(1.0-dome)*1.1, 0.75, off.y*(1.0-dome)*1.1));
+      vec3 hue = cb.a < 0.33 ? vec3(0.20,0.19,0.17) : cb.a < 0.62 ? vec3(0.115,0.135,0.145) : cb.a < 0.84 ? vec3(0.235,0.165,0.100) : vec3(0.34,0.34,0.31);
+      vec3 c = hue * (0.35 + 0.85*max(dot(N, normalize(vec3(-0.5,0.75,-0.45))), 0.0)) * (0.85 + 0.3*vnoise(p*19.0));
+      return mix(under, c, inside);
+    }
     void main(){
       vec2 p = vW.xz;
-      vec4 cb = texture2D(uNCob, p*2.1/16.0);
-      vec3 mud = vec3(0.016,0.040,0.030)*(0.6 + 1.1*fbm(p*1.4));
-      vec3 peb = mix(vec3(0.050,0.070,0.072), vec3(0.150,0.125,0.090), cb.a) * smoothstep(0.02, 0.30, cb.b);
-      vec3 c = mix(mud, peb, smoothstep(0.40, 0.62, fbm(p*0.75 + 3.0)));
-      c *= 0.55 + 0.55*(1.0 - smoothstep(0.1, 1.2, length(p - vec2(-1.0,-1.6))/5.0));
-      c += vec3(0.25,0.40,0.45)*causAt(p, 0, 3.0)*0.14;
+      vec3 sand = vec3(0.105,0.095,0.070)*(0.75 + 0.5*fbm(p*2.6)) * (0.92 + 0.16*vnoise(p*31.0));
+      vec3 c = pebbles(p + 3.7, 4.2, sand);
+      c = mix(c, pebbles(p, 2.3, c*0.55), smoothstep(0.42, 0.56, fbm(p*0.8 + 2.0)));
+      c = mix(c, sand, smoothstep(0.55, 0.70, fbm(p*0.55 + 9.0))*0.85);
+      float deep = 1.0 - smoothstep(0.0, 3.4, length((p - vec2(0.2, 0.3))*vec2(1.0, 0.72)));
+      c = mix(c, c*vec3(0.42,0.62,0.72), deep*0.65);
+      c *= 0.56 + 0.40*(1.0 - smoothstep(0.1, 1.2, length(p - vec2(-1.2,-1.8))/5.0));
+      c += vec3(0.35,0.55,0.60)*causAt(p, 0, 3.0)*0.20;
       gl_FragColor = vec4(c, 0.0);
     }`), U, 1).position.y = FLOOR_Y;
-  // 石: 形をゆがめた多面体。上の面に苔
-  const rockMat = mat(/* glsl */`
-    uniform float uClip;
+
+  // 庭石: 丸みのある大きな塊。上の面に苔のまだら
+  const rockFrag = /* glsl */`
+    uniform float uClip; uniform vec3 uC;
     void main(){
       if(uClip > 0.5 && vW.y > 0.001) discard;
       if(uClip < -0.5 && vW.y < -0.001) discard;
       vec3 N = normalize(vN); if(!gl_FrontFacing) N = -N;
-      N = normalize(N + (vec3(vnoise(vW.xz*7.0), vnoise(vW.xz*7.0 + 3.0), vnoise(vW.xy*7.0 + 9.0)) - 0.5)*0.55);
-      vec3 L = normalize(vec3(-0.5,0.75,-0.45));
-      vec3 c = mix(vec3(0.088,0.104,0.128), vec3(0.135,0.112,0.092), smoothstep(0.35, 0.65, fbm(vW.xz*0.9)))*(0.45 + 1.1*fbm(vW.xz*3.6 + vW.y*2.0));
-      c *= 0.80 + 0.40*vnoise(vW.xz*19.0);
-      float moss = smoothstep(0.50, 0.66, fbm(vW.xz*2.1 + 7.0) + (N.y - 0.75)*0.25) * step(0.02, vW.y);
-      c = mix(c, vec3(0.030,0.130,0.022)*(0.6 + 1.1*vnoise(vW.xz*17.0)), moss);
-      c *= 0.30 + 0.95*max(dot(N,L), 0.0);
-      c += vec3(0.10,0.18,0.36)*pow(max(dot(N, normalize(vec3(-0.3,0.5,-0.8))),0.0), 8.0)*0.35*(1.0 - moss);
-      if(vW.y < 0.0) c = mix(c, vec3(0.008,0.045,0.060), clamp(-vW.y*0.5, 0.0, 0.7));
+      vec2 q = vW.xz + vW.y*0.6;
+      float h0 = fbm(q*2.3);
+      N = normalize(N + vec3(fbm(q*2.3 + vec2(0.18,0.0)) - h0, 0.0, fbm(q*2.3 + vec2(0.0,0.18)) - h0)*1.3);
+      vec3 L = normalize(vec3(-0.55,0.70,-0.45));
+      float d = max(dot(N,L), 0.0);
+      vec3 c = uC*(0.72 + 0.56*fbm(q*1.2 + 4.0));
+      c *= 0.92 + 0.16*vnoise(q*26.0);
+      c = mix(c, c*1.45, smoothstep(0.62, 0.72, vnoise(q*9.0))*0.5);       // 白い斑
+      float moss = smoothstep(0.52, 0.60, fbm(vW.xz*1.7 + 7.0) + (vnoise(vW.xz*13.0) - 0.5)*0.16) * smoothstep(0.55, 0.9, N.y) * step(0.02, vW.y);
+      c = mix(c, vec3(0.040,0.150,0.022)*(0.65 + 0.9*vnoise(vW.xz*24.0)), moss);
+      c *= 0.20 + 0.34*max(N.y, 0.0) + 0.85*d;
+      c *= 0.55 + 0.45*smoothstep(-0.02, 0.22, vW.y);                     // 水ぎわは濡れて暗い
+      c += vec3(0.12,0.22,0.44)*pow(max(dot(N, normalize(vec3(0.5,0.45,0.75))),0.0), 6.0)*0.20*(1.0 - moss);
+      if(vW.y < 0.0) c = mix(c, vec3(0.010,0.060,0.075), clamp(-vW.y*0.6, 0.0, 0.7));
       gl_FragColor = vec4(c, uClip > 0.5 ? 0.0 : 1.0);
-    }`, { uClip: { value: 1 } }, {});
-  const rockAbove = mat(rockMat.fragmentShader.slice(rockMat.fragmentShader.indexOf('uniform float uClip')), { uClip: { value: -1 } });
-  const shapes = [0, 1, 2, 3].map(() => {
-    const g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, seen = new Map();
+    }`;
+  const TONES = [0x6a6e70, 0x7a6e60, 0x4c545c, 0x8c8880];
+  const rockMats = TONES.map((h) => [mat(rockFrag, { uClip: { value: 1 }, uC: { value: col(h) } }), mat(rockFrag, { uClip: { value: -1 }, uC: { value: col(h) } })]);
+  const shapes = [0, 1, 2, 3, 4].map((k) => {
+    const g = new THREE.SphereGeometry(1, 40, 28), p = g.attributes.position, v = new THREE.Vector3();
+    const ph = [rnd() * 6.28, rnd() * 6.28, rnd() * 6.28, rnd() * 6.28];
     for (let i = 0; i < p.count; i++) {
-      const key = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join();
-      if (!seen.has(key)) {
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), o = seen.size ? seed % 7 : 0;
-        seen.set(key, 1 + 0.16 * Math.sin(3.1 * x + 2.2 * z + o) + 0.13 * Math.sin(4.3 * y - 2.7 * x + o) + 0.09 * Math.sin(6.5 * z + 3.3 * y) + (rnd() - 0.5) * 0.05);
-      }
-      const k = seen.get(key); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+      v.fromBufferAttribute(p, i);
+      const f = 1 + 0.17 * Math.sin(2.1 * v.x + 1.7 * v.z + ph[0]) + 0.12 * Math.sin(2.9 * v.y - 2.3 * v.x + ph[1]) + 0.09 * Math.sin(3.8 * v.z + 2.6 * v.y + ph[2]) + 0.035 * Math.sin(8.0 * v.x + 7.0 * v.z + ph[3]);
+      v.multiplyScalar(f);
+      if (v.y > 0.55) v.y = 0.55 + (v.y - 0.55) * 0.45;           // 天は少し平ら
+      p.setXYZ(i, v.x, v.y, v.z);
     }
     g.computeVertexNormals();
-    // 頂点を分けたままの形なので、同じ場所の法線をならして丸くする
-    const n = g.attributes.normal, keyOf = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(), sum = new Map(), v = new THREE.Vector3();
-    for (let i = 0; i < n.count; i++) { const k = keyOf(i); if (!sum.has(k)) sum.set(k, new THREE.Vector3()); sum.get(k).add(v.fromBufferAttribute(n, i)); }
-    for (let i = 0; i < n.count; i++) { v.copy(sum.get(keyOf(i))).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
     return keep(g);
   });
-  const rock = (x, y, z, sx, sy, sz, ry = rnd() * 6.28) => {
-    const g = shapes[(rnd() * 4) | 0];
-    for (const [m, parent, order] of [[rockMat, U, 0], [rockAbove, A, -8]]) { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); e.scale.set(sx, sy, sz); e.rotation.y = ry; e.renderOrder = order; parent.add(e); }
+  const rock = (x, y, z, sx, sy, sz, ry = rnd() * 6.28, tone = (rnd() * 4) | 0) => {
+    const g = shapes[(rnd() * 5) | 0];
+    for (const [m, parent, order] of [[rockMats[tone][0], U, 0], [rockMats[tone][1], A, -7]]) { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); e.scale.set(sx, sy, sz); e.rotation.y = ry; e.renderOrder = order; parent.add(e); }
   };
-  for (let a = 0; a < 6.25;) {                              // ふちの石組み
-    const s = 0.34 + rnd() * 0.36, r = edge(a) + s * 0.45;
-    rock(Math.cos(a) * r, -0.06 + rnd() * 0.12, Math.sin(a) * r, s, s * (0.55 + rnd() * 0.35), s * (0.8 + rnd() * 0.4));
-    a += s * 1.35 / Math.max(3.5, r);
+  const onEdge = (deg, out) => { const a = deg * Math.PI / 180, r = edge(a) + out; return [Math.cos(a) * r, Math.sin(a) * r, a]; };
+  // 岸: 苔むした土の帯(石の間はこれが見える)
+  {
+    const pos = [], uv = [], idx = [], N = 120;
+    for (let i = 0; i <= N; i++) {
+      const a = i / N * Math.PI * 2, r = edge(a);
+      for (const [d, t] of [[-0.03, 0], [0.62, 1]]) { pos.push(Math.cos(a) * (r + d), 0.015, Math.sin(a) * (r + d)); uv.push(i / N, t); }
+      if (i < N) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const bank = mat(/* glsl */`
+      varying vec2 vUv;
+      void main(){
+        float t = vUv.y + (vnoise(vW.xz*6.0) - 0.5)*0.35;
+        vec3 soil = vec3(0.040,0.032,0.022)*(0.6 + 0.9*vnoise(vW.xz*14.0));
+        vec3 moss = vec3(0.020,0.085,0.018)*(0.55 + 1.3*fbm(vW.xz*5.0) + 0.7*vnoise(vW.xz*27.0));
+        vec3 c = mix(soil, moss, smoothstep(0.12, 0.32, t));
+        gl_FragColor = vec4(c, 1.0 - smoothstep(0.72, 1.0, t));
+      }`, {}, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    bank.vertexShader = `varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vN = vec3(0.0,1.0,0.0); gl_Position = projectionMatrix*viewMatrix*w; }`;
+    mesh(g, bank, A, -9);
+  }
+  // 大きな石 5 つ(向きと形を変える)
+  rock(...onEdge(205, 0.36).slice(0, 1), 0.0, onEdge(205, 0.36)[1], 0.92, 0.62, 0.70, 0.5, 0);
+  { const big = (deg, out, sx, sy, sz, ry, tone, y = 0) => { const [x, z] = onEdge(deg, out); rock(x, y, z, sx, sy, sz, ry, tone); };
+    big(338, 0.42, 0.78, 0.66, 1.02, -0.3, 1);
+    big(38, 0.40, 1.05, 0.55, 0.72, 0.9, 2);
+    big(128, 0.34, 0.70, 0.52, 0.92, -0.8, 3);
+    // 中くらい
+    for (const [deg, s, tone] of [[180, 0.46, 3], [232, 0.40, 1], [8, 0.44, 0], [68, 0.38, 3], [98, 0.46, 0], [154, 0.36, 2], [312, 0.42, 3]]) big(deg, s * 0.62, s, s * 0.66, s * 0.82, rnd() * 6.28, tone);
+    // 小石: 石の足もとに 2〜3 個ずつ
+    for (const deg of [192, 218, 246, 325, 352, 22, 55, 84, 112, 142, 168, 298]) for (let i = 0; i < 3; i++) {
+      const s = 0.085 + rnd() * 0.10; big(deg + (rnd() - 0.5) * 16, 0.02 + rnd() * 0.34, s * (1 + rnd() * 0.4), s * 0.6, s, rnd() * 6.28, (rnd() * 4) | 0, 0.03);
+    }
+  }
+  // 下草: 細い葉の株
+  {
+    const pos = [], h = [], idx = [];
+    for (const [deg, out, len] of [[196, 0.75, 0.62], [222, 0.30, 0.46], [350, 0.85, 0.66], [20, 0.35, 0.50], [52, 0.80, 0.55], [115, 0.55, 0.60], [146, 0.66, 0.45], [316, 0.30, 0.42], [262, 0.75, 0.5], [285, 0.55, 0.42], [76, 0.45, 0.44]]) {
+      const [cx, cz] = onEdge(deg, out);
+      for (let k = 0; k < 17; k++) {
+        const a = rnd() * 6.283, l = len * (0.55 + rnd() * 0.6), w = 0.028 + rnd() * 0.022, start = pos.length / 3, dx = Math.sin(a), dz = Math.cos(a);
+        for (let t = 0; t <= 5; t++) {
+          const u = t / 5, wd = w * Math.sin(Math.PI * (0.15 + 0.83 * u)), o = l * u;
+          for (const e of [-1, 1]) { pos.push(cx + dx * o + dz * wd * e, 0.08 + 0.42 * Math.sin(u * 2.4) * l, cz + dz * o - dx * wd * e); h.push(u); }
+          if (t < 5) { const n = start + t * 2; idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aH', new THREE.Float32BufferAttribute(h, 1)); g.setIndex(idx); g.computeVertexNormals();
+    const grass = mat(/* glsl */`
+      varying float vH;
+      void main(){ gl_FragColor = vec4(mix(vec3(0.010,0.060,0.012), vec3(0.150,0.400,0.055), vH*vH) * (0.75 + 0.5*vnoise(vW.xz*9.0)), 1.0); }`, {}, { side: THREE.DoubleSide });
+    grass.vertexShader = `uniform float uTime; attribute float aH; varying float vH; varying vec3 vW; varying vec3 vN; void main(){ vH = aH; vec4 w = modelMatrix*vec4(position,1.0); w.x += sin(uTime*1.2 + w.z*2.0)*0.035*aH*aH; vW = w.xyz; vN = vec3(0.0,1.0,0.0); gl_Position = projectionMatrix*viewMatrix*w; }`;
+    mesh(g, grass, A, -6);
+  }
+  // 雪見の石灯籠(右の奥の岸)と、足もとの明かり
+  {
+    const stone = mat(/* glsl */`
+      void main(){
+        vec3 N = normalize(vN);
+        vec3 c = vec3(0.180,0.185,0.180)*(0.55 + 0.9*fbm(vW.xz*6.0 + vW.y*4.0));
+        c *= 0.35 + 0.80*max(dot(N, normalize(vec3(-0.55,0.70,-0.45))), 0.0);
+        gl_FragColor = vec4(c, 1.0);
+      }`);
+    const fire = keep(new THREE.MeshBasicMaterial({ color: 0xffc060 }));
+    const g = new THREE.Group(); g.position.set(3.3, 0.25, -5.0); g.rotation.set(-1.08, 0, 0.06); A.add(g);
+    const cyl = (rt, rb, hh, seg, m, y) => { const e = mesh(new THREE.CylinderGeometry(rt, rb, hh, seg), m, g); e.position.y = y; return e; };
+    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.283 + 0.5; const leg = cyl(0.09, 0.13, 0.42, 7, stone, 0.2); leg.position.set(Math.sin(a) * 0.28, 0.2, Math.cos(a) * 0.28); }
+    cyl(0.40, 0.34, 0.14, 6, stone, 0.48); cyl(0.25, 0.25, 0.36, 6, fire, 0.70);
+    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * 6.283; const e = mesh(new THREE.BoxGeometry(0.06, 0.35, 0.06), stone, g); e.position.set(Math.sin(a) * 0.265, 0.70, Math.cos(a) * 0.265); }
+    cyl(0.14, 0.56, 0.24, 6, stone, 0.99);
+    mesh(new THREE.SphereGeometry(0.13, 12, 10), stone, g).position.y = 1.18;
+    const glow = mesh(new THREE.PlaneGeometry(3.6, 3.6).rotateX(-Math.PI / 2), keep(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+      fragmentShader: `varying vec2 vUv; void main(){ float a = max(1.0 - length(vUv-0.5)*2.0, 0.0); gl_FragColor = vec4(vec3(1.0,0.55,0.18)*a*a*0.34, 0.0); }`,
+    })), A, 3);
+    glow.position.set(3.2, 0.1, -5.1);
   }
   // 奥の滝: 石を積んで、水を落とす
   const fz = -rz + 0.35;
-  rock(-1.25, 0.25, fz - 0.55, 0.85, 0.85, 0.7); rock(0.25, 0.30, fz - 0.75, 0.9, 1.0, 0.7); rock(1.35, 0.1, fz - 0.45, 0.65, 0.6, 0.6);
-  rock(-0.5, 0.75, fz - 0.9, 0.62, 0.55, 0.55);
-  const fall = mesh(new THREE.PlaneGeometry(1.15, 1.75, 6, 12).rotateX(-1.12), mat(/* glsl */`
+  rock(-0.82, 0.12, fz - 0.42, 0.55, 0.62, 0.52, 0.4, 2); rock(0.02, 0.22, fz - 0.78, 0.82, 0.72, 0.55, 1.9, 0); rock(0.82, 0.05, fz - 0.34, 0.46, 0.45, 0.50, 3.1, 1);
+  const fall = mesh(new THREE.PlaneGeometry(0.62, 1.15, 6, 12).rotateX(-1.12), mat(/* glsl */`
     varying vec2 vUv;
     void main(){
       float y = 1.0 - vUv.y, x = (vUv.x - 0.5)*2.0;
@@ -370,15 +492,15 @@ function createPond({ mat, mesh, keep, group, under, above, base }) {
     }`, {}, { transparent: true, depthWrite: false, side: THREE.DoubleSide }), A, 4);
   // vUv が要るので頂点は自分で
   fall.material.vertexShader = `varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vN = normal; gl_Position = projectionMatrix*viewMatrix*w; }`;
-  fall.position.set(0.02, 0.34, fz + 0.12);
+  fall.position.set(0.0, 0.26, fz - 0.02);
   const foam = mesh(new THREE.PlaneGeometry(2.0, 1.3).rotateX(-Math.PI / 2), mat(/* glsl */`
     void main(){
-      vec2 q = (vW.xz - vec2(0.02, ${(fz + 0.92).toFixed(2)}))/vec2(1.0, 0.65);
+      vec2 q = (vW.xz - vec2(0.0, ${(fz + 0.54).toFixed(2)}))/vec2(0.68, 0.46);
       float d = length(q), ring = 0.5 + 0.5*sin(d*24.0 - uTime*6.0);
       float a = (1.0 - smoothstep(0.1, 0.95, d)) * (0.20 + 0.60*smoothstep(0.55, 0.9, vnoise(vW.xz*11.0 + vec2(0.0, -uTime*2.0))) + 0.18*ring);
       gl_FragColor = vec4(vec3(0.62,0.80,0.95)*a, a*0.7);
     }`, {}, { transparent: true, depthWrite: false }), A, 3);
-  foam.position.set(0.02, 0.03, fz + 0.92);
+  foam.position.set(0.0, 0.03, fz + 0.54);
   // 飛び石(水の上の平たい石)と、岸の外の石
   const stone = mat(/* glsl */`
     void main(){
@@ -390,7 +512,7 @@ function createPond({ mat, mesh, keep, group, under, above, base }) {
   for (const [x, z, r] of [[2.35, 1.9, 0.46], [1.75, 2.95, 0.50], [0.75, 3.75, 0.47], [-0.45, 4.25, 0.44]]) {
     const m = mesh(new THREE.CylinderGeometry(r * 0.92, r, 0.14, 11), stone, A, -7); m.position.set(x, 0.07, z); m.rotation.y = x * 3;
   }
-  for (const [x, z, s] of [[-3.3, 6.7, 0.6], [-2.2, 7.3, 0.34], [3.5, -6.4, 0.7], [-3.6, -6.0, 0.55]]) rock(x, 0.05, z, s, s * 0.6, s * 0.85);
+  for (const [x, z, s] of [[-3.3, 6.75, 0.55], [-2.55, 7.15, 0.24], [-3.5, -6.3, 0.62]]) rock(x, 0.05, z, s, s * 0.6, s * 0.85);
   // 睡蓮の葉と花
   const leaf = mat(/* glsl */`
     varying vec2 vUv;

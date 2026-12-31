@@ -44,7 +44,7 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto', useAt = null
   function worth(s, c) {
     if (c.kogani) return c.value;
     let v = valueOf(c);
-    if (isMoon(c.kind)) v += holdMoon(s) ? -6 : L.smart ? 3 : 0;
+    if (isMoon(c.kind) && !(c.called > 0)) v += holdMoon(s) ? -6 : L.smart ? 3 : 0;
     if (L.smart && (c.kind === 'namazu' || c.kind === 'kame' || c.kind === 'kaeru')) v += 1.5;
     return v;
   }
@@ -195,8 +195,8 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto', useAt = null
       if (a.n && !a.held && (centred || restless || onT > 0.5) && (!L.smart || (ev >= need && a.risk < (L.hold ? 0.25 : 0.45)))) go = true;
       if (a.n && !a.held && restless && a.risk < 0.6) go = true;
       if ((moon || (rush && onT > 0.25)) && a.n) go = true;
-      if (s.item?.id === 'dekapoi' && a.n < (L.smart ? 5 : 3) && wait < limit) go = false;
       if (L.beat && s.sawagi?.kind === 'kaeru' && go && !s.sawagi.onBeat && !restless) go = false;
+      if (s.item?.id === 'dekapoi' && wait < 12) { go = a.n >= (L.smart ? 5 : 3); limit = 12; }   // かたまるのを待つ
       if (soaked) { if (a.n) go = true; else quit = true; }
       if (!go && !quit && wait > limit) {
         if (a.n && !a.held && a.risk < 0.5) go = true;

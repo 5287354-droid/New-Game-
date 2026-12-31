@@ -358,7 +358,8 @@ input[type=range] { pointer-events: auto; width: 100%; height: 48px; accent-colo
 .banner { top: max(18%, var(--under, 0px)); }
 
 /* 昼の縁日: 明るい水の上でも読めるように */
-.fuda.set-hiru { filter: hue-rotate(150deg) saturate(.8) brightness(1.15); }
+.fuda.set-hiru { filter: hue-rotate(150deg) saturate(.28) brightness(.9); }
+.fuda.set-hiru.on { filter: hue-rotate(150deg) saturate(.8) brightness(1.15); }
 body[data-set="hiru"] .time { background: #10384cd0; border-radius: 6px; padding: 2px 8px 5px; }
 body[data-set="hiru"] .coin-num, body[data-set="hiru"] .title h1, body[data-set="hiru"] .float, body[data-set="hiru"] .banner span { text-shadow: 0 0 4px #0b2c40, 0 0 4px #0b2c40, 2px 3px 0 #0b2c40; }
 /* 低い画面: 5 つの縁日と「はじめる」が 1 画面に入るように */
@@ -469,3 +470,34 @@ body[data-set="hiru"] .coin-num, body[data-set="hiru"] .title h1, body[data-set=
   .goods .sheet-body { gap: 0; }
   .goods li { padding: 2px; }
 }
+
+/* 番付: すくった生き物は 1 列、札は主が 1 つと小さい 3 つ */
+.paper.banzuke { max-height: 74%; }
+.caught-strip { flex: none; overflow-x: auto; touch-action: pan-x; padding: 4px 10px 0; border-top: 1px solid #0003; }
+.caught-strip .thumbs { flex-wrap: nowrap; justify-content: safe center; }
+.caught-strip .thumbs figure { flex: none; width: 54px; margin: 0; text-align: center; }
+.caught-strip .thumbs .pic { width: 50px; height: 50px; }
+.caught-strip figcaption { font-size: 13px; }
+.result-buttons { gap: 8px; padding: 6px 8px 12px; }
+.result-buttons .fuda.main { min-height: 50px; }
+.result-buttons .row { flex-wrap: nowrap; gap: 6px; }
+.result-buttons .row .fuda { font-size: 14px; padding: 6px 9px 5px; white-space: nowrap; min-width: 0; }
+@media (max-height: 700px) { .paper.banzuke { max-height: 86%; } .caught-strip .thumbs .pic { width: 42px; height: 42px; } .result-buttons .fuda.main { min-height: 44px; } }
+.goods li.dimmed > .icon, .goods li.dimmed > .what, .goods li.dimmed > .deal { opacity: .45; }
+.bag-row em { font: 14px var(--text); color: var(--shu); }
+.parents .shot, .parents .pic, .nest-in .shot, .nest-in .pic { width: 52px; height: 52px; }
+.goods .icon .pic { flex: none; }
+.birth .birth-pic { position: relative; width: min(280px, 76vw); height: min(240px, 34vh); margin: 0; flex: none; animation: none; }
+.birth .birth-pic > .shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: none; }
+.birth .birth-pic.ready > .shot, .birth .birth-pic.ready > i:not(.spark) { opacity: 0; }
+.birth .birth-pic canvas.live { opacity: 1 !important; position: relative; }
+.birth .birth-pic:not(.ready) canvas.live { opacity: 0 !important; }
+.birth .birth-pic i.spark { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #fff6c0; box-shadow: 0 0 8px 3px #ffd44c; opacity: 0; animation: spark 1.8s ease-in-out infinite; pointer-events: none; }
+@keyframes spark { 50% { opacity: 1; transform: translateY(-10px) scale(1.3); } }
+.birth-book { display: flex; align-items: center; gap: 10px; margin: 0; padding: 4px 14px; border: 2px solid var(--kin); border-radius: 4px; background: #e9b44c22; animation: stamp .5s ease-out .8s both; }
+.birth-book .shot { width: 60px; height: 60px; animation: none; }
+.birth-book figcaption { display: flex; flex-direction: column; font: 15px var(--text); }
+.birth-book b { font: 22px var(--brush); }
+.birth .sheet-body { gap: 8px; padding: 18px 14px; }
+.goods .icon.big { width: 56px; margin: -4px 0; }
+body.kifu .title-menu { bottom: calc(var(--sb) + 4.5% + 40px); }

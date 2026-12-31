@@ -221,24 +221,37 @@ export function createPlay(app) {
       inUse.style.setProperty('--left', (k * 360).toFixed(0) + 'deg');
     } else inUse.dataset.id = '';
   }
-  // 銭の山のすぐ上。せまい画面は、銭を下の 1 行にして空け、お題を少し上へずらす
+  // 銭の山のすぐ上。せまい画面は、銭を下の 1 行にして空け、お題を少し上へずらす。
+  // 寄進の小物がある時は、仕掛けと銭を下の 1 行に並べ、空いた帯に小物を置く
   function placeItems() {
     const has = bag.childElementCount > 1 || !inUse.hidden, button = app.save.settings.button && !scoopBtn.hidden;
     const rim = toScreen(0, 6.5).y, short = innerHeight - rim < 190;
-    if (!button) coins.classList.toggle('flat', has && short);
+    const trim = app.stage.kifu > 0 && !button && !odaiBox.classList.contains('nobox');
+    if (!button) coins.classList.toggle('flat', trim || (has && short));
     bag.classList.toggle('small', short);
-    const size = short ? 40 : 48, c = coins.getBoundingClientRect();
-    let x = c.left + c.width / 2, y = c.top - 2;
-    if (button) {
-      const b = scoopBtn.getBoundingClientRect();
-      if (Math.abs(b.left + b.width / 2 - x) < b.width / 2 + size) y = Math.min(y, b.top - 4);
+    coins.style.translate = '';
+    const size = short ? 40 : 48;
+    let c = coins.getBoundingClientRect(), x = c.left + c.width / 2, y = c.top - 2, top;
+    if (trim && has) {
+      const w = bag.offsetWidth, all = w + 8 + c.width;
+      coins.style.translate = (all / 2 - c.width / 2) + 'px 0';
+      top = innerHeight - size - 4;
+      x -= all / 2 - w / 2;
+    } else {
+      if (button) {
+        const b = scoopBtn.getBoundingClientRect();
+        if (Math.abs(b.left + b.width / 2 - x) < b.width / 2 + size) y = Math.min(y, b.top - 4);
+      }
+      top = Math.min(y - size, innerHeight - size - 2);
     }
-    const top = Math.min(y - size, innerHeight - size - 2);
     bag.style.left = x + 'px';
     bag.style.top = top + 'px';
     // お題の貼り紙は、仕掛けに重ねない
-    const h = odaiBox.offsetHeight || 28;
-    odaiBox.style.top = Math.round(has ? Math.min(rim + 3, top - h - 2) : rim + 3) + 'px';
+    const h = odaiBox.offsetHeight || 28, floor = has ? top : c.top;
+    const odaiTop = has ? Math.min(rim + 3, top - h - 2) : rim + 3;
+    odaiBox.style.top = Math.round(odaiTop) + 'px';
+    const y0 = (odaiBox.hidden ? rim : odaiTop + h) + 2, room = floor - 2 - y0;
+    app.stage.setTrimBox?.(trim && room >= 22 ? { x: innerWidth / 2 - Math.min(85, innerWidth * 0.22), y: y0, w: Math.min(170, innerWidth * 0.44), h: Math.min(room, 80) } : null);
   }
 
   // ---- 指 ----
@@ -478,7 +491,7 @@ export function createPlay(app) {
       if (coinNum.textContent !== String(shownCoins)) coinNum.textContent = shownCoins;
       drawPile(shownCoins);
       drawItems(s);
-      const at = [coinNum.textContent.length, innerWidth, innerHeight, bag.childElementCount, inUse.hidden, odaiBox.hidden].join();
+      const at = [coinNum.textContent.length, innerWidth, innerHeight, bag.childElementCount, inUse.hidden, odaiBox.hidden, app.stage.kifu].join();
       if (bag.dataset.at !== at) { bag.dataset.at = at; placeItems(); }
       countdown(s, dt);
       if (stampT > 0) stampT -= dt;

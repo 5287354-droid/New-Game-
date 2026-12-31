@@ -53,7 +53,7 @@ export function createPortrait(theme) {
   const ready = new Map();
   let queue = Promise.resolve();
   function prepare(c) {
-    const key = c.kind + ':' + (c.variant ?? '');
+    const key = [c.kind, c.variant, c.gara, c.iro, c.gara ? c.seed : ''].join(':');
     let entry = ready.get(key);
     if (!entry) {
       entry = queue.then(async () => {
@@ -126,6 +126,26 @@ export function createPortrait(theme) {
     scene.remove(m.group); m.dispose();
     return canvas;
   }
+  // すみかの絵: 鉢の画面の器を、飾り無しで真上から
+  function snapSumika(id, px) {
+    snaps++;
+    const tex = new THREE.DataTexture(new Uint8Array(4), 1, 1); tex.needsUpdate = true;
+    const home = createHachi(SHARED, { value: tex });
+    home.setSumika(id); home.setKazari([]); home.show(true);
+    const [rx, rz] = home.shape.pond, half = Math.max(rx, rz) * 1.14;
+    const scene = new THREE.Scene(); scene.add(home.under, home.above);
+    size(px, px, half);
+    draw(scene);
+    scene.remove(home.under, home.above); home.dispose(); tex.dispose();
+    // 水は舞台の側が描くので、絵では器の下に水の色を敷く
+    const flat = document.createElement('canvas'); flat.width = flat.height = px;
+    const g = flat.getContext('2d'), k = px / 2 / half;
+    const water = g.createRadialGradient(px * 0.42, px * 0.38, px * 0.05, px / 2, px / 2, Math.max(rx, rz) * k);
+    water.addColorStop(0, '#5cc0d8'); water.addColorStop(1, '#1f6a84');
+    g.fillStyle = water; g.beginPath(); g.ellipse(px / 2, px / 2, rx * k * 0.97, rz * k * 0.97, 0, 0, 7); g.fill();
+    g.drawImage(canvas, 0, 0);
+    return flat;
+  }
   // ポイ 8 本の絵: 遊ぶ時の形そのものを、斜めに寝かせて撮る
   let net = null;
   function snapPoi(id, px) {
@@ -147,7 +167,7 @@ export function createPortrait(theme) {
   }
 
   return {
-    canvas, size, draw, prepare, snap, snapKazari, snapItem, snapPoi,
+    canvas, size, draw, prepare, snap, snapSumika, snapKazari, snapItem, snapPoi,
     get snaps() { return snaps; },
     tick(dt) { SHARED.uTime.value += dt; },
   };

@@ -535,6 +535,17 @@ export function createTub(theme, shared, sim, venue) {
         gd = mix(gd, vec3(0.040,0.055,0.075)*(0.5+fbm(p*5.0)), (1.0-smoothstep(0.26,0.40,length(cb.xy)))*step(0.6,cb.w));
         c = mix(c, gd, garden);
         c += vec3(0.070,0.080,0.110)*(1.0-smoothstep(0.02,0.07,abs(p.y+7.35)));
+        if(uPond.w > 0.5 && uPond.w < 1.5){      // 大鉢: 緋毛氈の上に据える
+          vec2 q = p - vec2(0.0, 0.2);
+          float m = sdBox(q, vec2(4.18, 6.45), 0.12);
+          vec3 felt = vec3(0.230,0.008,0.006)*(0.72 + 0.50*fbm(p*5.0)) * (0.9 + 0.2*vnoise(p*34.0));
+          felt *= 0.55 + 0.60*(1.0 - smoothstep(1.0, 8.0, length(p - vec2(-2.0,-3.0))));
+          felt *= 0.45 + 0.55*smoothstep(-0.1, 0.9, d);                     // 鉢の影
+          float gold = max(1.0-smoothstep(0.035,0.035+aa, abs(m + 0.22)), 1.0-smoothstep(0.012,0.012+aa, abs(m + 0.36)));
+          felt = mix(felt, vec3(0.42,0.26,0.045)*(0.7 + 0.7*vnoise(p*9.0)), gold);
+          c = mix(c, c*(0.5 + 0.5*smoothstep(0.0, 0.35, m)), step(0.0, m));
+          c = mix(c, felt, 1.0 - smoothstep(-aa, aa, m));
+        }
         if(uPond.w > 1.5){        // 庭の池: 苔と白砂の掃き目、石
           vec3 moss = vec3(0.006,0.024,0.012)*(0.45 + 1.6*fbm(p*3.4) + 0.8*vnoise(p*14.0));
           float rake = 0.5 + 0.5*sin((length(p - vec2(3.6, 8.2)) + 0.12*vnoise(p*1.3))*17.0);

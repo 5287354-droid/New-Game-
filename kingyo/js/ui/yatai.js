@@ -1,7 +1,7 @@
 // 屋台通り(設計 32〜36 章)。景色は舞台の 'yatai'。ここは指の流し・持ち銭・品の札
 import { ITEMS, BAG, POIS, SUMIKA, FOOD, NEST, KIFU_STEPS, buyItem, buyPoi, usePoi, buySumika, breed, takeChild, hinshu, donate, kifuStage, capacity, canBreed } from '../core/shop.js';
-import { el, phrased, fuda, paper, coinSvg } from './dom.js';
-import { itemIcon, poiIcon, price, buyButton, portraitOf } from './goods.js';
+import { el, phrased, fuda, paper, coinSvg, pic } from './dom.js';
+import { itemIcon, poiIcon, price, buyButton, portraitOf, sumikaIcon } from './goods.js';
 import { T, NAMES } from './text.js';
 import { SPECIES } from '../core/species.js';
 
@@ -67,17 +67,17 @@ export function yataiScreen(app, { open = null } = {}) {
     shikake() {
       const bag = el('div', { class: 'bag', 'aria-label': T.bag }, ...Array.from({ length: BAG }, (_, i) => icon(save.items[i] ? itemIcon(save.items[i], 34) : '', 'slot')));
       const full = save.items.length >= BAG;
-      return [el('div', { class: 'bag-row' }, el('span', {}, T.bag), bag), el('ul', {}, ...Object.entries(ITEMS).map(([id, it]) => {
+      return [el('div', { class: 'bag-row' }, el('span', {}, T.bag), bag, full ? el('em', {}, T.bagFull) : null), el('ul', {}, ...Object.entries(ITEMS).map(([id, it]) => {
         const li = row(icon(itemIcon(id, 40)), id === 'hanabi' && app.prefs.set === 'hiru' ? T.balloon : it.name, T.itemFx[id], price(it.price),
-          full ? el('em', {}, T.bagFull) : buyButton(app, { cost: it.price, onbuy: () => done(buyItem(save, id)) }));
-        li.dataset.id = id;
+          full ? null : buyButton(app, { cost: it.price, onbuy: () => done(buyItem(save, id)) }));
+        li.dataset.id = id; if (full) li.classList.add('dimmed');
         return li;
       }))];
     },
     poi() {
       return [el('ul', {}, ...Object.entries(POIS).map(([id, p]) => {
         const own = save.pois.own.includes(id), use = save.pois.use === id;
-        const art = icon(poiIcon(id, 42), 'tap');
+        const art = icon(poiIcon(id, 58), 'tap big');
         art.addEventListener('click', () => { app.audio.setPoi?.(id); app.audio.play('poi_' + id); });
         const li = row(art, p.name, id === 'momo' ? T.plainPoi : p.perk, own ? null : price(p.price),
           use ? el('em', { class: 'using' }, T.using) : own ? fuda(T.hold, () => { app.audio.setPoi?.(id); done(usePoi(save, id), 'poi_' + id); }, 'small') : buyButton(app, { cost: p.price, onbuy: () => { app.audio.setPoi?.(id); done(buyPoi(save, id)); } }));
@@ -88,7 +88,7 @@ export function yataiScreen(app, { open = null } = {}) {
     sodate() {
       const at = Object.keys(SUMIKA).indexOf(save.sumika);
       const homes = el('ul', {}, ...Object.entries(SUMIKA).map(([id, h], i) => {
-        const li = row(icon(homeArt(i)), h.name, T.holds(h.cap), i > at ? price(h.price) : null,
+        const li = row(icon(sumikaIcon(id) ?? homeArt(i)), h.name, T.holds(h.cap), i > at ? price(h.price) : null,
           i === at ? el('em', { class: 'using' }, T.using) : i < at ? el('em', {}, T.had) : i > at + 1 ? el('em', {}, T.later) : buyButton(app, { cost: h.price, onbuy: () => done(buySumika(save, id)) }));
         li.dataset.id = id; if (i === at) li.classList.add('on');
         return li;
@@ -129,17 +129,19 @@ export function yataiScreen(app, { open = null } = {}) {
   const tint = (c) => (c.gara ? GARA_TINT[c.gara] : { demekin: '#2a1c24', seibun: '#5a7a9a', chobi: '#2a1c24', tsuki: '#f0c04c', hinata: '#f0a030' }[c.kind] ?? '#e8401c');
   const colorOf = (c) => `<svg width="30" height="18" viewBox="0 0 40 24" aria-hidden="true"><path d="M3 12c5-9 17-10 23-2 4-4 8-6 12-7-2 5-2 13 0 18-4-1-8-3-12-7-6 8-18 7-23-2z" fill="${tint(c)}" stroke="#221a18" stroke-width=".8"/></svg>`;
 
+  // その子の絵(種・柄・色ちがい)。撮れない時は焼いた絵
+  const facePic = (c) => portraitOf(app, c) ?? pic(c.kind + (c.iro ? '*' : ''));
   // 寝床: 大きく育った金魚を 2 匹
   function nest() {
     const n = save.nest;
     if (n?.born) {
       return [el('p', {}, phrased(T.nestWait)), fuda(T.welcome, () => done(takeChild(save), 'birth'), 'small' + (save.hachi.length >= capacity(save) ? ' off' : ''))];
     }
-    if (n) return [el('div', { class: 'nest-in' }, ...[n.a, n.b].map((u) => save.hachi.find((c) => c.uid === u)).filter(Boolean).map((c) => el('i', { html: colorOf(c) }))), el('p', {}, phrased(T.nestBusy))];
+    if (n) return [el('div', { class: 'nest-in' }, ...[n.a, n.b].map((u) => save.hachi.find((c) => c.uid === u)).filter(Boolean).map(facePic)), el('p', {}, phrased(T.nestBusy))];
     const grown = save.hachi.filter(canBreed);
     if (grown.length < 2) return [el('p', { class: 'sub' }, phrased(T.nestNeed))];
     const list = el('div', { class: 'parents' }, ...grown.map((c) => {
-      const b = el('button', { type: 'button', class: picks.includes(c.uid) ? 'on' : '', 'data-uid': c.uid }, el('i', { html: colorOf(c) }), el('small', {}, nameOf(c.kind)));
+      const b = el('button', { type: 'button', class: picks.includes(c.uid) ? 'on' : '', 'data-uid': c.uid }, facePic(c), el('small', {}, nameOf(c.kind)));
       b.addEventListener('click', () => {
         app.audio.play('ui_tap');
         picks = picks.includes(c.uid) ? picks.filter((u) => u !== c.uid) : [...picks.slice(-1), c.uid];
@@ -156,6 +158,11 @@ export function yataiScreen(app, { open = null } = {}) {
       (g.found && portraitOf(app, { kind: 'wakin', gara: g.id })) || el('i', { html: colorOf({ kind: 'wakin' }) }), el('b', {}, g.found ? g.name : '?'), el('figcaption', {}, phrased(g.hint)))));
   }
 
+  function frame() {
+    const h = innerHeight, board = sheet.querySelector('.paper');
+    if (!board || innerWidth > h) return stage.yatai?.setWindow(null);
+    stage.yatai?.setWindow((purse.getBoundingClientRect().bottom + 2) / h, (sheet.getBoundingClientRect().bottom - board.offsetHeight - 2) / h);
+  }
   function draw() {
     spend();
     sheet.hidden = !shop;
@@ -166,11 +173,21 @@ export function yataiScreen(app, { open = null } = {}) {
     const scroll = el('div', { class: 'goods-scroll scrollable', 'data-shop': shop }, ...BOOKS[shop]().filter(Boolean));
     sheet.replaceChildren(paper('board', el('div', { class: 'sheet-body' }, el('h2', {}, T.shopNames[shop]), scroll, fuda(T.close, closeShop, 'small'))));
     scroll.scrollTop = top;
+    frame();
   }
 
+  // 寄進で段が上がると、舞台がカメラを引いて増えた物を立てる。その間は紙と札をしまって景色を見せる
+  let rising = false;
+  root.tick = () => {
+    const up = !!stage.yatai?.rising;
+    if (up === rising) return;
+    rising = up;
+    sheet.hidden = up || !shop; back.hidden = up || !!shop;
+    if (!up) app.lock(250);
+  };
   root.openShop = openShop; root.closeShop = closeShop;
   root.start = () => { if (open) openShop(open); };
-  root.destroy = () => { stage.focusYatai(null, true); };
+  root.destroy = () => { stage.yatai?.setWindow(null); stage.focusYatai(null, true); };
   draw();
   return root;
 }

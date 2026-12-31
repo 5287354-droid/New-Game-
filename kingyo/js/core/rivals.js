@@ -25,7 +25,7 @@ export function makeRivals(rng) {
 
 function want(r, c, G) {
   const v = SPECIES[c.kind].value;
-  if (c.kind === 'kani' && !c.kogani) return 0;            // 提灯ガニは、客はねらわない
+  if (c.called > 0 || (c.kind === 'kani' && !c.kogani)) return 0;   // 提灯ガニと、呼んだ子は、客はねらわない
   if (r.id === 'fumi') return c.kind === 'kani' ? 0 : SPECIES[c.kind].small ? 0 : 1;
   if (r.id === 'yuta') return isMoon(c.kind) ? 1.6 : c.kogani ? 1 : c.kind === 'kani' ? 1.5 : 1;
   return c.kind === 'kani' || v < 2 || SPECIES[c.kind].weight < 0.4 ? 0 : v;   // 狐面は大物だけ
@@ -117,7 +117,7 @@ export function updateRivals(G, dt) {
 
 function scoopRival(G, r) {
   const res = resolveScoop({ poi: r, creatures: G.state.creatures, kigen: r.kigen, wet: r.wet });
-  const caught = res.caught.filter((c) => c.kind !== 'kani' || c.kogani);   // 提灯ガニは人にゆずる
+  const caught = res.caught.filter((c) => !(c.called > 0) && (c.kind !== 'kani' || c.kogani));   // 提灯ガニと呼んだ子は人にゆずる
   r.phase = 'cool'; r.t = 0.6; r.down = false;
   for (const c of G.state.creatures) { const d = hyp(c.x - r.x, c.z - r.z); if (d < 1.8) startle(c, 0.2 * (1 - d / 1.8), r.x, r.z); }
   if (nushiTouch(r, G.state.nushi)) nushiHit(G, r.id, r.x, r.z);

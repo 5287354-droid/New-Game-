@@ -219,6 +219,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
       }
       const fireworks = state.item?.id === 'hanabi';
       if (fireworks) pay.coins *= ITEMS.hanabi.mult;
+      if (big) pay.coins *= ITEMS.dekapoi.mult;
       state.coins += pay.coins; G.stats.earned += pay.coins;
       if (onBeat) G.hint('beat');
       if (res.ushiro) G.stats.ushiro++;
@@ -231,7 +232,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
         recordCatch(store, c);
         state.caught.push(snap(c));
       }
-      G.emit('catch', { x: p.x, z: p.z, creatures: got, coins: pay.coins, bonus: pay.bonus, count: pay.count, moon: free, ushiro: res.ushiro, ushiroChain: G.chain, chainBonus, paper: used, doubled, rainbow, hanabi: fireworks });
+      G.emit('catch', { x: p.x, z: p.z, creatures: got, coins: pay.coins, bonus: pay.bonus, count: pay.count, moon: free, ushiro: res.ushiro, ushiroChain: G.chain, chainBonus, paper: used, doubled, rainbow, hanabi: fireworks, dekapoi: big });
       if (pay.coins > 0) G.emit('coin', { n: pay.coins, x: p.x, z: p.z, total: state.coins });
       if (!free) for (let i = 0; i < moons; i++) addMoon(G);
       if (moons && !free) G.hint('moon', { left: Math.max(0, T.moon.need - state.moon) });
@@ -395,7 +396,7 @@ export function createGame({ seed = 1, save, seat = 0, venueSet = 'natsu' } = {}
         ? (c) => { const d = Math.max(1, hyp(c.x, c.z * 0.7)); return { x: c.z * 0.7 / d * 0.9, z: -c.x / d * 0.9 }; }
         : () => flow,
       pois: [
-        { x: p.x, z: p.z, vx: p.vx, vz: p.vz, speed: p.speed, inWater: p.phase === 'water', sinking: p.sinking, travel: p.travel, lifting: p.phase === 'lift', main: true, r: p.r, sneak: perk.sneak },
+        { x: p.x, z: p.z, vx: p.vx, vz: p.vz, speed: p.speed, inWater: p.phase === 'water', sinking: p.sinking, travel: p.travel, lifting: p.phase === 'lift', main: true, r: baseR, sneak: perk.sneak },     // 特大ポイでも、気づかれ方はふだんと同じ
         ...state.rivals.map((r) => ({ x: r.x, z: r.z, vx: r.vx, vz: r.vz, r: r.r, speed: r.speed, inWater: r.down, main: false })),
       ],
     };

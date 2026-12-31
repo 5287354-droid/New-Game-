@@ -170,7 +170,7 @@ function stall(b, glass, i, atlas) {
     b.plane(nw, short, { x, y: 3.57 - short / 2, z: 0.82, c: noren, mat: 1, sway: (u, v) => (1 - v) * (0.07 + 0.02 * Math.sin(k * 2.3)) }, 3, 6);
   }
   // 両端の布の字
-  for (const s of [-1, 1]) b.plane(0.66, 0.34, { x: X + s * 0.72, y: 3.29, z: 0.9, c: noren, mat: 5, rect: R['nr_' + id], sway: 0.05 });
+  for (const s of [-1, 1]) b.plane(0.66, 0.34, { x: X + s * 0.72, y: 3.29, z: 1.0, c: noren, mat: 5, rect: R['nr_' + id], sway: 0.03 });     // 揺れる布と紙垂より手前
   // 提灯(前の柱)
   chochin(b, X - 1.92, 2.96, 1.05, 0.29, { glyph: R['ch' + [0, 2, 3, 4][i]], c: i === 3 ? 0xffe2b0 : 0xff5a22 });
   chochin(b, X + 1.92, 2.96, 1.05, 0.29, { glyph: R['ch' + [1, 5, 6, 7][i]], c: i === 3 ? 0xffe2b0 : 0xff5a22 });
@@ -270,7 +270,7 @@ const goods = {
     for (let k = 0; k < 6; k++) b.box(0.09, 0.05, 0.57, { x: X + 0.47 + k * 0.18, y: 1.74, z: 0.36, c: 0x7a4020, mat: 0 });
     for (const s of [-1, 1]) b.box(0.06, 0.5, 0.57, { x: X + 0.92 + s * 0.53, y: 1.48, z: 0.36, c: 0xd9a441, mat: 4 });
     b.cyl(0.035, 0.035, 3.5, { x: X, y: 3.42, z: 0.93, rz: Math.PI / 2, c: 0xc8a860, mat: 1 }, 8);
-    for (const sx of [-1.45, -0.2, 0.08, 1.4]) for (let j = 0; j < 3; j++) b.plane(0.12, 0.13, { x: X + sx + (j % 2) * 0.07, y: 3.36 - j * 0.125, z: 0.945, c: 0xfdfaf0, mat: 1, sway: 0.02 + j * 0.012 });
+    for (const sx of [-1.45, -0.13, 0.05, 1.4]) for (let j = 0; j < 2; j++) b.plane(0.12, 0.13, { x: X + sx + (j % 2) * 0.07, y: 3.36 - j * 0.125, z: 0.945, c: 0xfdfaf0, mat: 1, sway: 0.02 + j * 0.012 });
     // 三方に盛った小判
     b.box(0.5, 0.2, 0.4, { x: X - 1.05, y: 1.35, z: 0.45, c: 0xd8b880, mat: 0 });
     for (let k = 0; k < 14; k++) b.cyl(0.075, 0.075, 0.018, { x: X - 1.05 + (rnd() - 0.5) * 0.34, y: 1.465 + k * 0.006, z: 0.45 + (rnd() - 0.5) * 0.24, sz: 1.35, ry: rnd() * 3, c: 0xffc840, mat: 4 }, 12);
@@ -761,8 +761,11 @@ export function createYatai(theme) {
     if (rise && rise.t < 3.6) return { tx, ty: ty + 0.9, td: td * 1.28 };       // 通りを見渡して、増えた物を見せる
     if (focused != null) {
       td = a < 1 ? 4.7 / (2 * TAN * a) : 5.6 / (2 * TAN);
+      if (a < 1 && win) td = Math.max(td, 3.6 / ((win[1] - win[0]) * 2 * TAN));   // 看板から主の顔までが、窓に入る遠さ
       tx = XS[focused] + (a < 1 ? 0 : 1.6);
-      ty = a < 1 ? 3.05 - td * TAN * 0.46 : 2.6;       // 縦長では屋台を画面の上へ(下は店の品書き)
+      ty = a < 1 ? 3.05 - td * TAN * 0.46 : 2.6;
+      // 画面が知らせた窓(上下の割合)に看板の上端を合わせる。余った分は少し下げる
+      if (a < 1 && win) { const H = 2 * td * TAN, spare = Math.max(0, (win[1] - win[0]) * H - 3.6); ty = 5.2 - (0.5 - win[0]) * H + spare * 0.3; }       // 縦長では屋台を画面の上へ(下は店の品書き)
     }
     return { tx, ty, td };
   }
@@ -781,8 +784,11 @@ export function createYatai(theme) {
   const v = new THREE.Vector3();
   const screen = (x, y, z) => { v.set(x, y, z).project(camera); return { x: (v.x * 0.5 + 0.5) * width, y: (0.5 - v.y * 0.5) * height }; };
 
+  let win = null;
   return {
     scene, camera, ready,
+    /** 寄った時に店を収める縦の範囲 [上, 下](画面の高さを 1)。null で元の寄り方 */
+    setWindow(top, bottom) { win = top == null ? null : [top, Math.max(top + 0.2, bottom)]; },
     get stage() { return stage; },
     get focused() { return focused == null ? null : YATAI_IDS[focused]; },
     /** 寄進の段 0..6 */

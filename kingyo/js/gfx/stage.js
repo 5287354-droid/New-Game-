@@ -105,9 +105,25 @@ export function createStage(canvas, theme, opts = {}) {
   };
   // 寄進の段が題名と水槽のまわりにも少しずつ出る(手前の台の上)
   let trim = null, trimFw = 4;
+  // 置き場は画面の側が知らせる(札・懐・お題の無い所)。小物は横 1 列に並べ直して、その枠に収める
+  let trimBox = null;
+  const TRIM_AT = [[-0.05, 10.4], [-0.65, 8.45], [-0.42, 8.35], [-0.73, 8.25], [1.0, 8.6]];   // 提灯の列、風車、太鼓、鳥居、山車
+  function buildTrim() {
+    trim = createTownTrim(); above.add(trim.group);
+    trim.group.children.forEach((m, i) => m.position.set(TRIM_AT[i][0], TRIM_AT[i][1], 0));
+  }
   function setTrim(n) {
-    if (!trim && n > 0) { trim = createTownTrim(); above.add(trim.group); }
+    if (!trim && n > 0) buildTrim();
     trim?.set(n);
+  }
+  const tP = new THREE.Vector3(), tQ = new THREE.Vector3();
+  const onFloor = (px, py, out) => { ray.setFromCamera(ndc.set(px / width * 2 - 1, -(py / height * 2 - 1)), camera); return ray.ray.intersectPlane(plane, out); };
+  function placeTrim() {
+    const r = trimBox, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    if (!onFloor(cx, cy, tP) || !onFloor(cx + 100, cy, tQ)) return;
+    const unit = Math.abs(tQ.x - tP.x) / 100, k = Math.min(r.w / 3.8, r.h / 1.75) * unit;   // 並びは幅 3.8・高さ 1.75
+    trim.group.scale.setScalar(k);
+    trim.group.position.set(tP.x - 0.05 * k, 0.02, tP.z + 0.25 * k);
   }
   // 昼の縁日の器と水(昼の場の間だけ見える)
   const day = createDay(SHARED, { surface: surface.uniforms, tub: tub.uniforms });
@@ -636,7 +652,8 @@ export function createStage(canvas, theme, opts = {}) {
     decor.update(dt, mood.mikoshi, scene, keepAlpha);
     items.update(dt);
     if (trim) {
-      trim.group.visible = !inHachi() && !venue.day;
+      trim.group.visible = !!trimBox && !inHachi() && !venue.day;
+      if (trim.group.visible) placeTrim();
       trim.update(time);
       if (kifu >= 5 && !venue.day && !inHachi() && (trimFw -= dt) <= 0) {      // 段 5: ときどき遠花火が水に映る
         trimFw = rand(7, 12);
@@ -815,7 +832,7 @@ export function createStage(canvas, theme, opts = {}) {
         await build(listJobs(y.scene, post.target, false), 1, 1);
         y.setStage(was);
         // 水槽のまわりの品(光の当たり方は屋台と同じ素材。水槽の場面で 1 度描いておく)
-        if (!trim) { trim = createTownTrim(); above.add(trim.group); trim.set(kifu); }
+        if (!trim) { buildTrim(); trim.set(kifu); }
         const made = [];
         trim.group.traverse((o) => { if (o.material) made.push({ o, root: above, target: post.target }); });
         await build(made.slice(0, 1), 1, 1);
@@ -909,6 +926,8 @@ export function createStage(canvas, theme, opts = {}) {
       setTrim(kifu);
     },
     get kifu() { return kifu; },
+    /** 水槽のまわりの小物の置き場(画面の px の {x,y,w,h})。null で出さない */
+    setTrimBox(r) { trimBox = r; },
     /** 屋台通り(setVenue('yatai') の時)。u: 0(左の端)..1(右の端) */
     setYataiX(u, instant) { getYatai().setX(u, instant); },
     get yataiX() { return yatai?.x ?? 0; },
