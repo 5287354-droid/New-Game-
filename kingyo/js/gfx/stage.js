@@ -8,6 +8,7 @@ import { createHachi, HACHI, KAZARI_IDS } from './hachi.js';
 import { OWN } from './guest.js';
 import { createDrops } from './fx.js';
 import { createPost } from './post.js';
+import { createDay } from './day.js';
 import { createVenueState, VENUE_IDS } from './venue.js';
 import { createParticles, P } from './particles.js';
 import { createDecor } from './decor.js';
@@ -94,6 +95,17 @@ export function createStage(canvas, theme, opts = {}) {
   const causU = { value: null };
   const hachi = createHachi(SHARED, causU);
   const inHachi = () => venue.uniforms.uVB.value === 8;
+  // 昼の縁日の器と水(昼の場の間だけ見える)
+  const day = createDay(SHARED, { surface: surface.uniforms, tub: tub.uniforms });
+  const DAY_CLOTH = { left: 0x58b4dc, right: 0x86b4ec, back: 0xf6f4ea };     // 客の袖は昼の浴衣の色
+  function dressGuest(g) {
+    g.arm.traverse((o) => {
+      const u = o.material?.uniforms;
+      if (!u?.uKind || !(u.uKind.value > 0.5)) return;
+      o.material.userData.night ??= u.uColor.value.getHex();
+      u.uColor.value.setHex(venue.day ? DAY_CLOTH[g.from] : o.material.userData.night);
+    });
+  }
 
   // 夜店の小物: 手前右に、紙のちがう 3 本を 1 本ずつ立てかける。いまの 1 本が大きく前に出る
   const spares = [];
@@ -129,11 +141,11 @@ export function createStage(canvas, theme, opts = {}) {
   layoutSpares();
 
   // 場の替わりののれん: 画面いっぱいの布が右から左へ通る。画面の座標で描くので、どの場でも同じに見える
-  const curtainU = { uX: { value: 2 }, uPhase: { value: 0 }, uAsp: { value: 0.45 }, uColor: { value: new THREE.Color(0x1f3a6e) }, uCrest: { value: goldfishCrest() } };
+  const curtainU = { uX: { value: 2 }, uPhase: { value: 0 }, uAsp: { value: 0.45 }, uDay: { value: 0 }, uColor: { value: new THREE.Color(0x1f3a6e) }, uCrest: { value: goldfishCrest() } };
   const curtain = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: curtainU, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: `uniform float uX, uPhase, uAsp; uniform vec3 uColor; uniform sampler2D uCrest; varying vec2 vUv;
+    fragmentShader: `uniform float uX, uPhase, uAsp, uDay; uniform vec3 uColor; uniform sampler2D uCrest; varying vec2 vUv;
       void main(){
         float y = vUv.y, down = 1.0 - y;
         // 布は下ほど大きく波打ち、進む向きに遅れてなびく
@@ -147,7 +159,8 @@ export function createStage(canvas, theme, opts = {}) {
         // 縦のひだ
         float fx = x*13.0 + sin(y*3.0 + uPhase*9.0)*0.9*down;
         float fold = sin(fx)*0.65 + sin(fx*2.3 + 1.7)*0.35;
-        vec3 c = uColor * (0.92 + 0.24*fold*(0.35 + 0.65*down));
+        vec3 base = mix(uColor, vec3(0.82, 0.86, 0.84), uDay);      // 昼の柄は白地
+        vec3 c = base * (0.92 + 0.24*fold*(0.35 + 0.65*down)*(1.0 - 0.6*uDay));
         c += vec3(1.0, 0.82, 0.55) * pow(max(fold, 0.0), 2.5) * 0.022;
         // 織りの目
         c *= 0.96 + 0.08*fract(sin(dot(floor(vec2(x*260.0, y*560.0)), vec2(12.9, 78.2)))*43758.5);
@@ -156,12 +169,26 @@ export function createStage(canvas, theme, opts = {}) {
         float d = length(vec2(fract(g.x) - 0.5, fract(g.y)*0.5))*2.0;
         float ring = smoothstep(0.55, 0.9, 0.5 + 0.5*cos(d*18.85)) * step(d, 1.0);
         vec3 ivory = vec3(0.93, 0.88, 0.76) * (0.90 + 0.14*fold);
-        c = mix(c, ivory, ring*0.42*(1.0 - smoothstep(0.13, 0.19, y)));
-        c = mix(c, ivory, (1.0 - smoothstep(0.0025, 0.004, abs(y - 0.20)))*0.8);
+        vec3 wink = mix(ivory, uColor, uDay);
+        c = mix(c, wink, ring*mix(0.42, 0.85, uDay)*(1.0 - smoothstep(0.13, 0.19, y)));
+        c = mix(c, wink, (1.0 - smoothstep(0.0025, 0.004, abs(y - 0.20)))*0.8);
+        if(uDay > 0.5){                   // 朝顔: 青と紫の花と葉を散らす
+          vec2 ag = vec2((x - 0.02)*uAsp, y)*9.0; vec2 ai = floor(ag);
+          float h = fract(sin(dot(ai, vec2(41.3, 17.9)))*4321.7);
+          vec2 q = fract(ag) - 0.5 - (vec2(fract(h*7.1), fract(h*13.7)) - 0.5)*0.35;
+          float r = length(q), an = atan(q.y, q.x) + h*6.0;
+          float area = step(0.26, y)*step(y, 0.91)*step(0.42, h)*(1.0 - step(0.52, y)*step(y, 0.88));
+          float lf = (1.0 - smoothstep(0.17, 0.20, length((q - vec2(0.22, -0.16))*vec2(1.0, 1.5))))*area;
+          c = mix(c, vec3(0.10, 0.34, 0.08)*(0.9 + 0.2*fold), lf);
+          float fl = (1.0 - smoothstep(0.0, 0.02, r - 0.25 - 0.015*cos(an*5.0)))*area;
+          vec3 petal = h > 0.72 ? vec3(0.24, 0.10, 0.52) : vec3(0.04, 0.20, 0.66);
+          float star = pow(abs(cos(an*2.5)), 14.0)*(1.0 - smoothstep(0.05, 0.22, r));
+          c = mix(c, mix(petal, vec3(0.92), max(star, 1.0 - smoothstep(0.05, 0.09, r))), fl);
+        }
         // 紋: 丸に三つ尾の金魚
         for(int i=0;i<2;i++){
           vec2 q = vec2((x - (0.60 + float(i)*0.40))*uAsp, y - 0.70)/0.180 + 0.5;
-          if(q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) c = mix(c, ivory, texture2D(uCrest, q).a*0.95);
+          if(q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) c = mix(c, mix(ivory, vec3(0.74, 0.04, 0.015), uDay), texture2D(uCrest, q).a*0.95);
         }
         // 4 枚の布の割れ目: 下の方がゆれて開き、奥の布がのぞく(向こうは透かさない)
         float id = floor(x/0.4 + 0.5);
@@ -172,7 +199,7 @@ export function createStage(canvas, theme, opts = {}) {
           c *= 1.0 - 0.38*exp(-pow((dx - open - 0.012)/0.020, 2.0))*smoothstep(0.90, 0.55, y);     // 手前の布が落とす影
           c *= 1.0 + 0.30*exp(-pow((dx + open + 0.006)/0.006, 2.0))*smoothstep(0.92, 0.60, y);     // 布の縁
           float gap = (1.0 - smoothstep(open - 0.002, open + 0.002, abs(dx))) * step(0.001, open);
-          c = mix(c, uColor*(0.20 + 0.22*smoothstep(-open, open, dx)), gap);
+          c = mix(c, base*(mix(0.20, 0.62, uDay) + 0.22*smoothstep(-open, open, dx)), gap);
         }
         // 上の竹の棒と、通し紐
         float rod = smoothstep(0.952, 0.955, y);
@@ -358,8 +385,8 @@ export function createStage(canvas, theme, opts = {}) {
   }
 
   poiObj.carry = carry;       // 乗った魚をポイに付けて運ぶ: poi.carry([creature, ...])。呼ばなくても自動で付く
-  scene.add(...tub.under, poiObj.under, hachi.under);
-  above.add(ghost, surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, spareGlow, hachi.above, ...spares.map((s) => s.holder));
+  scene.add(...tub.under, poiObj.under, hachi.under, day.under);
+  above.add(ghost, surface.mesh, ...tub.top, poiObj.top, drops.points, particles.mesh, decor.group, decor.miko, spareGlow, hachi.above, day.above, ...spares.map((s) => s.holder));
 
   let underRT = null;
   const creatures = new Map();
@@ -378,6 +405,8 @@ export function createStage(canvas, theme, opts = {}) {
     underRT?.depthTexture?.dispose(); underRT?.dispose();
     underRT = new THREE.WebGLRenderTarget(uw, uh, { depthTexture: new THREE.DepthTexture(uw, uh, THREE.UnsignedIntType) });
     underRT.texture.colorSpace = THREE.SRGBColorSpace;
+    // 水面が「まわりに生き物がいるか」を読むための縮小版(映りこみをよけ、底との明るさの差を付ける)
+    underRT.texture.generateMipmaps = true; underRT.texture.minFilter = THREE.LinearMipmapNearestFilter;
     post.setQuality(Q.samples, Q.bloom);
     post.resize(W, H, width, height);
     // 構図: 縦長では水槽が幅いっぱい、手前の内ふちが上から 81%
@@ -468,6 +497,7 @@ export function createStage(canvas, theme, opts = {}) {
   function keepAlpha(obj) {
     obj?.traverse((o) => {
       const m = o.material;
+      if (m?.uniforms?.uCausPow) m.uniforms.uCausPow.value = 0;       // 光の網は底だけ(設計 29 章)
       if (!m || !m.transparent || !(o.renderOrder < 0)) return;
       const additive = m.blending === THREE.AdditiveBlending;
       m.blending = THREE.CustomBlending;
@@ -496,6 +526,7 @@ export function createStage(canvas, theme, opts = {}) {
   function makeGuest(color, from) {
     const g = createPoi(theme, SHARED, color, { hand: true, from });
     g.reseed(rand(0, 40)); g.set({ depth: 0 });
+    g.from = from; dressGuest(g);
     scene.add(g.under); above.add(g.top, g.arm); guests.add(g);
     return g;
   }
@@ -555,6 +586,13 @@ export function createStage(canvas, theme, opts = {}) {
     }
   }
 
+  // 水風船がはじけた: しぶきと虹の輪
+  function burst(x, z, color) {
+    const slot = fxU.uFw.value.reduce((a, v, i, l) => ((v.w <= 0 ? 9 : v.z) > (l[a].w <= 0 ? 9 : l[a].z) ? i : a), 0);
+    fxU.uFw.value[slot].set(x, z, 0, 1); fxU.uFwC.value[slot].set(color);
+    splash(x, z, 0.8, color);
+  }
+
   function step(dt) {
     SHARED.uTime.value += dt; time += dt;
     if (venue.update(dt)) {
@@ -575,13 +613,18 @@ export function createStage(canvas, theme, opts = {}) {
     acc = Math.min(acc + dt, 0.1);
     while (acc >= 1 / 60) { sim.step(); acc -= 1 / 60; }
     tub.sway(Math.max(lanternSway, mood.mikoshi, warn));
+    day.sway(Math.max(lanternSway, mood.mikoshi, warn));
     { const h = venue.uniforms.uVFloor.value[venue.index].getHex(); const l = (0.3*(h >> 16) + 0.6*((h >> 8) & 255) + 0.1*(h & 255))/255; GLARE.value = Math.max(0, Math.min(1, (l - 0.4)/0.35)); }
     tub.update(dt);
+    day.update(dt, venue.day ? venue.index : -1, burst);
+    surface.mesh.visible = !venue.day;
+    post.setDay(venue.day);
+    if (venue.day) GLARE.value = Math.max(0, Math.min(1, (day.glare() - 0.4) / 0.35));
     surface.uniforms.uLit.value = tub.uniforms.uLit.value;
     const home = inHachi();
     hachi.show(home);
     spares.forEach((s) => { s.holder.visible = !home && paperList.includes(s.id); });
-    spareGlow.visible = !home && spares.length > 0;
+    spareGlow.visible = !home && !venue.day && spares.length > 0;
     surface.uniforms.uMoon.value = home ? (hachi.kazari.includes('tsukiishi') ? 3 : 0) : moon;
   }
 
@@ -591,6 +634,7 @@ export function createStage(canvas, theme, opts = {}) {
     surface.uniforms.tWave.value = sim.texture;
     tub.uniforms.tWave.value = sim.texture;
     tub.bake(renderer);
+    if (venue.day) day.bake(renderer);
     if (caustics) {
       const u = venue.uniforms;
       caustics.render(u.uVA.value === 3 || u.uVB.value === 3);
@@ -703,6 +747,7 @@ export function createStage(canvas, theme, opts = {}) {
         temp.push(sample(kind, above));          // 桶へ飛ぶ時は水の上で描く
       }
       decor.crabFor(scene, keepAlpha);
+      day.bake(renderer);                     // 昼の底を焼くプログラムも先に作る
       // となりの客の見本(舞台の客には数えない)
       for (const from of ['left', 'right', 'back']) {
         const g = createPoi(theme, SHARED, 0x40c060, { hand: true, from }), under = new THREE.Group(), top = new THREE.Group();
@@ -792,7 +837,11 @@ export function createStage(canvas, theme, opts = {}) {
     setKazari(ids) { hachi.setKazari(ids); },
     /** 金魚鉢の形(setVenue('hachi') の時): 中心 x,z・水面の半径 r・泳げる半径 swim と深さ */
     get hachi() { return HACHI; },
-    setVenue(id, o) { venue.set(id, !!o?.instant); decor.syncVenue(); },
+    setVenue(id, o) {
+      const was = venue.day;
+      venue.set(id, !!o?.instant); decor.syncVenue();
+      if (venue.day !== was) for (const g of guests) dressGuest(g);
+    },
     get venue() { return venue.id; },
     /** id: yuudachi/hirune/gassho/mikoshi は入れ替わり、mangetsu は重なる。null で全部消す */
     setMood(id, k = 1) {
@@ -806,11 +855,12 @@ export function createStage(canvas, theme, opts = {}) {
     },
     beat(strength = 1) {
       fxU.uBeatAge.value = 0; fxU.uBeatPow.value = strength;
-      tub.beat(strength); decor.beat(strength);
+      tub.beat(strength); decor.beat(strength); day.beat(strength);
       if (mood.gassho > 0.2) for (const [x, z] of [[-1.8, -2], [1.6, 0.8], [-1.2, 3], [1.2, -3.2]]) sim.add(x, z, 0.35, -0.05 * strength);
       if (mood.mikoshi > 0.2) sim.add(0, 0.2, -1.6, 0.05 * strength);
     },
     firework(x = rand(-2.5, 2.5), z = rand(-4, 3), color = 0xff8040) {
+      if (venue.day) { day.balloon(x, z); return; }       // 昼は水風船
       const slot = fxU.uFw.value.reduce((a, v, i, l) => ((v.w <= 0 ? 9 : v.z) > (l[a].w <= 0 ? 9 : l[a].z) ? i : a), 0);
       if (venue.uniforms.uFest.value === 3) color = [0x3a86ff, 0x60e0ff, 0x8a6cff, 0x40ffd0][(Math.random() * 4) | 0];   // 夜行は青い花火
       fxU.uFw.value[slot].set(x, z, 0, 1); fxU.uFwC.value[slot].set(color);
@@ -842,13 +892,14 @@ export function createStage(canvas, theme, opts = {}) {
       // 布の左の端の位置(画面の幅を 1 として)。0.4〜0.6 の間は画面をすっかり覆ったまま、ゆっくり進む
       curtainU.uX.value = t < 0.4 ? mix(1.06, -0.18, ease(t/0.4)*0.35 + (t/0.4)*0.65) : t < 0.6 ? mix(-0.18, -0.40, (t - 0.4)/0.2) : mix(-0.40, -1.82, (t - 0.6)/0.4*0.65 + ease((t - 0.6)/0.4)*0.35);
       curtainU.uPhase.value = t;
+      curtainU.uDay.value = venue.day ? 1 : 0;
       curtainU.uAsp.value = width / height;
       if (color != null) curtainU.uColor.value.set(color);
     },
     /** 場が替わる前ぶれ(0〜1)。大きいほど提灯が大きくゆれる */
     setWarn(k) { warn = Math.max(0, Math.min(1, +k || 0)); },
-    setPads(list) { decor.setPads(list); },
-    setStones(list) { decor.setStones(list); },
+    setPads(list) { decor.setPads(list); day.setPads(list); },
+    setStones(list) { decor.setStones(list); day.setStones(list); },
     setMikoshi(o) { decor.setMikoshi(o); },
     setQuality(level) {
       if (!QUALITY[level]) return;
@@ -858,14 +909,14 @@ export function createStage(canvas, theme, opts = {}) {
     },
     /** 0(なし)〜3(満月)。小数でよい。満月のさわぎの間もこの値で欠ける(さわぎが始まる時に 3 に戻る) */
     setMoon(phase) { moon = Math.max(0, Math.min(3, +phase || 0)); },
-    setLanterns(n) { tub.setLanterns(n); },
+    setLanterns(n) { tub.setLanterns(n); day.setLanterns(n); },
     dispose() {
       disposed = true;
       for (const c of [...creatures.keys()]) this.removeCreature(c);
       for (const g of guests) g.dispose();
       for (const c of warmModels) c.dispose();
       sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); spareGlow.geometry.dispose(); spareGlow.material.dispose(); drops.dispose(); post.dispose();
-      particles.dispose(); decor.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
+      particles.dispose(); decor.dispose(); day.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
       underRT?.depthTexture?.dispose(); underRT?.dispose(); renderer.dispose();
     },
   };

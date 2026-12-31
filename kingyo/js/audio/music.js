@@ -2,6 +2,7 @@
 import { SR, midi, mix, buf, level } from './dsp.js';
 import * as I from './instruments.js';
 import { T } from '../core/tuning.js';
+import { HIRU_TRACKS, HIRU_SCENES } from './hiru.js';
 
 export function parse(str) {
   const out = [];
@@ -16,12 +17,14 @@ export function parse(str) {
 }
 // 打ち物の記号
 export const DRUMS = {
+  p: ['pon', 1], n: ['kon_w', 0.8], m: ['kon_w2', 0.6], x: ['shaka', 0.7], q: ['awa', 0.8],
   D: ['odaiko', 1], d: ['odaiko', 0.45], S: ['shime', 1], s: ['shime', 0.45], k: ['ka', 0.8],
   C: ['kon', 1], c: ['chiki', 0.8], h: ['chiki', 0.45], W: ['wasshoi', 1], O: ['sore', 1], F: ['frog0', 1], f: ['frog2', 0.8], r: ['suzu', 0.6],
 };
 const HIT = {
   odaiko: I.odaiko, shime: I.shime, ka: I.ka, kon: () => I.kane(true), chiki: () => I.kane(false),
   kagura: () => I.kagura(), shizuku: () => I.shizuku(),
+  pon: I.pon, kon_w: I.mokugyo(980), kon_w2: I.mokugyo(730), shaka: I.shaka, awa: () => I.shizuku(),
   wasshoi: () => I.shout('wasshoi'), sore: () => I.shout('sore'),
   frog0: () => I.croak(620, 7, 40, 5), frog2: () => I.croak(930, 5, 36, 6), suzu: () => I.suzu(95, 0.3),
 };
@@ -32,9 +35,11 @@ export const PARTS = {
   frog0: { db: -18, pan: -0.45, rev: 0.2 }, frog2: { db: -21, pan: 0.45, rev: 0.2 }, suzu: { db: -27, pan: 0.4, rev: 0.4 },
   fue: { db: -18, pan: -0.15, rev: 0.35, gate: 0.95 }, shamisen: { db: -18, pan: 0.25, rev: 0.18 }, koto: { db: -20, pan: -0.3, rev: 0.35 },
   pad: { db: -27, pan: 0, rev: 0.4 }, yobue: { db: -17, pan: -0.2, rev: 0.6, gate: 0.95 },
+  pon: { db: -20, pan: -0.1, rev: 0.12 }, kon_w: { db: -25, pan: 0.3, rev: 0.2 }, kon_w2: { db: -26, pan: -0.3, rev: 0.2 }, shaka: { db: -30, pan: 0.4, rev: 0.1 }, awa: { db: -27, pan: 0.35, rev: 0.4 },
+  mokkin: { db: -19, pan: 0.15, rev: 0.25 }, takebue: { db: -20, pan: -0.2, rev: 0.3, gate: 0.95 },
   kagura: { db: -27, pan: 0.35, rev: 0.35 }, shizuku: { db: -24, pan: -0.35, rev: 0.4 }, bell: { db: -24, pan: 0.35, rev: 0.5 },
 };
-const TONE = { fue: I.fue, yobue: I.yobue, shamisen: I.shamisen, koto: I.koto, pad: I.pad, bell: I.suzu };
+const TONE = { fue: I.fue, yobue: I.yobue, shamisen: I.shamisen, koto: I.koto, pad: I.pad, bell: I.suzu, mokkin: I.mokkin, takebue: I.takebue };
 
 const cache = new Map();
 export function noteKey(inst, m, dur) { return `${inst}:${m}:${TONE[inst] ? Math.round(dur * 20) / 20 : 0}`; }
@@ -168,8 +173,9 @@ const moon = {
   ],
 };
 
-export const TRACKS = { ennichi, mizukagami, hanabi, mikoshi, gassho, yudachi, hirune, result, moon };
+export const TRACKS = { ennichi, mizukagami, hanabi, mikoshi, gassho, yudachi, hirune, result, moon, ...HIRU_TRACKS };
 export const SCENE_MUSIC = {
+  ...HIRU_SCENES,
   title: 'result', yoi: 'ennichi', hitomoshi: 'ennichi', koji: 'ennichi', kaze: 'ennichi', chozu: 'ennichi', hasu: 'ennichi',
   mizukagami: 'mizukagami', hanabi: 'hanabi', mikoshi: 'mikoshi', namazu: 'yudachi', kame: 'hirune', kaeru: 'gassho', result: 'result', hachi: null,
 };
@@ -199,7 +205,7 @@ export function compile(id, set = 'natsu') {
     if (p.drum) { drumLine(p.drum, 0, vol, ev); continue; }
     for (const n of parse(p.notes).notes) {
       if (n.b >= beats) continue;
-      for (const m of n.n) ev.push({ b: n.b, inst: p.inst, m, d: n.d * spb * (PARTS[p.inst].gate || 1), g: vol * (n.b % 1 ? 0.85 : 1) });
+      for (const m of n.n) ev.push({ b: n.b, inst: p.inst, m: m + (t.tr || 0), d: n.d * spb * (PARTS[p.inst].gate || 1), g: vol * (n.b % 1 ? 0.85 : 1) });
     }
   }
   if (t.swing) for (const e of ev) if (Math.abs((e.b % 1) - 0.5) < 1e-6) e.b += t.swing;

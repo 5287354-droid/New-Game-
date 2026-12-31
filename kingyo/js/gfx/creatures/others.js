@@ -419,3 +419,98 @@ export function buildEbi({ eyeScale = 1, q = 1 } = {}) {
   draw(b, false); draw(other, true); b.morph(0, other);
   return { body: b.build(), fins: null, nose: 0.3, len: 0.8 };
 }
+
+// あひるのおもちゃ: ゴムのまるい体と頭、くちばし。水に浮いてゆれる(aFx.w = 6 がゆれの目印)
+// ひとつしか出ないので、細かさは q に関係なく高くする(角が見えないように)
+export function buildAhiru({ eyeScale = 1 } = {}) {
+  const b = new Builder(1);
+  const R = 6, body = [PART.BODY, 0, 0, R], beak = [PART.SKIN, 0, 0, R];
+  // 胴: 胸のまるい前から、上がった尾の先まで、ひと続きのなめらかな面
+  const S = [0, 0.1, 0.24, 0.42, 0.6, 0.76, 0.9, 1];
+  const prof = v => curve(S.map((s, i) => [s, v[i]]));
+  const W = prof([.13, .25, .315, .34, .305, .215, .1, .035]);
+  const T = prof([.085, .15, .17, .162, .14, .11, .06, .025]);
+  const B = prof([.09, .15, .18, .19, .165, .11, .055, .025]);
+  const Y = prof([0, 0, 0, 0, .012, .06, .15, .23]);          // 尾は上へ反る
+  const round = s => Math.sqrt(Math.max(0, 1 - (1 - Math.min(Math.min(s, 1.03 - s) / 0.13, 1)) ** 2));
+  const zAt = s => 0.33 - s * 0.86;
+  const N = 34, M = 40, rings = [];
+  for (let i = 1; i < N; i++) {
+    const s = i / N, k = round(s);
+    rings.push(Array.from({ length: M }, (_, j) => {
+      const a = j / M * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      return [c * W(s) * k, Y(s) + sn * (sn > 0 ? T(s) : B(s)) * k, zAt(s)];
+    }));
+  }
+  b.closed(rings, [0, 0, zAt(0)], [0, Y(1), zAt(1)], () => ({ fx: body, uv: [0, 0], aux: 0 }));
+  b.ball([0, 0.26, 0.17], [0.205, 0.195, 0.205], null, body, null, 26, 36);      // 頭
+  for (const side of [-1, 1]) {
+    // 小さな羽: しずく形に少し盛り上げる。後ろの先が上がる
+    b.paddle([[side * 0.25, 0.06, 0.07], [side * 0.325, 0.085, -0.06], [side * 0.305, 0.105, -0.19], [side * 0.24, 0.17, -0.31]],
+      t => 0.082 * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + 0.86 * t)), 0.7) + 0.004,
+      t => 0.05 * Math.sin(Math.PI * Math.min(1, 0.12 + 0.86 * t)) + 0.004, 18, 18, () => [PART.BODY, 1, side, R]);
+    const r = 0.042 * eyeScale;
+    b.ball([side * 0.105, 0.39, 0.262], [r, r * 0.9, r], null, [PART.EYE, 0, side, R], [side * 0.45, 0.82, 0.35], 14, 18);
+  }
+  // 平たいくちばし: 上は先がまるく広い。下は少し短く
+  b.paddle([[0, 0.245, 0.33], [0, 0.222, 0.44], [0, 0.228, 0.55]],
+    t => (0.09 + 0.045 * Math.sin(Math.PI * t * 0.85)) * Math.sqrt(Math.max(0, 1 - Math.pow(t, 4))) + 0.008,
+    t => 0.036 * (1 - 0.6 * t) + 0.006, 18, 24, () => beak);
+  b.paddle([[0, 0.19, 0.33], [0, 0.175, 0.47]], t => 0.085 * Math.sqrt(Math.max(0, 1 - t * t * t)) + 0.006, () => 0.018, 10, 18, () => [PART.SKIN, 1, 0, R]);
+  return { body: b.build(), fins: null, nose: 0.5, len: 1.02 };
+}
+
+// 空くじら: 昼の主。入道雲がくじらの形になったもの。夜の主(錦鯉)と長さと中心をそろえるのは index.js
+export function buildSora({ q = 1 } = {}) {
+  const b = new Builder(q), f = new Builder(q);
+  const nose = 2.35, len = 4.65;
+  const S = [0, 0.1, 0.22, 0.36, 0.52, 0.66, 0.8, 0.9, 1];
+  const prof = v => curve(S.map((s, i) => [s, v[i]]));
+  const W = prof([.56, .8, .9, .84, .64, .42, .21, .12, .085]), T = prof([.27, .42, .52, .52, .42, .3, .16, .1, .07]), B = prof([.25, .36, .42, .4, .32, .22, .13, .09, .065]);
+  const round = s => Math.sqrt(Math.max(0, 1 - (1 - Math.min(s / 0.11, 1)) ** 2));
+  const w = s => W(s) * round(s), top = s => T(s) * round(s), bot = s => B(s) * round(s), zAt = s => nose - s * len;
+  // 雲のもくもく: [s, 背から横への角度(rad), 半径, 高さ]
+  const PUFFS = [[0.16, 0, 0.42, 0.07], [0.31, 0.45, 0.46, 0.1], [0.3, -0.5, 0.42, 0.09], [0.47, -0.15, 0.48, 0.12], [0.62, 0.35, 0.36, 0.08], [0.72, -0.3, 0.3, 0.06]];
+  for (const [s, r, h] of [[0.2, 0.32, 0.08], [0.31, 0.42, 0.14], [0.45, 0.38, 0.13], [0.58, 0.3, 0.1], [0.69, 0.22, 0.07]]) for (const side of [-1, 1]) PUFFS.push([s + side * 0.012, side * 1.45, r, h]);
+  const centers = PUFFS.map(([s, a, r, h]) => [Math.sin(a) * w(s), Math.cos(a) * top(s), zAt(s), r, h]);
+  const N = b.n(70, 26), M = b.n(56, 24), rings = [], puff = [], ss = [];
+  for (let i = 1; i <= N; i++) {
+    const s = Math.pow(i / N, 1.2), ring = [];
+    ss.push(s);
+    for (let j = 0; j < M; j++) {
+      const a = j / M * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      let x = c * w(s), y = sn * (sn > 0 ? top(s) : bot(s));
+      const z = zAt(s);
+      let push = 0, hmax = 0;
+      for (const [px, py, pz, r, h] of centers) {
+        const d2 = ((x - px) ** 2 + (y - py) ** 2 + (z - pz) ** 2) / (r * r);
+        if (d2 < 1) { const k = Math.sqrt(1 - d2); push = Math.max(push, k * h); hmax = Math.max(hmax, k); }
+      }
+      const l = Math.hypot(x, y) || 1;
+      x += x / l * push; y += Math.max(y, -0.05) / l * push;
+      puff.push(hmax);
+      ring.push([x, y, z]);
+    }
+    rings.push(ring);
+  }
+  b.closed(rings, [0, 0, nose], [0, 0, zAt(1) - 0.03], (i, j) => ({ fx: [PART.BODY, i >= 0 && i < N ? puff[i * M + j] ?? 0 : 0, 0, 0], uv: [(i < 0 ? 0 : i >= N ? 1 : ss[i]) * len, j / M], aux: 0 }));
+  // おだやかな小さな目
+  for (const side of [-1, 1]) b.ball([side * (w(0.14) * 0.92), 0.23, zAt(0.14)], [0.105, 0.09, 0.12], null, [PART.EYE, 0, side, 0], [side * 0.55, 0.82, 0.15], 14, 16);
+  for (const side of [-1, 1]) {
+    // 長い胸びれ: 前のふちに雲のこぶ
+    f.sheet(18, 14, (u, v) => {
+      const a = (62 + 22 * v) * Math.PI / 180;
+      const chord = 0.62 * Math.pow(Math.max(0, 1 - v), 0.55) + 0.05, L = 1.4 * v;
+      const bumps = (1 - u) ** 3 * 0.07 * Math.abs(Math.sin(v * 13));
+      return [side * (w(0.3) * 0.82 + Math.sin(a) * L), -0.12 - 0.05 * v, zAt(0.27) - Math.cos(a) * L - (u - 0.35) * chord + bumps];
+    }, PART.PECTORAL, side, side * 0.8, 0.55);
+    // 水平の尾びれ
+    f.sheet(16, 14, (u, v) => {
+      const chord = 0.68 * Math.pow(Math.max(0, 1 - v * 0.92), 0.7);
+      const x = side * (0.02 + 1.28 * v);
+      const lead = zAt(0.95) - 0.62 * Math.pow(v, 1.5);
+      return [x, 0.02 + 0.06 * Math.sin(v * 2.5), lead - u * chord - 0.14 * u * v + 0.05 * Math.sin(u * 9 + v * 11) * u];
+    }, PART.TAIL, side, side * 0.5, 0.7);
+  }
+  return { body: b.build(), fins: f.build(), nose, len };
+}

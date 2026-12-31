@@ -19,7 +19,7 @@ function monkey(seed) {
 export function nights(part) {
   test(`500 夜のうち ${part + 1}/4: かならず終わり、固まらず、NaN が無い`, () => {
     for (let seed = part; seed < 500; seed += 4) {
-      const g = createGame({ seed, seat: seed % 4, venueSet: ['natsu', 'yoimiya', 'kawadoko', 'yako'][(seed >> 2) % 4] });
+      const g = createGame({ seed, seat: seed % 4, venueSet: ['natsu', 'hiru', 'yoimiya', 'kawadoko', 'yako'][(seed >> 2) % 5] });
       const act = seed % 5 === 0 ? monkey(seed) : makeBot(['novice', 'normal', 'expert'][seed % 3], seed);
       let n = 0, prevT = -1;
       while (!g.state.over) {

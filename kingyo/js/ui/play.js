@@ -2,12 +2,12 @@
 import * as THREE from '../../vendor/three.min.js';
 import { T as CORE, PAPERS } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
-import { el, fuda, coinSvg } from './dom.js';
-import { T, NAMES, kanji, VENUE_LINES } from './text.js';
+import { el, phrased, fuda, coinSvg } from './dom.js';
+import { T, NAMES, kanji, VENUE_LINES, sayIn } from './text.js';
 
 const PAPER_ORDER = ['nami', 'atsu', 'usu'];
 const nameOfKind = (k) => SPECIES[k]?.name ?? NAMES[k] ?? k;
-export const ODAI_IDS = ['ushiro', 'pair', 'double', 'chain', 'streak', 'school', 'fuchi', 'usu', 'flow', 'kani', 'tsuki', 'big', 'ushiro_kind', 'nushi'];
+export const ODAI_IDS = ['ushiro', 'pair', 'double', 'chain', 'sheet', 'school', 'usu', 'flow', 'kani', 'tsuki', 'big', 'ushiro_kind', 'nushi'];
 export function odaiText(o) {
   const n = kanji(o.need);
   switch (o.id) {
@@ -15,9 +15,8 @@ export function odaiText(o) {
     case 'pair': return `同じ子を${n}匹いっぺんに`;
     case 'double': return `いっぺんに${n}匹`;
     case 'chain': return `後ろ寄せを${n}連`;
-    case 'streak': return `破らずに${n}回`;
+    case 'sheet': return `一枚の紙で${n}回すくう`;
     case 'school': return `${nameOfKind(o.kind)}を${n}匹いっぺんに`;
-    case 'fuchi': return 'ふちで受けて一匹';
     case 'usu': return '薄紙で一匹';
     case 'flow': return '流れに乗せて後ろから';
     case 'kani': case 'tsuki': return `${nameOfKind(o.kind)}を一匹`;
@@ -35,7 +34,7 @@ const ease = (v) => v * v * (3 - 2 * v), mix = (a, b, v) => a + (b - a) * v;
 const clothX = (t) => (t < 0.4 ? mix(1.06, -0.18, ease(t / 0.4) * 0.35 + (t / 0.4) * 0.65) : t < 0.6 ? mix(-0.18, -0.40, (t - 0.4) / 0.2) : mix(-0.40, -1.82, (t - 0.6) / 0.4 * 0.65 + ease((t - 0.6) / 0.4) * 0.35));
 // 字の動き: 布の端と一緒に入り、覆っている間は止まり、布と一緒に抜ける
 const textX = (t) => (t < 0.4 ? clothX(t) - clothX(0.4) : t > 0.6 ? clothX(t) - clothX(0.6) : 0);
-const CLOTH = { natsu: '#1d2a5c', yoimiya: '#8e2a1c', kawadoko: '#2f5434', yako: '#35245e' };
+const CLOTH = { natsu: '#1d2a5c', yoimiya: '#8e2a1c', kawadoko: '#2f5434', yako: '#35245e', hiru: '#1f7fa8' };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function createPlay(app) {
@@ -71,21 +70,21 @@ export function createPlay(app) {
     return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
   }
 
-  let paperId = '', odaiKey = '', stampT = 0, finger = null, shownCoins = 0, pileN = -1, hintT = 0, fails = 0, turnT = 0, cardT = 0, turned = -1, held = null, warned = -1, first = false, coinTimers = [];
+  let paperId = '', odaiKey = '', stampT = 0, finger = null, shownCoins = 0, pileN = -1, hintT = 0, novice = false, turnT = 0, cardT = 0, turned = -1, held = null, warned = -1, first = false, coinTimers = [];
 
   paperBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     const g = app.game;
     if (!g || app.opt.auto || g.state.over) return;
     const cur = g.state.paper ?? 'nami', i = PAPER_ORDER.indexOf(cur);
-    if (g.state.poi.phase === 'water' || g.state.poi.phase === 'lift') return say(T.paperWait, 1.6);
+    if (g.state.poi.phase === 'water' || g.state.poi.phase === 'lift') return once('wait') ? say(T.paperWait, 1.6) : undefined;
     // たたいた 1 本に替える。いまの 1 本をたたいたら次の紙
     const hit = (app.stage.paperSpots?.() ?? []).sort((a, b) => Math.abs(a.x - e.clientX) - Math.abs(b.x - e.clientX))[0];
-    if (hit && hit.id !== cur) { if (!g.setPaper(hit.id)) say(T.paperPoor, 2); return; }
+    if (hit && hit.id !== cur) { if (!g.setPaper(hit.id) && once('poor')) say(T.paperPoor, 2); return; }
     for (let k = 1; k < 3; k++) if (g.setPaper(PAPER_ORDER[(i + k) % 3])) return;
-    say(T.paperPoor, 2);
+    if (once('poor')) say(T.paperPoor, 2);
   });
-  const paperSay = (id) => say(`${T.papers[id][0]} ${T.sheets(PAPERS[id].cost)}  ${T.papers[id][1]}`, 2.6);
+  const paperSay = (id) => once('paper:' + id) && say(`${T.papers[id][0]} ${T.sheets(PAPERS[id].cost)}  ${T.papers[id][1]}`, 2.6);
 
   function placePaperBtn() {
     const spots = app.stage.paperSpots?.() ?? [];
@@ -96,12 +95,16 @@ export function createPlay(app) {
     Object.assign(paperBtn.style, { left: Math.max(0, Math.min(innerWidth - w, (x0 + x1 - w) / 2)) + 'px', width: w + 'px', top: Math.min(top, innerHeight - h) + 'px', height: h + 'px' });
   }
 
-  // おやじの一言は生涯に 1 回ずつ
-  function oyaji(id, left = 2) {
-    const seen = (app.prefs.hints ||= []), line = T.hints[id];
-    if (!line || seen.includes(id)) return;
+  // 案内の字は、はじめての夜に一度ずつ(生涯に 1 回)
+  function once(id) {
+    const seen = (app.prefs.hints ||= []);
+    if (!novice || seen.includes(id)) return false;
     seen.push(id); app.savePrefs();
-    say(`${T.oyaji}「${typeof line === 'function' ? line(left) : line}」`, 3.5);
+    return true;
+  }
+  function oyaji(id, left = 2) {
+    const line = sayIn('hints', id, app.game?.state.venueSet);
+    if (line && once(id)) say(`${T.oyaji}「${typeof line === 'function' ? line(left) : line}」`, 3.5);
   }
   // はじめて逃げられた時: 入れた拍子に散ったのか、正面から見られたのか
   const heads = new Map();       // id → 逃げる前の向き
@@ -156,25 +159,9 @@ export function createPlay(app) {
     }
     odaiBox.hidden = !odaiKey;
     if (o && key === odaiKey) {
-      const num = o.need > 1 && ['streak', 'nushi', 'chain'].includes(o.id) ? `${Math.min(o.n, o.need)}/${o.need}` : '';
+      const num = o.need > 1 && ['sheet', 'nushi', 'chain'].includes(o.id) ? `${Math.min(o.n, o.need)}/${o.need}` : '';
       if (odaiNum.textContent !== num) odaiNum.textContent = num;
     }
-  }
-
-  // 破れた理由はいちばん効いたものを 1 つだけ
-  function tearReason(e) {
-    const lost = e.lost ?? [];
-    if (lost.length >= 4) return 'over';
-    if (lost.some((c) => (SPECIES[c.kind]?.weight ?? 0) >= 0.48)) return 'heavy';
-    return e.reason;
-  }
-  // まとめてすくった時の大きな字。小魚だけなら名前と数
-  function multiText(list) {
-    const n = list?.length ?? 0;
-    if (n < 2) return '';
-    const sp = SPECIES[list[0].kind];
-    if (sp?.small && list.every((c) => c.kind === list[0].kind)) return sp.name + kanji(n) + '匹';
-    return n >= 5 ? T.multi[5] : T.multi[n];
   }
 
   // ---- 指 ----
@@ -215,7 +202,7 @@ export function createPlay(app) {
   scoopBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (app.game && !app.opt.auto) app.game.scoop(); });
 
   // ---- 文字の演出 ----
-  // 字の置き場所は役目で分ける: 大文字 = 上三分の一、匹数と +n = ポイの上、ほめ言葉 = ポイの下
+  // すくった所に出す字は「+n」だけ(ほかは主の「あと三」)
   const bannerBottom = () => { const b = layer.querySelector('.banner'); return b ? b.offsetTop + b.offsetHeight : 0; };
   function float(text, x, z, cls = '', ms = 900, waited = false) {
     const under = bannerBottom();
@@ -223,14 +210,10 @@ export function createPlay(app) {
     const p = toScreen(x, z), R = Math.abs(p.y - toScreen(x, z - 1).y);
     const n = el('div', { class: 'float ' + cls }, text);
     layer.append(n);
-    const role = cls.split(' ')[0], top = Math.max(120, bannerBottom() + 26, noticeBottom() + 8);
-    const rim = toScreen(0, 6.5).y, tall = n.offsetHeight / 2;
-    // 手前のふちの近くでも、下にほめ言葉の場所が残るように
-    const gain = Math.max(Math.min(p.y - R - 22, rim - 146), top + 48);
-    const y = role === 'gain' ? gain
-      : role === 'multi' ? gain - 48
-      : role === 'fuchi' ? Math.min(Math.max(p.y + R + 6 + tall, gain + 38 + tall), rim - 4 - tall)
-      : Math.max(top, p.y - R - 26);
+    const top = Math.max(120, bannerBottom() + 26, noticeBottom() + 8), rim = toScreen(0, 6.5).y;
+    // 同じ所に出る「あと三」と「+n」は、上下に分ける
+    const gain = Math.max(top + 130, Math.min(p.y - R - 26, rim - 40));
+    const y = cls.startsWith('gain') ? gain : gain - 58;
     // 画面の端では内側へ寄せる
     const half = n.offsetWidth / 2 + 14;
     n.style.left = Math.max(half, Math.min(innerWidth - half, p.x)) + 'px';
@@ -245,11 +228,11 @@ export function createPlay(app) {
     layer.append(n);
     // 先に出ていた字は、大文字の下へどかす
     const under = bannerBottom() + 26;
-    for (const f of layer.querySelectorAll('.float')) if (parseFloat(f.style.top) < under) f.style.top = under + (f.classList.contains('multi') ? 0 : 48) + 'px';
-    setTimeout(() => n.remove(), 1100);
+    for (const f of layer.querySelectorAll('.float')) if (parseFloat(f.style.top) < under) f.style.top = under + 'px';
+    setTimeout(() => n.remove(), 800);
     app.slow(0.3);
   }
-  function say(text, sec = 3) { hint.textContent = text; hintT = sec; }
+  function say(text, sec = 3) { hint.replaceChildren(...phrased(text)); hintT = sec; }
   function flyCoins(n, x, z) {
     const from = toScreen(x, z), to = pile.getBoundingClientRect();
     const k = Math.min(10, Math.max(1, n));
@@ -348,8 +331,8 @@ export function createPlay(app) {
   return {
     root, toScreen,
     begin() {
-      finger = null; fails = 0; hintT = 0; pileN = -1; coinTimers = [];
-      first = !app.save.tutorial;
+      finger = null; hintT = 0; pileN = -1; coinTimers = [];
+      first = !app.save.tutorial; novice = !app.save.nights;
       turnT = 0; turned = -1; warned = -1; held = null; turn.hidden = soon.hidden = card.hidden = true; cardT = 0; root.style.setProperty('--under', '0px');
       shownCoins = app.game.state.coins;
       hint.hidden = word.hidden = true;
@@ -375,52 +358,38 @@ export function createPlay(app) {
           break;
         case 'catch':
           if (first) { first = false; app.save.tutorial = true; app.persist(); word.hidden = true; }
-          else oyaji('ushiro');
-          setTimeout(() => {
-            const many = multiText(e.creatures);
-            if (many) float(many, e.x, e.z - 1.6, 'multi', 1100);
-            // 後ろ寄せとふち受けは 1 つにまとめる
-            const chain = e.ushiro ? e.ushiroChain ?? 1 : 0;
-            const praise = [chain >= 2 ? T.chain(chain) : chain ? T.omigoto : '', e.fuchi ? T.fuchi + ' +1' : ''].filter(Boolean).join(chain >= 2 ? '\n' : '  ');
-            if (praise) float(praise, e.x, e.z, 'fuchi' + (chain >= 3 ? ' chain3' : chain === 2 ? ' chain2' : ''), 1100);
-            float(e.coins > 0 ? '+' + e.coins : '・', e.x, e.z, 'gain');
-          }, 120);
+          if (e.coins > 0) setTimeout(() => float('+' + e.coins, e.x, e.z, 'gain'), 120);
           break;
         case 'coin': flyCoins(e.n, e.x, e.z); break;
         case 'tear':
           if (navigator.userActivation?.hasBeenActive !== false && !app.opt.auto) navigator.vibrate?.(18);
-          fails++;
-          if (T.reasons[tearReason(e)]) float(T.reasons[tearReason(e)], e.x, e.z, 'reason', 1300);
           break;
-        case 'miss': fails++; break;
-        case 'near_miss': if (e.reason === 'edge') float(T.reasons[e.reason], e.x, e.z, 'reason', 1300); break;
-        case 'hint': oyaji(e.id, e.left); break;
-        case 'paper_open': say(T.paperOpen, 4); break;
-        case 'paper_change': if (e.reason === 'coins') say(T.paperBack, 2.4); else paperSay(e.id); break;
+        case 'hint': if (e.left !== 0) oyaji(e.id, e.left); break;
+        case 'paper_open': if (once('paperOpen')) say(T.paperOpen, 4); break;
+        case 'paper_change': if (e.reason !== 'coins') paperSay(e.id); else if (once('back')) say(T.paperBack, 2.4); break;
         case 'odai_done':
           stampT = 1.5; stamp.hidden = false;
-          odaiNum.textContent = '+' + e.coins;
           break;
         case 'nushi_hit':
           if (e.left > 0) float(T.left + kanji(e.left), e.x, e.z, 'nushi-left' + (e.by === 'you' ? ' you' : ''), 1200);
           break;
-        case 'moon_full': banner(T.big.moon, 'gold'); break;
+        case 'moon_full': banner(sayIn('big', 'moon', s.venueSet), 'gold'); break;
         case 'sawagi_start': banner(T.big[e.kind]); break;
         case 'mikoshi_start': banner(T.big.mikoshi, 'red'); break;
-        case 'nushi_appear': banner(T.big.nushi); break;
+        case 'nushi_appear': banner(sayIn('big', 'nushi', s.venueSet)); break;
         case 'nushi_up': banner(T.big.nushiUp, 'gold'); break;
         case 'special': if (e.kind === 'fuku') banner(T.big.fuku, 'gold'); break;
-        case 'omake': say(e.line, 3.2); break;
+        case 'omake': if (once('omake')) say(e.line, 3.2); break;
         default: break;
       }
-      if (first && fails === 2 && (e.type === 'tear' || e.type === 'miss')) say(T.hintRim, 3.5);
     },
     update(dt) {
       const g = app.game;
       if (!g) return;
       const s = g.state;
-      // 時刻 18:40 → 21:00
-      const min = 18 * 60 + 40 + Math.min(1, s.night.clock / (CORE.night.venueTime * 8)) * 140;
+      // 時刻 18:40 → 21:00(昼の縁日は 13:00 → 17:00)
+      const hiru = s.venueSet === 'hiru';
+      const min = (hiru ? 13 * 60 : 18 * 60 + 40) + Math.min(1, s.night.clock / (CORE.night.venueTime * 8)) * (hiru ? 240 : 140);
       const txt = `${Math.floor(min / 60)}:${String(Math.floor(min % 60 / 5) * 5).padStart(2, '0')}`;
       if (clock.textContent !== txt) clock.textContent = txt;
       // 銭は、古銭が山に届いてから増える

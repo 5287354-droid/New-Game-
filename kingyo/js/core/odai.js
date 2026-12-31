@@ -1,20 +1,28 @@
 // おやじのお題(設計 12 章)。場ごとの専用の札から、その場で必ずできる物だけを出す。
 import { T } from './tuning.js';
-import { SPECIES } from './species.js';
+import { SPECIES, isMoon } from './species.js';
 import { spawn, spawnSchool, edgePoint, venueDef } from './night.js';
 import { isBig } from './scoop.js';
 
 const DECK = {
   yoi: ['school', 'ushiro', 'pair'],
   hitomoshi: ['ushiro_kind', 'kani', 'double'],
-  koji: ['chain', 'pair', 'fuchi'],
+  koji: ['chain', 'pair', 'ushiro'],
   kaze: ['flow', 'school', 'pair'],
-  chozu: ['kani', 'big', 'streak'],
-  hasu: ['fuchi', 'streak', 'ushiro'],
+  chozu: ['kani', 'big', 'sheet'],
+  hasu: ['big', 'sheet', 'ushiro'],
   mizukagami: ['tsuki', 'chain', 'double'],
   hanabi: ['nushi'],
+  asagao: ['school', 'ushiro', 'pair'],
+  ramune: ['double', 'pair', 'sheet'],
+  himawari: ['chain', 'pair', 'double'],
+  kokage: ['big', 'sheet', 'ushiro'],
+  suika: ['kani', 'big', 'sheet'],
+  somen: ['flow', 'school', 'pair'],
+  niji: ['tsuki', 'chain', 'double'],
+  yuyake: ['nushi'],
 };
-const NEED = { school: 5, pair: 2, double: 2, chain: 2, streak: 3, nushi: 3 };
+const NEED = { school: 5, pair: 2, double: 2, chain: 2, sheet: 3, nushi: 3 };
 
 function can(G, v, id) {
   if (id === 'school') return !!v.school;
@@ -28,13 +36,13 @@ function can(G, v, id) {
 
 export function newOdai(G) {
   const s = G.state, v = venueDef(G), rng = G.rng;
-  let list = (DECK[v.id] || ['pair', 'fuchi']).filter((id) => can(G, v, id));
-  if (s.paperOpen && v.id !== 'hanabi') list.push('usu');
+  let list = (DECK[v.id] || ['pair', 'double']).filter((id) => can(G, v, id));
+  if (s.paperOpen && !v.nushi) list.push('usu');
   if (!list.length) list = ['ushiro', 'double', 'chain'];
   const fresh = list.filter((id) => id !== s.odai?.id);
   if (fresh.length) list = fresh;
   const id = list[rng.int(0, list.length - 1)];
-  const kind = id === 'school' ? v.school : id === 'ushiro_kind' ? 'demekin' : id === 'kani' || id === 'tsuki' ? id : null;
+  const kind = id === 'school' ? v.school : id === 'ushiro_kind' ? 'demekin' : id === 'kani' ? id : id === 'tsuki' ? G.moonKind : null;
   const o = { id, kind, n: 0, need: NEED[id] || 1, done: false };
   s.odai = o;
   G.emit('odai_new', { odai: { ...o } });
@@ -54,7 +62,7 @@ export function supplyOdai(G) {
   const have = live.filter((c) => c.kind === o.kind).length;
   if (SPECIES[o.kind].small) {
     if (have < o.need && !s.mikoshi) spawnSchool(G, o.kind, G.rng.int(6, 8));
-  } else if (have < 1 && !(o.kind === 'tsuki' && (s.mikoshi || s.moonT > 0))) spawn(G, o.kind, edgePoint(G.rng), o.kind === 'kani' ? { special: true } : {});
+  } else if (have < 1 && !(isMoon(o.kind) && (s.mikoshi || s.moonT > 0))) spawn(G, o.kind, edgePoint(G.rng), o.kind === 'kani' ? { special: true } : {});
 }
 
 function progress(G, n) {
@@ -73,10 +81,14 @@ export function odaiNushi(G) {
 }
 
 // 自分のすくいの結果を数える
-export function odaiResult(G, { caught, torn, fuchi, paper, chain = 0, behind = [], withFlow = false }) {
+export function odaiResult(G, { caught, torn, spent, paper, chain = 0, behind = [], withFlow = false }) {
   const o = G.state.odai;
   if (!o || o.done) return;
-  if (o.id === 'streak') { if (torn) o.n = 0; else if (caught.length) progress(G, o.n + 1); return; }
+  if (o.id === 'sheet') {                       // 1 枚の紙で何回すくえるか
+    if (torn) o.n = 0; else if (caught.length) progress(G, o.n + 1);
+    if (spent && !o.done) o.n = 0;
+    return;
+  }
   if (!caught.length) return;
   const count = (k) => caught.filter((c) => c.kind === k).length;
   if (o.id === 'school') progress(G, Math.max(o.n, count(o.kind)));
@@ -87,8 +99,7 @@ export function odaiResult(G, { caught, torn, fuchi, paper, chain = 0, behind = 
     || (o.id === 'ushiro_kind' && behind.some((c) => c.kind === o.kind))
     || (o.id === 'flow' && behind.length && withFlow)
     || (o.id === 'kani' && count('kani'))
-    || (o.id === 'tsuki' && count('tsuki'))
+    || (o.id === 'tsuki' && caught.some((c) => isMoon(c.kind)))
     || (o.id === 'big' && caught.some(isBig))
-    || (o.id === 'fuchi' && fuchi)
     || (o.id === 'usu' && paper === 'usu')) progress(G, 1);
 }

@@ -180,7 +180,7 @@ export function createAudio({ base = '', context = null } = {}) {
       worker.onmessage = safe((e) => received(e.data));
       worker.onerror = safe(() => { worker.terminate(); worker = null; const s = ambScene; ambScene = null; setAmbience(s); });
     } catch { worker = null; return; }
-    const first = ['poi_in', 'scoop', 'drip', 'plop', 'koron', 'ki_kan', 'ki_chon', 'ki_cho', 'ki_turn', 'tear_s', 'tear_m', 'tear_l', 'chime', 'coin', 'paper'];
+    const first = ['poi_in', 'scoop', 'drip', 'plop', 'koron', 'kishimi', 'spent', 'ki_kan', 'ki_chon', 'ki_cho', 'ki_turn', 'tear_s', 'tear_m', 'tear_l', 'chime', 'coin', 'paper'];
     const sfx = (n) => { for (let v = 0; v < (SFX[n]?.n || 0); v++) ask('sfx', n + ':' + v, [n, v]); };
     first.forEach(sfx);
     for (const n of Object.keys(LOOPS)) ask('loop', n, [n]);
@@ -225,7 +225,7 @@ export function createAudio({ base = '', context = null } = {}) {
   function setMusic(sceneId) {
     musicScene = sceneId;
     if (!ready()) return;
-    const id = sceneId == null ? null : (sceneId in SCENE_MUSIC ? SCENE_MUSIC[sceneId] : TRACKS[sceneId] ? sceneId : 'ennichi');
+    const id = sceneId == null ? null : venueSet === 'hiru' && sceneId === 'title' ? 'hiru_asagao' : (sceneId in SCENE_MUSIC ? SCENE_MUSIC[sceneId] : TRACKS[sceneId] ? sceneId : 'ennichi');
     if (track && track.score.id === id && track.set === venueSet) return;
     const t = ctx.currentTime, quick = id === 'mikoshi' || id === 'gassho';
     if (track) track.stop(t, quick ? 0.35 : 1.6);
@@ -407,10 +407,21 @@ export function createAudio({ base = '', context = null } = {}) {
     play('koron', { pan: Math.max(-0.8, Math.min(0.8, (e?.x || 0) / 4.5)), rate: Math.max(0.75, Math.min(1.25, 1.2 - w * 0.55)) });
   }
 
+  // 紙がきしむ: 傷みが満ちる少し前(wet 0.68 あたり)から、満ちるほど細かく
+  let creakAt = 0;
+  function creak(p) {
+    if (!ready() || p.phase !== 'water' || p.moon || p.sinking) return;
+    const k = p.warn ? Math.max(0, (p.wet - 0.68) / 0.32) : (p.wet - 0.68) / 0.32;
+    if (!(k >= 0) || ctx.currentTime < creakAt) return;
+    creakAt = ctx.currentTime + 0.52 - 0.32 * Math.min(1, k);
+    play('kishimi', { pan: Math.max(-0.8, Math.min(0.8, p.x / 4.5)), vol: 0.55 + 0.45 * Math.min(1, k), rate: 0.95 + 0.2 * Math.min(1, k) });
+  }
+
   // 毎フレーム state を渡す: ポイの近くで逃げだした生き物、紙に乗った生き物がいれば鳴らす
   function observe(state) {
     const p = state?.poi;
     if (!p) return;
+    creak(p);
     const seenIds = new Set();
     for (const c of state.creatures || []) {
       if (c.mode !== 'flee') continue;
@@ -434,6 +445,9 @@ export function createAudio({ base = '', context = null } = {}) {
   const api = {
     combo: 0,
     tornAt: -1,
+    spentAt: -1,
+    coinTier: 0,
+    day: () => venueSet === 'hiru',
     warn: safe(warn),
     cancelWarn: safe(cancelWarn),
     turn: safe(turn),

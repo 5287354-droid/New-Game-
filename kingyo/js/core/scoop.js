@@ -1,7 +1,7 @@
 // 設計書 4 章の式。プレイヤーも客も自動の手も、この関数を使う。
 import { T } from './tuning.js';
 import { SPECIES } from './species.js';
-import { clamp, smoothstep, hyp } from './rng.js';
+import { clamp, hyp } from './rng.js';
 
 // 画面で見えている位置(ポイの面の上)。当たりの判定は、すべてこれを通す
 export function seenAt(x, y, z) {
@@ -37,8 +37,6 @@ export function loadOf(weight, d, relSpeed, R = T.poi.R) {
   return weight * (L.base + L.center * closeness(d, R)) * (1 + L.rel * Math.min(1, relSpeed / L.relFull));
 }
 
-export const tearChance = (load, S) => smoothstep(T.paper.lo, T.paper.hi, load / Math.max(0.05, S));
-
 export const creatureVel = (c) => ({ x: (c.vx ?? Math.sin(c.h) * c.speed), z: (c.vz ?? Math.cos(c.h) * c.speed) });
 
 export const creatureWeight = (c) => (c.weight ?? SPECIES[c.kind].weight) * (0.6 + 0.4 * (c.size ?? 1));
@@ -70,34 +68,27 @@ export function survey(poi, creatures, loadScale = 1, paper = null) {
   return { hits, edge, load, relMax, closeMax };
 }
 
-// 乾いた紙の守り: 軽い生き物 1〜2 匹のときの上限
-export function safeCap(sv, wet, paper) {
-  const S = T.safe;
-  if (wet >= S.wet || !sv.hits.length || sv.hits.length > 2 || sv.hits.some((h) => SPECIES[h.c.kind].weight > S.weight)) return 1;
-  return sv.hits.length === 1 ? 0 : paper?.multi ? 1 : S.two;
+// 重さで紙が傷む分(設計 26 章。乾かない)。薄紙に二匹以上は、それで 1 回きり
+export function wearOf(sv, kigen, paper) {
+  if (!sv.hits.length) return 0;
+  if (paper?.multi && sv.hits.length >= 2) return 1;
+  return T.paper.wear * sv.load / (kigen * (paper?.strength ?? 1));
 }
-export const tearRisk = (sv, strengthNow, wet, paper) => Math.min(safeCap(sv, wet, paper), tearChance(sv.load, strengthNow));
 
-// 実際の「上げ」。rng を使うのは破れだけ。pre は、はなした瞬間の survey
-export function resolveScoop({ poi, creatures, kigen, wet, rng, unbreakable = false, loadScale = 1, paper = null, pre = null }) {
+// 実際の「上げ」。紙の上の物は必ず全部取れる(破れは水の中で満ちた時だけ)。pre は、はなした瞬間の survey
+export function resolveScoop({ poi, creatures, kigen = 1, wet = 0, unbreakable = false, loadScale = 1, paper = null, pre = null }) {
   pre = pre || survey(poi, creatures, loadScale, paper);
-  const caughtHits = pre.hits.filter((h) => !h.c.gone);
-  const load = caughtHits.reduce((s, h) => s + h.load, 0);
-  const S = strength(kigen, wet) * (paper?.strength ?? 1);
-  const p = unbreakable ? 0 : tearRisk({ hits: caughtHits, load }, S, wet, paper);
-  const torn = caughtHits.length > 0 && !unbreakable && rng() < p;
-  let reason = null;
-  if (torn) reason = wet > 0.45 ? 'wet' : caughtHits.length > 1 ? 'over' : pre.relMax > 1.8 ? 'speed' : 'heavy';
-  else if (!caughtHits.length) reason = pre.edge.length ? 'edge' : 'empty';
-  const heavy = caughtHits.reduce((a, h) => (!a || h.load > a.load ? h : a), null);
+  const hits = pre.hits.filter((h) => !h.c.gone);
+  const load = hits.reduce((s, h) => s + h.load, 0);
+  const wear = unbreakable ? 0 : wearOf({ hits, load }, kigen, paper);
+  const reason = hits.length ? null : pre.edge.length ? 'edge' : 'empty';
+  const heavy = hits.reduce((a, h) => (!a || h.load > a.load ? h : a), null);
   return {
-    ushiro: !torn && caughtHits.some((h) => h.ushiro),
-    hole: heavy ? { x: heavy.rx, z: heavy.rz } : null, ratio: load / Math.max(0.05, S), hits: caughtHits,
-    caught: torn ? [] : caughtHits.map((h) => h.c),
-    lost: torn ? caughtHits.map((h) => h.c) : [],
-    fuchi: !torn && isFuchi(caughtHits, poi.r ?? T.poi.R),
-    edge: pre.edge, torn, p, load, strength: S, reason,
-    nearMiss: torn && p < T.nearMissP,
+    ushiro: hits.some((h) => h.ushiro),
+    hole: heavy ? { x: heavy.rx, z: heavy.rz } : null, ratio: load / Math.max(0.05, strength(kigen, wet) * (paper?.strength ?? 1)), hits,
+    caught: hits.map((h) => h.c),
+    edge: pre.edge, load, wear, reason,
+    nearMiss: reason === 'edge',
   };
 }
 
@@ -113,6 +104,3 @@ export function payout(caught, carry = 0, valueOf = (c) => c.value ?? SPECIES[c.
   const bonus = (count >= 5 ? T.multiBonus[5] : (T.multiBonus[count] || 0)) + (count >= 2 ? plus : 0);
   return { coins: coins + bonus, bonus, count, carry: units % 3 };
 }
-
-// ふち受け: すくった全部が、ふち(0.6R 以上)だったか
-export const isFuchi = (hits, R = T.poi.R) => hits.length > 0 && hits.every((h) => h.d >= T.fuchi.ring * R);

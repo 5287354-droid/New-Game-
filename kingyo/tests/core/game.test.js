@@ -71,7 +71,7 @@ test('カニ 5 でかに神輿。神輿のあいだ夜の時計は止まる', ()
   const ev2 = run(g, 10);
   assert.equal(g.state.night.clock, clock);
   assert.ok(ev2.some((e) => e.type === 'kogani'));
-  assert.ok(g.state.creatures.some((c) => c.kogani && c.value === 3));
+  assert.ok(g.state.creatures.some((c) => c.kogani && c.value === 4));
   run(g, 11);
   assert.equal(g.state.mikoshi, null); assert.equal(g.state.lanterns, 0);
 });
@@ -92,23 +92,19 @@ test('月 3 で満月のポイ(銭がいらない)。神輿と重なる', () => 
   assert.equal(g.state.moonT, 0); assert.equal(g.state.moon, 0);
 });
 
-test('0 枚でおまけ 3 回、そのあと早じまい。銭は負にならない', () => {
+test('紙が買えなくなったらおまけ 3 回、そのあと早じまい。銭は負にならない', () => {
   const g = createGame({ seed: 8, seat: 1 });
   g.state.coins = 1;
   const ev = [];
-  for (let i = 0; i < 4; i++) {
-    g.input({ x: 0, z: 0, down: true }); ev.push(...run(g, 0.1));
-    for (const c of g.state.creatures) if (Math.hypot(c.x, c.z) < 2) { c.x = 3; c.z = 5; }
-    g.scoop(); ev.push(...run(g, 0.19));
-    for (const c of g.state.creatures) if (Math.hypot(c.x, c.z) < 2) { c.x = 3; c.z = 5; }
-    ev.push(...run(g, 0.7));
+  for (let i = 0; i < 4 && !g.state.over; i++) {
+    ev.push(...run(g, 0.1));
+    assert.ok(g.state.coins >= 6);
+    // 1 枚を水に入れっぱなしにして破る
+    g.input({ x: 0, z: 0, down: true }); ev.push(...run(g, 24)); g.input({ down: false }); ev.push(...run(g, 1));
     assert.ok(g.state.coins >= 0);
-    if (g.state.over) break;
   }
-  const omake = ev.filter((e) => e.type === 'omake');
-  assert.ok(omake.length <= 3);
-  if (!g.state.over) g.state.coins = 0;
-  while (!g.state.over) { g.state.coins = 0; run(g, 0.1); }
+  while (!g.state.over) { g.state.coins = 0; g.state.poi.used = false; g.debug.paidSheet = () => null; ev.push(...run(g, 0.1)); }
+  assert.equal(ev.filter((e) => e.type === 'omake').length, 3);
   assert.equal(g.state.result.early, true);
   assert.equal(g.state.omakeLeft, 0);
   assert.equal(g.scoop(), false);
@@ -120,7 +116,7 @@ test('手前の桶で はなすと、銭は減らず紙の濡れは残る', () =
   const wet = g.state.poi.wet;
   g.input({ x: 0, z: 7.4, down: true }); run(g, 0.5);
   assert.equal(g.scoop(), false);
-  assert.equal(g.state.coins, 20);
+  assert.equal(g.state.coins, 14);
   assert.equal(g.state.poi.phase, 'up');
   assert.ok(g.state.poi.wet >= wet);
   run(g, 1); assert.ok(g.state.poi.wet < wet + 0.2);

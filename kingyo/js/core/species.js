@@ -31,10 +31,17 @@ export const SPECIES = {
   hone:      S('骨金魚', 4, .40, 1.2, 1.3, 1.35, 'kick', { turn: 2.6 }),
   onibi:     S('鬼火めだか', 2, .07, 1.8, 1.4, 0.55, 'school', { school: 'tight', small: true, turn: 7, accel: 7, y: -0.35 }),
   fuku:      S('福亀', 15, .92, 1.4, 1.0, 1.7, 'straight', { turn: 2, accel: 2.5, notice: 0.8, lat: 1.2 }),
+  // 昼の縁日(31 章)
+  hinata:    S('日の金魚', 2, .48, 1.6, 1.0, 1.35, 'kick', { turn: 3 }),
+  tancho:    S('丹頂', 3, .50, 1.1, 1.0, 1.4, 'kick', { turn: 2.4 }),
+  seibun:    S('青文魚', 2, .46, 1.3, 1.1, 1.35, 'straight', { turn: 2.6, accel: 4 }),
+  pinpon:    S('ピンポンパール', 3, .55, 0.8, 0.6, 1.0, 'idle', { turn: 1.8, accel: 2, notice: 0.7, lat: 1.3, delay: 2, ride: 1.3 }),
+  ahiru:     S('あひる', 15, .92, 1.4, 1.0, 1.7, 'straight', { turn: 2, accel: 2.5, notice: 0.8, lat: 1.2 }),
 };
 // mid: 原点から見た目の体の中心まで(頭の向きが +。size 1 のとき)。生き物の形(style b)を測った値
-const MID = { wakin: 0.24, medaka: 0.09, demekin: 0.25, ryukin: 0.19, shubunkin: 0.22, ranchu: 0.12, chobi: 0.22, tosakin: 0.16, tsuki: 0.22, namazu: 0.14, kame: 0.04, kaeru: 0, haze: 0.15, dojo: 0.11, upa: 0.09, zari: 0.1, otama: 0.02, hakuko: 0.1, ayu: 0.2, ebi: -0.02, hone: 0.18, onibi: 0.1, fuku: 0.04 };
-const GRIP = { demekin: 0.06, chobi: 0.06, ryukin: 0.05, ranchu: 0.05, kame: 0.08, fuku: 0.08, namazu: 0.04 };
+const MID = { wakin: 0.24, medaka: 0.09, demekin: 0.25, ryukin: 0.19, shubunkin: 0.22, ranchu: 0.12, chobi: 0.22, tosakin: 0.16, tsuki: 0.22, namazu: 0.14, kame: 0.04, kaeru: 0, haze: 0.15, dojo: 0.11, upa: 0.09, zari: 0.1, otama: 0.02, hakuko: 0.1, ayu: 0.2, ebi: -0.02, hone: 0.18, onibi: 0.1, fuku: 0.04, hinata: 0.22, tancho: 0.18, seibun: 0.17, pinpon: 0.12, ahiru: 0.01 };
+const GRIP = { demekin: 0.06, chobi: 0.06, ryukin: 0.05, ranchu: 0.05, kame: 0.08, fuku: 0.08, namazu: 0.04, pinpon: 0.08, ahiru: 0.08 };
 for (const [k, v] of Object.entries(MID)) SPECIES[k].mid = v;
 for (const [k, v] of Object.entries(GRIP)) SPECIES[k].grip = v;
+export const isMoon = (kind) => kind === 'tsuki' || kind === 'hinata';
 export const SPECIAL_SAWAGI = ['namazu', 'kame', 'kaeru'];

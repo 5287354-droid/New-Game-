@@ -26,7 +26,7 @@ export function createPost(renderer, theme) {
       c += (texture2D(t,vUv+d*1.385).rgb + texture2D(t,vUv-d*1.385).rgb)*0.316;
       c += (texture2D(t,vUv+d*3.231).rgb + texture2D(t,vUv-d*3.231).rgb)*0.070;
       gl_FragColor = vec4(c,1.0); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
-  const final = make(`uniform sampler2D tMain, tA, tB; uniform float uVig, uGrain, uTime, uBloom; uniform vec2 uCss; varying vec2 vUv;
+  const final = make(`uniform sampler2D tMain, tA, tB; uniform float uVig, uGrain, uTime, uBloom, uDay; uniform vec2 uCss; varying vec2 vUv;
     ${NOISE}
     void main(){
       vec3 c = texture2D(tMain, vUv).rgb;
@@ -34,8 +34,8 @@ export function createPost(renderer, theme) {
       c += (texture2D(tA, vUv).rgb*0.6 + texture2D(tB, vUv).rgb*0.8) * uBloom;
       vec2 q = (vUv-0.5)*vec2(1.0, 1.0);
       float v = smoothstep(0.30, 0.78, length(q*vec2(1.08,0.92)));
-      c *= 1.0 - uVig*v*${STYLE === 0 ? '1.15' : '1.0'};
-    ${STYLE === 0 ? `c = mix(c, c*vec3(0.80,0.86,1.12), v*0.3);` : ''}
+      c *= 1.0 - uVig*v*${STYLE === 0 ? '1.15' : '1.0'}*(1.0 - 0.8*uDay);
+    ${STYLE === 0 ? `c = mix(c, c*vec3(0.80,0.86,1.12), v*0.3*(1.0 - uDay));` : ''}
       // 明るすぎる所はなめらかに丸める
       c = mix(c, 1.0 - 0.2*exp(-(c-0.8)*5.0), step(0.8, c));
       vec3 s = mix(c*12.92, 1.055*pow(max(c,0.0), vec3(1.0/2.4))-0.055, step(0.0031308, c));
@@ -56,10 +56,11 @@ export function createPost(renderer, theme) {
     }`, {
     tMain: { value: main.texture }, tA: { value: small[0].texture }, tB: { value: small[2].texture },
     uVig: { value: theme.vignette }, uGrain: { value: theme.grain }, uTime: { value: 0 },
-    uBloom: { value: STYLE === 0 ? 0.42 : STYLE === 2 ? 0.13 : 0 }, uCss: { value: new THREE.Vector2(1, 1) },
+    uBloom: { value: STYLE === 0 ? 0.42 : STYLE === 2 ? 0.13 : 0 }, uDay: { value: 0 }, uCss: { value: new THREE.Vector2(1, 1) },
   });
-  let sw = 1, sh = 1, bloomOn = useBloom;
+  let sw = 1, sh = 1, bloomOn = useBloom, day = false;
   const bloomK = final.uniforms.uBloom.value;
+  const glow = () => { final.uniforms.uBloom.value = bloomOn ? bloomK * (day ? 0.25 : 1) : 0; };
   const draw = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(scene, cam); };
   const pass = (src, tmp, dst, w, h) => {
     blur.uniforms.t.value = src.texture; blur.uniforms.d.value.set(1 / w, 0); draw(blur, tmp);
@@ -69,7 +70,14 @@ export function createPost(renderer, theme) {
     target: main,
     setQuality(samples, bloom) {
       if (main.samples !== samples) { main.dispose(); main.samples = samples; }
-      bloomOn = useBloom && bloom; final.uniforms.uBloom.value = bloomOn ? bloomK : 0;
+      bloomOn = useBloom && bloom; glow();
+    },
+    /** 昼: 周辺減光とにじみを弱め、青みの影も消す */
+    setDay(on) {
+      if (day === !!on) return;
+      day = !!on; glow();
+      final.uniforms.uDay.value = day ? 1 : 0;
+      bright.uniforms.th.value = day ? 0.92 : (STYLE === 0 ? 0.66 : 0.95);
     },
     resize(w, h, cssW, cssH) {
       main.setSize(w, h);

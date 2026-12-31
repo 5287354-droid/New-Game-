@@ -1,10 +1,10 @@
 // 一夜の進行と銭、場の切りかわり、生き物の補充。G は game.js が作る内部の箱。
 import { T, PAPERS, PAPER_FROM } from './tuning.js';
-import { SPECIES, SPECIAL_SAWAGI } from './species.js';
+import { SPECIES, SPECIAL_SAWAGI, isMoon } from './species.js';
 import { makeWave } from './venues.js';
 import { newOdai, supplyOdai } from './odai.js';
 import { makeFish } from './fish.js';
-import { clamp } from './rng.js';
+import { clamp, hyp } from './rng.js';
 
 export const OMAKE_LINES = [
   'おや、空っぽかい。ほら、一枚おまけだ。',
@@ -82,10 +82,11 @@ export function venueWave(G) {
   const lead = Math.round(n * Math.min(0.6, share));
   const main = Math.min(n, Math.max(4, lead));
   // 主役がまとまって形を作る(月の金魚の輪は、あとで tsuki の数をそろえる所で出す)
-  if (fk !== 'tsuki') enterWave(G, main, v.form, (i) => (i < lead ? fk : nextKind(G, v)));
-  else enterWave(G, v.tsuki + G.set.moon, v.form, () => 'tsuki');
-  for (let i = fk === 'tsuki' ? 0 : main; i < n; i++) {
-    const p = edgePoint(G.rng);
+  if (!isMoon(fk)) enterWave(G, main, v.form, (i) => (i < lead ? fk : nextKind(G, v)));
+  else enterWave(G, v.tsuki + G.set.moon, v.form, () => G.moonKind);
+  for (let i = isMoon(fk) ? 0 : main; i < n; i++) {
+    let p = edgePoint(G.rng);                          // ほかの子と重ならない所から入る
+    for (let k = 0; k < 6 && G.state.creatures.some((c) => !c.leave && hyp(c.x - p.x, c.z - p.z) < 0.6); k++) p = edgePoint(G.rng);
     spawn(G, nextKind(G, v), p);
   }
 }
@@ -106,22 +107,36 @@ export function startVenue(G, index, first = false) {
   }
   Object.assign(s.venue, {
     index, id: v.id, name: v.name, variant: v.variant || null, total: G.set.def.venues.length, t: 0, timeLeft: T.night.venueTime, warn: false, count: 0, span: T.night.venueTime,
-    stones: v.stones || [], leaves: v.leaves || [], firework: v.firework || 0,
+    stones: (v.stones || []).map((o) => ({ ...o })), leaves: v.leaves || [], firework: v.firework || 0,
     flow: { x: v.flow?.x || 0, z: v.flow?.z || 0 },
   });
   G.regroupT = 9; G.fireT = v.firework ? 3 : 0;
   venueWave(G);
   if (v.school) spawnSchool(G, v.school, G.rng.int(6, 9));
   const tsuki = v.tsuki + G.set.moon;
-  const have = s.creatures.filter((c) => c.kind === 'tsuki' && !c.leave).length;
-  for (let i = have + G.queue.filter((q) => q.kind === 'tsuki').length; i < tsuki; i++) spawn(G, 'tsuki', edgePoint(G.rng));
+  const have = s.creatures.filter((c) => isMoon(c.kind) && !c.leave).length;
+  for (let i = have + G.queue.filter((q) => isMoon(q.kind)).length; i < tsuki; i++) spawn(G, G.moonKind, edgePoint(G.rng));
   const crabs = s.creatures.filter((c) => c.kind === 'kani' && !c.leave && !c.kogani).length;
-  for (let i = crabs; i < T.spawn.kani.keep; i++) spawn(G, 'kani', edgePoint(G.rng), { special: true });
+  if (first) for (let i = crabs; i < crabKeep(G); i++) spawn(G, 'kani', edgePoint(G.rng), { special: true });
   // はじめての夜は、3 つ目の場から厚紙と薄紙が出る
   if (!s.paperOpen && (G.nights > 0 || index >= PAPER_FROM)) { s.paperOpen = true; if (!first) G.emit('paper_open'); }
   G.emit('scene_change', { index, id: v.id, name: v.name, variant: v.variant || null });
   s.night.next = nextVenue(G);
   newOdai(G);
+}
+
+// 提灯ガニの数: 後半の場だけ 2 匹
+const crabKeep = (G) => (G.state.venue.index >= T.spawn.kani.lateFrom ? T.spawn.kani.late : T.spawn.kani.keep);
+
+// すいか: 浮いた石がゆっくり動く
+export function driftStones(G) {
+  const v = venueDef(G);
+  if (!v.drift) return;
+  const t = G.state.venue.t;
+  G.state.venue.stones.forEach((o, i) => {
+    const b = v.stones[i], a = i * 3.1;
+    o.x = b.x + Math.sin(t * 0.22 + a) * 1.0 - Math.sin(a) * 1.0; o.z = b.z + Math.sin(t * 0.16 + a) * 1.3 - Math.sin(a) * 1.3;
+  });
 }
 
 // 同じ場のあいだも、ときどき群れが形を組みなおす = 重なる瞬間がまた来る
@@ -159,7 +174,7 @@ export function trim(G) {
   let over = all.length + G.queue.filter((q) => counts(q.kind)).length - limit;
   for (let i = G.queue.length - 1; i >= 0 && over > 0; i--) if (counts(G.queue[i].kind)) { G.queue.splice(i, 1); over--; }
   if (over > 0) {
-    const free = all.filter((c) => !c.special && c.kind !== 'tsuki');
+    const free = all.filter((c) => !c.special && !isMoon(c.kind));
     const wanted = st.odai && !st.odai.done ? st.odai.kind : null;   // お題の生き物は最後まで残す
     const rank = (c) => (c.kind === wanted ? -1 : SPECIES[c.kind].small ? 2 : c.kind === 'wakin' ? 1 : 0);
     free.sort((p, q) => rank(q) - rank(p));
@@ -196,9 +211,9 @@ export function updateSpawns(G, dt) {
 
   // カニと月は、少し間をおいて戻ってくる
   const count = (k) => s.creatures.filter((c) => c.kind === k && !c.leave && !c.kogani).length;
-  if (s.moonT <= 0 && count('kani') < T.spawn.kani.keep) {   // 満月のあいだ、新しいカニは出てこない
+  if (count('kani') < crabKeep(G)) {                 // 満月の多い縁日でも、同じ間隔で出る
     G.kaniT -= dt;
-    if (G.kaniT <= 0) { G.kaniT = T.spawn.kani.delay; spawn(G, 'kani', edgePoint(G.rng), { special: true }); }
+    if (G.kaniT <= 0) { G.kaniT = T.spawn.kani.delay * (1 + G.stats.mikoshi * T.spawn.kani.more); spawn(G, 'kani', edgePoint(G.rng), { special: true }); }
   }
   const two = s.moon === T.moon.need - 1 && s.moonT <= 0, first = G.stats.moons === 0;
   const shy = moonShy(G);
@@ -206,14 +221,14 @@ export function updateSpawns(G, dt) {
   const rich = v.tsuki > 2 && first ? v.tsuki + T.moon.firstExtra : v.tsuki;
   const keep = s.mikoshi ? (two ? 1 : 0) : shy ? T.moon.lastKeep + (v.tsuki > 2 ? 1 : 0) : rich + G.set.moon;
   if (shy || s.mikoshi) {
-    const moons = s.creatures.filter((c) => c.kind === 'tsuki' && !c.leave);
+    const moons = s.creatures.filter((c) => isMoon(c.kind) && !c.leave);
     if (moons.length > keep) { for (const c of moons.slice(keep)) sendAway(c); G.tsukiT = T.moon.lastDelay; }
   }
-  if (!s.mikoshi && count('tsuki') < keep) {   // 神輿のあいだは、新しい月の金魚は出ない
+  if (!s.mikoshi && count(G.moonKind) < keep) {   // 神輿のあいだは、新しい月の金魚は出ない
     G.tsukiT -= dt;
     const delay = shy ? T.moon.lastDelay : v.tsuki > 2 ? (first ? T.moon.firstDelay : T.spawn.tsuki.richDelay) : T.spawn.tsuki.delay;
     G.tsukiT = Math.min(G.tsukiT, delay);
-    if (G.tsukiT <= 0) { G.tsukiT = delay; spawn(G, 'tsuki', edgePoint(G.rng)); }
+    if (G.tsukiT <= 0) { G.tsukiT = delay; spawn(G, G.moonKind, edgePoint(G.rng)); }
   }
   const n = mainCount(G), min = busy ? T.sawagi.min : T.pop.min, max = busy ? T.sawagi.max : T.pop.max;
   if (liveCount(G) < min) {
@@ -233,9 +248,9 @@ export function updateSpawns(G, dt) {
     G.emit('special', { kind: g.kind });
   }
   if (G.fuku && clock >= G.fuku) {
-    G.fuku = 0; const p = edgePoint(G.rng);
-    spawn(G, 'fuku', p, { special: true, life: T.spawn.fuku.stay });
-    G.emit('special', { kind: 'fuku' });
+    G.fuku = 0; const p = edgePoint(G.rng), kind = G.set.def.fukuKind || 'fuku';
+    spawn(G, kind, p, { special: true, life: T.spawn.fuku.stay });
+    G.emit('special', { kind });
   }
 }
 
@@ -275,15 +290,18 @@ export function updateClock(G, dt) {
   if (v.timeLeft <= 0 && !G.pending.mikoshi && !G.pending.sawagi && s.poi.phase !== 'lift') G.startTurn(n.next);
 }
 
-// 0 枚になったらおまけ。尽きたら早じまい
+// 紙が買えなくなったらおまけ。尽きたら早じまい(払い済みの紙があるあいだは遊べる)
 export function updateCoins(G) {
   const s = G.state;
-  if (s.paper !== 'nami' && s.coins < PAPERS[s.paper].cost && s.poi.phase !== 'lift' && s.moonT <= 0) {
-    s.paper = 'nami'; G.emit('paper_change', { id: 'nami', reason: 'coins' });
+  if (s.moonT > 0 || s.poi.phase !== 'up' || s.poi.used) return;
+  if (s.coins >= PAPERS[s.paper].cost) return;
+  const paid = G.paidSheet();
+  if (s.paper !== 'nami' || paid) {
+    const id = paid || 'nami';
+    if (id !== s.paper) { G.useSheet(id); G.emit('paper_change', { id, reason: 'coins' }); return; }
   }
-  if (s.coins > 0 || s.moonT > 0 || s.poi.phase !== 'up') return;
   if (s.omakeLeft > 0) {
-    const line = OMAKE_LINES[T.night.omake - s.omakeLeft];
-    s.omakeLeft--; s.coins += 1; G.emit('omake', { line, left: s.omakeLeft, n: 1 });
+    const line = OMAKE_LINES[T.night.omake - s.omakeLeft], n = PAPERS.nami.cost - s.coins;
+    s.omakeLeft--; s.coins += n; G.emit('omake', { line, left: s.omakeLeft, n });
   } else G.endNight(true);
 }

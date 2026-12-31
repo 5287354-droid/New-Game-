@@ -77,8 +77,8 @@ export const FISH = {
   ranchu: {
     // 背びれの無い小判形。頭の肉瘤
     nose: 0.56, len: 0.98, round: 0.2,
-    w: [.19, .245, .285, .315, .32, .292, .205, .12, .075],
-    top: [.13, .175, .215, .25, .255, .23, .16, .1, .08],
+    w: [.205, .27, .308, .318, .318, .308, .255, .158, .082],
+    top: [.13, .175, .215, .25, .255, .235, .175, .105, .08],
     bot: [.12, .17, .22, .255, .25, .21, .13, .08, .062],
     eye: { s: 0.135, r: 0.058, out: 1.27, y: 0.045 },
     tail: { len: 0.45, up: [8, 62], low: [34, 92], fork: 0.3, rise: 0.12, ruffle: 0.03 },
@@ -225,6 +225,49 @@ export const FISH = {
   },
 };
 
+// ---- 昼の縁日の金魚 ----
+// 日の金魚: 月の金魚の昼版。尾は、まるくひらく
+FISH.hinata = { ...FISH.tsuki, tail: { len: 0.66, up: [-2, 48], low: [18, 72], fork: 0.28, rise: 0.1, ruffle: 0.03 } };
+// 昼の丸い体は、角が見えないように細かく割る
+// 丹頂: ほどよく丸い体。頭がまるい
+FISH.tancho = {
+  nose: 0.58, len: 0.92, round: 0.17,
+  w: [.11, .165, .205, .222, .215, .175, .105, .064, .046],
+  top: [.085, .14, .19, .225, .215, .165, .108, .074, .06],
+  bot: [.085, .135, .18, .205, .192, .14, .088, .062, .05],
+  eye: { s: 0.15, r: 0.052, out: 0.86, y: 0.04 },
+  tail: { len: 0.72, up: [-2, 40], low: [16, 62], fork: 0.45, rise: 0.11, ruffle: 0.035 },
+  pec: { s: 0.33, len: 0.28, from: 48, to: 98 },
+  dorsal: { a: 0.36, b: 0.72, h: 0.16 },
+  vent: { s: 0.6, len: 0.2 },
+};
+// 青文魚: 丸い体に高い背びれ、長めの尾
+FISH.seibun = {
+  nose: 0.56, len: 0.86, round: 0.15,
+  w: [.1, .155, .215, .262, .265, .22, .13, .076, .05],
+  top: [.08, .14, .205, .262, .258, .2, .12, .08, .064],
+  bot: [.08, .135, .192, .235, .228, .17, .1, .066, .052],
+  eye: { s: 0.15, r: 0.055, out: 0.88, y: 0.04 },
+  tail: { len: 0.9, up: [-3, 34], low: [14, 58], fork: 0.62, rise: 0.12, ruffle: 0.035 },
+  pec: { s: 0.33, len: 0.3, from: 46, to: 98 },
+  dorsal: { a: 0.3, b: 0.74, h: 0.25 },
+  vent: { s: 0.62, len: 0.24 },
+};
+// ピンポンパール: まんまるの体に、とがった小さな口先と小さな尾
+FISH.pinpon = {
+  nose: 0.45, len: 0.72, round: 0.3,
+  w: [.13, .21, .3, .372, .382, .33, .2, .085, .048],
+  top: [.11, .18, .265, .33, .335, .28, .17, .08, .055],
+  bot: [.11, .175, .255, .31, .31, .255, .15, .07, .05],
+  eye: { s: 0.13, r: 0.048, out: 0.9, y: 0.045 },
+  tail: { len: 0.3, up: [2, 44], low: [18, 62], fork: 0.35, rise: 0.08, ruffle: 0.015 },
+  pec: { s: 0.34, len: 0.17, from: 52, to: 104 },
+  dorsal: { a: 0.42, b: 0.68, h: 0.08 },
+  vent: { s: 0.68, len: 0.09 },
+};
+
+for (const k of ['hinata', 'tancho', 'seibun', 'pinpon']) FISH[k].smooth = 1.7;
+
 // 夜の主の黒い竜: 長いひげ、たてがみ、角
 FISH.nushi_ryu = {
   ...FISH.nushi,
@@ -242,7 +285,7 @@ export function buildFish(kind, { eyeScale = 1, q = 1, shape } = {}) {
 
   const body = new Builder(q);
   // 輪切りと円周の数。円周は 4 の倍数にして、いちばん幅のある点が欠けないようにする
-  const more = F.wen ? 1.7 : 1;
+  const more = F.smooth ?? (F.wen ? 1.7 : 1);
   const N = Math.max(9, Math.round(30 * q * more)), M = Math.max(8, Math.round(20 * q * more / 4) * 4);
   const rings = [], ss = [], puff = [];
   // らんちゅうの肉瘤: 頭の面を大きなふくらみで盛り上げる。丸い山どうしが谷でつながる
@@ -460,8 +503,8 @@ export function buildFish(kind, { eyeScale = 1, q = 1, shape } = {}) {
       const R = TL.len * (0.72 + 0.28 * Math.sin(Math.PI * (0.18 + 0.66 * u))) + 0.03 * Math.sin(u * 23);
       const k = Math.pow(Math.max(0, (u - 0.45) / 0.55), 1.4) * Math.pow(Math.max(0, (v - 0.55) / 0.45), 1.2);
       const x = side * (0.008 + Math.sin(a) * R * v) * (1 - 0.2 * k);
-      const z = tz - Math.cos(a) * R * v + k * TL.len * 0.42;
-      const y = TL.rise * Math.sin(v * 2.6) + k * 0.2 + TL.ruffle * v * v * v * Math.sin(u * 27 + side * 2);
+      const z = tz - Math.cos(a) * R * v + k * TL.len * 0.62;
+      const y = TL.rise * Math.sin(v * 2.6) + k * 0.3 + TL.ruffle * v * v * v * Math.sin(u * 27 + side * 2);
       return [x, y, z];
     }, PART.TAIL, side, side * 0.5, 0.85);
   }

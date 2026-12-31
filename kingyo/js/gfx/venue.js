@@ -4,19 +4,21 @@ import * as THREE from '../../vendor/three.min.js';
 
 export const VENUE_IDS = ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi', 'hachi'];
 const HACHI_I = 8;
+// 昼の 8 場(設計 31 章)。場の番号は夜と同じ 0..7 の席を借りて、day の印で分ける(絵は day.js)
+export const DAY_IDS = ['asagao', 'ramune', 'himawari', 'kokage', 'suika', 'somen', 'niji', 'yuyake'];
 const ALIAS = { komichi: 'koji', tsukubai: 'chozu' };
-export const venueIndex = (id) => VENUE_IDS.indexOf(ALIAS[id] ?? id);
+export const venueIndex = (id) => (DAY_IDS.includes(id) ? DAY_IDS.indexOf(id) : VENUE_IDS.indexOf(ALIAS[id] ?? id));
 
 //        深い色    浅い色    水の濁り  真ん中の光         四すみ             映り込み  芯        強さ  柱の型  光の網            底
 const T = [
   [0x13203f, 0x2a6678, 0.50, [1.22, 1.02, 0.90], [0.48, 0.34, 0.52], 0xe0603a, 0xffc08a, 0.60, 7, 0xffc290, 0.20, 0x1d768c], // yoi
   [0x04182a, 0x0a4156, 0.66, [1.08, 0.98, 0.90], [0.22, 0.28, 0.46], 0xff4a18, 0xffd9a0, 1.20, 7, 0xffd9a0, 0.16, 0x176a80], // hitomoshi
-  [0x2a5a60, 0x8fc0b4, 0.08, [1.06, 1.02, 0.96], [0.95, 0.80, 0.76], 0xff3418, 0xffe6c0, 0.55, 7, 0xfff0d0, 0.28, 0xdcd0ba], // koji
-  [0x06343a, 0x1b7c72, 0.42, [1.10, 1.12, 1.00], [0.40, 0.52, 0.58], 0x6fe8d0, 0xe8fff8, 0.42, 3, 0xd8ffe0, 0.34, 0x86a878], // kaze
+  [0x10606a, 0x4fb8b0, 0.08, [1.06, 1.02, 0.96], [0.95, 0.80, 0.76], 0xff3418, 0xffe6c0, 0.55, 7, 0xc8fff0, 0.11, 0x45948c], // koji
+  [0x06343a, 0x1b7c72, 0.42, [1.10, 1.12, 1.00], [0.40, 0.52, 0.58], 0x6fe8d0, 0xe8fff8, 0.42, 3, 0xd8ffe0, 0.26, 0x587c5e], // kaze
   [0x021a14, 0x0c4030, 0.30, [1.20, 1.10, 0.86], [0.22, 0.32, 0.30], 0xffb828, 0xfff0b0, 0.80, 1, 0xd8f0b0, 0.20, 0x55665a], // chozu
-  [0x03180c, 0x0f3a1e, 0.62, [1.00, 1.08, 0.84], [0.24, 0.36, 0.30], 0xb8d858, 0xf0ffb0, 0.26, 3, 0xb8d890, 0.10, 0x46441f], // hasu
-  [0x010208, 0x030818, 0.90, [1.00, 1.00, 1.05], [0.70, 0.72, 0.90], 0x6070c0, 0xd0e0ff, 0.00, 0, 0x6070a0, 0.00, 0x04050b], // mizukagami
-  [0x040a22, 0x0e1e4c, 0.66, [1.05, 1.02, 1.05], [0.34, 0.34, 0.60], 0xff8a40, 0xffe0b0, 0.45, 3, 0x90a8ff, 0.14, 0x1c3050], // hanabi
+  [0x0a2c18, 0x205232, 0.55, [1.00, 1.08, 0.84], [0.24, 0.36, 0.30], 0xb8d858, 0xf0ffb0, 0.26, 3, 0xb8d890, 0.10, 0x6e7838], // hasu
+  [0x0a1236, 0x14245c, 0.80, [1.00, 1.00, 1.05], [0.70, 0.72, 0.90], 0x6070c0, 0xd0e0ff, 0.00, 0, 0x6070a0, 0.00, 0x14225a], // mizukagami
+  [0x04083a, 0x0c1668, 0.45, [1.05, 1.02, 1.05], [0.34, 0.34, 0.60], 0xff8a40, 0xffe0b0, 0.45, 3, 0x90a8ff, 0.05, 0x1a2a78], // hanabi
   [0x06182e, 0x1c5a74, 0.16, [1.02, 1.08, 1.16], [0.55, 0.62, 0.90], 0x000000, 0x000000, 0.00, 0, 0xbcd8ff, 0.20, 0x8aa0b0], // hachi(金魚鉢)
 ];
 
@@ -42,7 +44,7 @@ export function createVenueState() {
     uFest: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) },
   };
   const mixC = (c, m) => (m ? c.lerp(col(m[0]), m[1]) : c);
-  let fest = 0;
+  let fest = 0, day = false;
   // 金魚鉢は縁日の外(うち)なので、縁日の色は掛けない
   const applyFest = () => {
     const i = uniforms.uVB.value === HACHI_I ? 0 : fest;
@@ -69,13 +71,16 @@ export function createVenueState() {
     uniforms, setFestival,
     get festival() { return FESTIVAL_IDS[fest]; },
     get festivalIndex() { return fest; },
-    get id() { return VENUE_IDS[uniforms.uVB.value]; },
+    get id() { return (day ? DAY_IDS : VENUE_IDS)[uniforms.uVB.value]; },
+    get day() { return day; },
     get index() { return uniforms.uVB.value; },
     get progress() { return trans; },
     get front() { return uniforms.uFront.value; },
     set(id, instant) {
-      const i = venueIndex(id);
+      const i = venueIndex(id), d = DAY_IDS.includes(id);
+      if (i >= 0 && d !== day) { day = d; instant = true; }
       if (i < 0 || (i === uniforms.uVB.value && !instant)) return false;
+      if (d) instant = true;                 // 昼の場替わりは、のれんの裏で一瞬
       // 金魚鉢との行き来は、大波を使わず切り替える
       if (instant || i === HACHI_I || uniforms.uVB.value === HACHI_I) { uniforms.uVA.value = uniforms.uVB.value = i; uniforms.uFront.value = -100; trans = 0; applyFest(); return false; }
       uniforms.uVA.value = uniforms.uVB.value; uniforms.uVB.value = i; trans = 1e-6; uniforms.uFront.value = 11;

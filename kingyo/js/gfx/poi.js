@@ -73,7 +73,7 @@ export function createPoi(theme, shared, color, opts = {}) {
   const disposables = [];
   const keep = (x) => (disposables.push(x), x);
   const U = {
-    uTime: shared.uTime, uWet: { value: 0 }, uBroken: { value: 0 }, uMoon: { value: 0 }, uSeed: { value: 3.7 },
+    uTime: shared.uTime, uWet: { value: 0 }, uWear: { value: 0 }, uBroken: { value: 0 }, uMoon: { value: 0 }, uSeed: { value: 3.7 },
     uColor: { value: col(color) }, uInk: { value: col(theme.ink ?? 0x1d1a1f) }, uKey: { value: col(theme.key.color) },
     uGold: { value: col(theme.fish.gold) }, uGoldL: { value: col(theme.fish.goldLight) },
     uWater: { value: col(theme.water.mid) },
@@ -154,7 +154,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     }`;
 
   const paperFrag = /* glsl */`
-    uniform float uTime, uWet, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec4 uGlint[5]; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
+    uniform float uTime, uWet, uWear, uBroken, uMoon, uSeed, uClip, uDim, uAlpha, uType; uniform vec4 uGlint[5]; uniform vec3 uColor, uInk, uGold, uGoldL, uWater, uKey;
     uniform vec4 uFish[${FISH_MAX}]; uniform int uFishN; uniform float uSag; uniform vec2 uSagAt;
     varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     ${NOISE}
@@ -323,6 +323,52 @@ export function createPoi(theme, shared, color, opts = {}) {
         a = clamp(a + max(s2, 0.0)*0.10, 0.0, 1.0);
       }
 
+    #ifndef TORN
+      // ---- 傷み(すくった重さの分。乾かない)----  濡れの透けとは別に、たわみ・張りすじ・縁のほつれで見せる
+      if(uWear > 0.02){
+        float wk = clamp(uWear/0.8, 0.0, 1.0);                 // 芯は 0.8 で使い切り
+        float danger = smoothstep(0.70, 0.84, wk);             // 次で終わり
+        // たわんだ紙の陰: 中ほどが沈み、手前の斜面が明るい
+        float bowl = max(1.0 - r*r, 0.0);
+        c *= 1.0 + dot(p, vec2(0.62, 0.78))*bowl*0.30*wk - 0.10*bowl*bowl*wk;
+        // 細かい張りすじ: 中ほどから輪へ走る
+        vec2 dir = p/max(r, 0.001);
+        float s1 = vnoise(dir*13.0 + uSeed + vnoise(p*5.0)*0.7), s2 = vnoise(dir*23.0 - uSeed);
+        float reach = smoothstep(0.16, 0.45, r)*(1.0 - smoothstep(0.90, 0.99, r));
+        float on = smoothstep(0.08, 0.35, wk);
+        float line = (1.0 - smoothstep(0.0, 0.085, abs(s1 - 0.5)))*reach*on*smoothstep(0.62 - 0.55*wk, 0.90 - 0.55*wk, s2 + 0.25*r);
+        float shade = (1.0 - smoothstep(0.0, 0.085, abs(s1 - 0.62)))*reach*on*wk;
+        c = mix(c, vec3(1.06,1.05,0.98), line*0.75); a = max(a, line*(0.35 + 0.40*wk));
+        c *= 1.0 - 0.24*shade; a = max(a, shade*0.34);
+        // 縁のほつれ: 輪ぎわの紙が毛羽立って浮き、すき間があく
+        float rim = smoothstep(0.80 - 0.07*wk, 0.90, r);
+        float fz = vnoise(vec2(ang*14.0 + uSeed*3.0, r*9.0)), loose = smoothstep(0.90 - 0.42*wk, 0.96 - 0.42*wk, vnoise(vec2(ang*4.2 + uSeed*5.0, r*3.0)));
+        float gap = rim*loose*smoothstep(0.30, 0.55, fz)*on;
+        float hairs = rim*loose*on*(1.0 - smoothstep(0.0, 0.09, abs(vnoise(vec2(ang*30.0 + uSeed, r*5.0)) - 0.5)));
+        a *= 1.0 - 0.88*gap;
+        c = mix(c, vec3(1.08,1.04,0.94), hairs); a = max(a, hairs*0.85);
+        // 次で終わり: 輪ぎわから裂け目が口を開け、白くささくれる
+        if(danger > 0.0){
+          for(int i=0;i<3;i++){
+            float fi = float(i);
+            float a0 = uSeed*2.3 + fi*2.2 + 0.5*sin(uSeed*5.0 + fi*3.0);
+            float da = atan(sin(ang - a0), cos(ang - a0));
+            float len = (i == 0 ? 0.50 : 0.30)*danger;
+            float u = clamp((r - (0.99 - len))/len, 0.0, 1.0);           // 0 = 裂け目の先、1 = 輪ぎわ
+            float jag = (vnoise(vec2(r*17.0, fi*7.0 + uSeed)) - 0.5)*0.09 + (vnoise(vec2(r*43.0, fi)) - 0.5)*0.03;
+            float e = abs(da*r + jag*(1.0 - 0.3*u)) - 0.085*u*danger;
+            float in_ = step(0.99 - len, r)*(1.0 - smoothstep(0.955, 0.985, r));
+            float hole = (1.0 - smoothstep(-0.008, 0.008, e))*in_;
+            float lipW = (1.0 - smoothstep(0.012, 0.040, abs(e - 0.018)))*in_;
+            float lipD = (1.0 - smoothstep(0.010, 0.035, abs(e - 0.065)))*in_*u;
+            c = mix(c, vec3(1.10,1.07,0.98), lipW); a = max(a, lipW*0.95);
+            c = mix(c, vec3(0.30,0.20,0.14), lipD*0.75); a = max(a, lipD*0.70);
+            a *= 1.0 - hole*0.97;
+          }
+        }
+      }
+    #endif
+
       // ほつれ穴のまわりは、繊維が薄く白く残る
       if(pin < 0.075){ float e = 1.0 - smoothstep(0.0, 0.075, pin); c = mix(c, vec3(1.0,1.02,0.98), e*0.8); a = max(a, e*0.72); }   // 穴のふちは白く光る(透けた紙でも見える)
       if(pinW > 0.0){ float e = exp(-pow((pin - 0.09)/max(0.028, pinW*1.3), 2.0)); c = mix(c, vec3(0.12,0.22,0.26), e*0.70); a = max(a, e*0.55); }      // その外は濃い(明るい底でも見える)
@@ -464,7 +510,7 @@ export function createPoi(theme, shared, color, opts = {}) {
         else { vO = o; if(o > 0.0) ${RAY('w', '0.5')} }
       } else ${RAY('w', 'mix(w.y, max(w.y, 0.5), o)')} }`;
   const paperVert = /* glsl */`
-    uniform float uWet, uSag, uClip, uBias; uniform vec2 uSagAt; varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
+    uniform float uWet, uWear, uSag, uClip, uBias; uniform vec2 uSagAt; varying vec2 vP; varying vec3 vW; varying float vH; varying float vO;
     #ifdef TORN
     attribute vec2 aP; attribute vec3 aT; varying vec3 vT;
     #endif
@@ -475,7 +521,7 @@ export function createPoi(theme, shared, color, opts = {}) {
       vP = position.xz / ${PAPER_R.toFixed(2)};
     #endif
       vec3 q = position; float r = length(vP);
-      q.y -= (1.0 - r*r) * 0.10 * uWet;        // 濡れるとたわむ
+      q.y -= (1.0 - r*r) * (0.10*uWet + 0.12*uWear);   // 濡れと傷みでたわむ
       q.y -= uSag * exp(-dot(vP-uSagAt, vP-uSagAt)/0.17) * max(1.0 - r*r, 0.0) * 0.55;   // 重みのくぼみ
       vec4 w = modelMatrix * vec4(q,1.0); ${PLIFT}
       vH = w.y;
@@ -555,7 +601,7 @@ export function createPoi(theme, shared, color, opts = {}) {
     arm = createArm(opts.from, top, U.uAlpha, keep);
   }
 
-  const state = { x: 0, z: 2, depth: 0, wet: 0, tilt: 0, broken: 0, moon: 0, yaw: 0, visible: true, sag: null, sagAt: null };
+  const state = { x: 0, z: 2, depth: 0, wet: 0, wear: 0, tilt: 0, broken: 0, moon: 0, yaw: 0, visible: true, sag: null, sagAt: null };
   const cam = opts.camera ?? null;           // 自分のポイだけ: 深く沈んでも画面の位置と大きさを変えないために使う
   let autoSag = 0;
   const autoAt = { x: 0, z: 0 };             // 乗っている魚の重心(紙の座標)。舞台が入れる
@@ -583,7 +629,7 @@ export function createPoi(theme, shared, color, opts = {}) {
       g.rotation.set(-state.tilt * 0.5, yaw, state.tilt * 0.22, 'YXZ');
       g.visible = state.visible && U.uAlpha.value > 0.005;
     }
-    U.uWet.value = state.wet; U.uMoon.value = state.moon;
+    U.uWet.value = state.wet; U.uWear.value = state.wear ?? 0; U.uMoon.value = state.moon;
     under.visible = under.visible && y < 1.0;
     arm?.update();
   };

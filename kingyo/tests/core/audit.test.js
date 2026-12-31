@@ -69,7 +69,7 @@ test('5: すくっていない夜は、貯金にも夜数にも入らない。�
   assert.equal(idle.state.result.banked, false); assert.equal(save.bank, 0);
   const g = createGame({ seed: 1, save });
   scoopThese(g, []); g.endNight();
-  assert.equal(save.nights, 1); assert.equal(save.bank, 19);
+  assert.equal(save.nights, 1); assert.equal(save.bank, 14);
 });
 
 test('6: 主が浮き上がる途中で夜は終わらない', () => {

@@ -1,33 +1,31 @@
 // 自動で遊ぶ手(測定とテスト用)。state を読み、input / scoop / cancel だけで遊ぶ。
 import { T, PAPERS } from './tuning.js';
-import { SPECIES } from './species.js';
-import { survey, tearChance, tearRisk, creatureWeight, seen, seenAt, nushiDist, strength, payout } from './scoop.js';
+import { SPECIES, isMoon } from './species.js';
+import { survey, wearOf, creatureWeight, seen, seenAt, nushiDist, payout } from './scoop.js';
 import { makeRng, clamp, hyp } from './rng.js';
 
 export const LEVELS = {
   // think: 次の 1 回まで、behind: 後ろへ回れる割合、close: 寄せる速さ(魚より)、patience: 水の中で待つ上限
   // noise: ねらいの甘さ、react: 決めてから指をはなすまで、look: 先読み
-  novice: { think: [4.5, 9], behind: 0.4, close: 2.2, speed: 6, noise: 1.2, wobble: 4.6, lag: 0.8, patience: [1.8, 4], rash: 0.9, eye: 1.95, look: 0, react: 0.42, smart: false, hold: false, beat: false },
-  normal: { think: [4.2, 7.4], behind: 0.65, close: 1.5, speed: 3.5, noise: 1.0, wobble: 3.5, lag: 0.55, patience: [2.5, 5.5], rash: 0.5, eye: 1.3, look: 0.1, react: 0.38, smart: true, hold: false, beat: false },
-  expert: { think: [2, 3.6], behind: 0.93, close: 0.9, speed: 2.8, noise: 0.35, wobble: 1.1, lag: 0.2, patience: [4, 8], rash: 0.1, eye: 0, look: 0.7, react: 0.22, smart: true, hold: true, beat: true },
+  novice: { lamp: 0.12, think: [4.5, 9], behind: 0.4, close: 2.2, speed: 6, noise: 1.2, wobble: 4.6, lag: 0.8, patience: [1.8, 4], rash: 0.9, eye: 1.95, look: 0, react: 0.42, smart: false, hold: false, beat: false },
+  normal: { lamp: 0.2, think: [4.2, 7.4], behind: 0.65, close: 1.5, speed: 3.5, noise: 1.0, wobble: 3.5, lag: 0.55, patience: [2.5, 5.5], rash: 0.5, eye: 1.3, look: 0.1, react: 0.38, smart: true, hold: false, beat: false },
+  expert: { lamp: 0.6, think: [2, 3.6], behind: 0.93, close: 0.9, speed: 2.8, noise: 0.35, wobble: 1.1, lag: 0.2, patience: [4, 8], rash: 0.1, eye: 0, look: 0.7, react: 0.22, smart: true, hold: true, beat: true },
 };
 
 // 紙の使い方: 'auto' は相手を見て、紙ごとの「もうけの見込み」で選ぶ。'nami' 'usu' 'atsu' は決めうち
 function choosePaper(s, c, paper) {
   if (paper !== 'auto') return paper;
+  if (s.poi.used) return s.paper;                  // 使いかけの紙は使いきる
   const at = seen(c), poi = { x: at.x, z: at.z, vx: c.vx || 0, vz: c.vz || 0 };
-  // いま逃げていなければ数える
   if (!survey(poi, s.creatures).hits.length) return 'nami';
-  const S = strength(s.poi.kigen, 0.25);
   let best = 'nami', bs = -1e9;
   for (const [id, P] of Object.entries(PAPERS)) {
-    if (id !== 'nami' && (!s.paperOpen || s.coins < (id === 'atsu' ? 8 : P.cost))) continue;
+    if (id !== 'nami' && (!s.paperOpen || s.coins < P.cost + 4)) continue;
     const sv = survey(poi, s.creatures, 1, P);
     const got = payout(sv.hits.map((h) => h.c), 0, undefined, P.plus || 0).coins;
-    // 厚紙は、このあと何匹か増えても耐える分も値打ち(神輿や群れで)
-    const room = id === 'atsu' && (s.mikoshi || sv.hits.length >= 2) ? got * 0.4 : 0;
-    const ev = (1 - tearRisk(sv, S * P.strength, 0.25, P)) * (got * P.mult + room) - P.cost;
-    if (ev > bs + (id === 'nami' ? -1e-9 : 0.1)) { bs = ev; best = id; }
+    const w = Math.min(1, Math.max(0.06, wearOf(sv, 1, P)));       // 1 回の傷み → 1 枚で何回使えるか
+    const ev = got * P.mult - P.cost * w / T.paper.spent;
+    if (ev > bs + (id === 'nami' ? -1e-9 : 0.5)) { bs = ev; best = id; }
   }
   return best;
 }
@@ -46,17 +44,21 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
   function worth(s, c) {
     if (c.kogani) return c.value;
     let v = valueOf(c);
-    if (c.kind === 'tsuki') v += holdMoon(s) ? -6 : L.smart ? 3 : 0;
-    if (c.kind === 'kani' && L.smart) v += 1.5;
+    if (isMoon(c.kind)) v += holdMoon(s) ? -6 : L.smart ? 3 : 0;
     if (L.smart && (c.kind === 'namazu' || c.kind === 'kame' || c.kind === 'kaeru')) v += 1.5;
     return v;
   }
   function choose(s, skip = new Set()) {
     if (s.nushi && !s.nushi.done && rng() < (L.smart ? 0.6 : 0.3)) return 'nushi';
+    // 提灯ガニを追うかどうかは、ほかの魚の値打ちに左右させない(どの縁日でも同じ)
+    if (rng() < L.lamp) {
+      const k = s.creatures.find((c) => c.kind === 'kani' && !c.kogani && !c.leave && !(c.fleeT > 0) && !skip.has(c.id) && Math.abs(c.x) <= 3.4 && Math.abs(c.z) <= 5.8);
+      if (k) return k.id;
+    }
     let best = null, bs = -1e9;
     for (const c of s.creatures) {
       if (c.leave || c.fleeT > 0 || Math.abs(c.x) > 3.3 || Math.abs(c.z) > 5.6 || skip.has(c.id)) continue;
-      const risk = L.smart ? tearChance(creatureWeight(c), 0.9) : 0;
+      const risk = L.smart ? Math.min(0.5, T.paper.wear * creatureWeight(c)) : 0;
       let sc = L.smart ? worth(s, c) * (1 - risk) - c.alert * 2 - c.speed * 0.25 * L.look : rng() * 3;
       if (L.smart) for (const o of s.creatures) if (o !== c && hyp(o.x - c.x, o.z - c.z) < 1.1) sc += 0.5 * L.look;
       if (L.smart && c.tiredT > 0) sc += 1;
@@ -77,13 +79,15 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
     let v = 0, big = 0, small = 0, held = false;
     for (const h of sv.hits) {
       let w = worth(s, h.c);
-      if (h.c.kind === 'tsuki' && holdMoon(s)) held = true;
+      if (isMoon(h.c.kind) && holdMoon(s)) held = true;
       v += w; if (SPECIES[h.c.kind].small) small++; else big++;
     }
     const count = big + Math.floor(small / 3);
     v += count >= 5 ? 6 : T.multiBonus[count] || 0;
     if (s.moonT <= 0) v *= PAPERS[s.paper].mult;
-    const risk = s.moonT > 0 ? 0 : tearRisk(sv, p.strength, p.wet, PAPERS[s.paper]);
+    // 傷みで紙が終わっても獲物は取れる。紙代の分だけ引いて考える
+    const risk = 0;
+    if (s.moonT <= 0) v -= wearOf(sv, p.kigen, PAPERS[s.paper]) * PAPERS[s.paper].cost;
     return { n: sv.hits.length, value: v, risk, held };
   }
 
@@ -173,6 +177,8 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
       const a = appraise(s, game);
       if (a.n) onT += dt; else onT = 0;
       const riding = s.creatures.filter((o) => o.on);
+      // 紙の傷みが満ちる前に上げる(うまい手ほど早めに気づく)
+      const soaked = !moon && p.wet > (L.smart ? (L.hold ? 0.86 : 0.9) : 0.95);
       const restless = riding.some((o) => o.ride > o.settle * (L.hold ? 0.55 : 0.7));
       const need = Math.max(0.6, (L.hold ? 2.4 : 1.2) * (1 - onT / 1.2)) * (moon ? 0.3 : 1);
       const ev = a.value * (1 - a.risk) - a.risk * 1.2;
@@ -184,7 +190,8 @@ export function makeBot(level = 'normal', seed = 7, paper = 'auto') {
       if (a.n && !a.held && restless && a.risk < 0.6) go = true;
       if (moon && a.n) go = true;
       if (L.beat && s.sawagi?.kind === 'kaeru' && go && !s.sawagi.onBeat && !restless) go = false;
-      if (!go && wait > limit) {
+      if (soaked) { if (a.n) go = true; else quit = true; }
+      if (!go && !quit && wait > limit) {
         if (a.n && !a.held && a.risk < 0.5) go = true;
         else if (rng() < L.rash) go = true;                     // あせって空振りする
         else quit = true;

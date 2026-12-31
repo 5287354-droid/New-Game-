@@ -9,7 +9,17 @@ export const PLACES = {
   chozu: { id: 'chozu', name: '石の手水鉢', mix: { ranchu: 30, zari: 27, wakin: 30, haze: 13 }, form: 'march', formKind: 'ranchu', n: 11, tsuki: 0, stones: STONES },
   hasu: { id: 'hasu', name: '蓮の池', mix: { ryukin: 30, demekin: 20, wakin: 50 }, form: 'march', formKind: 'ryukin', n: 11, school: 'medaka', tsuki: 1, leaves: LEAVES },
   mizukagami: { id: 'mizukagami', name: '水鏡', mix: { wakin: 60, demekin: 20, ryukin: 20 }, form: 'ring', formKind: 'tsuki', n: 7, tsuki: 4 },
-  hanabi: { id: 'hanabi', name: '花火', mix: { wakin: 40, demekin: 18, ryukin: 18, shubunkin: 14, ranchu: 10 }, form: 'march', formKind: 'wakin', n: 12, school: 'medaka', tsuki: 1, firework: 5.5 },
+  hanabi: { id: 'hanabi', name: '花火', mix: { wakin: 40, demekin: 18, ryukin: 18, shubunkin: 14, ranchu: 10 }, form: 'march', formKind: 'wakin', n: 12, school: 'medaka', tsuki: 1, firework: 5.5, nushi: true },
+  // 昼の縁日(31 章)
+  asagao: { id: 'asagao', name: '朝顔棚', mix: { wakin: 78, seibun: 22 }, form: 'march', formKind: 'wakin', n: 10, school: 'medaka', tsuki: 1 },
+  ramune: { id: 'ramune', name: 'ラムネ水', mix: { seibun: 40, pinpon: 16, wakin: 44 }, form: 'column', formKind: 'seibun', n: 11, tsuki: 0 },
+  himawari: { id: 'himawari', name: 'ひまわり小路', mix: { tancho: 45, ryukin: 13, wakin: 42 }, form: 'ring', formKind: 'tancho', n: 12, tsuki: 1 },
+  kokage: { id: 'kokage', name: '木かげ', mix: { pinpon: 26, demekin: 20, wakin: 54 }, form: 'march', formKind: 'pinpon', n: 11, school: 'medaka', tsuki: 1, leaves: LEAVES },
+  suika: { id: 'suika', name: '井戸水', mix: { ranchu: 30, zari: 24, wakin: 32, haze: 14 }, form: 'march', formKind: 'ranchu', n: 11, tsuki: 0,
+    stones: [{ x: -1.6, z: -2.4, r: 0.85 }, { x: 1.5, z: 1.8, r: 0.85 }], drift: true },
+  somen: { id: 'somen', name: '流しそうめん', mix: { seibun: 40, shubunkin: 18, wakin: 42 }, form: 'stream', formKind: 'seibun', n: 11, school: 'medaka', tsuki: 0, flow: { x: -0.9, z: 0 } },
+  niji: { id: 'niji', name: '虹の水', mix: { wakin: 56, tancho: 24, seibun: 20 }, form: 'ring', formKind: 'hinata', n: 7, tsuki: 4 },
+  yuyake: { id: 'yuyake', name: '夕焼け', mix: { wakin: 34, tancho: 18, seibun: 18, pinpon: 14, ranchu: 10, chobi: 6 }, form: 'march', formKind: 'wakin', n: 12, school: 'medaka', tsuki: 1, firework: 5.5, nushi: true },
 };
 const P = (id, over = {}) => ({ ...PLACES[id], ...over });
 const RARE_HASU = { mix: { chobi: 36, tosakin: 18, wakin: 34, ryukin: 12 }, formKind: 'chobi' };
@@ -20,6 +30,10 @@ export const SETS = {
   natsu: {
     nushi: 'nishiki', guests: ['chobi', 'tosakin', 'upa'], guestChance: 0.08, fuku: 0.05,
     venues: ['yoi', 'hitomoshi', 'koji', 'kaze', 'chozu', 'hasu', 'mizukagami', 'hanabi'].map((id) => P(id)),
+  },
+  hiru: {
+    nushi: 'sora', guests: ['pinpon', 'upa', 'chobi'], guestChance: 0.12, fuku: 0.12, fukuKind: 'ahiru', moonKind: 'hinata',
+    venues: ['asagao', 'ramune', 'himawari', 'kokage', 'suika', 'somen', 'niji', 'yuyake'].map((id) => P(id)),
   },
   yoimiya: {
     nushi: 'gin', guests: ['upa'], guestChance: 0.1, fuku: 0.1,

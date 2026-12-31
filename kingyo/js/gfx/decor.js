@@ -87,7 +87,7 @@ export function createDecor(theme, shared, venue, tubU, particles) {
   // ---- 場に浮かぶ物 ----
   let ambient = new Set();
   function spawnVenue(i) {
-    if (!real || ambient.has(i)) return;
+    if (!real || venue.day || ambient.has(i)) return;
     ambient.add(i);
     const g = 'venue' + i;
     if (i === venueIndex('kaze')) {
@@ -100,6 +100,8 @@ export function createDecor(theme, shared, venue, tubU, particles) {
   }
   function syncVenue() {
     const v = venue.uniforms;
+    group.visible = !venue.day;
+    if (venue.day) { for (const i of ambient) particles.clear('venue' + i); ambient.clear(); tubU.uPadN.value = 0; return; }
     spawnVenue(v.uVA.value); spawnVenue(v.uVB.value);
     for (const i of [...ambient]) if (i !== v.uVA.value && i !== v.uVB.value) { particles.clear('venue' + i); ambient.delete(i); }
     layoutPads();

@@ -1,12 +1,15 @@
 // 図鑑と、うちの金魚鉢。どちらも本物の 3D が泳ぐ
 import { SPECIES } from '../core/species.js';
 import { removeFromHachi, buyKazari, placeKazari, KAZARI } from '../core/save.js';
-import { el, fuda, paper, coinSvg, pic } from './dom.js';
-import { T, ZUKAN, KIND_ORDER } from './text.js';
+import { el, phrased, fuda, paper, coinSvg, pic } from './dom.js';
+import { T, ZUKAN, KIND_ORDER, NAMES, say } from './text.js';
 import { nameOf } from './screens.js';
 import { makeModel } from '../bridge.js';
 
 const cm = (kind, size) => kind === 'nushi' ? Math.round(72 * size) : Math.round((SPECIES[kind]?.len ?? 1.3) * size * 5.5 * 10) / 10;
+
+// 札に入らない長い名前は、まん中で 2 行にする
+const halved = (n) => (n.length < 8 ? n : n.slice(0, Math.ceil(n.length / 2)) + '\n' + n.slice(Math.ceil(n.length / 2)));
 
 export function zukanScreen(app) {
   const root = el('div', { class: 'screen zukan full' });
@@ -15,10 +18,12 @@ export function zukanScreen(app) {
   // 夜の主は、見たことのある姿で
   const looks = (k) => ({ kind: k, seed: 5, size: 1, iro: false, variant: k === 'nushi' ? app.save.zukan.nushi?.variants?.[0] : undefined });
   const keyOf = (c) => c.variant && c.variant !== 'nishiki' ? c.kind + ':' + c.variant : c.kind;
+  const sora = (k) => k === 'nushi' && looks(k).variant === 'sora';
+  const titleOf = (k) => (sora(k) ? NAMES.sora : nameOf(k));
   const grid = el('div', { class: 'grid' }, ...KIND_ORDER.map((k, i) => {
     const e = app.save.zukan[k];
-    return el('button', { type: 'button', class: 'card' + (e ? '' : ' unseen') + (k === 'fuku' || k === 'nushi' ? ' rare' : ''), 'data-kind': k, onclick: () => { app.audio.play('paper'); show(i); } },
-      pic(keyOf(looks(k))), el('span', {}, e ? nameOf(k) : '???'));
+    return el('button', { type: 'button', class: 'card' + (e ? '' : ' unseen') + (T.rareNote[k] ? ' rare' : ''), 'data-kind': k, onclick: () => { app.audio.play('paper'); show(i); } },
+      pic(keyOf(looks(k))), el('span', {}, e ? halved(titleOf(k)) : '???'));
   }));
   const detail = el('div', { class: 'detail dim', hidden: true });
   const wrap = (i) => (i + KIND_ORDER.length) % KIND_ORDER.length;
@@ -41,9 +46,9 @@ export function zukanScreen(app) {
     const pond = el('div', { class: 'pond' + (e ? '' : ' hidden-one' + (T.rareNote[k] ? ' rare' : '')) }, pic(keyOf(looks(k))), port.canvas);
     detail.replaceChildren(paper('page',
       el('div', { class: 'sheet-body' },
-        el('h2', {}, e ? nameOf(k) : T.unknown),
+        el('h2', {}, e ? titleOf(k) : T.unknown),
         pond,
-        el('p', { class: 'desc' }, e ? ZUKAN[k] : T.rareNote[k] ?? T.unknownNote),
+        el('p', { class: 'desc' }, phrased(e ? (sora(k) ? ZUKAN.sora : ZUKAN[k]) : T.rareNote[k] ?? T.unknownNote)),
         e?.variants?.length ? el('p', { class: 'variants' }, T.nushiSeenAs + ': ' + e.variants.map((v) => T.nushiNames[v]).join('・')) : null,
         el('dl', {}, ...rows.map(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { class: 'row' }, fuda(T.prev, () => show(at - 1), 'small'), fuda(T.close, close, 'small'), fuda(T.next, () => show(at + 1), 'small')))));
@@ -92,7 +97,7 @@ export function hachiScreen(app) {
       stage.addCreature(m);
       return { c, i, m, x: Math.cos(a) * R * 0.6, z: Math.sin(a) * R * 0.6, h: a, v: 0.6, turn: 0, wander: rand(0, 6.28), y: H.yTop - (i % 4) / 4 * (H.yTop - H.yBottom) };
     });
-    tag.replaceChildren(paper('note', el('p', {}, fish.length ? T.hachiHint : T.hachiEmpty)));
+    tag.replaceChildren(paper('note', el('p', {}, phrased(fish.length ? T.hachiHint : say('hachiEmpty', app.prefs.set)))));
   }
   water.addEventListener('pointerdown', (e) => {
     const { x, z } = stage.screenToTank(e.clientX, e.clientY);

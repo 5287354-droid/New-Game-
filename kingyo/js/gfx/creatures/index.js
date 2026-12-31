@@ -5,8 +5,8 @@
 import * as THREE from '../../../vendor/three.min.js';
 import { SHARED } from '../shared.js';
 import { buildFish } from './fish.js';
-import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi, buildEbi } from './others.js';
-import { buildCuteFish, buildCuteCrab, buildCuteOther, tone, LOOKS, STYLES } from './cute.js';
+import { buildKani, buildKame, buildKaeru, buildZari, buildKogani, buildMikoshi, buildEbi, buildAhiru, buildSora } from './others.js';
+import { buildCuteFish, buildCuteCrab, buildCuteOther, centroid, tone, LOOKS, STYLES } from './cute.js';
 import { VERT, BODY_FRAG, FIN_FRAG, OUTLINE_FRAG, SHADOW_VERT, SHADOW_FRAG, HALO_VERT, HALO_FRAG } from './shaders.js';
 
 // pat: シェーダーの模様番号 / beat: [止まっているときの振り, 速さ 1 あたりの追加](Hz)
@@ -40,14 +40,21 @@ const MOTION = {
   dojo:      { pat: 20, beat: [1.2, 1.6], amp: 1.45, k: 7.6, ruffle: 0.01, rays: 7, swarm: true },
   mikoshi:   { pat: 19, detail: 'high', beat: [0.7, 1.2], leg: true, ruffle: 0.13, build: buildMikoshi, halo: { color: 'lantern', r: 2.7, a: 0.3, z: 0 } },
   kogani:    { pat: 21, beat: [1.2, 2.2], leg: true, ruffle: 0.07, build: buildKogani, size: 0.82, swarm: true },
+  // ---- 昼の縁日 ----
+  hinata:    { pat: 27, beat: [0.8, 1.1], amp: 0.92, k: 4.8, ruffle: 0.06, rays: 15, halo: { color: 0xffa62a, r: 1.05, a: 0.24, z: -0.1 } },
+  tancho:    { pat: 28, beat: [0.75, 1.05], amp: 0.85, k: 4.4, ruffle: 0.06, rays: 15 },
+  seibun:    { pat: 29, beat: [0.7, 1.0], amp: 0.82, k: 4.2, ruffle: 0.08, rays: 16 },
+  pinpon:    { pat: 30, beat: [1.1, 1.3], amp: 0.5, k: 3.6, ruffle: 0.025, rays: 9 },
+  ahiru:     { pat: 31, beat: [0.3, 0.5], leg: true, ruffle: 0.0, build: buildAhiru, halo: { color: 0xffe27a, r: 1.0, a: 0.2, z: 0 } },
 };
 export const KINDS = Object.keys(MOTION);
 // style: 'real'(いまの形)と、デフォルメの 3 案(全種で使える)
 export { STYLES };
 export const CUTE_KINDS = KINDS;
 // 夜の主の 3 変化: makeCreature('nushi', theme, { variant })
-export const NUSHI_VARIANTS = ['sanshoku', 'hakugin', 'ogon', 'ryu'];
-const NUSHI_HALO = { hakugin: 0xbcd4ff, ryu: 0x7a4cff };
+// sora は昼の主(空くじら)。姿は別だが、長さと中心は錦鯉と同じ
+export const NUSHI_VARIANTS = ['sanshoku', 'hakugin', 'ogon', 'ryu', 'sora'];
+const NUSHI_HALO = { hakugin: 0xbcd4ff, ryu: 0x7a4cff, sora: 0xcfe9ff };
 // 福亀の字の書体。差し替えたいときは createStage の前にここを変える
 export const FUKU = { font: '900 200px "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif', char: '福' };
 
@@ -60,7 +67,7 @@ function getGeometry(kind, style, q, look = 'real') {
   let g = cache.get(key);
   if (!g) {
     const build = MOTION[kind]?.build, opts = { eyeScale, q };
-    g = look === 'real' ? (build ? build(opts) : buildFish(kind, opts))
+    g = kind === 'nushi_sora' ? soraGeometry(opts) : look === 'real' ? (build ? build(opts) : buildFish(kind, opts))
       : kind === 'kani' ? buildCuteCrab(build, look, opts) : build ? buildCuteOther(kind, build, look, opts) : buildCuteFish(kind, look, opts);
     // 模様を塗る座標。デフォルメでは、ずらす前の位置が入っている
     for (const x of [g.body, g.fins]) if (x && !x.attributes.aRest) x.setAttribute('aRest', x.attributes.position.clone());
@@ -68,6 +75,26 @@ function getGeometry(kind, style, q, look = 'real') {
     cache.set(key, g);
   }
   g.users++;
+  return g;
+}
+// 空くじら: 錦鯉(real)と、前後の長さと見た目の中心をそろえる(当たりは同じ線分)
+function soraGeometry(opts) {
+  const koi = buildFish('nushi', opts), g = buildSora(opts);
+  const range = list => {
+    let lo = Infinity, hi = -Infinity;
+    for (const x of list) if (x) { const p = x.attributes.position, fx = x.attributes.aFx; for (let i = 0; i < p.count; i++) if (Math.round(fx.getX(i)) !== 2) { lo = Math.min(lo, p.getZ(i)); hi = Math.max(hi, p.getZ(i)); } }
+    return [lo, hi];
+  };
+  const [r0, r1] = range([koi.body, koi.fins]), [s0, s1] = range([g.body, g.fins]);
+  const k = (r1 - r0) / (s1 - s0), dz = r0 - s0 * k;
+  for (const x of [g.body, g.fins]) {
+    x.setAttribute('aRest', x.attributes.position.clone());
+    x.scale(k, k, k); x.translate(0, 0, dz);
+    x.computeBoundingSphere(); x.boundingSphere.radius *= 1.5;
+  }
+  g.patNose = g.nose; g.patLen = g.len;
+  g.nose = g.nose * k + dz; g.len *= k;
+  koi.body.dispose(); koi.fins?.dispose();
   return g;
 }
 function release(geo) {
@@ -119,7 +146,7 @@ function makeUniforms(kind, theme, geo, rand) {
     uCheek: { value: new THREE.Vector4(...(geo.face?.cheek ?? [0, 0, 1]), geo.face ? (geo.face.crab ? 2 : geo.face.other ? 3 : 1) : 0) },
     uK: { value: M.k ?? 1 }, uRuffle: { value: M.ruffle },
     uSeedPh: { value: rand() * 6.28 }, uSeed: { value: new THREE.Vector3(rand() * 20, rand() * 20, rand() * 20) },
-    uKind: { value: M.pat }, uVar: { value: 0 }, uRays: { value: M.rays ?? 1 },
+    uKind: { value: M.pat }, uVar: { value: 0 }, uIro: { value: theme.name.endsWith('#iro') ? 1 : 0 }, uRays: { value: M.rays ?? 1 },
     uTex: { value: kind === 'fuku' ? fukuTexture() : (blankTex ||= new THREE.DataTexture(new Uint8Array(4), 1, 1)) },
     cRed: tint(F.red, 1), cRedDark: tint(F.redDark, 1), cWhite: col(F.white), cBlack: col(F.black),
     cGold: tint(F.gold, 0.5), cGoldLight: col(F.goldLight), cYellow: tint(F.yellow, 1), cBlue: col(F.blue),
@@ -132,6 +159,7 @@ function makeUniforms(kind, theme, geo, rand) {
     uInk: col(theme.ink ?? 0x1d1a1f), uGrain: { value: theme.grain ?? 0 },
     uOutline: { value: theme.inkWidth ?? 0.025 },
     uModel: { value: new THREE.Matrix4() }, uFloorY: SHARED.uFloorY,
+    uCenter: { value: new THREE.Vector2() },
     uColor: col(theme.shadow.color), uBlur: { value: theme.shadow.blur },
     uAlpha: { value: 1 },
   };
@@ -364,7 +392,7 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
   if (M.swarm) return makeSwarmer(kind, theme, seed, size, look);
   const high = (detail ?? M.detail) === 'high';
   const vi = kind === 'nushi' ? Math.max(0, NUSHI_VARIANTS.indexOf(variant)) : 0;
-  const shape = vi === 3 ? 'nushi_ryu' : kind;
+  const shape = vi === 3 ? 'nushi_ryu' : vi === 4 ? 'nushi_sora' : kind;
   const geo = getGeometry(shape, theme.style, high ? Q_HIGH : Q_LOW, look);
   const shade = getGeometry(shape, theme.style, Q_SHADOW, look);
   const rand = rng(seed + M.pat * 101);
@@ -388,6 +416,12 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
     materials.push(h.material);
     const mesh = new THREE.Mesh(haloGeo, h.material);
     mesh.renderOrder = -1; mesh.position.set(0, -0.3, M.halo.z);
+    if (vi === 4) {
+      // 空くじら: 光の輪ではなく、深い藍の大きな影。底から上がってきた大きさが、明るい水でも分かる
+      const m = h.material;
+      m.blending = THREE.NormalBlending; m.uniforms.uRing.value = 2; m.uniforms.uColor.value.set(0x0c1248); m.uniforms.uAlpha.value = 0.8;
+      mesh.position.set(-0.12, -0.14, -0.15); mesh.scale.set(0.9, 1, 1.15);
+    }
     inner.add(mesh);
   }
 
@@ -395,7 +429,7 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
   let lean = 1, last = 0;
   function update(dt, o = {}) {
     anim.step(dt, o);
-    u.uPhase.value = anim.phase; u.uAmp.value = anim.amp; u.uTurn.value = anim.turn;
+    u.uPhase.value = anim.phase; u.uAmp.value = anim.amp * (vi === 4 ? 0.5 : 1); u.uTurn.value = anim.turn;
     u.uRuffle.value = anim.ruffle; u.uKick.value = M.kick ? anim.kick : 0;
     if (M.curl) {
       // えび: 速いときや驚いたときに、腹を丸めて水を蹴る
@@ -413,6 +447,7 @@ export function makeCreature(kind, theme, { seed = 1, size = 1, detail, iro = fa
     }
     group.updateWorldMatrix(true, true);
     u.uModel.value.copy(inner.matrixWorld);
+    u.uCenter.value.set(inner.matrixWorld.elements[12], inner.matrixWorld.elements[14]);
   }
   update(0, {});
 

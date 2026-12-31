@@ -21,6 +21,9 @@ export function el(tag, props = {}, ...kids) {
   return e;
 }
 
+// 日本語の文は、句読点とかぎ括弧の前後で折る(語の途中で次の行に行かない)
+export const phrased = (s) => String(s).split(/(?<=[、。」])(?!」)|(?=「)/).filter(Boolean).map((t) => el('span', { class: 'ph' }, t));
+
 let audioRef = null;
 export const bindAudio = (a) => { audioRef = a; };
 /** 木の札のボタン */

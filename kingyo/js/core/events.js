@@ -2,14 +2,14 @@
 import { T } from './tuning.js';
 import { startle } from './fish.js';
 import { spawn, spawnSchool, sendAway, edgePoint, venueWave, venueDef, mainCount, enterWave } from './night.js';
-import { SPECIES } from './species.js';
+import { SPECIES, isMoon } from './species.js';
 import { clamp, wrapAngle, hyp } from './rng.js';
 
 export const GATHER_POINTS = [{ x: -1.8, z: -2 }, { x: 1.6, z: 0.8 }, { x: -1.2, z: 3 }, { x: 1.2, z: -3.2 }];
 
 export function lightLantern(G, by, x, z) {
   const s = G.state;
-  if (s.mikoshi || G.pending.mikoshi) return;
+  if (by !== 'you' || s.mikoshi || G.pending.mikoshi) return;     // 提灯は自分の力で
   s.lanterns = Math.min(T.lantern.need, s.lanterns + 1);
   G.emit('lantern', { n: s.lanterns, by, x, z });
   if (s.lanterns === 3) G.hint('lantern3');
@@ -34,7 +34,7 @@ export function addMoon(G) {
 
 function startSawagi(G, kind) {
   const s = G.state, rng = G.rng;
-  for (const c of s.creatures) if (!c.kogani && c.kind !== 'tsuki' && c.kind !== 'kani') sendAway(c);
+  for (const c of s.creatures) if (!c.kogani && !isMoon(c.kind) && c.kind !== 'kani') sendAway(c);
   G.queue.length = 0;
   s.sawagi = { kind, t: 0, dur: T.sawagi.time, beat: 0, beatT: 0, onBeat: false, gather: null, bandT: 0 };
   G.stats.sawagi++;
@@ -105,7 +105,8 @@ function burst(G, m, want) {
     const c = spawn(G, 'kani', { x: m.x + Math.sin(a) * 1.3 + rng.range(-0.3, 0.3), z: m.z + Math.cos(a) * 1.3 + rng.range(-0.3, 0.3), h: a },
       { kogani: true, value: K.value, weight: K.weight, life: K.life + rng.range(-0.5, 0.5), size: 0.8 });
     c.off = rng.sign() * Math.PI / 2; c.mh = a; c.h = wrapAngle(a - c.off); c.wander = a;
-    c.speed = K.speed; c.mode = 'walk'; c.timer = 1.4;
+    if (m.beat >= 2) c.fast = true;
+    c.speed = c.fast ? K.speed2 : K.speed; c.mode = 'walk'; c.timer = 1.4;
   }
   G.emit('kogani', { x: m.x, z: m.z, n });
 }
@@ -119,6 +120,7 @@ function updateMikoshi(G, dt) {
     m.beatT -= K.beat; m.beat++;
     m.last = m.t + K.beat > m.dur - 2;
     G.emit('beat', { n: m.beat, wasshoi: true, last: m.last });
+    if (m.beat === 2) for (const c of s.creatures) if (c.kogani) c.fast = true;
     burst(G, m, m.last ? K.lastBurst : G.rng.int(K.burst[0], K.burst[1]));
   }
   if (m.t >= m.dur) {
@@ -146,7 +148,7 @@ export function nushiHit(G, by, x, z) {
 
 function updateNushi(G, dt) {
   const s = G.state, v = venueDef(G);
-  if (!s.nushi && v.id === 'hanabi' && s.venue.t >= T.nushi.appear && !G.stats.nushiSeen) {
+  if (!s.nushi && v.nushi && s.venue.t >= T.nushi.appear && !G.stats.nushiSeen) {
     G.stats.nushiSeen = true;
     s.nushi = { x: 0, z: -3, h: 0, y: -1.8, hits: 0, need: T.nushi.need, done: false, doneT: 0, flash: 0, t: 0, variant: G.set.def.nushi };
     G.emit('nushi_appear', { x: 0, z: -3, variant: G.set.def.nushi });

@@ -10,6 +10,16 @@ export const SEAT_STORIES = [
   '狐の面のひもが一本、落ちていた。',
 ];
 
+// 昼の縁日で同じ席に座った時の話(日の金魚・日ざかり)
+export const DAY_SEAT_STORIES = [
+  '麦わら帽子が忘れてある。「日の子は、待つと寄ってくる」',
+  'ラムネの瓶がひとつ。「日ざかりまで、紙はとっておきな」',
+  '虫かごが置いてある。中は空で、草のにおいだけ。',
+  '朝顔の色水のしみ。「日の子を三匹。そうすると、影がなくなる」',
+];
+// 席の話。昼の縁日では昼の言い方にする
+export const seatStory = (seat, setId) => (setId === 'hiru' ? DAY_SEAT_STORIES : SEAT_STORIES)[seat] ?? SEAT_STORIES[0];
+
 export function defaultSave() {
   return {
     v: 1, bank: 0, bankTotal: 0, nights: 0, best: 0, zukan: {}, hachi: [],
@@ -23,7 +33,7 @@ export const KAZARI = {
   mizukusa: { name: '水草', price: 40 }, biidama: { name: 'ビー玉', price: 60 }, taikobashi: { name: '赤い太鼓橋', price: 120 },
   toro: { name: '石灯籠', price: 180 }, suzu: { name: '沈んだ鈴', price: 90 }, tsukiishi: { name: '月の石', price: 300 },
 };
-const NUSHI = ['nishiki', 'gin', 'ougon', 'ryu'];
+const NUSHI = ['nishiki', 'gin', 'ougon', 'ryu', 'sora'];
 export function buyKazari(save, id) {
   if (!Object.hasOwn(KAZARI, id) || save.kazari.some((k) => k.id === id) || save.bank < KAZARI[id].price) return false;
   save.bank -= KAZARI[id].price; save.kazari.push({ id, on: true, x: 0 });

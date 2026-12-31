@@ -135,7 +135,29 @@ function hachiWater() {                                           // 鉢: 静か
   return out;
 }
 
+// ---- 昼の空気 ----
+function semi() {                                                 // 蝉しぐれ(遠く、波のように)
+  const sec = 14 + XF, out = buf(sec);
+  [[4300, 118, 7], [5200, 143, 4.7], [3500, 96, 9.3]].forEach(([f, am, per], k) => {
+    const n = filter(noise(sec, mulberry(220 + k)), 'bp', f, 11);
+    for (let i = 0; i < n.length; i++) {
+      const t = i / SR, swell = Math.max(0, Math.sin(2 * Math.PI * t / per + k * 2)) ** 2 * 0.8 + 0.2;
+      out[i] += n[i] * (0.55 + 0.45 * Math.sin(2 * Math.PI * am * t)) * swell;
+    }
+  });
+  return out;
+}
+function hazure() {                                               // 葉ずれ
+  const sec = 11 + XF, rng = mulberry(224), out = filter(filter(noise(sec, rng), 'bp', 3200, 0.6), 'lp', 5000);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, g = Math.max(0, Math.sin(2 * Math.PI * t / 5.3) + 0.5 * Math.sin(2 * Math.PI * t / 1.9));
+    out[i] *= (0.08 + 0.6 * g * g) * (0.65 + 0.35 * Math.sin(2 * Math.PI * 11 * t) * Math.sin(2 * Math.PI * 7.3 * t));
+  }
+  return out;
+}
+
 export const LOOPS = {
+  semi: { db: -33, make: semi }, hazure: { db: -31, make: hazure },
   miya: { db: -30, make: miya }, seseragi: { db: -27, make: seseragi }, unari: { db: -28, make: unari },
   sakabue: { db: -33, make: sakaLoop }, hachi: { db: -30, make: hachiWater },
   crowd: { db: -27, make: crowd }, faraway: { db: -26, make: faraway }, insects: { db: -31, make: insects },
@@ -162,23 +184,36 @@ export const AMBIENCE = {
   kame: { loops: { breeze: 1.2, insects: 0.7 }, calls: [['furin', 4, 0.8], ['drip', 3, 0.8]] },
   kaeru: { loops: { insects: 0.5 }, calls: [['kaeru', 2.4, 0.5]] },
   mikoshi: { loops: { crowd: 1.4 }, calls: [] },
+  // 昼の 8 場
+  asagao: { loops: { breeze: 1, semi: 0.6 }, calls: [['furin', 8, 0.9], ['chirin', 17, 0.7]] },
+  ramune: { loops: { semi: 0.8, breeze: 0.7 }, calls: [['drip', 3, 0.8], ['furin', 11, 0.7], ['chirin', 19, 0.6]] },
+  himawari: { loops: { semi: 1, breeze: 1 }, calls: [['minmin', 8, 0.8], ['chirin', 14, 0.7]] },
+  kokage: { loops: { hazure: 1.3, semi: 0.45 }, calls: [['minmin', 13, 0.5], ['furin', 12, 0.7]] },
+  suika: { loops: { seseragi: 0.45, semi: 0.6, breeze: 0.6 }, calls: [['drip', 3.5, 0.9], ['furin', 9, 0.8]] },
+  somen: { loops: { seseragi: 1.3, semi: 0.6 }, calls: [['drip', 4, 0.8], ['chirin', 16, 0.6]] },
+  niji: { loops: { seseragi: 0.35, breeze: 1, semi: 0.7 }, calls: [['furin', 7, 0.9], ['drip', 5, 0.8]] },
+  yuyake: { loops: { breeze: 1, hazure: 0.4 }, calls: [['higurashi', 5.5, 1], ['furin', 13, 0.6]] },
   hachi: { loops: { hachi: 1, insects: 0.35 }, calls: [['drip', 7, 0.7], ['suzumushi', 9, 0.6]] },
   result: { loops: { insects: 1, faraway: 0.5, breeze: 0.6 }, calls: [['suzumushi', 4, 1], ['furin', 10, 0.8]] },
 };
 
 // 縁日ごとの空気: 場面の敷き方に重ねる。mute は元の音の倍率
 export const VENUE_AMBIENCE = {
+  hiru: { loops: {}, mute: { insects: 0, faraway: 0, crowd: 0.4 }, calls: [] },
   yoimiya: { loops: { miya: 1 }, mute: { faraway: 0.3, crowd: 0.7 }, calls: [['kagura', 11, 0.7]] },
   kawadoko: { loops: { seseragi: 1, breeze: 1 }, mute: { crowd: 0.45, faraway: 0.5 }, calls: [['furin', 9, 0.6], ['kaeru', 14, 0.5]] },
   yako: { loops: { unari: 1, sakabue: 1 }, mute: { crowd: 0.2, faraway: 0.15, insects: 0.6 }, calls: [['sakabue', 17, 0.7], ['drip', 8, 0.6]] },
 };
 const PLAIN = new Set(['title', 'result', 'hachi']);
+const NIGHT_CALLS = new Set(['suzumushi', 'korogi']);
 export function ambienceFor(scene, set) {
+  if (set === 'hiru' && (scene === 'title' || scene === 'result')) scene = scene === 'title' ? 'asagao' : 'yuyake';
   const def = AMBIENCE[scene] || (scene == null ? { loops: {}, calls: [] } : AMBIENCE.yoi);
   const v = VENUE_AMBIENCE[set];
   if (!v || scene == null || PLAIN.has(scene)) return def;
   const loops = {};
   for (const [n, g] of Object.entries(def.loops)) loops[n] = g * (v.mute[n] ?? 1);
   for (const [n, g] of Object.entries(v.loops)) loops[n] = Math.max(loops[n] || 0, g);
-  return { loops, calls: [...def.calls, ...v.calls] };
+  const calls = set === 'hiru' ? def.calls.filter(([n]) => !NIGHT_CALLS.has(n)) : def.calls;
+  return { loops, calls: [...calls, ...v.calls] };
 }

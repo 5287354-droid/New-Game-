@@ -49,15 +49,15 @@ export function createTub(theme, shared, sim, venue) {
         float aa = fwidth(p.x)*1.1;
       #if STYLE == 0
         vec3 vb = uVFloor[v];
-        if(v == 2){          // 朱塗りのたらい: 白い底に赤と金の輪
-          vec3 c = vb*(0.90 + 0.14*fbm(p*1.4));
+        if(v == 2){          // 朱塗りのたらい: 青磁の底に、同じ色の少し濃い梅と淡い輪
+          vec3 c = vb*(0.95 + 0.09*fbm(p*1.4));
           vec2 g = p/2.3; float row = floor(g.y); g.x += mod(row,2.0)*0.5; vec2 id = floor(g);
           vec2 q = (fract(g) - 0.5)*2.3; float h = hash12(id);
           float r = length(q), an = atan(q.y, q.x);
           float flower = 1.0 - smoothstep(-aa, aa, r - (0.30 + 0.09*cos(an*5.0 + h*6.0))*(0.7+0.6*h));
-          c = mix(c, vec3(0.55,0.030,0.012), flower*step(0.40,h)*0.92);
-          c = mix(c, vec3(0.75,0.45,0.07), (1.0-smoothstep(0.020,0.020+aa,abs(r-0.62)))*step(h,0.45)*0.8);
-          c = mix(c, vec3(0.75,0.45,0.07), (1.0-smoothstep(0.07,0.07+aa,r))*step(0.45,h));
+          c = mix(c, vb*vec3(0.30,0.48,0.56), flower*step(0.40,h));      // 赤い花は和金とまぎれるので、影の色で
+          c = mix(c, vb*1.35, (1.0-smoothstep(0.020,0.020+aa,abs(r-0.62)))*step(h,0.45)*0.6);
+          c = mix(c, vb*1.35, (1.0-smoothstep(0.07,0.07+aa,r))*step(0.45,h)*0.6);
           return c;
         }
         if(v == 3){          // 淡い緑の砂。風紋が右から左へ
@@ -145,11 +145,12 @@ export function createTub(theme, shared, sim, venue) {
       // 場ごとの床は、場が決まったときに 1 回だけ焼いた絵を読む
       vec3 floorAt(vec2 p, int v){
         vec2 uv = (p - vec2(-6.6, -9.2)) / vec2(11.0, 16.0);
-        vec4 t = v == uVB ? textureLod(tFB, uv, 0.0) : textureLod(tFA, uv, 0.0);
+        // 少しぼかして読む(底の柄は魚より淡く、やわらかく)
+        vec4 t = v == uVB ? textureLod(tFB, uv, 1.7) : textureLod(tFA, uv, 1.7);
         if(v == 7){
           float f1 = fbm(vec2(p.x*0.8 + uTime*0.10, p.y*2.2 + fbm(p*0.9)*2.0));
-          vec3 c = mix(uVFloor[v]*(0.35 + 1.1*f1), t.rgb/max(t.a, 0.004), t.a);
-          return c + vec3(0.05,0.09,0.22)*pow(max(sin(f1*26.0 - uTime*1.2),0.0),10.0);
+          vec3 c = mix(uVFloor[v]*(0.75 + 0.5*f1), t.rgb/max(t.a, 0.004), t.a*0.6);
+          return c + vec3(0.02,0.04,0.12)*pow(max(sin(f1*26.0 - uTime*1.2),0.0),10.0);      // 流れの筋は淡く
         }
         return t.rgb;
       }
@@ -183,7 +184,7 @@ export function createTub(theme, shared, sim, venue) {
       float pool = exp(-dot(p*vec2(0.24,0.17), p*vec2(0.24,0.17)));
       c *= 0.55 + 0.62*pool;
       c *= 0.45 + 0.55*wallS;
-      c += uVCaus[v] * cs * (0.20 + 0.85*pool) * wallS;
+      c += uVCaus[v] * cs * (0.14 + 0.60*pool) * wallS;
       c += uLan * 0.020 * exp(-(p.y+6.2)*0.6);
       // 石の手水鉢: 大きな石(物かげ)
       if(v == 4){
@@ -232,6 +233,11 @@ export function createTub(theme, shared, sim, venue) {
   const bakeMat = STYLE === 0 ? mat(/* glsl */`
     void main(){
       vec3 c = floorColor(vW.xz, uBakeV);
+      // 柄の濃さ(1 = 元のまま)。地の色に寄せて、魚より目立たないように
+      if(uBakeV < 7){
+        float k = uBakeV == 2 ? 0.85 : (uBakeV == 4 || uBakeV == 6 ? 0.55 : 0.60);
+        c = mix(uVFloor[uBakeV], c, uBakeV == 6 ? 1.0 : k);
+      }
       float a = 1.0;
       if(uBakeV == 7){ vec4 cb = cobble(vW.xz*1.3); a = (1.0-smoothstep(0.30,0.46,length(cb.xy)))*step(0.55,cb.w); }
       gl_FragColor = vec4(c, a);
@@ -244,7 +250,7 @@ export function createTub(theme, shared, sim, venue) {
     let e = slots.find((x) => x.v === v);
     if (!e) {
       if (slots.length < 2) {
-        const rt = new THREE.WebGLRenderTarget(880, 1280, { depthBuffer: false });
+        const rt = new THREE.WebGLRenderTarget(880, 1280, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
         rt.texture.colorSpace = THREE.SRGBColorSpace;      // 暗い場でも段が出ないように
         slots.push(e = { rt, v: -1, stamp: 0 });
       } else e = slots.filter((x) => x.v !== keepV).sort((a, b) => a.stamp - b.stamp)[0];
@@ -260,7 +266,7 @@ export function createTub(theme, shared, sim, venue) {
   }
   /** 描く前に呼ぶ: 今の場(と替わり目の次の場)の床を用意する */
   function bake(renderer) {
-    if (!bakeMat) return;
+    if (!bakeMat || venue.day) return;
     const a = venue.uniforms.uVA.value, b = venue.uniforms.uVB.value;
     base.tFA.value = slotFor(renderer, a, b);
     base.tFB.value = slotFor(renderer, b, a);
@@ -784,6 +790,8 @@ export function createTub(theme, shared, sim, venue) {
       clock += dt;
       base.tWave.value = sim.texture;
       const home = venue.uniforms.uVB.value === 8;           // 金魚鉢では水槽の器と夜店の小物を片づける
+      table.visible = !venue.day;
+      if (venue.day) { floor.visible = wallUnder.visible = wallTop.visible = rim.visible = lanterns.visible = props.visible = false; return 0; }   // 昼は day.js が描く
       floor.visible = wallUnder.visible = wallTop.visible = rim.visible = lanterns.visible = props.visible = !home;
       rimRound.visible = venue.uniforms.uVA.value === 2 || venue.uniforms.uVB.value === 2;
       rimSquare.visible = venue.uniforms.uVA.value !== 2 || venue.uniforms.uVB.value !== 2;

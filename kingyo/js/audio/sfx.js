@@ -1,6 +1,6 @@
 // 効果音の作り方。SFX[name] = { n: 変化の数, db: そろえる音量, make(v, rng), rev: 残響の量, jitter: 高さの揺らし }
 import { SR, TAU, buf, mix, ping, modal, noise, filter, percEnv, fade, mulberry, mtof, level, trimHead } from './dsp.js';
-import { odaiko, shime, ka, kane, suzu, fue, koto, shamisen, shout, croak, voice, kagura, shizuku, yobue } from './instruments.js';
+import { odaiko, shime, ka, kane, suzu, fue, koto, shamisen, shout, croak, voice, kagura, shizuku, yobue, mokkin } from './instruments.js';
 
 // ---- 水 ----
 const bubble = (f, tau, up = 1.6) => ping(tau * 6, f, tau, { f1: f * up, glide: tau * 2.5, attack: 0.0015 });
@@ -250,7 +250,6 @@ const mikoshiStart = () => {
 };
 
 // ---- 第二稿: ふち受け・判子・紙・夜の主・新しい生き物・飾り ----
-const fuchi = (v) => { const out = buf(1.6); mix(out, suzu(95 + v * 2, 1.0), 0, 1); mix(out, ping(1.2, mtof(107 + v * 2), 0.25), 0, 0.25); return out; };
 const hanko = (v, rng) => {                                      // 判子 どん
   const out = buf(0.6);
   mix(out, ping(0.35, 190 - v * 20, 0.06, { f1: 85, glide: 0.02, attack: 0.002 }), 0, 1);
@@ -333,6 +332,102 @@ const koron = (v) => {                                           // 水琴窟の
   return out;
 };
 
+// ---- 昼の縁日 ----
+const glassChime = (f, sec = 2.2, tau = 0.7) => modal(sec, f, [[1, 1, tau], [1.0035, 0.6, tau], [2.76, 0.22, tau * 0.35], [5.4, 0.08, 0.08]]);
+const furinNote = (v) => { const out = buf(2.4); mix(out, glassChime(1046.5), 0, 1); mix(out, glassChime(1046.5, 1.6, 0.5), 0.11 + v * 0.03, 0.4); return fade(out, 0, 0.4); };
+const furinChord = () => {                                       // 五つそろう: ド ミ ソ ラ ド
+  const out = buf(3.4);
+  [0, 4, 7, 9, 12].forEach((s, i) => mix(out, glassChime(1046.5 * 2 ** (s / 12), 2.9, 0.95), i * 0.07, 0.6));
+  [12, 16, 19].forEach((s, i) => mix(out, glassChime(1046.5 * 2 ** (s / 12), 1.6, 0.5), 0.75 + i * 0.02, 0.3));
+  return fade(out, 0, 0.6);
+};
+const sun = (v) => { const out = buf(1.4); [84, 88, 91].forEach((m, i) => mix(out, mokkin(m + v * 2, 0.5), i * 0.07, 0.7)); mix(out, suzu(96 + v * 2, 0.6), 0.2, 0.5); return out; };
+const hizakari = () => {
+  const out = buf(2.6), rng = mulberry(93);
+  [72, 76, 79, 81, 84, 88, 91, 96].forEach((m, i) => mix(out, mokkin(m, 0.5), i * 0.07, 0.5 + i * 0.06));
+  mix(out, glitter(rng, 1.8, 40), 0.45, 0.8);
+  mix(out, fade(filter(noise(1.6, rng), 'bp', (t) => 3500 + 1500 * t, 5), 0.9, 0.5), 0.2, 0.16);   // 蝉が一斉に
+  return fade(out, 0, 0.3);
+};
+const mizufusen = (v, rng) => {                                  // 水風船 ぱしゃん
+  const out = buf(0.75);
+  mix(out, percEnv(filter(noise(0.08, rng), 'bp', 900 + v * 160, 0.7), 0.001, 0.012), 0, 1.4);
+  mix(out, ping(0.1, 420 + v * 50, 0.02, { f1: 130, glide: 0.012 }), 0, 0.8);
+  mix(out, wash(0.35, rng, 2300, 0.7, 0.012, 0.06), 0.02, 0.7);
+  bubbles(out, rng, 20, 0.04, 0.4, 600, 2400, 0.35);
+  return out;
+};
+// 空くじらの歌: 低くやさしく(小さなスピーカーでも聞こえるように倍音を足す)
+const song = (path, sec) => {
+  const out = buf(sec);
+  let p = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR;
+    let a = path[0], f = path[path.length - 1][1];
+    for (const b of path) { if (b[0] >= t) { const u = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); f = a[1] + (b[1] - a[1]) * (0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, u))); break; } a = b; }
+    p += TAU * f * (1 + 0.012 * Math.sin(TAU * 4.2 * t)) / SR;
+    out[i] = (Math.sin(p) + 0.45 * Math.sin(2 * p) + 0.22 * Math.sin(3 * p) + 0.08 * Math.sin(4 * p)) * Math.min(1, t / 0.45, (sec - t) / 0.7);
+  }
+  return out;
+};
+const kujira = () => { const out = song([[0, 147], [0.8, 220], [1.5, 196], [2.3, 294], [3.0, 262], [3.6, 220]], 3.6); mix(out, song([[0, 221], [1.2, 330], [2.4, 392], [3.6, 330]], 3.6), 0, 0.22); return out; };
+const kujiraChirp = (v) => song([[0, 260 + v * 30], [0.3, 390 + v * 40], [0.75, 300 + v * 30]], 0.95);
+const ahiru = (v) => {                                           // おもちゃの ぷう
+  const out = buf(0.36);
+  let p = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, f = (430 + v * 35) * (1 + 0.28 * Math.sin(Math.PI * Math.min(1, t / 0.2)) - 0.15 * t / 0.36);
+    p += f / SR;
+    out[i] = ((p % 1) < 0.3 ? 0.7 : -0.3) * Math.min(1, t / 0.025, (0.36 - t) / 0.09);
+  }
+  return filter(filter(out, 'bp', 1150 + v * 90, 1.6), 'lp', 2600);
+};
+// 紙がきしむ: 繊維が少しずつ滑る小さな粒
+const kishimi = (v, rng) => {
+  const out = buf(0.34);
+  let t = 0, gap = 0.028;
+  while (t < 0.29) {
+    const f = rng.range(950, 1500) * (1 + v * 0.08) * (1 + t);
+    mix(out, modal(0.04, f, [[1, 1, 0.006], [1.63, 0.5, 0.004]]), t, rng.range(0.35, 1) * Math.sin(Math.PI * (t + 0.03) / 0.35));
+    mix(out, percEnv(filter(noise(0.008, rng), 'bp', f * 1.3, 2), 0.0005, 0.0015), t, 0.8);
+    t += gap * rng.range(0.7, 1.3); gap *= 0.86; if (gap < 0.009) gap = 0.026;
+  }
+  return filter(out, 'lp', 3200);
+};
+// 紙が役目を終える: ほろり(やさしく下りる二つの鈴と、紙がほどける音)
+const spent = (v, rng) => {
+  const out = buf(1.8);
+  mix(out, fade(filter(noise(0.3, rng), 'bp', (t) => 1500 - 2500 * t, 0.9), 0.1, 0.16), 0, 0.35);
+  mix(out, suzu(88 + v * 2, 0.6), 0.08, 0.6);
+  mix(out, suzu(84 + v * 2, 1.0), 0.34, 0.75);
+  mix(out, bubble(720 + v * 80, 0.02, 1.6), 0.55, 0.35);
+  return out;
+};
+const kazari1 = (v) => { const out = buf(0.9); mix(out, suzu(91 + v * 2, 0.3), 0, 1); return out; };
+const kazari2 = (v) => arp(v ? [91, 95, 98] : [88, 91, 96], 0.06, suzu, 0.35, 1.0);
+const minmin = (v) => {                                          // ミーン ミーン(遠め)
+  const out = buf(2.4), rng = mulberry(94 + v);
+  for (let k = 0; k < 3; k++) {
+    const sec = k === 2 ? 0.9 : 0.55, n = filter(noise(sec, rng), 'bp', (t) => 3900 + v * 250 + 700 * Math.sin(Math.PI * t / sec), 9);
+    for (let i = 0; i < n.length; i++) n[i] *= (0.6 + 0.4 * Math.sin(TAU * 130 * i / SR)) * Math.sin(Math.PI * i / n.length) ** 0.6;
+    mix(out, n, k * 0.68, 1 - k * 0.18);
+  }
+  return out;
+};
+const higurashi = (v) => {                                       // カナカナカナ…
+  const out = buf(3.0);
+  let t = 0, rate = 9;
+  for (let i = 0; t < 2.7; i++) {
+    const f = (3700 + v * 260) * (1 - 0.04 * t / 2.7), len = 0.75 / rate, g = Math.min(1, 0.4 + i * 0.12) * (1 - (t / 2.8) ** 2);
+    const c = buf(len);
+    for (let j = 0; j < c.length; j++) { const u = j / c.length; c[j] = Math.sin(Math.PI * u) ** 0.7 * (Math.sin(TAU * f * j / SR) + 0.3 * Math.sin(TAU * f * 1.015 * j / SR)) * (0.75 + 0.25 * Math.sin(TAU * 240 * j / SR)); }
+    mix(out, c, t, g);
+    t += 1 / rate; rate += t > 1.6 ? -0.25 : 0.18;
+  }
+  return out;
+};
+const chirin = (v) => { const out = buf(1.1), hit = () => modal(0.9, 2350 + v * 180, [[1, 1, 0.22], [1.012, 0.7, 0.22], [2.32, 0.3, 0.08]]); [0, 0.045, 0.09, 0.3, 0.345].forEach((t, i) => mix(out, hit(), t, i < 3 ? 0.5 : 0.7)); return out; };
+
 const def = (n, dbv, make, o = {}) => ({ n, db: dbv, make, rev: 0.12, jitter: 0.04, ...o });
 export const SFX = {
   poi_in: def(4, -20, poiIn), poi_out: def(3, -24, poiOut), scoop: def(4, -14, scoopSound),
@@ -369,7 +464,6 @@ export const SFX = {
   rival_in: def(2, -30, poiIn, { jitter: 0.1 }), rival_catch: def(2, -27, plop, { jitter: 0.08 }), rival_tear: def(2, -29, tear(0), { jitter: 0.08 }),
   furin: def(4, -26, furin, { rev: 0.25, jitter: 0.01 }), suzumushi: def(2, -31, suzumushi, { rev: 0.2 }), korogi: def(2, -32, korogi, { rev: 0.2 }),
   kaeru: def(4, -24, frogCall, { rev: 0.2, jitter: 0.06 }),
-  fuchi: def(2, -19, fuchi, { rev: 0.35, jitter: 0.004 }),
   hanko: def(2, -15, hanko, { rev: 0.15 }), banzuke: def(1, -15, banzuke, { rev: 0.3, jitter: 0 }),
   odai_new: def(2, -27, (v, rng) => { const out = buf(0.4); mix(out, paperNami(v, rng), 0, 0.7); mix(out, wood(900 + v * 80), 0.2, 0.5); return out; }),
   paper_nami: def(2, -22, paperNami, { rev: 0.05 }), paper_atsu: def(2, -19, paperAtsu, { rev: 0.05 }), paper_usu: def(2, -23, paperUsu, { rev: 0.1 }),
@@ -390,6 +484,14 @@ export const SFX = {
   ...Object.fromEntries(Object.entries(JINGLE).map(([k, f]) => ['jingle_' + k, def(1, -17, () => { const out = buf(1.7); f(out); return fade(out, 0, 0.3); }, { rev: 0.3, jitter: 0 })])),
   akeru: def(2, -21, akeru, { rev: 0.4, jitter: 0.004 }),
   koron: def(4, -25, koron, { rev: 0.45, jitter: 0.03 }),
+  furin_note: def(2, -18, furinNote, { rev: 0.4, jitter: 0.002 }), furin_chord: def(1, -16, furinChord, { rev: 0.45, jitter: 0 }),
+  sun: def(2, -18, sun, { rev: 0.3, jitter: 0.004 }), hizakari: def(1, -15, hizakari, { rev: 0.35, jitter: 0 }),
+  mizufusen: def(3, -17, mizufusen, { rev: 0.25, jitter: 0.08 }),
+  kujira: def(1, -18, kujira, { rev: 0.7, jitter: 0 }), kujira_chirp: def(2, -21, kujiraChirp, { rev: 0.6, jitter: 0.02 }),
+  ahiru: def(3, -22, ahiru, { rev: 0.1 }),
+  kishimi: def(3, -24, kishimi, { rev: 0.04, jitter: 0.08 }), spent: def(2, -20, spent, { rev: 0.3, jitter: 0.004 }),
+  kazari1: def(2, -24, kazari1, { rev: 0.3, jitter: 0.004 }), kazari2: def(2, -22, kazari2, { rev: 0.3, jitter: 0.004 }),
+  minmin: def(2, -31, minmin, { rev: 0.35 }), higurashi: def(3, -29, higurashi, { rev: 0.6, jitter: 0.015 }), chirin: def(2, -29, chirin, { rev: 0.4 }),
   ui_tap: def(2, -26, (v) => wood(1500 + v * 120), { rev: 0.08 }),
   ui_ok: def(2, -22, (v) => { const out = buf(0.8); mix(out, wood(1400), 0, 0.5); mix(out, suzu(84 + v * 2, 0.3), 0.03, 0.6); return out; }),
 };

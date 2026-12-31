@@ -9,20 +9,16 @@ export const T = {
 
   poi: {
     R: 1.0, reach: 0.88,
-    sink: 0.25, moonSink: 0.15,        // 沈む途中は魚が乗らない
+    sink: 0.25, moonSink: 0.15, maxSoakSpeed: 6,        // 沈む途中は魚が乗らない
     lift: 0.18, cooldown: 0.45, moonCooldown: 0.4, follow: 28, velSmooth: 14,
-    wetRate: 0.09, wetSpeed: 0.12, dryRate: 0.06, freshWet: 0.05,
+    wetRate: 0.05, wetSpeed: 0.08, dryRate: 0.25, freshWet: 0.05,
   },
-  paper: { wetLoss: 0.62, lo: 0.75, hi: 1.35, kigenMin: 0.85, kigenMax: 1.15, waveAmp: 0.12, jitter: 0.03 },
+  paper: { wetLoss: 0.62, wear: 0.3, spent: 0.8, warn: 0.75, kigenMin: 0.85, kigenMax: 1.15, waveAmp: 0.12, jitter: 0.03 },
   load: { base: 0.65, center: 0.45, rel: 0.45, relFull: 3 },
-  fuchi: { ring: 0.6, coins: 1 },   // ふち受け: すくった全部が中心から 0.6R 以上
   odai: { coins: 5, total: 8, bonus: 30 },
   sep: { min: 0.45, small: 0.2, bigLen: 1.3 },
   hintWait: 4,                      // 水に入れたまま何秒で「桶へ引けば」
   multiBonus: { 3: 1, 4: 3, 5: 6 },
-  nearMissP: 0.35,
-  // 乾いた紙は、軽い 1 匹では破れない。2 匹もほぼ大丈夫(薄紙の 2 匹は別)
-  safe: { wet: 0.35, weight: 0.5, two: 0.05, sag: 0.7 },
   turn: 1.2,                        // 場が替わる演出の秒数
   push: { speed: 5.5, decay: 6 },   // 紙が入る水の勢いで、輪の中の生き物が流れる
 
@@ -60,27 +56,31 @@ export const T = {
   maxCreatures: 40,                 // 出ていく途中も含めた上限
   mikoshiOthers: 16,                // 神輿のあいだ、子ガニ以外の数
   lantern: { need: 5 },
-  mikoshi: { time: 20, beat: 2.6, burst: [5, 7], lastBurst: 10, maxAlive: 24, life: 6, value: 3, weight: 0.12, speed: 1.4 },
+  mikoshi: { time: 20, beat: 2.6, burst: [5, 7], lastBurst: 10, maxAlive: 24, life: 6, value: 4, weight: 0.14, speed: 1.4, speed2: 2.1 },
   sawagi: { min: 18, max: 25, time: 18, kameSlow: 0.5, kameWet: 0.4, beat: 0.6, beatWindow: 0.13, beatLoad: 0.7 },
   spawn: {
-    kani: { keep: 3, delay: 18 },
+    // カニは少なく(後半の場は 2 匹)。近づくと横へ走って、物かげで止まる
+    kani: { keep: 1, late: 2, lateFrom: 4, delay: 34, more: 0.4 },
     tsuki: { delay: 24, richDelay: 9 },
     special: { times: [25, 90, 160, 230], stay: 32 },   // なまず・かめ・かえる
     fuku: { chance: 0.35, stay: 22 },
   },
+  // かにの逃げ: react(輪からの距離)まで近づくと走る。走る速さ、止まるまで、その後しばらくは鈍い
+  crab: { react: 0.7, speed: 4.2, time: 0.9, tired: 5 },
   nushi: { appear: 4, need: 8, reach: 1.0, tail: -1.9, head: 2.2, speed: 1.3, reward: 20, rivalEvery: [18, 30] },
   unlock: [
     { id: 'natsu', name: '町内の夏祭り', need: 0, wary: 1.0, moon: 0 },
+    { id: 'hiru', name: '夏休みの昼さがり', need: 0, wary: 1.0, moon: 0 },
     { id: 'yoimiya', name: '神社の宵宮', need: 260, wary: 1.08, moon: 1 },
     { id: 'kawadoko', name: '川床', need: 680, wary: 1.1, moon: 0 },
     { id: 'yako', name: '夜行', need: 1200, wary: 1.18, moon: 1 },
   ],
 };
 
-// 紙(設計 11 章)。cost: 銭、strength: 丈夫さの倍率、wet: 濡れる速さの倍率、mult: すくえた銭の倍率
+// 紙(設計 11・26 章)。cost: 1 枚の値段(使いはじめに払う)、strength: 丈夫さの倍率、wet: 濡れる速さの倍率、mult: すくえた銭の倍率
 export const PAPERS = {
-  nami: { name: '並の紙', cost: 1, strength: 1, wet: 1, mult: 1 },
-  atsu: { name: '厚紙', cost: 2, strength: 1.45, wet: 0.5, mult: 1, big: 0.7, plus: 1 },  // 大物に強い。二匹以上の加点 +1
-  usu: { name: '薄紙', cost: 1, strength: 0.68, wet: 1, mult: 2, multi: 2.2 },           // 一匹なら得。二匹以上はまず破れる
+  nami: { name: '並の紙', cost: 6, strength: 1, wet: 1, mult: 1 },
+  atsu: { name: '厚紙', cost: 10, strength: 1.45, wet: 0.5, mult: 1, big: 0.7, plus: 1 },  // 大物に強い。二匹以上の加点 +1
+  usu: { name: '薄紙', cost: 7, strength: 0.45, wet: 1, mult: 2, multi: 2.2 },           // 一匹なら得。二匹以上は 1 回きり
 };
 export const PAPER_FROM = 2;        // はじめての夜は 3 つ目の場から

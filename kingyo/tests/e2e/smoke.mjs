@@ -1,11 +1,37 @@
 // 通しの確かめ: node tests/e2e/smoke.mjs(要 playwright。WebGL が遅い環境では数分かかる)
+// 組に分けて並べて走らせる(JOBS=同時の数、既定 2)。1 組だけ: node tests/e2e/smoke.mjs hiru
+// 組: menu(はじめ〜設定) play(字・場替わり・音・紙) end(番付・鉢・店・記録) hiru(昼の縁日) auto(自動で一夜)
 // はじめ → 席 → 夜(指で置く・寄せる・はなす・桶でやめる・ボタン式)→ 休む → 番付 → もう一夜 → 図鑑・鉢・設定 → 自動で一夜
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 const { chromium } = createRequire(import.meta.url)('playwright');
+
+const NAMES = ['menu', 'play', 'end', 'hiru', 'auto'];
+const NEW_KINDS = ['hinata', 'tancho', 'seibun', 'pinpon', 'ahiru'];       // 絵を焼き直すまでは、焼いた絵が無い
+const group = process.argv[2];
+const self = fileURLToPath(import.meta.url);
+if (!group) {
+  // 親: 組ごとに子を立てる。長い組から先に
+  const queue = ['auto', 'play', 'menu', 'end', 'hiru'];
+  let bad = 0;
+  const run = async () => {
+    for (let g; (g = queue.shift());) {
+      const t = Date.now(), out = [];
+      const child = spawn(process.execPath, [self, g], { env: { ...process.env, PORT: '' } });
+      child.stdout.on('data', (d) => out.push(d)); child.stderr.on('data', (d) => out.push(d));
+      const code = await new Promise((ok) => child.on('close', ok));
+      if (code) bad++;
+      process.stdout.write(`== ${g} (${Math.round((Date.now() - t) / 1000)}s)${code ? ' NG' : ''}\n${Buffer.concat(out)}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Number(process.env.JOBS) || 2) }, run));
+  process.exit(bad ? 1 : 0);
+}
+if (!NAMES.includes(group)) { console.error('組: ' + NAMES.join(' ')); process.exit(2); }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
@@ -14,10 +40,10 @@ const server = http.createServer(async (q, r) => {
   if (p.endsWith('/')) p += 'index.html';
   try { const b = await readFile(p); r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); }
 });
-await new Promise((ok) => server.listen(Number(process.env.PORT) || 8133, ok));
+await new Promise((ok) => server.listen(Number(process.env.PORT) || 0, ok));
 const url = `http://localhost:${server.address().port}/index.html`;
 
-const T = 120000;
+const T = 240000;                     // 並べて走らせると 1 こまが遅い
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true });
 ctx.setDefaultTimeout(T);
@@ -40,7 +66,8 @@ const screen = () => page.evaluate(() => document.body.dataset.screen);
 const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: T, polling: 200 });
 const state = () => page.evaluate(() => { const s = window.__kingyo.game.state; return { coins: s.coins, phase: s.poi.phase, x: s.poi.x, z: s.poi.z, over: s.over }; });
 
-try {
+const groups = {
+  async menu() {
   await page.goto(url + '?seed=3&quality=low&mute=1');
   await until(() => window.__kingyo);
   ok(await screen() === 'title', 'はじめ');
@@ -91,6 +118,7 @@ try {
   const rim = await at(-3.5, 6.2);
   await touch('touchStart', rim.x, rim.y + 40);
   await until(() => window.__kingyo.game.state.poi.phase === 'water');
+  await until(() => !window.__kingyo.game.state.poi.sinking);
   s = await state();
   ok(s.z > 5.6 && s.z <= 6.6 && s.x < -2.8, `手前のすみ (x=${s.x.toFixed(2)} z=${s.z.toFixed(2)})`);
   // 桶まで引いてはなす → やめる
@@ -160,7 +188,7 @@ try {
     const { INDEX } = await import('./js/ui/portraits.js');
     return { n: pics.length, missing: pics.filter((p) => !(p.dataset.key in INDEX)).map((p) => p.dataset.key), snaps: window.__kingyo.app.portrait.snaps };
   });
-  ok(zukanMs <= 300 && baked.n === 25 && !baked.missing.length && baked.snaps === 0, '図鑑を開くのは 300ms 以下、描かずに焼いた絵 (' + zukanMs + 'ms ' + JSON.stringify(baked) + ')');
+  ok(zukanMs <= 300 && baked.n === 30 && baked.missing.every((k) => NEW_KINDS.includes(k.split(':')[0])) && baked.snaps === 0, '図鑑を開くのは 300ms 以下、描かずに焼いた絵 (' + zukanMs + 'ms ' + JSON.stringify(baked) + ')');
   await unlocked();
   await page.locator('.card[data-kind=wakin]').click();
   ok(await page.locator('.pond .pic').count() === 1, '図鑑の 1 枚は、まず絵がすぐ出る');
@@ -189,41 +217,37 @@ try {
   await click('もどる');
   ok(await screen() === 'title', 'はじめへ戻る');
 
-  // 4 匹は「四匹」、5 匹からは「大漁」
+  },
+  async play() {
+  // すくった所に出す字は「+n」だけ(設計 27 章)
+  await page.goto(url + '?seed=3&quality=low&mute=1');
+  await until(() => window.__kingyo);
   await page.evaluate(() => { window.__kingyo.app.startNight(0, 'natsu'); });
+  await until(() => window.__kingyo.game);
   await unlocked();
-  const multi = await page.evaluate(async () => {
-    const out = [];
-    for (const count of [4, 5]) {
-      window.__kingyo.app.play.event({ type: 'catch', count, coins: 1, x: 0, z: 0, creatures: Array.from({ length: count }, (_, i) => ({ kind: i ? 'wakin' : 'demekin' })) });
-      await new Promise((ok) => setTimeout(ok, 200));
-      out.push([...document.querySelectorAll('.float.multi')].at(-1)?.textContent);
-    }
-    return out.join();
+  const texts = () => page.evaluate(async () => {
+    const p = window.__kingyo.app.play, four = Array.from({ length: 4 }, (_, i) => ({ kind: i ? 'wakin' : 'demekin' }));
+    document.querySelectorAll('.float, .banner').forEach((n) => n.remove());
+    const seen = [], mo = new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.matches?.('.float, .banner')) seen.push(n.textContent); });
+    mo.observe(document.querySelector('.fxlayer'), { childList: true });
+    p.event({ type: 'catch', count: 4, coins: 5, x: 0, z: 0, ushiro: true, ushiroChain: 3, creatures: four });
+    p.event({ type: 'tear', x: 0, z: 0, reason: 'wet', lost: four });
+    p.event({ type: 'near_miss', x: 0, z: 0, reason: 'edge' });
+    p.event({ type: 'paper_spent', x: 0, z: 0, paper: 'nami' });
+    await new Promise((ok) => setTimeout(ok, 800));
+    mo.disconnect();
+    return seen.join();
   });
-  ok(multi === '四匹,大漁', '四匹と大漁 (' + multi + ')');
-  const words = await page.evaluate(async () => {
-    const play = window.__kingyo.app.play, last = (sel) => [...document.querySelectorAll(sel)].at(-1);
-    play.event({ type: 'catch', count: 2, coins: 2, x: 0, z: 0, creatures: Array.from({ length: 7 }, () => ({ kind: 'medaka' })) });
-    await new Promise((ok) => setTimeout(ok, 200));
-    const a = last('.float.multi').textContent;
-    play.event({ type: 'tear', x: 0, z: 0, reason: 'center', lost: Array.from({ length: 4 }, () => ({ kind: 'wakin' })) });
-    const b = last('.float.reason').textContent;
-    play.event({ type: 'tear', x: 0, z: 0, reason: 'wet', lost: [{ kind: 'demekin' }, { kind: 'demekin' }] });
-    const c = last('.float.reason').textContent;
-    play.event({ type: 'sawagi_start', kind: 'kaeru' });
-    const r = last('.banner span').offsetWidth;
-    return [a, b, c, r <= innerWidth].join();
-  });
-  ok(words === 'めだか七匹,乗せすぎ,重い,true', '数の呼び方・破れた理由・大文字の幅 (' + words + ')');
+  ok(await texts() === '+5', 'すくった所に出る字は +n だけ');
 
-  const praise = await page.evaluate(async () => {
-    window.__kingyo.app.play.event({ type: 'catch', count: 1, coins: 2, x: 0, z: 0, fuchi: true, ushiro: true, creatures: [{ kind: 'wakin' }] });
-    // 重い端末では字が遅れて出るので、出るまで待つ(最長 5 秒)
-    for (let i = 0; i < 50 && !document.querySelector('.float.fuchi'); i++) await new Promise((ok) => setTimeout(ok, 100));
-    return [...document.querySelectorAll('.float.fuchi')].at(-1)?.textContent;
+  const banner = await page.evaluate(async () => {
+    const play = window.__kingyo.app.play;
+    play.event({ type: 'sawagi_start', kind: 'kaeru' });
+    const w = document.querySelector('.banner span').offsetWidth;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return { fit: w <= innerWidth, gone: !document.querySelector('.banner') };
   });
-  ok(praise === 'おみごと  ふち受け +1', '後ろ寄せとふち受けは 1 つに (' + praise + ')');
+  ok(banner.fit && banner.gone, '大きな題字は幅に収まり、すぐ消える (' + JSON.stringify(banner) + ')');
 
   // お題: どの札にも文がある。提灯・休む・時刻に重ならない所に出る
   const odai = await page.evaluate(async () => {
@@ -234,42 +258,63 @@ try {
     return { empty, onRim: box.height === 0 || (box.top >= rim && box.left >= 0 && box.right <= innerWidth) };
   });
   ok(!odai.empty.length && odai.onRim, 'お題の文と置き場所 (' + JSON.stringify(odai) + ')');
-  // 大文字・匹数・銭・ほめ言葉は重ならない
-  const apart = await page.evaluate(async () => {
-    const p = window.__kingyo.app.play;
-    document.querySelectorAll('.float, .banner').forEach((n) => n.remove());
-    p.event({ type: 'catch', count: 2, coins: 5, x: 0, z: -1, fuchi: true, ushiro: true, ushiroChain: 3, creatures: [{ kind: 'wakin' }, { kind: 'wakin' }] });
-    p.event({ type: 'moon_full' });
-    await new Promise((ok) => setTimeout(ok, 700));
-    const r = [...document.querySelectorAll('.banner span, .float')].map((n) => ({ n: n.textContent, t: n.offsetTop, b: n.offsetTop + n.offsetHeight, f: n.classList.contains('float'), r: n.getBoundingClientRect() }));
-    const hit = [];
-    for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
-      const a = r[i].r, b = r[j].r;
-      if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 14) hit.push(r[i].n + '/' + r[j].n);
+  // 題字・銭・主の「あと」は重ならず、はみ出さない(412 と 360、手前のふちの近くでも)
+  const apart = () => page.evaluate(async () => {
+    const p = window.__kingyo.app.play, hit = [], out = [];
+    let n = 0;
+    window.__kingyo.app.hold = true;                    // 絵を止めて、字の時計を狂わせない
+    for (const z of [-1, 5.8]) {
+      document.querySelectorAll('.float, .banner').forEach((e) => e.remove());
+      p.event({ type: 'moon_full' });
+      p.event({ type: 'nushi_hit', left: 3, x: 0, z, by: 'you' });
+      p.event({ type: 'catch', count: 2, coins: 5, x: 0, z, creatures: [{ kind: 'wakin' }, { kind: 'wakin' }] });
+      for (let i = 0; i < 50 && document.querySelectorAll('.float').length < 2; i++) await new Promise((ok) => setTimeout(ok, 100));
+      const r = [...document.querySelectorAll('.banner span, .float')].map((e) => ({ t: e.textContent, r: e.getBoundingClientRect() }));
+      n += r.length;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        const a = r[i].r, b = r[j].r;
+        if (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 14 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 8) hit.push(r[i].t + '/' + r[j].t);
+      }
+      out.push(...r.filter((e) => e.r.left < -1 || e.r.right > innerWidth + 1).map((e) => e.t));
     }
-    return { n: r.length, hit, out: r.filter((e) => e.r.left < -1 || e.r.right > innerWidth + 1).map((e) => e.n), gold: !!document.querySelector('.float.chain3') };
+    window.__kingyo.app.hold = false;
+    return { n, hit, out };
   });
-  ok(apart.n >= 4 && !apart.hit.length && !apart.out.length && apart.gold, '字は重ならず、三連は金 (' + JSON.stringify(apart) + ')');
-
-  // せまい画面と、手前のふちの近くでも
+  const wide = await apart();
+  ok(wide.n >= 5 && !wide.hit.length && !wide.out.length, '字は重ならない (' + JSON.stringify(wide) + ')');
   const full = page.viewportSize();
   await page.setViewportSize({ width: 360, height: 640 });
   await page.waitForTimeout(600);
-  const narrow = await page.evaluate(async () => {
-    const p = window.__kingyo.app.play, hit = [];
-    for (const z of [-1, 5.8]) {
-      document.querySelectorAll('.float, .banner').forEach((n) => n.remove());
-      p.event({ type: 'catch', count: 2, coins: 5, x: 0, z, fuchi: true, ushiro: true, ushiroChain: 3, creatures: [{ kind: 'wakin' }, { kind: 'wakin' }] });
-      await new Promise((ok) => setTimeout(ok, 500));
-      const r = [...document.querySelectorAll('.float')].map((n) => n.getBoundingClientRect());
-      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (Math.min(r[i].bottom, r[j].bottom) - Math.max(r[i].top, r[j].top) > 14) hit.push(z);
-      if (r.length < 3 || r.some((b) => b.left < -1 || b.right > innerWidth + 1)) hit.push('out');
-    }
-    return hit;
-  });
-  ok(!narrow.length, '360 幅と手前のふちでも字が重ならない (' + narrow.join() + ')');
+  const narrow = await apart();
+  ok(!narrow.hit.length && !narrow.out.length, '360 幅と手前のふちでも字が重ならない (' + JSON.stringify(narrow) + ')');
   await page.setViewportSize(full);
   await page.waitForTimeout(600);
+
+  // 2 夜目からは、案内の字は出さない。お題の達成は「済」だけ
+  const quiet = await page.evaluate(async () => {
+    const a = window.__kingyo.app; a.save.nights = 1; a.prefs.hints = []; a.startNight(0, 'natsu'); a.hold = true;
+    a.play.event({ type: 'hint', id: 'beat' }); a.play.event({ type: 'paper_open' }); a.play.event({ type: 'paper_change', id: 'atsu' });
+    a.step(0.05);
+    const line = !document.querySelector('.guide.line').hidden;
+    a.step(1.5); a.play.event({ type: 'odai_done', coins: 5 }); a.step(0.05);
+    a.hold = false; a.save.nights = 0;
+    return { line, plus: document.querySelector('.odai').textContent.includes('+5'), stamp: !document.querySelector('.odai .stamp').hidden };
+  });
+  ok(!quiet.line && !quiet.plus && quiet.stamp, '2 夜目は案内なし、お題は済だけ (' + JSON.stringify(quiet) + ')');
+
+  // 役目を終えた紙: 傷んだ紙を見せてから崩れる(破れの扱いにしない)
+  const spent = await page.evaluate(() => {
+    const a = window.__kingyo.app, st = window.__kingyo.stage; a.startNight(0, 'natsu'); a.hold = true; a.step(0.1);
+    const set = st.poi.set, log = []; st.poi.set = (o) => { if (o.wet !== undefined && o.moon !== undefined) log.push([o.wet, o.visible, o.broken]); return set.call(st.poi, o); };
+    a.game.debug.emit('paper_spent', { x: 0, z: 0, paper: 'nami' });
+    for (let i = 0; i < 6; i++) a.step(0.1);
+    const worn = log.at(-1);
+    for (let i = 0; i < 14; i++) a.step(0.1);
+    const fresh = log.at(-1);
+    st.poi.set = set; a.hold = false;
+    return { worn, fresh };
+  });
+  ok(spent.worn?.[0] === 1 && spent.worn[1] === true && spent.worn[2] === 0 && spent.fresh[0] < 1 && spent.fresh[2] === 0, '紙は役目を終えて新しくなる (' + JSON.stringify(spent) + ')');
 
   // 場の替わり: 5 秒前の札と線香 → 3・2・1 → のれん。1.2 秒は銭と濡れが減らない。指を置いたまま続けられる
   const scene = await page.evaluate(async () => {
@@ -387,6 +432,12 @@ try {
   await page.evaluate(() => { const p = window.__kingyo.app.play; p.event({ type: 'odai_done', coins: 5 }); p.event({ type: 'hint', id: 'beat' }); p.event({ type: 'hint', id: 'beat' }); });
   ok(await page.locator('.odai .stamp').isVisible() && await page.evaluate(() => window.__kingyo.app.prefs.hints.filter((h) => h === 'beat').length === 1), '判子と、一度きりの一言');
 
+  },
+  async end() {
+  await page.goto(url + '?seed=3&quality=low&mute=1');
+  await until(() => window.__kingyo);
+  await page.evaluate(() => { window.__kingyo.app.startNight(0, 'natsu'); });
+  await until(() => window.__kingyo.game);
   // すくっていない夜の番付、鉢えらび(種ごと 3 匹まで・できたは画面の中)
   await page.evaluate(() => { const g = window.__kingyo.game; g.debug.stats.scoops = 0; g.endNight(); });
   await until(() => document.body.dataset.screen === 'result');
@@ -458,6 +509,43 @@ try {
   ok(await page.getByText('この端末には書き残せませんでした').count() === 1, '保存できないと番付で知らせる');
   await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
 
+  },
+  async hiru() {
+  // 昼の縁日: はじめから選べて、言葉と時刻が昼になる
+  await page.goto(url + '?seed=5&quality=low&mute=1');
+  await until(() => window.__kingyo);
+  await click('夜へ出かける');
+  await click('夏休みの昼さがり');
+  const pickd = await page.evaluate(() => ({ set: window.__kingyo.app.prefs.set, day: document.body.dataset.set, head: document.querySelector('.seats h2').textContent, locked: !!document.querySelector('.fuda.set-hiru.locked') }));
+  ok(pickd.set === 'hiru' && pickd.day === 'hiru' && pickd.head === '今日の縁日' && !pickd.locked, '昼の縁日は、はじめから選べる (' + JSON.stringify(pickd) + ')');
+  await click('もどる');
+  ok(await page.getByRole('button', { name: '縁日へ出かける', exact: true }).count() === 1, '昼は題名の札も昼の言葉');
+
+  const day = await page.evaluate(async () => {
+    const a = window.__kingyo.app, au = a.audio, sets = [], keep = au.setVenueSet;
+    au.setVenueSet = (x) => { sets.push(x); return keep(x); };
+    a.startNight(0, 'hiru'); a.hold = true; au.setVenueSet = keep;
+    const g = a.game, s = g.state, step = (sec) => { for (let t = 0; t < sec; t += 0.05) a.step(0.05); };
+    const r = { venue: s.venue.id, clock: document.querySelector('.clock').textContent };
+    step(2); r.clock = document.querySelector('.clock').textContent;
+    g.debug.state.venue.t = s.venue.span - 0.3; step(2.2);
+    r.next = document.querySelector('.card-turn').textContent;
+    const big = async (e) => { a.play.event(e); const t = document.querySelector('.banner')?.textContent; document.querySelectorAll('.banner').forEach((n) => n.remove()); return t; };
+    r.moon = await big({ type: 'moon_full' }); r.nushi = await big({ type: 'nushi_appear' });
+    r.sound = sets.includes('hiru');
+    a.hold = false;
+    return r;
+  });
+  ok(day.venue === 'asagao' && /^13:/.test(day.clock) && day.next.includes('其の二') && day.next.includes('ラムネ') && day.moon === '日ざかり' && day.nushi === '空くじら' && day.sound, '昼の縁日の時刻・場の合図・題字・音 (' + JSON.stringify(day) + ')');
+
+  await page.evaluate(() => window.__kingyo.game.endNight());
+  await until(() => document.body.dataset.screen === 'result');
+  const board = await page.locator('.result').innerText();
+  ok(board.includes('今日の番付') && board.includes('もう一日') && !board.includes('今夜'), '昼の番付');
+  },
+  async auto() {
+  await page.goto(url + '?quality=low&mute=1');
+  await until(() => window.__kingyo);
   // 壊れた保存でも起動する
   await page.evaluate(() => { localStorage.setItem('kingyo.v1', '{こわれ'); localStorage.setItem('kingyo.ui', '7'); });
   // 自動で一夜(番付まで)
@@ -467,9 +555,13 @@ try {
   ok(true, '自動で一夜 → 番付');
   const r = await page.evaluate(() => JSON.parse(localStorage.getItem('kingyo.v1')));
   console.log('     持ち帰り', r.bank, '枚 / 図鑑', Object.keys(r.zukan).join(','));
+  },
+};
+try {
+  await groups[group]();
 } catch (e) {
   ok(false, String(e.message).split('\n')[0]);
-  await page.screenshot({ path: path.join(process.env.SHOTS || '/tmp', 'smoke_fail.png') }).catch(() => {});
+  await page.screenshot({ path: path.join(process.env.SHOTS || '/tmp', `smoke_fail_${group}.png`) }).catch(() => {});
 }
 ok(errors.length === 0, 'console のエラー 0' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''));
 await browser.close();

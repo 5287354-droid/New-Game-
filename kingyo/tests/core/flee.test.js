@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, run } from './helpers.js';
 import { makeFish, updateFish } from '../../js/core/fish.js';
-import { seen, survey, resolveScoop, payout, tearChance } from '../../js/core/scoop.js';
+import { seen, survey, payout, wearOf } from '../../js/core/scoop.js';
 import { PAPERS } from '../../js/core/tuning.js';
 import { spawn, startVenue } from '../../js/core/night.js';
 import { makeRng, wrapAngle } from '../../js/core/rng.js';
@@ -99,12 +99,10 @@ test('後ろ寄せ: 重さ 25% 引きで ushiro が付く。たわみと、破�
   for (let i = 0; i < 20; i++) { g.input({ ...put(), down: true }); c.fleeT = 0; c.alert = 0; g.step(DT); }
   assert.ok(c.on && s.poi.sag > 0, String(s.poi.sag));
   assert.ok(Math.hypot(s.poi.sagAt.x, s.poi.sagAt.z) <= 1);
-  c.fromBack = true; s.poi.wet = 1; s.poi.vx = 0; s.poi.vz = 1;
-  c.size = 4;   // 重くして必ず破る
-  g.drainEvents(); g.scoop();
-  for (let i = 0; i < 20; i++) g.step(DT);
+  s.poi.wet = 0.9999; g.drainEvents();
+  g.input({ ...put(), down: true }); g.step(DT);
   const e = g.drainEvents().find((x) => x.type === 'tear');
-  assert.ok(e && e.load > 0 && Math.hypot(e.hole.x, e.hole.z) <= 1 && e.lost[0].id === 999 && 'rx' in e.lost[0], JSON.stringify(e));
+  assert.ok(e && e.load > 0 && Math.hypot(e.hole.x, e.hole.z) <= 1 && e.reason === 'wet' && e.lost[0].id === 999 && 'rx' in e.lost[0] && s.creatures.includes(c) && s.poi.phase === 'cool' && s.poi.wet < 0.1, JSON.stringify(e));
 });
 
 test('後ろ寄せの成立は catch.ushiro に出る', () => {
@@ -182,14 +180,15 @@ test('おみごと連続: +1 +2 +3(上限 3)。正面取りで切れる', () => 
   assert.deepEqual(got.map((e) => e.chainBonus), [0, 1, 2, 3, 3, 0, 0]);
 });
 
-test('厚紙は大物と二匹以上に強く、薄紙は二匹以上だとまず破れる', () => {
+test('厚紙は大物と二匹以上に強く、薄紙は二匹以上だと 1 回きり', () => {
   const f = (kind, x) => ({ kind, size: 1, x, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0 });
   const two = [f('wakin', 0.2), f('wakin', -0.2)];
   const load = (list, paper) => survey({ x: 0, z: 0 }, list, 1, PAPERS[paper]).load;
   assert.ok(load([f('demekin', 0)], 'atsu') < load([f('demekin', 0)], 'nami') * 0.8);
   assert.ok(load(two, 'usu') > load(two, 'nami') * 2);
-  assert.ok(tearChance(load(two, 'usu'), PAPERS.usu.strength) > 0.9);
-  assert.ok(tearChance(load([f('wakin', 0.2)], 'usu'), PAPERS.usu.strength) < 0.4);
+  const wear = (list, paper) => wearOf(survey({ x: 0, z: 0 }, list, 1, PAPERS[paper]), 1, PAPERS[paper]);
+  assert.equal(wear(two, 'usu'), 1);
+  assert.ok(wear([f('wakin', 0.2)], 'usu') < 0.3 && wear(two, 'atsu') < wear(two, 'nami'));
   assert.equal(payout(two, 0, undefined, PAPERS.atsu.plus).coins, payout(two).coins + 1);
 });
 

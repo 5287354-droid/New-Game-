@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strength, loadOf, tearChance, survey, resolveScoop, payout, wetRate } from '../../js/core/scoop.js';
+import { strength, wearOf, loadOf, survey, resolveScoop, payout, wetRate } from '../../js/core/scoop.js';
 import { makeRng } from '../../js/core/rng.js';
 
 const fish = (o = {}) => ({ mid: 0, grip: 0, kind: 'ranchu', size: 1, x: 0, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0, ...o });
 
 test('濡れると弱くなり、破れやすい', () => {
   assert.ok(strength(1, 0.8) < strength(1, 0.1));
-  assert.ok(tearChance(0.6, strength(1, 0.9)) > tearChance(0.6, strength(1, 0.05)));
+  const sv = { hits: [{}], load: 1 };
+  assert.ok(wearOf(sv, 1, { strength: 0.45 }) > wearOf(sv, 1) && wearOf(sv, 1) > wearOf(sv, 1, { strength: 1.45 }));
+  assert.equal(wearOf({ hits: [{}, {}], load: 0.3 }, 1, { strength: 0.45, multi: 2.2 }), 1);
   assert.ok(wetRate(6) > wetRate(0));
 });
 test('ふちは軽く、向きを合わせると軽い', () => {
@@ -26,7 +28,7 @@ test('警戒していても、紙の上なら全部入る。満月は破れな�
   for (let i = 0; i < 200; i++) assert.equal(resolveScoop({ poi: { x: 0, z: 0 }, creatures: [fish({ kind: 'wakin', x: 0.85, alert: 0.9, fleeT: 0.5 })], kigen: 0.85, wet: 0.3, rng }).caught.length, 1);
   const many = Array.from({ length: 8 }, () => fish({ x: 0.7, alert: 0.9 }));
   const r = resolveScoop({ poi: { x: 0, z: 0 }, creatures: many, kigen: 1, wet: 1, rng, unbreakable: true });
-  assert.equal(r.torn, false); assert.equal(r.caught.length, 8);
+  assert.equal(r.wear, 0); assert.equal(r.caught.length, 8);
 });
 test('まとめ取りのおまけと、3 匹で 1 枚', () => {
   const w = { kind: 'wakin' }, m = { kind: 'medaka' };

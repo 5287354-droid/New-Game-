@@ -1,11 +1,13 @@
 // はじめ・席えらび・休む・番付・設定
 import { T as CORE } from '../core/tuning.js';
 import { SPECIES } from '../core/species.js';
-import { addToHachi, unlockedSets } from '../core/save.js';
-import { el, fuda, paper, coinSvg, fishSvg, pic } from './dom.js';
-import { T, TITLE, NAMES } from './text.js';
+import { addToHachi, unlockedSets, seatStory } from '../core/save.js';
+import { el, phrased, fuda, paper, coinSvg, fishSvg, pic } from './dom.js';
+import { T, TITLE, NAMES, say } from './text.js';
 
 export const nameOf = (kind) => SPECIES[kind]?.name ?? NAMES[kind] ?? kind;
+// 主は姿で名が変わる(昼は空くじら)
+const nameOfCatch = (c) => (c.variant === 'sora' ? NAMES.sora : nameOf(c.kind));
 
 // 桶へ引くとやめられる、の絵
 const bucketGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
@@ -15,21 +17,20 @@ const bucketGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { ht
 <path d="M88 26C74 46 58 50 45 48" fill="none" stroke="#d8432a" stroke-width="3" stroke-dasharray="6 5" stroke-linecap="round"/>
 <path d="M50 41l-9 7 10 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.toBucket));
 
-// 寄せ方の絵: 前から追っても取れる。後ろ(尾の側)からは「得」
+// 寄せ方の絵: 前からでも後ろからでも、乗れば取れる
 const chaseGuide = () => el('figure', { class: 'bucket-guide' }, el('div', { html: `<svg width="150" height="62" viewBox="0 0 150 62" aria-hidden="true">
 <path d="M62 31c8-10 22-10 30 0-8 10-22 10-30 0z M64 31l-12-9c2 6 2 12 0 18z" fill="#e8401c"/>
 <circle cx="85" cy="28" r="2" fill="#221a18"/>
 <circle cx="18" cy="31" r="13" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
 <path d="M34 31h12m-6-6 7 6-7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="132" cy="31" r="13" fill="#f6efd8" stroke="#e8507a" stroke-width="3"/>
-<path d="M115 31h-14m6-6-7 6 7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="18" cy="12" r="9" fill="#e9b44c" stroke="#7a5214"/><text x="18" y="16" font-size="11" text-anchor="middle" fill="#3a2608">${T.gain}</text></svg>` }), el('figcaption', {}, T.chase));
+<path d="M115 31h-14m6-6-7 6 7 6" fill="none" stroke="#d8432a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>` }), el('figcaption', {}, T.chase));
 
 export function titleScreen(app) {
   return el('div', { class: 'screen title' },
     el('h1', { class: 'logo' }, TITLE),
     el('div', { class: 'title-menu' },
-      fuda(T.go, () => app.show('seats'), 'main'),
+      fuda(say('go', app.prefs.set), () => app.show('seats'), 'main'),
       el('div', { class: 'row' },
         fuda(T.zukan, () => app.show('zukan'), 'small'),
         fuda(T.hachi, () => app.show('hachi'), 'small'),
@@ -38,6 +39,13 @@ export function titleScreen(app) {
 
 export function seatScreen(app) {
   const root = el('div', { class: 'screen seats' });
+  const words = () => {
+    const set = app.prefs.set;
+    document.body.dataset.set = set;
+    setHead.textContent = say('pickSet', set);
+    for (const n of root.querySelectorAll('.moons small')) n.textContent = say('noMoon', set);
+  };
+  const setHead = el('h2');
   const open = unlockedSets(app.save);
   if (!open.includes(app.prefs.set)) app.prefs.set = open[open.length - 1];
   let seat = app.prefs.seat;
@@ -50,7 +58,7 @@ export function seatScreen(app) {
       app.prefs.set = u.id; app.savePrefs();
       sets.querySelectorAll('.fuda').forEach((n) => n.classList.toggle('on', n.dataset.id === u.id));
       setNote.textContent = T.setNote[u.id];
-      app.previewSet();
+      words(); app.previewSet();
     }, 'set set-' + u.id + (ok ? '' : ' locked') + (u.id === app.prefs.set ? ' on' : ''));
     b.dataset.id = u.id;
     if (!ok) b.append(el('small', {}, T.locked + (u.need - app.save.bankTotal)));
@@ -65,16 +73,17 @@ export function seatScreen(app) {
   function pick(i) {
     seat = i;
     seats.forEach((b, j) => b.classList.toggle('on', j === i));
-    story.replaceChildren(paper('note', el('p', {}, app.save.seats[i].story)));
+    story.replaceChildren(paper('note', el('p', {}, phrased(seatStory(i, app.prefs.set)))));
   }
   function go() { app.prefs.seat = seat; app.savePrefs(); app.startNight(seat, app.prefs.set); }
 
   const tank = el('div', { class: 'tankmap' }, el('div', { class: 'water', html: ['18% 22%', '62% 38%', '35% 63%', '70% 76%'].map((p, i) => `<i style="left:${p.split(' ')[0]};top:${p.split(' ')[1]};transform:rotate(${i * 77}deg)">${fishSvg(i === 2 ? '#2a1c24' : '#e8401c', 26)}</i>`).join('') }), ...seats);
   root.append(
-    el('h2', {}, T.pickSet), sets, setNote,
+    setHead, sets, setNote,
     el('h2', {}, T.pickSeat), tank, story,
     el('div', { class: 'row seat-go' }, fuda(T.back, () => app.show('title'), 'small'), fuda(T.start, go, 'main')));
   pick(seat);
+  words();
   return root;
 }
 
@@ -83,11 +92,11 @@ export function pauseScreen(app) {
   const body = el('div', { class: 'sheet-body' });
   let asked = false;
   function draw() {
-    const s = app.save.settings;
+    const s = app.save.settings, set = app.game?.state.venueSet;
     if (asked) {
       body.replaceChildren(
-        el('h3', {}, T.quitHead),
-        fuda(T.quitAsk, () => app.quitNight(), 'small quit red confirm'),
+        el('h3', {}, say('quitHead', set)),
+        fuda(say('quitAsk', set), () => app.quitNight(), 'small quit red confirm'),
         fuda(T.keep, () => { asked = false; app.lock(); draw(); }, 'main keep'));
       return;
     }
@@ -97,7 +106,7 @@ export function pauseScreen(app) {
       el('h3', {}, T.howto),
       el('div', { class: 'guides' }, chaseGuide(), bucketGuide()),
       el('div', { class: 'row' }, ...[false, true].map((b) => fuda(b ? T.modeButton : T.modeRelease, () => { s.button = b; app.persist(); app.play.settings(); draw(); }, 'small' + (s.button === b ? ' on' : '')))),
-      fuda(T.quit, () => { asked = true; app.lock(600); draw(); }, 'small quit'));
+      fuda(say('quit', set), () => { asked = true; app.lock(600); draw(); }, 'small quit'));
   }
   draw();
   root.append(paper('board', body));
@@ -151,20 +160,21 @@ export const bestOf = (list) => list.filter((c) => !c.kogani).sort((a, b) => wor
 
 export function resultScreen(app, { result, fresh }) {
   const root = el('div', { class: 'screen result' });
+  const set = app.nightSet;
   const best = bestOf(result.caught);
   const num = el('div', { class: 'big-num' }, '0');
   const parts = [];
   const add = (n) => { n.classList.add('step'); n.style.animationDelay = parts.length * 0.32 + 's'; parts.push(n); return n; };
 
   const banked = result.banked !== false, take = banked ? result.coins : 0;
-  add(el('div', {}, el('h2', {}, T.board), el('p', { class: 'lead' }, !banked ? T.watched : result.early ? T.resultEarly : T.resultEnd)));
+  add(el('div', {}, el('h2', {}, say('board', set)), el('p', { class: 'lead' }, !banked ? say('watched', set) : result.early ? T.resultEarly : say('resultEnd', set))));
   add(el('div', { class: 'earned' }, el('span', {}, T.tookHome), el('div', { class: 'earned-row', html: coinSvg(34) }, num)));
   if (result.unlocked.length) add(el('div', { class: 'news unlock' }, el('h3', {}, T.newSet), el('p', {}, result.unlocked.map((id) => CORE.unlock.find((u) => u.id === id).name).join('・'))));
   const next = CORE.unlock.find((u) => u.need > app.save.bankTotal);
   if (next) add(el('p', { class: 'next-set' }, T.nextSet(next.name, next.need - app.save.bankTotal)));
   if (result.odaiTotal || result.odai != null) add(el('div', { class: 'odai-result' }, el('p', {}, T.odaiResult(result.odai ?? 0, result.odaiTotal ?? 8)), result.odaiBonus ? el('p', { class: 'bonus' }, T.odaiBonus(result.odaiBonus)) : null));
-  if (best) add(el('div', { class: 'best' }, el('span', {}, T.best), el('b', {}, nameOf(best.kind)), best.iro ? el('em', {}, T.iroMark) : null));
-  else if (banked) add(el('div', { class: 'best' }, el('p', {}, T.nothing)));
+  if (best) add(el('div', { class: 'best' }, el('span', {}, say('best', set)), el('b', {}, nameOfCatch(best)), best.iro ? el('em', {}, T.iroMark) : null));
+  else if (banked) add(el('div', { class: 'best' }, el('p', {}, say('nothing', set))));
   if (app.saveFailed) add(el('p', { class: 'save-fail' }, T.saveFail));
   if (result.caught.length) {
     const count = new Map();
@@ -200,7 +210,7 @@ export function resultScreen(app, { result, fresh }) {
   }
 
   const buttons = el('div', { class: 'result-buttons' },
-    fuda(T.again, () => app.leaveResult('seats'), 'main'),
+    fuda(say('again', set), () => app.leaveResult('seats'), 'main'),
     el('div', { class: 'row' },
       result.caught.some((c) => !c.kogani) ? fuda(T.toBowl, openPicker, 'small') : null,
       fuda(T.home, () => app.leaveResult('title'), 'small')));

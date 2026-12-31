@@ -61,6 +61,11 @@ void deform(inout vec3 p, inout vec3 n){
     float a = uTime*1.7 + uSeedPh + ph;
     p.y += f * 0.03 * sin(a);
     p.z += f * 0.02 * side * sin(a*0.7 + 1.0);
+  } else if(ph > 5.5 && ph < 6.5){       // あひる: 水に浮いて、ゆらゆら
+    float r = 0.11*sin(uTime*2.1 + uSeedPh), t = 0.05*sin(uTime*1.6 + uSeedPh*2.0);
+    float c = cos(r), s = sin(r);
+    p.xy = mat2(c, s, -s, c)*p.xy; n.xy = mat2(c, s, -s, c)*n.xy;
+    p.y += p.z*t + 0.015*sin(uTime*2.8 + uSeedPh);
   } else if(ph > 8.5){                   // かめの首
     p.x += f * f * 0.22 * sin(uTime*0.9 + uSeedPh);
   } else if(ph > 7.5){
@@ -115,6 +120,7 @@ uniform float uKeyPow, uRimPow, uAbsorb, uCausPow, uCausScale, uCausSpeed, uCaus
 uniform int uKind, uVar;
 float gAlpha = 1.0;      // 模様が決める透け具合
 uniform float uCute;     // デフォルメの度合い(0 = real)
+uniform float uIro;      // 色ちがい(色を直に書いている種だけが読む)
 uniform vec4 uMouth, uCheek;
 varying vec3 vObj, vN, vW, vPos;
 varying vec2 vUv;
@@ -164,36 +170,34 @@ vec3 albedo(vec3 p, out vec3 glow){
     c = mix(c, mix(cWhite, cYellow, 0.3), belly);
     if(part > 9.5) c = mix(sand, mix(cBlack, cYellow, 0.3), cut(noise(p*40.0), 0.6)*0.7);
     if(part > 1.5 && part < 2.5) c = mix(sand*0.8, cWhite, vFx.y*0.5);
-  } else if(kd == 0){            // 和金
+  } else if(kd == 0){            // 和金: 落ちついた朱赤。尾とひれは橙へ透ける
     float v = fbm(p*vec3(3.0,3.0,2.2) + uSeed);
-    c = mix(cRed, cRedDark, back*(0.55 + 0.45*smoothstep(0.35,0.65,v)));
-    c = mix(c, mix(cRed, cGold, 0.55), belly*0.8);
-    if(part > 9.5) c = mix(cRed, mix(cRed, cGold, 0.45), tip);
-  } else if(kd == 1){     // 黒出目金
-    vec3 bronze = mix(cBlack, cGold, 0.19);
-    float v = fbm(p*7.0 + uSeed);
-    c = mix(cBlack*0.9, bronze, back * smoothstep(0.19, 0.02, abs(p.x)) * (0.4 + 0.8*v));
-    c = mix(c, mix(cBlack, cGold, 0.25), belly);
-    if(part > 9.5) c = mix(cBlack*0.8, mix(cBlack, cBlue, 0.28), tip*tip);
+    vec3 shu = mix(cRed, cRedDark, 0.38);
+    vec3 flank = mix(mix(cRed, cRedDark, 0.12), cGold, 0.16);
+    c = mix(shu, flank, smoothstep(0.02, 0.15, abs(p.x)));
+    c = mix(c, mix(cRedDark, cRed, 0.12), smoothstep(0.1, 0.0, abs(p.x))*back*(0.55 + 0.45*smoothstep(0.35,0.65,v)));
+    c = mix(c, mix(cRed, cGold, 0.45), belly*0.8);
+    if(part > 9.5) c = mix(mix(cRed, cRedDark, 0.15), mix(cRed, cGold, 0.62), smoothstep(0.05, 0.95, tip));
+  } else if(kd == 1){     // 黒出目金: 墨一色
+    c = cBlack*(0.3 + 0.25*fbm(p*7.0 + uSeed));
   } else if(kd == 2){     // 更紗琉金: 頭の丸と背の大きな斑。ゆらぎで縁をくずす
     vec3 h1 = fract(uSeed*0.37), h2 = fract(uSeed*0.71);
     float wob = (fbm(p*vec3(7.0,5.0,7.0) + uSeed) - 0.5)*0.85;
     vec2 xz = vec2(p.x, p.z);
     float zHead = uNose - uLen*0.1, zMid = uNose - uLen*(0.52 + 0.16*h1.x);
-    float v = 1.0 - length((xz - vec2((h1.y-0.5)*0.06, zHead))/vec2(0.17, 0.14));
-    v = max(v, 1.0 - length((xz - vec2((h1.z-0.5)*0.3, zMid))/vec2(0.25+0.08*h2.x, 0.2+0.06*h2.y)));
-    v = max(v, 1.0 - length((xz - vec2((h2.z-0.5)*0.4, uNose - uLen*0.95))/vec2(0.14, 0.16)));
+    float v = 1.0 - length((xz - vec2((h1.z-0.5)*0.2, zMid - uLen*0.14))/vec2(0.36+0.05*h2.x, 0.27+0.04*h2.y));
+    v = max(v, 1.0 - length((xz - vec2((h2.z-0.5)*0.26, uNose - uLen*0.93))/vec2(0.16, 0.15)));
     if(part > 9.5 && (part < 11.5 || part > 12.5)){
       float t = fbm(p*vec3(5.0,2.0,3.2) + uSeed.zxy);
-      v = (t - 0.55)*3.0 + 0.55*smoothstep(0.32, 0.0, tip) - 0.12*smoothstep(0.7,1.0,tip) - wob;
-      if(part > 10.5) v -= 0.1;
+      v = (t - 0.58)*3.0 + 0.4*smoothstep(0.28, 0.0, tip) - 0.12*smoothstep(0.7,1.0,tip) - wob;
+      if(part > 10.5) v -= 0.3;
     }
-    float red = cut(v + wob, 0.1);
-    vec3 r = mix(cRed, cRedDark, back*smoothstep(0.35,0.75,fbm(p*6.0+uSeed.yzx))*0.75);
-    vec3 w = mix(cWhite, mix(cWhite, cGold, 0.16), belly*0.5);
-    c = mix(w, r, red);
-  } else if(kd == 3){     // 月の金魚
-    c = mix(cGold, mix(cGold, cRed, 0.22), smoothstep(0.08, 0.2, abs(p.x))*0.7);
+    float red = cut(v + wob*0.5, 0.1);
+    vec3 r = mix(cRed, cRedDark, 0.12 + back*0.15);
+    c = mix(cWhite, r, red);
+  } else if(kd == 3){     // 月の金魚: 淡い金
+    vec3 pg = mix(cGoldLight, cGold, 0.3);
+    c = mix(pg, mix(pg, cGold, 0.45), smoothstep(0.08, 0.2, abs(p.x))*0.7);
     c = mix(c, cGoldLight, belly*0.7);
     float streak = smoothstep(0.05, 0.008, abs(p.x)) * back * smoothstep(0.36, 0.45, s);
     c = mix(c, cGoldLight, streak);
@@ -202,12 +206,12 @@ vec3 albedo(vec3 p, out vec3 glow){
     float moon = (1.0 - cut(length(m), 0.135)) * cut(length(m - vec2(0.062, 0.03)), 0.112) * step(0.02, p.y) * step(part, 0.5);
     vec3 silver = mix(cWhite, cGoldLight, 0.25);
     c = mix(c, silver, moon);
-    if(part > 9.5) c = mix(cGold, mix(cGoldLight, cWhite, 0.55), smoothstep(0.1, 0.95, tip));
+    if(part > 9.5) c = mix(pg, mix(cGoldLight, cWhite, 0.55), smoothstep(0.1, 0.95, tip));
     float pulse = 0.85 + 0.15*sin(uTime*2.0 + uSeedPh);
-    glow = (c*0.16 + cGoldLight*(streak*0.35 + moon*0.55 + tip*0.14)) * pulse;
+    glow = (c*0.3 + cGoldLight*(streak*0.35 + moon*0.55 + tip*0.14)) * pulse;
   } else if(kd == 4){     // めだか
-    c = mix(cYellow, cWhite, 0.18);
-    c = mix(c, mix(cYellow, cBlack, 0.3), back*0.4);
+    c = mix(cYellow, cGoldLight, 0.3);                     // 小さな金色
+    c = mix(c, mix(cYellow, cBlack, 0.2), back*0.3);
     // 透ける体: 背骨と腹の中身がうっすら見える
     float mb = smoothstep(0.0, 0.022, p.y);
     float spine = smoothstep(0.02, 0.012, abs(p.x)) * mb * smoothstep(0.28, 0.4, s);
@@ -216,8 +220,8 @@ vec3 albedo(vec3 p, out vec3 glow){
     c = mix(c, mix(cWhite, cBlue, 0.45), gut*0.65*mb);
     // 背の銀のすじ
     float line = smoothstep(0.009, 0.003, abs(p.x)) * mb * smoothstep(0.2, 0.32, s);
-    c = mix(c, mix(cWhite, cBlue, 0.12), line);
-    glow = cWhite * line * 0.35;
+    c = mix(c, mix(cGoldLight, cBlue, 0.1), line*0.55);
+    glow = cWhite * line * 0.06;
     c = mix(c, cBlack, 0.55 * step(0.55, noise(p*90.0+uSeed)) * back * smoothstep(0.01, 0.022, abs(p.x)) * 0.5);
     if(part > 9.5) c = mix(cYellow, cWhite, 0.45);
   } else if(kd == 5){     // 提灯ガニ
@@ -301,27 +305,28 @@ vec3 albedo(vec3 p, out vec3 glow){
       c = mix(c, cRed, ear);
       if(uKind == 17){ c = mix(c, cGold, 0.6); glow = cGold*0.06; }
     }
-  } else if(kd == 8){     // 朱文金: 浅葱の地に朱と墨の小紋
-    vec3 asagi = mix(mix(cBlue, cWhite, 0.45), vec3(0.16,0.36,0.46), back*0.35);
-    float v = fbm(p*vec3(6.0,4.0,4.5) + uSeed);
-    float k = fbm(p*13.0 + uSeed.zxy);
-    c = mix(asagi, mix(cWhite, cBlue, 0.12), belly*0.6);
-    c = mix(c, cRed, cut(v + 0.1*smoothstep(0.25,0.05,s), 0.6));
-    c = mix(c, cBlack*0.8, cut(k, 0.66));
-    if(part > 9.5) c = mix(c, cWhite, tip*0.45);
-  } else if(kd == 9){     // らんちゅう: 朱金。わきは金、頭の肉瘤は明るい朱
+  } else if(kd == 8){     // 朱文金: 浅葱の地に黒い点
+    vec3 asagi = mix(cBlue, cWhite, 0.5) * vec3(0.78, 1.08, 1.05);
+    asagi = mix(asagi, vec3(0.55, 0.36, 0.75), uIro*0.8);
+    float k = fbm(p*11.0 + uSeed.zxy);
+    c = mix(asagi, asagi*0.72, back*smoothstep(0.35,0.65,fbm(p*4.0 + uSeed))*0.6);
+    c = mix(c, cWhite, belly*0.6);
+    c = mix(c, cBlack*0.4, cut(k, 0.6));
+    if(part > 9.5) c = mix(mix(asagi, cWhite, tip*0.5), cBlack*0.5, cut(fbm(p*9.0 + uSeed), 0.63));
+  } else if(kd == 9){     // らんちゅう: 橙一色。頭の肉瘤は明るく
     float v = fbm(p*vec3(4.0,3.0,3.0) + uSeed);
-    c = mix(cRed, mix(cRed, cGold, 0.55), smoothstep(0.1, 0.24, abs(p.x)));
-    c = mix(c, mix(cWhite, cGold, 0.35), belly*0.7 + cut(v, 0.7)*smoothstep(0.35,0.6,s)*0.9);
+    vec3 orange = mix(cRed, cGold, 0.46);
+    c = mix(orange, mix(orange, cRed, 0.55), smoothstep(0.14, 0.0, abs(p.x))*back*(0.6 + 0.4*v));
+    c = mix(c, mix(orange, cGold, 0.4), smoothstep(0.1, 0.26, abs(p.x)));
+    c = mix(c, mix(orange, cGoldLight, 0.4), belly*0.7);
     if(part < 0.5){
-      // ふくらみは明るい朱金、谷は少し濃く
-      // ふくらみ: 頂は明るい朱金、谷は濃い朱。ひとつずつが分かり、つながって見える
+      // ふくらみ: 頂は明るい橙、谷は濃く。ひとつずつが分かり、つながって見える
       float puffH = vFx.y, head = smoothstep(0.36, 0.27, s);
-      vec3 wc = mix(mix(cRed, cRedDark, 0.55), mix(cRed, cGold, 0.26), smoothstep(0.1, 0.75, puffH));
-      wc = mix(wc, mix(cRed, cGold, 0.55), smoothstep(0.7, 1.0, puffH));
+      vec3 wc = mix(mix(orange, cRedDark, 0.45), orange, smoothstep(0.1, 0.75, puffH));
+      wc = mix(wc, mix(orange, cGoldLight, 0.35), smoothstep(0.7, 1.0, puffH));
       c = mix(c, wc, head);
     }
-    if(part > 9.5) c = mix(cRed, mix(cGold, cWhite, 0.4), tip);
+    if(part > 9.5) c = mix(mix(orange, cRed, 0.25), mix(cGold, cGoldLight, 0.65), smoothstep(0.05, 0.95, tip));
   } else if(kd == 10){    // 蝶尾: 白と墨のパンダ
     float wob = (fbm(p*9.0 + uSeed) - 0.5)*0.07;
     float z = p.z + wob;
@@ -330,14 +335,15 @@ vec3 albedo(vec3 p, out vec3 glow){
     float blk = max(saddle, eyes);
     if(part > 9.5 && part < 10.5) blk = cut(tip + wob*3.0, 0.46);
     if(part > 10.5) blk = 1.0;
-    c = mix(cWhite, cBlack*0.7, blk);
-  } else if(kd == 11){    // 土佐金: 朱と白。尾のふちは白く
-    float v = fbm(p*vec3(2.6,2.0,2.2) + uSeed);
-    c = mix(cRed, cRedDark, back*0.35);
-    c = mix(c, cWhite, cut(v + belly*0.2, 0.6));
+    c = mix(cWhite, cBlack*0.4, blk);
+  } else if(kd == 11){    // 土佐金: 濃い紅の体。反り返る尾は白が主
+    vec3 beni = mix(cRedDark, cRed, 0.12);
+    c = mix(beni, beni*0.7, smoothstep(0.12, 0.0, abs(p.x))*back);
+    c = mix(c, cWhite, cut(belly, 0.75));
     if(part > 9.5){
-      c = mix(mix(cRed, cGold, 0.12), cWhite, cut(fbm(p*3.0+uSeed.yzx), 0.62)*0.9);
-      c = mix(c, cWhite, smoothstep(0.66, 0.86, tip + (noise(p*12.0)-0.5)*0.16));
+      float t = tip + (noise(p*12.0)-0.5)*0.14;
+      c = mix(beni, cWhite, smoothstep(0.2, 0.36, t));
+      c = mix(c, beni, cut(fbm(p*3.4+uSeed.yzx), 0.7)*(1.0 - smoothstep(0.55, 0.7, t))*0.85);
     }
   } else if(kd == 12){    // かえる
     vec3 green = mix(mix(cYellow, cBlue, 0.55), cBlack, 0.08) * vec3(0.55, 1.15, 0.45);
@@ -375,6 +381,12 @@ vec3 albedo(vec3 p, out vec3 glow){
     float v = noise(p*24.0 + uSeed);
     c = mix(shell, cRed*0.75, cut(v, 0.6)*0.6);
     c = mix(c, cBlack, (1.0 - cut(abs(p.x), 0.012))*step(part, 0.5)*0.6);
+    if(part < 0.5){
+      float seg = fract(-p.z*14.0);
+      c *= mix(1.0, 0.55 + 0.75*smoothstep(0.0, 0.7, seg), step(p.z, -0.03));                  // 腹の節
+      c = mix(c, cBlack*0.8, (1.0 - cut(abs(p.z - 0.13 - 2.0*p.x*p.x), 0.007))*0.7);           // 頭と胸の境目
+      c = mix(c, mix(cRed, cGold, 0.2), smoothstep(0.045, 0.11, abs(p.x))*0.45);              // わきは明るく
+    }
     if(part > 3.5 && part < 4.5){
       c = mix(mix(cRed, cRedDark, 0.55), cRed, cut(noise(p*30.0), 0.62));
       c = mix(c, mix(cYellow, cWhite, 0.3), smoothstep(0.9, 0.98, vFx.y));
@@ -397,7 +409,25 @@ vec3 albedo(vec3 p, out vec3 glow){
       if(part > 10.5 && part < 11.5) c = mix(c, cBlack*0.65, 1.0 - cut(tip + (noise(p*6.0)-0.5)*0.2, 0.34));
     }
     if(part > 1.5 && part < 2.5) c = mix(cRed, cGoldLight, vFx.y);
-    if(uVar == 1){          // 白銀の丹頂: 頭に朱の丸が 1 つ
+    if(uVar == 4){          // 空くじら: 水に映った入道雲。白くやわらかく、腹は空色
+      float puff = part < 0.5 ? vFx.y : 0.0;
+      vec3 cloud = mix(vec3(0.80, 0.77, 0.72), vec3(0.78, 0.52, 0.48), uIro);
+      vec3 shade = mix(vec3(0.30, 0.52, 0.82), vec3(0.45, 0.28, 0.56), uIro);
+      vec3 sky = mix(vec3(0.16, 0.46, 0.86), vec3(0.50, 0.24, 0.60), uIro);
+      // 雲の渦: ゆっくり流れる
+      vec3 q = p*vec3(2.1, 2.0, 1.4) + vec3(uSeed.x, 0.0, uSeed.z + uTime*0.07);
+      float w = fbm(q + fbm(q*1.7)*1.3);
+      c = mix(shade, cloud, clamp(0.25 + puff*0.55 + smoothstep(0.32, 0.62, w)*0.75, 0.0, 1.0));
+      c = mix(c, sky, smoothstep(0.2, -0.05, p.y)*0.8*(1.0 - 0.5*puff));      // わきから腹は空色
+      // うっすら笑う口の線
+      float mouth = (1.0 - smoothstep(0.012, 0.03, abs(p.z - (uNose - 0.14 - 1.1*p.x*p.x)))) * step(abs(p.x), 0.3) * step(part, 0.5);
+      c = mix(c, sky*0.45, mouth*0.7);
+      if(part > 9.5){
+        float t = part < 10.5 ? vFx.y : tip;
+        c = mix(mix(cloud, shade, 0.3 + 0.4*(1.0 - smoothstep(0.35, 0.65, w))), sky, smoothstep(0.45, 1.05, t + (w - 0.5)*0.9));
+      }
+      glow = c*0.04;
+    } else if(uVar == 1){          // 白銀の丹頂: 頭に朱の丸が 1 つ
       vec3 silver = mix(cWhite, vec3(0.74, 0.82, 0.95), 0.45);
       c = mix(cWhite, silver, back*0.55 + noise(p*5.0 + uSeed)*0.3);
       float maru = (1.0 - cut(length(vec2(p.x, p.z - (uNose - 0.6))), 0.27))*step(part, 0.5)*step(0.0, p.y);
@@ -547,6 +577,48 @@ vec3 albedo(vec3 p, out vec3 glow){
       c = mix(vec3(0.75, 0.93, 1.0), mix(vec3(0.18, 0.4, 1.0), vec3(0.45, 0.2, 0.85), smoothstep(0.55, 1.0, t)), smoothstep(0.05, 0.5, t));
       glow = c*0.3*flick;
     }
+  } else if(kd == 27){    // 日の金魚: 中心の橙から黄へ移る日だまり。まるい日が 1 つ、淡く
+    vec2 m = vec2(p.x, p.z - (uNose - uLen*0.4));
+    float r = length(m);
+    vec3 orange = mix(cYellow, cRed, 0.6), yellow = mix(cYellow, cGoldLight, 0.45);
+    c = mix(orange, yellow, smoothstep(0.1, 0.45, r));
+    c = mix(c, cGoldLight, belly*0.5);
+    if(part > 9.5) c = mix(mix(cYellow, cRed, 0.18), mix(cGoldLight, cWhite, 0.3), smoothstep(0.1, 0.95, tip));
+    float top = step(0.02, p.y)*step(part, 0.5);
+    float disc = (1.0 - smoothstep(0.075, 0.125, r))*top;
+    c = mix(c, mix(cYellow, cRed, 0.85), disc*0.7);
+    float halo = exp(-pow((r - 0.135)/0.03, 2.0))*top;
+    c = mix(c, cGoldLight, halo*0.08);
+    float pulse = 0.85 + 0.15*sin(uTime*1.8 + uSeedPh);
+    glow = c*0.2*pulse;
+  } else if(kd == 28){    // 丹頂: 真っ白な体に、頭の赤い帽子
+    c = mix(cWhite, cWhite*vec3(0.9, 0.93, 0.98), back*0.3*fbm(p*5.0 + uSeed));
+    float r = length(vec2(p.x, (p.z - (uNose - uLen*0.16))*0.92)) + (noise(p*17.0 + uSeed) - 0.5)*0.025;
+    float cap = (1.0 - cut(r, 0.135))*step(0.0, p.y)*step(part, 0.5);
+    c = mix(c, mix(cRed, cRedDark, 0.1), cap);
+  } else if(kd == 29){    // 青文魚: 青灰〜銀青の一色
+    vec3 ao = mix(vec3(0.105, 0.175, 0.30), vec3(0.27, 0.17, 0.40), uIro);
+    c = mix(ao*1.35, ao*0.8, back*(0.5 + 0.5*fbm(p*5.0 + uSeed)));
+    c = mix(c, mix(ao, cWhite, 0.5), belly*0.8);
+    if(part > 9.5) c = mix(ao*1.1, mix(ao, cWhite, 0.45), smoothstep(0.3, 1.0, tip));
+  } else if(kd == 30){    // ピンポンパール: 珊瑚色に、真珠の粒
+    vec3 sango = mix(mix(vec3(0.84, 0.25, 0.42), cRed, 0.08), mix(cGold, cWhite, 0.2), uIro);   // 桜色
+    float v = fbm(p*vec3(5.0,4.0,4.0) + uSeed);
+    c = mix(sango, sango*0.8, back*0.35);
+    c = mix(c, cWhite, max(cut(v, 0.62), belly*0.7));
+    if(part > 9.5) c = mix(sango, cWhite, smoothstep(0.1, 0.8, tip));
+  } else if(kd == 31){    // あひるのおもちゃ: 黄色いゴム
+    c = mix(mix(cYellow, vec3(1.0, 0.72, 0.0), 0.75), vec3(1.0, 0.38, 0.55), uIro);
+    if(part < 0.5){
+      // 首のくびれと、羽のふちに、ゴムの濃い色(真上からでも頭と羽が分かるように)
+      vec3 deep = c*vec3(0.78, 0.52, 0.3);
+      float d = length(p.xz - vec2(0.0, 0.17));
+      c = mix(c, deep, exp(-pow((d - 0.22)/0.03, 2.0))*(1.0 - smoothstep(0.19, 0.25, p.y))*0.85);
+      float wd = length(vec2((abs(p.x) - 0.3)/0.1, (p.z + 0.12)/0.23));
+      c = mix(c, deep, exp(-pow((wd - 1.0)/0.14, 2.0))*(1.0 - vFx.y)*0.7);
+    }
+    if(part > 5.5){ c = mix(cRed, cGold, 0.42); if(vFx.y > 0.5) c = c*0.55; }      // くちばし
+    glow = c*0.06;
   } else {                   // なまず
     vec3 base = mix(mix(cBlack, cYellow, 0.3), cBlue, 0.36) * vec3(0.72, 1.06, 0.8);
     float v = fbm(p*vec3(6.0,5.0,4.2) + uSeed);
@@ -590,6 +662,7 @@ vec3 eyeColor(out float pupil){
   if(uKind == 17) iris = cGoldLight;
   if(uKind == 22) iris = mix(cGold, cYellow, 0.3);
   if(uKind == 14) return cBlack*0.3;
+  if(uKind == 18 && uVar == 4){ pupil = cut(a, 0.1); return mix(vec3(0.55, 0.75, 1.0), vec3(0.012, 0.03, 0.10), pupil); }
   if(uKind == 25 || uKind == 26){       // 青い火の目
     float f = 0.8 + 0.2*sin(uTime*9.0 + uSeedPh)*sin(uTime*5.3);
     pupil = 0.0;
@@ -639,16 +712,16 @@ void main(){
   else if(uCute > 0.0){
     // 色を澄んで明るく
     float l = dot(alb, vec3(0.3, 0.6, 0.1));
-    alb = max(mix(vec3(l), alb, 1.0 + 0.2*uCute), 0.0) * (1.0 + 0.07*uCute);
+    if(uKind != 0 && uKind != 9) alb = max(mix(vec3(l), alb, 1.0 + 0.2*uCute), 0.0) * (1.0 + 0.07*uCute);
   }
 
-  bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || uKind == 18 || uKind == 22 || uKind == 23;
-  bool goldfish = uKind < 4 || (uKind >= 8 && uKind <= 11);
+  bool scaled = uKind <= 4 || (uKind >= 8 && uKind <= 11) || uKind == 13 || (uKind == 18 && uVar != 4) || uKind == 22 || uKind == 23 || (uKind >= 27 && uKind <= 30);
+  bool goldfish = uKind < 4 || (uKind >= 8 && uKind <= 11) || (uKind >= 27 && uKind <= 30);
   bool shellFish = uKind == 6 || uKind == 17;
   bool fishBody = part < 0.5 && scaled;
   vec2 sc = vec2(0.0); float scFade = 0.0;
   if(fishBody){
-    float size = uKind == 2 ? 0.064 : uKind == 4 || uKind == 13 || uKind == 23 ? 0.024 : uKind == 9 ? 0.075 : uKind == 18 ? 0.19 : 0.057;
+    float size = uKind == 2 ? 0.064 : uKind == 4 || uKind == 13 || uKind == 23 ? 0.024 : uKind == 9 ? 0.075 : uKind == 18 ? 0.19 : uKind == 30 ? 0.092 : 0.057;
     vec2 q = vUv / size;
     // (ここで q 全体を伸び縮みさせると、大きな魚でうろこが波模様にゆがむので、しない)
     sc = scaleCell(q);
@@ -657,10 +730,11 @@ void main(){
     scFade *= 1.0 - 0.7*uCute;
     if(uKind == 4 || uKind == 23) scFade *= 0.35;
     if(uKind == 22) scFade *= 0.7;
+    if(uKind == 30) scFade = smoothstep(uLen*0.2, uLen*0.3, vUv.x) * smoothstep(uLen*0.98, uLen*0.82, vUv.x);   // 粒は、はっきり
   }
 
   // 背びれの付け根の筋
-  if(part < 0.5 && (uKind < 4 || uKind == 8 || uKind == 10 || uKind == 11)){
+  if(part < 0.5 && (uKind < 4 || uKind == 8 || uKind == 10 || uKind == 11 || uKind == 27)){
     float sr = (uNose - vObj.z)/uLen;
     float ridge = smoothstep(0.028, 0.004, abs(vObj.x)) * smoothstep(0.02, 0.07, vObj.y) * smoothstep(0.3, 0.42, sr) * smoothstep(0.85, 0.68, sr);
     alb *= 1.0 - 0.3*ridge;
@@ -692,9 +766,9 @@ void main(){
   // 背は濃く、腹へ向かって明るく
   if(part < 0.5 && goldfish){
     float spine = smoothstep(0.17, 0.0, abs(vObj.x)) * smoothstep(0.0, 0.08, vObj.y);
-    alb *= mix(vec3(1.0), mix(vec3(0.66,0.5,0.56), vec3(0.86,0.83,0.84), pale), spine*0.8);
+    alb *= mix(vec3(1.0), mix(vec3(0.82,0.72,0.76), vec3(0.92,0.9,0.91), pale), spine*0.7);
     float flank = smoothstep(0.09, -0.02, vObj.y);
-    alb = mix(alb, mix(alb, cGoldLight, 0.35)*1.15, flank*0.55);
+    alb = mix(alb, mix(alb, cGoldLight, 0.3), flank*0.2*(1.0 - pale));
   }
   vec3 T = normalize(cross(vec3(0.0,1.0,0.0), N) + vec3(1e-4));
   vec3 Ns = normalize(N + (T*sc.y - cross(N,T)*sc.x) * 0.12 * scFade);
@@ -704,34 +778,48 @@ void main(){
   vec3 col = alb * (mix(uGround, uSky, hemi)*0.85 + 0.17 + keyTint * diff * uKeyPow * mix(0.66, 0.55, pale));
   // 腹は明るく、わきは落として丸みを出す
   col *= mix(0.4, 1.1, smoothstep(0.0, 0.92, N.y));
-  // 光の網
+  // 光の網(体の色にだけ薄く。白は足さない)
   float ca = caustic(vW.xz, uTime*uCausSpeed*3.0, uCausScale*1.6, uCausSharp);
-  col += uCausCol * ca * uCausPow * smoothstep(0.1, 0.9, N.y) * (alb*0.75 + 0.06);
-  // ぬれたつや
-  float sp = pow(max(dot(normalize(N + Ns), H), 0.0), 110.0);
-  float sky = pow(max(dot(N, normalize(vec3(-0.25, 1.0, 0.35) + V)), 0.0), 26.0);
-  float gl = uKind == 7 ? 0.6 : uKind == 6 || uKind == 13 || uKind == 14 ? 0.45 : uKind == 18 ? 0.8 : 1.0;
-  col += (uKeyCol*0.5+0.5) * sp * (uKind == 9 ? 0.55 : 1.25) * gl * (1.0 - edge*0.3*scFade);
-  // 背にそって走る、ぬれた細い照り
-  if(part < 0.5 && (scaled && uKind != 4 && uKind != 13 || uKind == 7)){
+  col += uCausCol * ca * uCausPow * 0.3 * smoothstep(0.1, 0.9, N.y) * alb;
+  // 肌は絹や真珠のように落ちついて: 広くうすい照りだけ。鋭い白い点や、空の映りこみは無い
+  float gl = uKind == 7 ? 0.6 : uKind == 6 || uKind == 13 || uKind == 14 ? 0.5 : uKind == 1 ? 0.25 : 1.0;
+  col += mix(alb, vec3(1.0), 0.45) * pow(max(dot(N, H), 0.0), 14.0) * 0.06 * gl;
+  // 背にそって 1 本だけ、うすい照り
+  if(part < 0.5 && (scaled && uKind != 4 && uKind != 13 && uKind != 30 || uKind == 7)){
     float sr = (uNose - vObj.z)/uLen;
     float wide = max(uLen, 1.0);
     float wx = (vObj.x - 0.045*wide)/wide - 0.012*sin(sr*14.0 + uSeedPh);
-    float streak = exp(-wx*wx/(0.00022 + 0.0002*noise(vObj*25.0))) * smoothstep(0.1, 0.22, sr) * smoothstep(0.82, 0.5, sr) * smoothstep(0.02, 0.08, vObj.y);
-    col += vec3(0.85, 0.92, 1.0) * streak * 0.3 * gl * (0.6 + 0.4*noise(vObj*40.0));
+    float streak = exp(-wx*wx/0.0005) * smoothstep(0.14, 0.3, sr) * smoothstep(0.8, 0.5, sr) * smoothstep(0.02, 0.08, vObj.y);
+    col += mix(alb, vec3(0.9, 0.93, 1.0), 0.55) * streak * 0.13 * gl;
   }
+  if((uKind == 0 || uKind == 9 || uKind == 15 || uKind == 31) && isEye < 0.5){
+    // 絹のような丸み: 斜めからのやわらかい陰影と、体の色をした広い照り
+    float form = smoothstep(0.35, 1.0, dot(N, normalize(vec3(-0.45, 0.85, -0.3))));
+    col *= mix(0.66, 1.14, form);
+    col += alb * pow(max(dot(N, H), 0.0), 7.0) * 0.2;
+  }
+  if(uKind == 30 && part < 0.5){     // 真珠の粒: 1 枚ごとに盛り上がる
+    float r = length(sc - vec2(-0.05, 0.0));
+    col *= 1.0 - 0.22*smoothstep(0.55, 1.0, r)*scFade;
+    col = mix(col, mix(col, cWhite*0.95, 0.7), (1.0 - smoothstep(0.18, 0.55, r))*scFade);
+  }
+  if(uKind == 31) col += vec3(1.0, 0.97, 0.85) * pow(max(dot(N, H), 0.0), 36.0) * 0.16;    // ゴムの照りは、ひとつだけ
   if(shellFish && part > 4.5 && part < 5.5){
     float rr = length(vUv);
     col *= mix(1.3, 0.72, smoothstep(0.0, 0.95, rr));             // 中央の盛り上がり
     float lip = exp(-pow((rr - 0.93)/0.035, 2.0)) * smoothstep(-0.3, 0.9, dot(normalize(vUv + 1e-4), normalize(vec2(0.6,-0.6))));
     col += (uKeyCol*0.5+0.5) * lip * 0.4 + uRimCol * exp(-pow((rr - 0.96)/0.03, 2.0)) * 0.08;
-    col += vec3(0.8,0.9,1.0) * exp(-dot(vUv - vec2(0.18,-0.22), vUv - vec2(0.18,-0.22))*16.0) * 0.14;
+    col += vec3(0.8,0.9,1.0) * exp(-dot(vUv - vec2(0.18,-0.22), vUv - vec2(0.18,-0.22))*16.0) * 0.05;
   }
-  col += vec3(0.55,0.75,0.9) * sky * 0.17 * gl * (1.0 - edge*0.5*scFade);
-  if(uKind == 1) col += cGold * pow(max(dot(Ns, H), 0.0), 16.0) * 0.1 * smoothstep(0.02,0.14,vObj.y);
-  if(uKind == 0 || uKind == 2) col += cGold * pow(max(dot(Ns, H), 0.0), 14.0) * 0.18 * scFade * (1.0-r2);
   float fr = pow(1.0 - max(dot(N, V), 0.0), 2.6);
-  col += uRimCol * fr * uRimPow * (0.9 - 0.5*N.y) * (uKind == 1 || uKind == 16 ? 1.5 : shellFish ? 0.4 : 1.0);
+  col += uRimCol * fr * uRimPow * (0.9 - 0.5*N.y) * (uKind == 16 ? 1.2 : uKind == 1 ? 0.5 : shellFish ? 0.3 : 0.35);
+  if(uKind == 18 && uVar == 4 && isEye < 0.5){     // 雲は、つやの無いやわらかい光
+    float soft = max(dot(N, L)*0.5 + 0.5, 0.0);
+    // 影は空色、右下には夕日の淡い橙金の縁(世界の向きで決めるので、泳いで向きが変わっても右下)
+    col = mix(alb*vec3(0.55, 0.74, 1.0), alb*1.02, smoothstep(0.3, 0.9, soft));
+    float sun = smoothstep(0.15, 0.8, dot(N.xz, vec2(0.62, 0.78)));
+    col = mix(col, vec3(0.90, 0.40, 0.09), sun*0.92);
+  }
   if(uKind == 18 && fishBody){
     // うろこの網目が金色に光り、光の帯が頭から尾へゆっくり渡る
     float sr = (uNose - vObj.z)/uLen;
@@ -740,7 +828,7 @@ void main(){
     vec3 netCol = uVar == 1 ? vec3(0.45, 0.62, 0.95) : cGold;
     float netK = uVar == 2 ? 1.6 : uVar == 1 ? 0.55 : uVar == 3 ? 0.75 : 1.0;
     if(uVar == 2) netCol = cGoldLight;
-    col += netCol * net * (0.14 + 0.55*wave + 0.3*pow(max(dot(Ns, H), 0.0), 5.0)) * netK;
+    col += netCol * net * 0.7 * (0.14 + 0.55*wave + 0.3*pow(max(dot(Ns, H), 0.0), 5.0)) * netK;
   }
   if(isEye > 0.5){
     col = alb * (0.45 + 0.7*max(dot(N,L),0.0)) + uRimCol*fr*0.6*(1.0 - 0.85*uCute);
@@ -777,8 +865,8 @@ void main(){
     float d = max(dot(N, normalize(vec3(-0.65, 0.55, 0.5))), 0.0);
     col *= mix(1.0, 0.56 + 0.7*d, head);
   }
-  col += glow * 0.85;
-  col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.55, 0.0, 0.6));
+  col += glow * (uKind == 18 && uVar == 4 ? 0.0 : 0.85);
+  col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.55, 0.0, 0.6) * (uKind == 18 && uVar == 4 ? 0.12 : 1.0));   // 雲の白は沈ませない
 #elif STYLE == 1
   // ---- 木版: 平らな塗りと墨 ----
   float s = clamp((uNose - vObj.z)/uLen, 0.0, 1.0);
@@ -860,11 +948,11 @@ void main(){
       col = mix(c, vec3(1.0), max(big, small*0.9));
       if(uKind == 22) col = mix(col, vec3(0.45, 0.75, 1.0), smoothstep(0.16, 0.3, e.y)*(1.0 - smoothstep(0.4, 0.5, e.y)));   // 白狐は青い虹彩
     } else if(uKind == 1 && isEye < 0.5){
-      // 黒出目金: 墨〜濃紺のつや。ふちは、やわらかい月あかりを 1 本だけ
+      // 黒出目金: まっ黒に近い墨。ふちの外側にだけ、ほの明るい線
       float d = max(dot(N, L), 0.0);
-      col = mix(vec3(0.004, 0.005, 0.012), vec3(0.016, 0.022, 0.058), d*d);
-      col += vec3(0.30, 0.38, 0.60) * pow(max(dot(N, H), 0.0), 70.0) * 0.7;
-      col = mix(col, vec3(0.36, 0.60, 1.0), smoothstep(0.18, 0.82, 1.0 - max(N.y, 0.0)));
+      col = mix(vec3(0.0035, 0.0033, 0.0042), vec3(0.014, 0.013, 0.018), d*d);
+      col += vec3(0.20, 0.21, 0.28) * pow(max(dot(N, H), 0.0), 30.0) * 0.16;
+      col = mix(col, vec3(0.13, 0.15, 0.23), smoothstep(0.74, 0.92, 1.0 - max(N.y, 0.0)));
       col = mix(col, alb*0.85, step(0.5, uCheek.w) * smoothstep(0.12, 0.35, alb.r - alb.b));   // ほっぺは残す
     }
     else if(isEye < 0.5){
@@ -888,6 +976,7 @@ void main(){
 // ---- ひれ ----
 export const FIN_FRAG = CAUSTIC_GLSL + COMMON + /* glsl */`
 uniform float uRays;
+uniform vec2 uCenter;
 void main(){
   float part = vFx.x;
   float u = vUv.x, v = vUv.y;
@@ -920,17 +1009,18 @@ void main(){
   float diff = abs(dot(N, L));
   col = alb * (0.28 + 0.5*diff + 0.42*trans) * mix(vec3(1.0), uKeyCol, 0.4) * uKeyPow * 0.86 + alb*uSky*0.6;
   col *= 1.0 + ray*0.32;
-  col += mix(alb, vec3(1.0), 0.5) * ray * v * 0.12;
+  col += alb * ray * v * 0.08;
+  if(uKind == 0 || uKind == 9) col += vec3(0.9, 0.55, 0.3) * ray * v * 0.07;
   // 面の向きで光る(ひだが見える)
-  col += (uKeyCol*0.6+0.4) * pow(max(dot(N, normalize(L+V)), 0.0), 40.0) * 0.28;
-  col += uRimCol * uRimPow * smoothstep(0.82, 1.0, v) * 0.5;
+  col += alb * pow(max(dot(N, normalize(L+V)), 0.0), 12.0) * 0.08;
+  col += uRimCol * uRimPow * smoothstep(0.82, 1.0, v) * (uKind == 1 ? 0.3 : 0.14);
   float ca = caustic(vW.xz, uTime*uCausSpeed*3.0, uCausScale*1.6, uCausSharp);
-  col += uCausCol * ca * uCausPow * 0.45 * (alb*0.7+0.05);
+  col += uCausCol * ca * uCausPow * 0.18 * alb;
   if(part > 10.5 && part < 11.5) alpha *= 0.86;
   alpha *= mix(0.4, 1.0, side) * fade;
   if(uKind == 10 && part < 10.5) col += vec3(0.5,0.65,0.8) * smoothstep(0.88, 0.95, v) * fade * 0.22;
   // 黒い尾は、ふちに青銅の光を残して、暗い水でも形が読めるようにする
-  if(uKind == 1) col += mix(cGold, uRimCol, 0.4) * smoothstep(0.72, 0.93, v) * fade * 0.2;
+  if(uKind == 1) col += vec3(0.10, 0.10, 0.14) * smoothstep(0.78, 0.93, v) * fade * 0.25;
   col += glow;
   col = mix(col, uWater, clamp(-vW.y * uAbsorb * 0.45, 0.0, 0.55));
 #elif STYLE == 1
@@ -976,13 +1066,21 @@ void main(){
     col = alb*(part < 10.5 ? 0.9 : 1.1) + vec3(0.1, 0.2, 0.35)*(1.0 - smoothstep(0.05, 0.4, t));
     alpha = smoothstep(1.0, 0.2, t + (fl - 0.5)*0.9) * smoothstep(0.0, 0.3, u) * smoothstep(1.0, 0.7, u) * smoothstep(0.0, 0.22, t) * 0.95;
   }
-  if(uKind != 1 && uCute > 0.1){        // 暗いひれも、水面の青い点々が出ない明るさに
+  if(uKind == 2 || uKind == 11 || uKind == 28) col *= mix(1.0, 0.84, smoothstep(0.45, 0.8, alb.g));   // 大きな白い尾は、白飛びさせない
+  if(uKind != 1 && uKind != 10 && uCute > 0.1){        // 暗いひれも、水面の青い点々が出ない明るさに
     float lm = dot(col, vec3(0.27, 0.62, 0.11));
     if(lm > 1e-3 && lm < 0.11) col *= 0.11/lm;
   }
   if(uKind == 1 && uCute > 0.2){
-    col = mix(vec3(0.050, 0.086, 0.170), vec3(0.10, 0.155, 0.30), ray*0.6 + smoothstep(0.75, 0.97, v)*0.4);
-    alpha *= 1.2;
+    col = mix(vec3(0.0050, 0.0046, 0.0060), vec3(0.016, 0.015, 0.020), ray*0.6);     // 黒が透ける薄墨
+    col = mix(col, vec3(0.11, 0.125, 0.19), smoothstep(0.90, 0.935, v)*(1.0 - smoothstep(0.95, 0.98, v))*0.5);
+    alpha = (mix(0.98, 0.76, smoothstep(0.15, 0.9, v)) + ray*0.2) * mix(0.55, 1.0, side) * fade;
+  }
+  if(uKind == 18 && uVar == 4){      // 空くじらのひれ: 白い雲。ふちは右下の夕日
+    float sun = smoothstep(-0.2, 0.5, vObj.x*0.0 + dot(normalize(vW.xz - uCenter + 1e-4), vec2(0.62, 0.78)));
+    col = alb*(0.82 + 0.2*ray);
+    col = mix(col, vec3(0.90, 0.40, 0.09), smoothstep(0.62, 0.95, v)*sun*0.85);
+    alpha = mix(1.0, 0.86, smoothstep(0.5, 1.0, v)) * smoothstep(0.0, 0.04, u) * smoothstep(1.0, 0.96, u);
   }
   gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
   #include <colorspace_fragment>
@@ -1066,7 +1164,10 @@ void main(){
   float r = length(vUv);
   float pulse = 0.88 + 0.12*sin(uTime*2.0 + uSeedPh);
   float a = pow(max(1.0 - r, 0.0), 1.7);
-  if(uRing == 1){      // 木版: 輪の線
+  if(uRing == 2){      // 大きな影: 芯は一様に濃く、ふちはぼける
+    a = 1.0 - smoothstep(0.3, 1.0, r);
+    pulse = 1.0;
+  } else if(uRing == 1){      // 木版: 輪の線
     float w = fwidth(r)*1.2;
     float ang = atan(vUv.y, vUv.x) + uTime*0.25 + uSeedPh;
     float arc1 = smoothstep(0.1, 0.55, sin(ang*3.0));

@@ -1,7 +1,7 @@
 // 泳ぎの AI(操舵)。h は体の向き。実際に進む向きは mh = h + off
 // (ふつうは off=0、かにの横歩きは ±π/2、ざりがにの後ろはねは π)。どちらもなめらかにしか変わらない。
 import { T } from './tuning.js';
-import { SPECIES } from './species.js';
+import { SPECIES, isMoon } from './species.js';
 import { clamp, wrapAngle, hyp } from './rng.js';
 import { formTarget } from './venues.js';
 import { seen } from './scoop.js';
@@ -41,6 +41,7 @@ export function startle(c, amount, fromX, fromZ) {
 export function bolt(c, rng, dir) {
   const sp = SPECIES[c.kind], A = T.alert;
   c.on = false; c.alarm = 0;
+  if (c.kind === 'kani' && !c.kogani) return;            // かには自分で走る(scuttle)
   if (!sp.flees) { c.sideT = 0.6; c.sideDir = dir; c.alert = Math.min(c.alert, 0.4); return; }
   const dull = c.tiredT > 0;                     // 1 回逃げた後は、鈍い
   c.fleeT = A.flee_ * rng.range(0.85, 1.15) * (dull ? 0.75 : 1); c.fleeAge = 0; c.form = null; c.mode = 'flee';
@@ -54,6 +55,23 @@ export function bolt(c, rng, dir) {
 function endFlee(c) {
   if (SPECIES[c.kind].style === 'zari') { c.off = 0; c.mh = c.h; c.speed = 0; c.wander = c.mh; }
   c.mode = 'swim'; c.alert = Math.min(c.alert, 0.3); c.tiredT = T.alert.tiredTime;
+  if (c.to) { c.to = null; c.mode = 'hide'; c.timer = T.crab.tired; c.tiredT = T.crab.tired; c.speed = 0; }
+}
+
+// 提灯ガニ: 横へ素早く走って、石や縁のかげで止まる。走った後しばらくは鈍い(追いつめれば取れる)
+function scuttle(c, rng, p, ctx) {
+  const K = T.crab, spots = [{ x: -3.35, z: -4 }, { x: 3.35, z: -4 }, { x: -3.35, z: 4 }, { x: 3.35, z: 4 }, { x: -3.35, z: 0 }, { x: 3.35, z: 0 }, { x: 0, z: -5.8 }];
+  for (const s of ctx.stones) { const d = hyp(s.x - p.x, s.z - p.z) || 1; spots.push({ x: s.x + (s.x - p.x) / d * (s.r + 0.4), z: s.z + (s.z - p.z) / d * (s.r + 0.4) }); }
+  let best = null, bs = -1e9;
+  for (const o of spots) {
+    const far = hyp(o.x - p.x, o.z - p.z), run = hyp(o.x - c.x, o.z - c.z);
+    if (run < 1.2) continue;
+    const s = Math.min(far, 5) - run * 0.5 + rng() * 1.5;
+    if (s > bs) { bs = s; best = o; }
+  }
+  c.to = best; c.on = false; c.alarm = 0; c.fleeAge = 0; c.form = null; c.mode = 'flee';
+  c.fleeT = Math.min(K.time, hyp(best.x - c.x, best.z - c.z) / K.speed);
+  c.burst = K.speed; c.wander = Math.atan2(best.x - c.x, best.z - c.z);
 }
 
 // この生き物の、いまの警戒のゆるさ
@@ -62,14 +80,14 @@ function easeOf(c, ctx) {
   if (ctx.first || c.kogani || c.sawagi) k *= T.alert.loose;
   if (c.tiredT > 0) k *= T.alert.tired;
   if (c.hidden) k *= 0.8;
-  if (c.kind === 'tsuki' && !ctx.moonShy) k *= ctx.calmMoon ? T.moon.firstEase : T.moon.ease;
+  if (isMoon(c.kind) && !ctx.moonShy) k *= ctx.calmMoon ? T.moon.firstEase : T.moon.ease;
   return k;
 }
 
 // ポイの感じ方(設計 18 章)
 function sense(c, dt, ctx) {
   const A = T.alert, sp = SPECIES[c.kind], rng = ctx.rng, q = seen(c);
-  const ease = easeOf(c, ctx), moon = ctx.moonShy && c.kind === 'tsuki' ? T.moon.lastWary : 1;
+  const ease = easeOf(c, ctx), moon = ctx.moonShy && isMoon(c.kind) ? T.moon.lastWary : 1;
   let calm = true;
   c.avoid = null;
   for (const p of ctx.pois) {
@@ -79,6 +97,7 @@ function sense(c, dt, ctx) {
     const rel = hyp((c.vx || 0) - vx, (c.vz || 0) - vz);
     const lat = A.lat * sp.lat / Math.sqrt(ease) / moon;
     const face = p.main ? Math.abs(wrapAngle(Math.atan2(p.x - q.x, p.z - q.z) - c.h)) : 0;
+    if (c.kind === 'kani' && !c.kogani && c.fleeT <= 0 && c.tiredT <= 0 && !c.on && e < T.crab.react * (p.main ? 1 : A.rival)) { scuttle(c, rng, p, ctx); calm = false; continue; }
     if (p.main) {
       // 寄せ始めの向き: 輪がまだ遠かった時に、ポイが魚のどちら側にいたか
       if (!c.on && (c.appr == null || e > 1.2)) c.appr = face;
@@ -152,6 +171,9 @@ export function updateFish(c, dt, ctx) {
 
   if (c.leave) {                                   // 場の切りかわり: 近い端から出ていく
     dirOf(c.leave.a); want = Math.max(4.5, sp.speed * 2); accel = 14; maxTurn = Math.max(3.5, sp.turn); c.mode = 'leave';
+  } else if (fleeing && c.to) {                     // かにの横走り
+    dirOf(Math.atan2(c.to.x - c.x, c.to.z - c.z)); want = T.crab.speed; accel = 30; maxTurn = 11;
+    if (hyp(c.to.x - c.x, c.to.z - c.z) < 0.25) c.fleeT = 1e-9;
   } else if (fleeing) {                             // 蹴って、すーっと滑って、止まる
     dirOf(c.wander);
     if (c.fleeAge < T.alert.kick) { want = c.burst ?? T.alert.burst; accel = 22; maxTurn = 11; }
@@ -206,12 +228,12 @@ export function updateFish(c, dt, ctx) {
       }
       case 'crab':
         if (c.timer <= 0) {
-          c.timer = rng.range(0.8, 2.2);
+          c.timer = rng.range(0.8, 2.2); if (c.fast) want = T.mikoshi.speed2;
           const r = rng();
           if (r < 0.25) c.mode = 'rest';
           else { c.mode = 'walk'; if (r > 0.7) c.wander += Math.PI; else c.wander += rng.range(-0.7, 0.7); }
         }
-        want = c.mode === 'rest' ? 0 : sp.speed * 0.7; break;
+        want = c.mode === 'rest' || c.mode === 'hide' ? 0 : c.fast ? T.mikoshi.speed2 : sp.speed * 0.7; break;
       case 'zari':
         if (c.timer <= 0) { c.timer = rng.range(1, 3); c.mode = rng() < 0.4 ? 'rest' : 'walk'; c.wander += rng.range(-0.9, 0.9); }
         want = c.mode === 'rest' ? 0 : sp.speed * 0.45; break;
@@ -240,8 +262,8 @@ export function updateFish(c, dt, ctx) {
     }
   }
 
-  if (ctx.moonShy && c.kind === 'tsuki' && !c.leave) want *= T.moon.lastSpeed;
-  if (c.tiredT > 0 && !c.leave) want *= 0.55;
+  if (ctx.moonShy && isMoon(c.kind) && !c.leave) want *= T.moon.lastSpeed;
+  if (c.tiredT > 0 && !c.leave && !c.to) want *= 0.55;
   if (!fleeing && !c.leave && !c.on) {
     if (c.sideT > 0) { dirOf(c.sideDir, 3); want = Math.max(want, sp.speed * 1.1); maxTurn = Math.max(maxTurn, 4); }
     else if (c.avoid != null) { dirOf(c.avoid, 3); maxTurn = Math.max(maxTurn, 4); }

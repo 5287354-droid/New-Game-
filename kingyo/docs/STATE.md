@@ -54,6 +54,28 @@ game.input({ x, z, down }); game.step(dtSec); for (const e of game.drainEvents()
 - 紙: 厚紙は 2 枚、大物に強く、二匹以上の加点 +1。薄紙は 1 匹なら得(2 倍)、2 匹以上乗るとまず破れる。
 - `poi.travel` は内部用(水に入れてからポイを動かした長さ)。
 
+## 第五稿の口(設計 26・27・30・31 章)— 画面班・音班・描画班はここを最初に読む(第四稿までと食いちがう所はこちら)
+### 紙(26 章)
+- **紙は 1 枚を何度も使う。** 傷みが満ちるか破れるまで同じ紙。銭は「新しい紙を使いはじめる時」に払う(沈みきった瞬間。それ以後、その紙ですくうのはただ)。値段は `PAPERS[id].cost`(nami 6 / atsu 10 / usu 7。正は tuning.js)。紙 3 種はそれぞれ自分の傷みを持ち、替えても直らない。
+- event `pay {n, paper, coins}`(銭が減った合図)。`scoop.cost` は常に 0。
+- `state.poi.wet` 0..1 = 傷みの合計(1 で破れ)。`state.poi.wear` = そのうち乾かない分(重さで傷んだ分。穴や張りすじに)。`state.poi.warn` = true(wet≥0.75。水の中なら満ちるまで 1 秒ほど)。`state.poi.used` = いまの紙に払い済みか。水の外では wet は wear まで乾く。
+- **上げる時には破れない。** 範囲の中は全部入る。`tear {x,z,reason:'wet',load,wet:1,paper,hole,lost[]}` は水の中で wet が 1 に満ちた時だけ(乗っていた物は散る。`scoop` は出ない。指は一度はなすまでポイは入らない)。
+- event `paper_spent {x,z,paper}`: すくった後、傷みが満ちた紙が役目を終える(`catch` の直後。失敗ではない。連は切れず、破れの数にも入らない)。このあと `paper {kigen}`(新しい紙。**すくうたびには出ない**)。
+- `preview()` = `{creatures:[id], count, nushi, after(上げた後の wet 0..1), spend(これで紙が役目を終える)}`。`risk` は廃止。
+- `poi.sag` は前と同じ形(重さ ÷ 丈夫さ)。
+- `miss.reason` は 'edge'|'empty'。`near_miss` は edge だけ。`rival_tear` は客の紙が役目を終えた時。
+- `catch.ushiro/ushiroChain/chainBonus/bonus` は銭の加点として残る(字は出さない)。**ふち受けは仕組みごと廃止**(`catch.fuchi` `result.fuchi` お題 `fuchi` は無い)。
+- 席の話: `save.js` の `seatStory(seat 0..3, venueSet)`。昼(`'hiru'`)は昼の言い方を返す。`save.seats[i].story` は夜の話のまま。
+### お題
+- `streak` を廃止し `sheet`(1 枚の紙で 3 回すくう。`need:3`)。
+### かに・神輿(30 章)
+- 提灯ガニは 1 匹(後半の場は 2 匹)。出る間隔と逃げはどの縁日も同じで、客はねらわない。`creatures[].mode === 'flee'` で横へ走り、`'hide'` で石や縁のかげに止まる。客がカニを取っても `lantern` は出ない。子ガニは 1 匹 4 枚、2 拍目から速い。
+### 昼の縁日(31 章)
+- 縁日 `hiru`(need 0。`T.unlock` の natsu の次)。場 `state.venue.id` = asagao ramune himawari kokage suika somen niji yuyake(variant は null)。
+- kind: `hinata`(日の金魚 = tsuki と同じ働き。`moon`/`moon_full` などの event はそのまま)`tancho`(丹頂)`seibun`(青文魚)`pinpon`(ピンポンパール)`ahiru`(あひる = fuku と同じ働き)。主 `state.nushi.variant='sora'`。
+- suika: `state.venue.stones[]` は **毎フレーム動く**(すいか 2 つ。x,z,r)。kokage: `venue.leaves`。somen: `venue.flow`。yuyake: `firework` event(水風船)。
+- `venueSet` に 'hiru'。時刻 13:00〜17:00 は画面側で。
+
 ## 第四稿の口(設計 20〜22 章)— 画面班・音班・描画班はここを先に読む(第三稿と食いちがう所はこちら)
 ### 見えたとおりに取れる
 - はなした瞬間に紙の上(中心が 0.88R 以内)に見えている生き物は、逃げていても全部すくえる。上げる 0.18 秒のあいだ、その生き物は `held:true` でポイと一緒に動く(描画は紙の上に)。

@@ -11,6 +11,7 @@ const f = (v) => v.toFixed(1);
 const rows = [];
 for (const level of ['novice', 'normal', 'expert']) {
   const R = [], reasons = {};
+  let spentN = 0, paidN = 0;
   for (let i = 0; i < N; i++) {
     const save = defaultSave(); save.nights = 1;                  // 2 夜目から(紙は最初から出る)
     const g = createGame({ seed: 1000 + i, seat: i % 4, venueSet: SET, save });
@@ -30,6 +31,8 @@ for (const level of ['novice', 'normal', 'expert']) {
         if (['sawagi_start', 'mikoshi_start', 'moon_full', 'nushi_appear', 'scene_change'].includes(e.type)) peaks++;
         if (e.type === 'lantern' && e.by !== 'you') byRival++;
         if (e.type === 'scoop' && !e.moon) papers[e.paper]++;
+        if (e.type === 'paper_spent') spentN++;
+        if (e.type === 'pay') paidN += 1;
       }
       if (now) peak(st.t);
     });
@@ -49,10 +52,10 @@ for (const level of ['novice', 'normal', 'expert']) {
     '残り平均': f(avg(m('coins'))), '残り10/50/90%': [0.1, 0.5, 0.9].map((p) => q(m('coins'), p)).join('/'), '最大': q(m('coins'), 1),
     '稼ぎ(総)': f(avg(m('earned'))), 'すくい回': f(avg(m('scoops'))),
     '成功率%': f(100 * (sum('hits') - sum('moonHits')) / (sum('scoops') - sum('moonScoops'))),
-    '破れ%': f(100 * sum('tears') / (sum('scoops') - sum('moonScoops'))),
+    '破れ/夜': f(avg(m('tears'))), '役目を終えた紙/夜': f(spentN / N), '買った紙/夜': f(paidN / N),
     'すくった数': f(avg(m('caughtCount'))),
     '紙 並/厚/薄%': ['nami', 'atsu', 'usu'].map((k) => (100 * sum(k) / paid).toFixed(0)).join('/'),
-    お題: f(avg(m('odai'))), '8題%': f(100 * avg(R.map((r) => +(r.odaiBonus > 0)))), ふち受け: f(avg(m('fuchi'))),
+    お題: f(avg(m('odai'))), '8題%': f(100 * avg(R.map((r) => +(r.odaiBonus > 0)))),
     さわぎ: f(avg(m('sawagi'))), 神輿: f(avg(m('mikoshi'))), 満月: f(avg(m('moons'))), '主%': f(100 * avg(m('nushiUp'))),
     '重ね%': f(100 * avg(m('both'))), '400枚超%': f(100 * avg(R.map((r) => +(r.coins >= 400)))),
     '客/自分': (sum('rivalTakes') / sum('caughtCount')).toFixed(2), '無風%': f(100 * avg(m('calm'))),

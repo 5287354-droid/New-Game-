@@ -49,9 +49,13 @@ test('紙: はじめての夜は 3 つ目の場から。費用と丈夫さ。銭
   assert.equal(createGame({ seed: 1, save: later() }).state.paperOpen, true);
   const base = g.state.poi.strength;
   assert.equal(g.setPaper('atsu'), true); assert.ok(Math.abs(g.state.poi.strength / base - 1.45) < 1e-9);
-  scoopThese(g, []); assert.equal(g.state.coins, 18);
-  g.state.coins = 1; run(g, 0.1); assert.equal(g.state.paper, 'nami'); assert.equal(g.setPaper('atsu'), false);
-  g.input({ x: 0, z: 0, down: true }); run(g, 0.1); assert.equal(g.setPaper('usu'), false, '水の中では替えられない');
+  // 代金は 1 枚ごと。同じ紙なら 2 回目はただ
+  scoopThese(g, []); assert.equal(g.state.coins, 10); assert.ok(g.state.poi.used);
+  scoopThese(g, []); assert.equal(g.state.coins, 10);
+  g.state.coins = 1; assert.equal(g.setPaper('usu'), false, '買えない紙には替えられない');
+  assert.equal(g.setPaper('nami'), true, '並は持ちかえられる');
+  run(g, 0.1); assert.equal(g.state.paper, 'atsu', '買えなければ払い済みの紙へ戻る');
+  g.input({ x: 0, z: 0, down: true }); run(g, 0.1); assert.equal(g.setPaper('nami'), false, '水の中では替えられない');
 });
 
 test('薄紙はすくえたら 2 倍。厚紙は濡れが半分。満月は紙を問わない', () => {
@@ -60,18 +64,12 @@ test('薄紙はすくえたら 2 倍。厚紙は濡れが半分。満月は紙�
   const coins = g.state.coins;
   const ev = scoopThese(g, add(g, 'kani'));
   const c = ev.find((e) => e.type === 'catch');
-  assert.ok(c.doubled && c.paper === 'usu'); assert.equal(g.state.coins, coins - 1 + 2 + (c.fuchi ? 1 : 0));
+  assert.ok(c.doubled && c.paper === 'usu'); assert.equal(g.state.coins, coins - 7 + 2);
   g.state.moonT = 10; g.state.odai = null;
   const k = scoopThese(g, add(g, 'ranchu')).find((e) => e.type === 'catch');
   assert.ok(!k.doubled && k.moon);
   const wetAfter = (p) => { const h = createGame({ seed: 3, save: later() }); h.setPaper(p); h.input({ x: 0, z: 0, down: true }); run(h, 3); return h.state.poi.wet; };
   assert.ok(wetAfter('atsu') - 0.05 < (wetAfter('nami') - 0.05) * 0.6);
-});
-
-test('ふち受け: 0.6R より外だけで +1', () => {
-  const rng = () => 0.99;
-  const f = (x) => resolveScoop({ poi: { x: 0, z: 0 }, creatures: [{ kind: 'wakin', size: 1, x, z: 0, y: -0.255, h: 0, speed: 0, vx: 0, vz: 0, alert: 0 }], kigen: 1, wet: 0, rng }).fuchi;
-  assert.equal(f(0.7), true); assert.equal(f(0.3), false);
 });
 
 test('小魚の銭: めだか 3 匹で 1、鬼火めだか 3 匹で 2', () => {
@@ -107,7 +105,7 @@ test('お題: 場ごとに 1 つ、その場でできる物だけ。できたら
   const coins = g.state.coins;
   const ev = [...scoopThese(g, [...add(g, 'wakin'), ...add(g, 'wakin')]), ...scoopThese(g, add(g, 'wakin'))];
   assert.equal(ev.filter((e) => e.type === 'odai_done').length, 1);
-  assert.ok(g.state.coins >= coins + 5);
+  assert.ok(g.state.coins >= coins + 5 - 6);
   const before = g.state.coins;
   g.endNight();
   assert.equal(g.state.result.odaiBonus, 30); assert.equal(g.state.result.coins, before + 30);
@@ -133,7 +131,7 @@ test('縁日ごとに場の順・限定の生き物・主がちがう', () => {
     }
     for (const [kind, s] of Object.entries(only)) assert.equal(seen.has(kind), s === set, `${set} ${kind}`);
   }
-  assert.equal(Object.keys(SPECIES).length, 24);
+  assert.equal(Object.keys(SPECIES).length, 29);
 });
 
 test('飾り: 貯金から引き、累計は減らない。古い v1 もそのまま読める', () => {

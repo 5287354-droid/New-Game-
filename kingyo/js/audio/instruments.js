@@ -183,3 +183,23 @@ export function yobue(m, dur) {
   for (let i = 0; i < br.length; i++) br[i] *= (i / br.length) ** 1.6 * Math.min(1, (br.length - i) / (0.04 * SR));
   return mix(out, br, 0, 0.3);
 }
+
+// ---- 昼の縁日 ----
+export function mokkin(m, dur) {                                 // 木琴: 澄んだ木の打音
+  const f = mtof(m), out = modal(Math.min(1.1, dur + 0.45), f, [[1, 1, 0.22], [3.93, 0.22, 0.045], [9.2, 0.07, 0.015]]);
+  mix(out, percEnv(filter(noise(0.012, mulberry(m)), 'bp', Math.min(9000, f * 4), 1), 0.0004, 0.0016), 0, 0.5);
+  return fade(out, 0.0008, 0.08);
+}
+export function takebue(m, dur) {                                // 竹笛: 息の少ない、丸い笛
+  const f = mtof(m), out = buf(dur + 0.1), rng = mulberry(m * 3 + 1);
+  let p = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR;
+    p += TAU * f * (1 + 0.005 * Math.sin(TAU * 4.8 * t) * Math.min(1, Math.max(0, (t - 0.2) / 0.3))) / SR;
+    out[i] = (Math.sin(p) + 0.08 * Math.sin(2 * p) + 0.07 * Math.sin(3 * p)) * Math.min(1, t / 0.045, (out.length - i) / (0.09 * SR));
+  }
+  return mix(out, filter(noise(dur + 0.1, rng), 'bp', Math.min(9000, f * 2), 5).map((v, i) => v * Math.min(1, i / (0.05 * SR), (out.length - i) / (0.09 * SR))), 0, 0.2);
+}
+export const pon = () => fade(mix(ping(0.25, 260, 0.06, { f1: 185, glide: 0.03, attack: 0.002 }), percEnv(filter(noise(0.04, mulberry(14)), 'lp', 1800), 0.001, 0.007), 0, 0.8), 0, 0.03);   // 小さな太鼓
+export const mokugyo = (f) => () => fade(modal(0.16, f, [[1, 1, 0.035], [2.7, 0.25, 0.012]]), 0.001, 0.02);   // 木の拍
+export const shaka = () => percEnv(filter(noise(0.09, mulberry(15)), 'bp', 6200, 1.4), 0.012, 0.018);

@@ -130,6 +130,7 @@ async function boot() {
     if (name === 'hachi' && stage.warmed === false) return whenReady(() => app.show(name, args));
     app.node?.destroy?.();
     app.screen = name;
+    document.body.dataset.set = name === 'play' || name === 'result' ? app.nightSet ?? app.prefs.set : app.prefs.set;   // 昼の札の色
     let node;
     if (name === 'hachi') { attract = null; stopShowcase(); bridge.dispose(); stage.poi.set({ visible: false }); stage.setVenue?.('hachi', { instant: true }); stage.setLanterns?.(5); audio.setKazari(app.save.kazari); audio.setScene('hachi'); }
     if ((name === 'title' || name === 'seats' || name === 'settings' || name === 'zukan') && !attract) startAttract();
@@ -157,7 +158,7 @@ async function boot() {
     const game = createGame({ seed, save: app.save, seat, venueSet: set });
     if (opt.venue) { game.drainEvents(); startVenue(game.debug, opt.venue); game.state.night.clock = opt.venue * CORE.night.venueTime; }
     audio.setVenueSet(game.state.venueSet);
-    app.game = game; endT = 0; slowT = 0; pauseNode = null;
+    app.game = game; app.nightSet = game.state.venueSet; endT = 0; slowT = 0; pauseNode = null;
     window.__kingyo.game = game;
     bot = opt.auto ? makeBot('expert', seed) : null;
     app.show('play');

@@ -9,13 +9,13 @@ import { SPECIES } from './core/species.js';
 // 手前の桶の中(tub.js の桶に合わせる): 水面の高さと半径
 const BOWL_WATER = 0.12, BOWL_R = 1.09, BOWL_MAX = 10;
 
-const FALLBACK = { hakuko: ['wakin', 1], ayu: ['wakin', 1], ebi: ['kani', 0.6], hone: ['wakin', 1], onibi: ['medaka', 1], dojo: ['namazu', 0.62], otama: ['medaka', 0.8], kogani: ['kani', 0.6], fuku: ['kame', 1.25], nushi: ['ryukin', 3.2] };
+const FALLBACK = { hinata: ['tsuki', 1], tancho: ['wakin', 1], seibun: ['shubunkin', 1], pinpon: ['ranchu', 0.9], ahiru: ['kame', 1], hakuko: ['wakin', 1], ayu: ['wakin', 1], ebi: ['kani', 0.6], hone: ['wakin', 1], onibi: ['medaka', 1], dojo: ['namazu', 0.62], otama: ['medaka', 0.8], kogani: ['kani', 0.6], fuku: ['kame', 1.25], nushi: ['ryukin', 3.2] };
 const RIVAL = { yuta: { color: 0x40c060, from: 'left' }, fumi: { color: 0x9a78d8, from: 'right' }, kitsune: { color: 0xf0ece0, from: 'back' } };
 const FW = [0xff5030, 0x50c0ff, 0xffd040, 0x70ff90, 0xff60d0];
 const MOOD = { namazu: 'yuudachi', kame: 'hirune', kaeru: 'gassho' };
 
 // 主の変化: 芯の名前 → 絵の名前
-const NUSHI_LOOK = { nishiki: 'sanshoku', gin: 'hakugin', ougon: 'ogon', ryu: 'ryu' };
+const NUSHI_LOOK = { nishiki: 'sanshoku', gin: 'hakugin', ougon: 'ogon', ryu: 'ryu', sora: 'sora' };
 
 export function modelOf(kind) {
   if (KINDS.includes(kind)) return [kind, 1];
@@ -121,6 +121,38 @@ export function createBridge(stage, theme) {
     waveMat.uniforms.uA.value = waveK * (1 - waveT) ** 1.5;
   }
 
+  // 役目を終えた紙: 獲物が桶に入ってから、ほろりと崩れて新しい紙になる(失敗には見せない)
+  const flakeGeo = new THREE.CircleGeometry(0.12, 5).rotateX(-Math.PI / 2);
+  const flakes = Array.from({ length: 22 }, () => {
+    const f = new THREE.Mesh(flakeGeo, new THREE.MeshBasicMaterial({ color: 0xf6efd8, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    f.visible = false; f.renderOrder = 5; stage.poi.top.parent?.add(f);
+    return { f, vx: 0, vz: 0, vy: 0, spin: 0 };
+  });
+  let spent = null, flakeT = 1;
+  function crumble(x, z) {
+    if (stage.poi.spend) return stage.poi.spend();         // 紙の側に崩れる絵があれば、そちら
+    flakeT = 0;
+    flakes.forEach((p, i) => {
+      const a = i * 2.4, r = Math.sqrt((i + 0.5) / flakes.length) * 0.95;
+      p.f.position.set(x + Math.cos(a) * r, 0.45, z + Math.sin(a) * r);
+      p.f.material.color.set(i % 5 ? 0xf6efd8 : 0xffd870);
+      p.vx = Math.cos(a) * (0.3 + Math.random() * 0.7); p.vz = Math.sin(a) * (0.3 + Math.random() * 0.7); p.vy = 0.3 + Math.random() * 0.9; p.spin = (Math.random() - 0.5) * 9;
+      p.f.visible = true;
+    });
+  }
+  function moveFlakes(dt) {
+    if (spent && (spent.t -= dt) <= 0) { crumble(spent.x, spent.z); spent = null; restT = Math.max(restT, 0.8); }
+    if (flakeT >= 1) return;
+    flakeT += dt / 0.8;
+    for (const p of flakes) {
+      p.vy -= 2.2 * dt;
+      p.f.position.x += p.vx * dt; p.f.position.z += p.vz * dt; p.f.position.y = Math.max(0.05, p.f.position.y + p.vy * dt);
+      p.f.rotation.y += p.spin * dt; p.f.rotation.x = Math.sin(flakeT * 9 + p.spin) * 0.6;
+      p.f.material.opacity = Math.max(0, 1 - flakeT * flakeT);
+      p.f.visible = flakeT < 1;
+    }
+  }
+
   function toBucket(m, c, delay) {
     const fx = stage.fx;
     if (fx?.flyToBowl) { flying.add(m); fx.flyToBowl(m, { delay, onLand: () => { if (flying.delete(m)) { m.dispose(); addToBowl(c); } } }); } else { drop(m); addToBowl(c); }
@@ -165,7 +197,7 @@ export function createBridge(stage, theme) {
     for (const f of bowl) drop(f.m);
     bowl.length = 0; bowlCount = 0; ring.visible = false;
     if (nushi) { drop(nushi); nushi = null; }
-    stage.setMood?.(null); mood = null; full = false; wave.visible = false;
+    stage.setMood?.(null); mood = null; full = false; wave.visible = false; spent = null; flakeT = 1; flakes.forEach((p) => { p.f.visible = false; });
     lastSet = ''; lastVenue = ''; lastStones = lastLeaves = null; tearUntil = 0; depth = 0; swayT = 0;
     restT = 0;
     stage.lanternSway?.(0);
@@ -246,10 +278,10 @@ export function createBridge(stage, theme) {
     const torn = time < tearUntil;
     // 深さは水の側の poi に任せる(0.85 = 魚の下)。たわみは芯の値(紙の半径を 1 とした位置)を水槽の位置で渡す
     stage.poi.set({
-      x: p.x, z: p.z, depth, wet: p.wet, broken: torn ? 1 : 0, moon: state.moonT > 0 ? 1 : 0,
+      x: p.x, z: p.z, depth, wet: spent ? 1 : p.wet, wear: spent ? 1 : p.wear ?? 0, broken: torn ? 1 : 0, moon: state.moonT > 0 ? 1 : 0,
       sag: p.sag > 0.01 ? p.sag : null, sagAt: p.sag > 0.01 ? { x: p.x + p.sagAt.x, z: p.z + p.sagAt.z } : null,
       // 手を離してしばらくしたら片づける(手前の替えのポイが次の 1 枚)
-      tilt: p.phase === 'water' ? 0 : 0.14, visible: !hide && (active || restT > 0 || torn),
+      tilt: p.phase === 'water' ? 0 : 0.14, visible: !hide && (active || restT > 0 || torn || !!spent),
     });
     ring.visible = !hide && (active || restT > 0);
     ring.position.set(p.x, 0.05, p.z);
@@ -307,6 +339,7 @@ export function createBridge(stage, theme) {
           break;
         }
         case 'cancel': stage.ripple?.(e.x, e.z, 0.4); break;
+        case 'paper_spent': spent = { t: 1.05, x: e.x, z: e.z }; break;
         case 'scoop':
           stage.splash?.(e.x, e.z, 0.65);
           // はなした瞬間に紙の上の子は、縁に近い子もみなポイに付けて上げる(置き去りにしない)
@@ -319,7 +352,9 @@ export function createBridge(stage, theme) {
             else { m = makeModel(theme, c); m.group.position.set(c.x, -0.5, c.z); stage.addCreature(m); toBucket(m, c, i * 0.08); }
           });
           stage.poi.carry?.(held.map((h) => h.m));   // すくった子は必ず紙の上に
+          // うまく取れた時は字ではなく、金の粉で
           if (e.moon || e.count >= 3) fx?.gold(e.x, e.z, 22, 1.2);
+          else if (e.ushiro) fx?.gold(e.x, e.z, 8 + 5 * Math.min(3, e.ushiroChain ?? 1), 0.8);
           break;
         case 'rival_catch': {
           const g = state.rivals.find((r) => r.id === e.by);
@@ -373,6 +408,7 @@ export function createBridge(stage, theme) {
       rivals(state, dt);
       playerPoi(state, dt, opt.hidePoi);
       moveWave(dt);
+      moveFlakes(dt);
       boss(state, dt);
       stage.lanternSway?.(swayT > 0 ? 1 : 0);
     },

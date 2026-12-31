@@ -15,7 +15,7 @@ export const LOOKS = {
 // 種ごとの崩し具合。k: 体の崩し(0 = 本物のまま)/ e: 目の大きさの崩し / paint: 絵の目と顔を使うか
 // 長い魚・大きな主・骨や鬼火は、可愛くしすぎると値打ちが下がるので控えめに
 const FISH_CUTE = {
-  chobi: { k: 1 }, tosakin: { k: 0.85 }, hakuko: { k: 0.6, e: 0.85 }, ayu: { k: 0.4, e: 0.8 },
+  chobi: { k: 1 }, tosakin: { k: 0.85 }, pinpon: { k: 0.4, e: 0.9 }, hakuko: { k: 0.6, e: 0.85 }, ayu: { k: 0.4, e: 0.8 },
   haze: { k: 0.6 }, upa: { k: 0.45, e: 0.9 }, otama: { k: 0.55, e: 0.9 }, dojo: { k: 0.2, e: 0.9 }, namazu: { k: 0.35, e: 0.7 },
   nushi: { k: 0.22, e: 0.45, paint: false }, hone: { k: 0.4, e: 0.45, paint: false }, onibi: { k: 0.4, e: 0.5, paint: false },
 };
@@ -50,7 +50,7 @@ export function centroid(g) {
 }
 
 // 種ごとの加減: 琉金はまるさを強く、尾の長い種は伸ばさない
-const KIND_WIDE = { ryukin: 1.06, ranchu: 0.9, demekin: 0.96 };
+const KIND_WIDE = { ryukin: 1.06, ranchu: 0.93, demekin: 0.96, shubunkin: 0.86 };
 const EYE_FLAT = 0.72;   // shaders.js の目の塗り(法線を戻して絵を置く)と対
 const STATIONS = [0, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 1];
 const table = v => curve(STATIONS.map((s, i) => [s, v[i]]));
@@ -135,7 +135,7 @@ export function buildCuteFish(kind, look, { eyeScale = 1, q = 1 } = {}) {
   const pop = F.eye.pop;
   const eyeS = !L.paint || F.eye.up ? F.eye.s : pop ? Math.max(L.eyeS, F.eye.s + 0.02) : L.eyeS;
   // 小さい種は、左右の目がくっつかない大きさまで
-  const eyeK = F.eye.up && L.paint ? Math.min(L.eye, Math.max(1, w1(eyeS) * F.eye.out * 0.88 / F.eye.r)) : pop ? 1 + (L.eye - 1) * 0.42 : !L.paint ? L.eye : Math.min(L.eye, Math.max(1, w1(eyeS) * 0.62 / F.eye.r));
+  const eyeK = F.eye.up && L.paint ? Math.min(L.eye, Math.max(1, w1(eyeS) * F.eye.out * 0.88 / F.eye.r)) : pop ? 1 + (L.eye - 1) * (kind === 'demekin' ? 0.85 : 0.42) : !L.paint ? L.eye : Math.min(L.eye, Math.max(1, w1(eyeS) * 0.62 / F.eye.r));
   const flat = L.paint ? EYE_FLAT : 1;
   const centers = eyeCenters(geo.body);
   const topAt = s => T(cl(s)) * rd(cl(s), F.round) * (1 + (ratio(s) - 1) * 0.7);
@@ -282,6 +282,7 @@ const OTHER = {
   zari:    { wide: 1.22, squash: 0.9, leg: 0.9, claw: 1.2, eye: 1.7, hw: 0.1 },
   ebi:     { wide: 1.22, squash: 0.93, leg: 0.95, claw: 1.1, eye: 1.6, hw: 0.09 },
   kogani:  { wide: 1.18, squash: 1.1, leg: 0.85, claw: 1.15, eye: 1.5, hw: 0.25, turned: true, cheek: [0.15, 0.09, 0.052] },
+  ahiru:   { wide: 1.0, squash: 1.0, leg: 1, eye: 1.15, hw: 0.3 },
   mikoshi: { wide: 1.05, squash: 1.0, leg: 0.96, claw: 1.08, eye: 1.2, hw: 1.2, paint: false },
 };
 const AMOUNT = { a: 0.45, b: 1, c: 1.45 };
