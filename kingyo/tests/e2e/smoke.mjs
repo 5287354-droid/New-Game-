@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { POIS } from '../../js/core/catalog.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const NAMES = ['menu', 'play', 'end', 'hiru', 'yatai', 'auto'];
@@ -578,7 +579,7 @@ const groups = {
   ok(s.items.join() === 'esa,dekapoi' && s.bank === 825 && (await page.locator('.goods .bag-row').innerText()).includes('懐がいっぱい') && await page.locator('.goods li.dimmed').count() === 5, '懐は 2 つ。いっぱいの表示は 1 回だけ');
   await click('とじる');
   await page.evaluate(() => window.__kingyo.app.node.openShop('poi'));
-  ok((await page.locator('.goods li[data-id=niji] .fuda').innerText()).replace(/\s/g, '') === 'あと675', '銭が足りない品は、足りない枚数だけ');
+  ok((await page.locator('.goods li[data-id=niji] .fuda').innerText()).replace(/\s/g, '') === 'あと' + (POIS.niji.price - 825), '銭が足りない品は、足りない枚数だけ');
   await buy('take');
   ok((await saved()).bank === 825, '100 枚以上は 1 回たたいただけでは買わない');
   await page.waitForTimeout(600); await buy('take', 'もう一度');
