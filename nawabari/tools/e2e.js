@@ -48,9 +48,10 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok' : 'NG', 
           if (!auto) S.p.reg.forEach((_, i) => { if (!S.sol.has(i) && !(i in S.p.clue) && Math.random() < .3) S.v[i] = 2; }); // 途中のいろいろな状態から
           while (!S.done && k++ < 200) {
             T.hint(); const h = S.hint; if (!h) { out.push(j + ' ヒントなし'); break; }
-            if (/undefined|null|NaN|\[object/.test(h.lead + h.text) || !h.look.length) out.push(j + ' 文 ' + h.text);
-            if ((h.x || []).some(i => S.sol.has(i)) || (h.cat || []).some(i => !S.sol.has(i))) { out.push(j + ' うそ ' + h.text); break; }
-            T.hn(); T.hn(); steps++;
+            for (const q of h.steps) { const t = q.t.replace(/<[^>]+>/g, ''); if (/undefined|null|NaN|\[object/.test(q.t) || !q.look.length || t.length > 105) out.push(j + ' 文 ' + t); }
+            const z = h.steps[h.steps.length - 1]; if (!((z.x || []).length + (z.cat || []).length)) out.push(j + ' 答えがない');
+            if (!h.fix && ((h.x || []).some(i => S.sol.has(i)) || (h.cat || []).some(i => !S.sol.has(i)))) { out.push(j + ' うそ ' + z.t); break; }
+            for (let w = h.steps.length; w--;) T.hn(); steps++;
           }
           if (!S.done || S.miss) out.push(j + ' 終わらない');
         }
@@ -61,11 +62,11 @@ let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok' : 'NG', 
     const p = await open(w, h), over = () => p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1); let m = await over() ? ['表紙'] : [];
     await p.evaluate(() => __neko.chapter(5)); if (await over()) m.push('章');
     for (const id of ['s:c1:0', 's:c5:14', 's:c6:14', 's:c6:13']) for (const md of [0, 1]) {
-      await p.evaluate(([id, md]) => { __neko.start(id, true); if (md) { __neko.TOOL.hint(); let best = null; for (let k = 0; k < 25 && __neko.S.hint; k++) { __neko.S.hint.show = true; if (!best || __neko.S.hint.text.length > best.text.length) best = __neko.S.hint; __neko.TOOL.hn(); __neko.TOOL.hint(); } __neko.S.hint = best; best.show = false; __neko.TOOL.hn(); } }, [id, md]);
+      await p.evaluate(([id, md]) => { __neko.start(id, true); if (md) { const T = __neko.TOOL, S = __neko.S; let best = null; const ln = h => Math.max(...h.steps.map(q => q.t.replace(/<[^>]+>/g, '').length)); for (let k = 0; k < 25; k++) { T.hint(); const h = S.hint; if (!h) break; if (!best || ln(h) > ln(best)) best = h; for (let w = h.steps.length; w--;) T.hn(); } S.done = false; best.i = best.steps.findIndex(q => q.t.replace(/<[^>]+>/g, '').length === ln(best)); if (!best.i) best.i = 0; S.hint = best; if (best.i) { best.i--; T.hn(); } else { best.steps.unshift(best.steps[0]); T.hn(); } } }, [id, md]);
       const q = await p.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(), b = r('#bd'), t = r('.tools'), g = r('#msg'), m = document.querySelector('#msg'); return { sq: Math.abs(b.width - b.height) < 2, in: b.left >= 0 && b.right <= innerWidth + 1, tools: t.bottom <= innerHeight + 1, lap: (t.height ? g.bottom <= t.top + 1 : g.bottom <= innerHeight + 1) && b.bottom <= g.top + 1, cut: m.scrollHeight <= m.clientHeight + 2, cell: Math.round(b.width / __neko.S.n) }; });
       for (const k in q) if (!q[k]) m.push(`${id}${md ? 'ヒント' : ''}:${k}`); if (await over()) m.push(id + ':横'); if (id === 's:c6:14' && !md) m.cell = q.cell;
     } ok(!m.length, `${w}×${h} はみ出しなし(いちばん細かい盤で1マス${m.cell}px) ${m.join(' ')}`);
   };
-  await Promise.all([hands(), (async () => { for (const c of ['c1', 'c2', 'c3']) await hint(c); })(), (async () => { await hint('c4'); await hint('c5'); })(), (async () => { await hint('c6'); for (const s of [[320, 568], [360, 640], [375, 667], [390, 844], [768, 1024], [1280, 720]]) await size(...s); })()]);
+  await Promise.all([hands(), (async () => { for (const c of ['c1', 'c2', 'c3']) await hint(c); })(), (async () => { await hint('c4'); await hint('c5'); })(), (async () => { await hint('c6'); for (const s of [[320, 568], [360, 640], [375, 667], [390, 844], [393, 720], [412, 780], [390, 800], [768, 1024], [1280, 720]]) await size(...s); })()]);
   ok(!errs.length, 'エラーなし ' + errs.slice(0, 3).join(' / ')); await b.close(); console.log(bad ? 'NG ' + bad : '全部OK'); process.exit(bad ? 1 : 0);
 })();

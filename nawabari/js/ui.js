@@ -153,7 +153,7 @@ const RULES = {
   two: () => [mini([y, y, y, y, b, b, b, b, r, r, b, b, r, r, r, r], [20, 'x', 23, 'x', 'x', 'x', 'x', 'x', , , , , , , , ,], 4), '行・列・なわばりに<b>2匹ずつ</b>。1匹見つけても、安心できない。となり合わないのは同じ。'],
 };
 const howRows = k => `<div class="how">${k.map(x => RULES[x]()).map(([a, t]) => `${a}<p>${t}</p>`).join('')}</div>`;
-const how = f => sheet(`<h2>遊び方</h2>${howRows(['base', 'line', 'tap', 'clue', 'fog', 'two'])}<p style="margin-top:14px;font-size:15px">どの問題も、答えはひとつ。当てずっぽうなしで、考えれば必ず解けます。行きづまったら「ヒント」が、次の一手の理由を教えます。</p><div class="st2"><button class="btn main" data-a="ok">わかった</button></div>`, { ok: () => { f && f(); } });
+const how = f => sheet(`<h2>遊び方</h2>${howRows(['base', 'line', 'tap', 'clue', 'fog', 'two'])}<p style="margin-top:14px;font-size:15px">どの問題も、答えはひとつ。当てずっぽうなしで、考えれば必ず解けます。行きづまったら「ヒント」が、次の一手の理由を、1歩ずつ教えます。</p><div class="st2"><button class="btn main" data-a="ok">わかった</button></div>`, { ok: () => { f && f(); } });
 const INTRO = { c1: ['路地裏', ['base', 'line', 'tap']], c2: null, c3: ['足あとが出る', ['clue']], c4: ['霧が出てきた', ['fog']], c5: ['2匹ずついる', ['two']], c6: ['全部まざる夜', ['clue', 'fog', 'two']] };
 function settings() {
   const sw = (k, t, d) => `<button class="sw" role="switch" aria-checked="${D.opt[k]}" data-a="${k}"><span>${t}<small>${d}</small></span><i></i></button>`, fl = k => b => { D.opt[k] = !D.opt[k]; b.setAttribute('aria-checked', D.opt[k]); save(); if (k === 'snd' && D.opt.snd) SND.cat(); return false; };
@@ -208,11 +208,15 @@ function draw(quiet) {
       : q === 't1' ? `<circle cx="20" cy="20" r="17" fill="#fff"/><g transform="translate(5 6) scale(.3)"><path d="${catHeadPath}" fill="#cfe0f7" stroke="#1f4fa3" stroke-width="8" stroke-dasharray="14 9"/></g><text x="20" y="28" font-size="15" text-anchor="middle" fill="#1f4fa3" font-family="Dela">?</text>` : '';
   }
   const bx = (i, a) => `<rect x="${i % n * U + 2}" y="${(i / n | 0) * U + 2}" width="36" height="36" rx="4" ${a}/>`; let o = '';
-  if (H) { // ヒント中は、見るところ以外を暗くする
-    const keepS = new Set([...H.look, ...(H.show ? [...(H.x || []), ...(H.cat || [])] : [])]);
-    for (let i = 0; i < n * n; i++) if (!keepS.has(i)) o += `<rect x="${i % n * U}" y="${(i / n | 0) * U}" width="40.400" height="40.400" fill="#231f36" opacity=".52"/>`;
-    if (H.show) { for (const i of H.x || []) o += bx(i, 'class="glow" fill="none" stroke="#d8392b" stroke-width="4"'); for (const i of H.cat || []) o += bx(i, 'class="glow" fill="none" stroke="#fff" stroke-width="5"') + bx(i, 'fill="none" stroke="#231f36" stroke-width="2"');
-      (H.chain || []).forEach((i, k) => o += `<circle cx="${i % n * U + 20}" cy="${(i / n | 0) * U + 20}" r="12" fill="#231f36" stroke="#fff6df" stroke-width="2"/><text x="${i % n * U + 20}" y="${(i / n | 0) * U + 25.500}" font-size="15" fill="#fff6df" text-anchor="middle" font-family="Dela">${k + 1}</text>`); }
+  if (H) { // ヒント中は、いま話しているところ以外を暗くする
+    const T = H.steps[H.i], lit = new Set([...T.look, ...(T.x || []), ...(T.cat || [])]), xy = i => [i % n * U, (i / n | 0) * U];
+    for (let i = 0; i < n * n; i++) if (!lit.has(i)) { const [x, y] = xy(i); o += `<rect x="${x}" y="${y}" width="40.4" height="40.4" fill="#231f36" opacity=".6"/>`; }
+    for (const i of T.gx || []) if (!v[i] && lit.has(i)) { const [x, y] = xy(i); o += `<path d="M${x + 13} ${y + 13}l14 14m0 -14l-14 14" stroke="#1f4fa3" stroke-width="4" stroke-linecap="round"/>`; }
+    if (T.frame && T.frame.length) { const F = new Set(T.frame); let e = ''; for (const i of F) { const [x, y] = xy(i), c = i % n; if (!F.has(i - n)) e += `M${x} ${y}h40`; if (!F.has(i + n)) e += `M${x} ${y + 40}h40`; if (!c || !F.has(i - 1)) e += `M${x} ${y}v40`; if (c === n - 1 || !F.has(i + 1)) e += `M${x + 40} ${y}v40`; } o += `<path d="${e}" stroke="#231f36" stroke-width="9" stroke-linecap="square"/><path d="${e}" stroke="#fff6df" stroke-width="5" stroke-linecap="square"/>`; }
+    for (const i of T.x || []) o += bx(i, 'fill="none" stroke="#fff" stroke-width="9"') + bx(i, 'class="glow" fill="none" stroke="#d8392b" stroke-width="5"');
+    for (const i of T.cat || []) o += bx(i, 'class="glow" fill="none" stroke="#fff" stroke-width="6"') + bx(i, 'fill="none" stroke="#231f36" stroke-width="2"');
+    for (const i of T.gc || []) { const [x, y] = xy(i); o += `<circle cx="${x + 20}" cy="${y + 20}" r="17" fill="#fff"/><g transform="translate(${x + 5} ${y + 6}) scale(.3)"><path d="${catHeadPath}" fill="#cfe0f7" stroke="#1f4fa3" stroke-width="8"/></g>` + (i === T.gc[0] ? `<text x="${x + 20}" y="${y + 27}" font-size="16" text-anchor="middle" fill="#1f4fa3" font-family="Dela">?</text>` : ''); }
+    for (const i in T.lab || {}) { const [x, y] = xy(+i); o += `<circle cx="${x + 20}" cy="${y + 20}" r="12" fill="#231f36" stroke="#fff6df" stroke-width="2"/><text x="${x + 20}" y="${y + 25.5}" font-size="15" fill="#fff6df" text-anchor="middle" font-family="Dela,sans-serif">${T.lab[i]}</text>`; }
   }
   $('#over').innerHTML = o;
   const left = p.sol.length - v.filter(x => x === 1).length; $('#left').textContent = left;
@@ -221,7 +225,7 @@ function draw(quiet) {
 }
 function message() {
   const m = $('#msg'), H = S.hint; let s = '';
-  if (H) s = `<div>${H.show ? H.text : H.lead}</div><div class="row"><button class="btn" data-t="hx">とじる</button><button class="btn main" data-t="hn">${H.show ? (H.cat && H.cat.length ? 'ねこを置く' : H.fix ? '✕を消す' : '✕を書く') : 'わけを見る'}</button></div>`;
+  if (H) { const last = H.i === H.steps.length - 1; s = `<div class="hh0"><span>ヒント ${H.steps.length > 1 ? `${H.i + 1} / ${H.steps.length}` : ''}</span><button data-t="hx">とじる</button></div><div class="ht">${H.steps[H.i].t}</div><div class="row">${H.i ? '<button class="btn" data-t="hb">まえへ</button>' : ''}<button class="btn main" data-t="hn">${!last ? 'つぎへ' : H.fix ? '✕を消す' : H.cat && H.cat.length ? 'ねこを置く' : '✕を書く'}</button></div>`; }
   else if (S.t) s = `<div>仮おき中。まちがえても、にぼしはへりません</div><div class="row"><button class="btn" data-t="tx">消してもどる</button><button class="btn main" data-t="tk">これで決める</button></div>`;
   m.className = 'msg' + (s ? ' on' : ''); m.parentNode.classList.toggle('hh', !!H); m.innerHTML = s || (S.any ? '' : 'タップで✕、ダブルタップでねこ');
 }
@@ -289,24 +293,74 @@ function wire() {
 }
 
 /* ---- ヒント ---- */
+/* 1歩ずつ進む説明を作る。1歩 = { t: 文, look: 明るくするマス, frame: わくで囲むマス, lab: {マス: 記号}, gc/gx: 「もしも」のねこと✕, x/cat: 答え } */
+const chip = r => `<b class="chip" style="background:${COL[S.cm[r]][0]}">${COL[S.cm[r]][1]}</b>`;
+function lineName(ls) { // 「下の2行」「上から3・4行目」
+  const row = ls[0].t === 'row', u = row ? '行' : '列', id = ls.map(l => l.id).sort((a, b) => a - b), m = id.length, tight = id[m - 1] - id[0] === m - 1, num = m === 1 ? '' : m;
+  if (tight && id[0] === 0) return m === 1 ? `いちばん${row ? '上' : '左'}の${u}` : `${row ? '上' : '左'}の${num}${u}`;
+  if (tight && id[m - 1] === S.n - 1) return m === 1 ? `いちばん${row ? '下' : '右'}の${u}` : `${row ? '下' : '右'}の${num}${u}`;
+  return `${row ? '上' : '左'}から${id.map(x => x + 1).join('・')}${u}目`;
+}
 function findHint() {
   const wrong = S.v.findIndex((x, i) => x === 2 && S.sol.has(i));
-  if (wrong >= 0) return { look: [wrong], x: [wrong], fix: true, lead: 'その前に、✕がひとつまちがっています。', text: 'この✕はまちがい。ここにいないとは、まだ言えません。' };
-  const s = eng(); closure(s); let d = E.next(s, 6); if (!d) { s.v = S.v.map(x => x === 1 ? 1 : 0); for (const c in S.p.clue) s.v[c] = 2; s.recount(); closure(s); d = E.next(s, 6); }
-  if (!d) return null;
-  const gs = (d.groups || []).map(i => s.gs[i]), ln = (d.lines || []).map(i => s.gs[i]), need = i => s.need[i], nm = a => a.length < 2 || a.some(g => g.t !== a[0].t) ? a.map(G).join('と') : a[0].t === 'reg' ? a.map(g => COL[S.cm[g.id]][1]).join('・') + 'のなわばり' : `${a[0].t === 'row' ? '上' : '左'}から${a.map(g => g.id + 1).join('・')}${a[0].t === 'row' ? '行' : '列'}目`, g0 = gs[0], look = new Set(), op = g => g.cells.filter(c => !s.v[c]);
-  [...gs, ...(d.why === 'suppose' ? [] : ln)].forEach(g => op(g).forEach(c => look.add(c))); if (d.why === 'suppose') look.clear(), look.add(d.x[0]);
-  const at = '赤いわくのマス', g0n = g0 ? G(g0) : '', nd = g0 ? need(d.groups[0]) : 0;
-  const T = {
-    only: [`${g0n}に注目。のこりのマスを数えてみましょう。`, `${g0n}で、まだねこがいられるのは${(d.cat || []).length}マスだけ。だから、ここにいます。`],
-    allways: [`${g0n}に、あと${nd}匹。置き方を全部くらべてみましょう。`, `${g0n}の${nd}匹をどう置いても、このマスには必ずねこがいます。`],
-    nofit: [`${g0n}に、あと${nd}匹。はなして置けますか?`, `${at}に置くと、${g0n}にもう1匹を置く場所がなくなります。だから✕。`],
-    kill: [`${g0n}に注目。ねこがどこにいても、いられなくなるマスは?`, `${g0n}のねこがどのマスにいても、${at}はとなりになるか、列やなわばりが重なります。だから✕。`],
-    setin: [`${nm(gs)}に注目。どの列に集まっていますか?`, `${nm(gs)}のねこは、どれも${nm(ln)}の中にしかいられません。それで${nm(ln)}はいっぱいになるので、${at}は✕。`],
-    setout: [`${nm(ln)}に注目。どのなわばりが通っていますか?`, `${nm(ln)}を通るのは${nm(gs)}だけ。ねこの数もちょうど同じなので、そのねこは全部この中。はみ出した${at}は✕。`],
-    suppose: ['このマスに、もしねこがいたら? 「仮おき」でためしてみましょう。', `もしここにいるなら、${(d.chain || []).length ? '番号の順にねこが決まっていき、' : ''}${g0n}にねこの場所が足りなくなります。だから✕。`],
-  }[d.why];
-  return { look: [...look], x: d.x, cat: d.cat, chain: d.chain, lead: T[0], text: T[1] };
+  if (wrong >= 0) return { i: 0, fix: true, x: [wrong], steps: [{ t: 'その前に、まちがった✕がひとつあります。赤わくのマスの✕は消しましょう。ここにねこがいないとは、まだ言えません。', look: [wrong], x: [wrong] }] };
+  let s = eng(); const easy = closure(s);
+  if (easy.length) return { i: 0, free: true, x: easy, steps: [{ t: '見つけたねこの<b>となり</b>と、<b>同じ行・列・色</b>に、まだ✕のないマスがあります。ここは、すぐ✕にできます。', look: [...easy, ...S.v.map((x, i) => x === 1 ? i : -1).filter(i => i >= 0)], x: easy }] };
+  const d = E.next(s, 6); if (!d) return null;
+  const k = S.p.k, gs = (d.groups || []).map(i => s.gs[i]), ln = (d.lines || []).map(i => s.gs[i]), g = gs[0], x = d.x || [], cats = d.cat || [], op = q => q.cells.filter(c => !s.v[c]), all = a => [...new Set(a.flat())], sum = a => a.reduce((t, i) => t + s.need[i], 0);
+  const done = w => s.need[w] < s.gs[w].q, u = ln.length ? (ln[0].t === 'row' ? '行' : '列') : '', box = q => q.t === 'reg' ? [] : q.t === 'clue' ? [q.id, ...q.cells] : q.cells;
+  const nm = q => q.t === 'reg' ? chip(q.id) : q.t === 'clue' ? `足あとの「${q.q}」のまわり` : lineName([q]), steps = [], add = (t, o) => steps.push({ t, look: [], ...o });
+  const many = (i, w = '') => `${done(i) ? 'あと' : ''}${s.need[i]}匹${w}`, X = '赤わくのマスは<b>✕</b>です。';
+  const intro = (q, i) => q.t === 'clue' ? `足あとの「${q.q}」は、まわり8マスにねこが${q.q}匹いるしるし。${done(i) ? `見つけたねこを引くと、あと${s.need[i]}匹です。` : ''}` : `<b>${nm(q)}</b>を見てください。ここには、ねこが${many(i)}います。`;
+  const W = d.why;
+  if (W === 'only') {
+    add(intro(g, d.groups[0]), { look: box(g).length ? box(g) : g.cells, frame: box(g) });
+    add(`✕をのぞくと、ねこが入れるマスは<b>${cats.length === 1 ? 'ここひとつ' : `この${cats.length}つ`}</b>しかのこっていません。だから、${cats.length === 1 ? 'ここに' : '全部に'}ねこがいます。`, { look: cats, frame: box(g), cat: cats });
+  } else if (W === 'setout' || W === 'setin') {
+    const regs = gs.map(q => q.id), cs = regs.map(chip).join('と'), m = regs.length, nd = sum(d.lines), F = ln.flatMap(q => q.cells), ins = F.filter(c => !s.v[c]), name = lineName(ln), some = d.lines.some(done), fogX = x.some(c => S.fog.has(c));
+    const cnt = `1${u}にねこは${k}匹なので、`, one = k === 1;
+    if (W === 'setout') {
+      add(`わくの中、<b>${name}</b>を見てください。${ln.length === 1 ? `ここには、ねこが${some ? 'あと' : ''}${nd}匹います。` : `${cnt}ここには${some ? 'あと' : '全部で'}<b>${nd}匹</b>います。`}`, { look: F, frame: F });
+      add(m === 1 ? `✕をのぞくと、わくの中にのこっている色は${cs}<b>だけ</b>。だから、ここにいるのは${cs}のねこです。`
+        : `✕をのぞくと、わくの中にある色は${cs}の<b>${m}色だけ</b>。${one ? `1色に1匹ずつだから、この${nd}匹は${cs}のねこで決まりです。` : `この${m}色の、まだ見つけていないねこも、ちょうど${nd}匹。だから、全員がわくの中にいます。`}`, { look: ins, frame: F });
+      const out = all(x.map(c => [S.p.reg[c]])).map(chip).join('と');
+      add(`${out}のねこは、わくの<b>中</b>にいるとわかりました。ということは、わくの<b>外</b>にある${out}のマスにはいません。${X}`, { look: [...ins, ...x], frame: F, x });
+    } else {
+      const mine = gs.flatMap(op);
+      add(`${cs}を見てください。✕をのぞくと、のこっているマスは<b>全部</b>わくの中、<b>${name}</b>にあります。`, { look: mine, frame: F });
+      add(m === 1 && one ? `だから${cs}のねこは、かならずわくの中にいます。そして1${u}にねこは1匹だけ。この${u}のねこは、${cs}のねこで決まりです。`
+        : `だから${cs}のねこ${sum(d.groups)}匹は、全員わくの中にいます。わくの中に入れるねこは${ln.length === 1 ? '' : `、${cnt}`}${some ? 'あと' : ''}${nd}匹。これで<b>満員</b>です。`, { look: mine, frame: F });
+      add(`わくの中に、ほかの色のねこが入る場所はもうありません。${X}${fogX ? `(${cs}は霧にふれていないので、霧のマスはほかの色です)` : ''}`, { look: [...mine, ...x], frame: F, x });
+    }
+  } else if (W === 'kill') {
+    const cd = op(g), nd = s.need[d.groups[0]];
+    const why = (a, c) => { if (s.g.n8s[a].has(c)) return 'となり'; const i = s.of[a].find(i => s.need[i] === 1 && s.of[c].includes(i)); return { row: '同じ行', col: '同じ列', reg: '同じ色', clue: '同じ足あとのまわり' }[s.gs[i].t]; };
+    add(`${intro(g, d.groups[0])}入れるのは、明るい<b>${cd.length}マス</b>のどこかです。`, { look: [...cd, ...(g.t === 'clue' ? [g.id] : [])], frame: box(g) });
+    if (nd === 1) {
+      const star = x.map(c => [new Set(cd.map(a => why(a, c))).size, c]).sort((a, b) => a[0] - b[0])[0][1], R = new Map(); cd.forEach((a, i) => { const w = why(a, star); R.set(w, [...(R.get(w) || []), 'ABCDEFGHIJKL'[i]]); });
+      const lab = Object.fromEntries(cd.map((a, i) => [a, 'ABCDEFGHIJKL'[i]])), nmS = x.length > 1 ? '★のマス' : '赤わくのマス'; if (x.length > 1) lab[star] = '★';
+      const say = R.size === 1 ? `どのマスにねこがいても、${nmS}はそのねこと<b>${[...R.keys()][0]}</b>になります。` : `${nmS}は、${[...R].map(([w, l]) => `${l.join('か')}にねこがいたら<b>${w}</b>`).join('、')}になります。`;
+      add(say + (x.length > 1 ? '' : `どの場合でもねこは置けません。${X}`), { look: [...cd, star], frame: box(g), lab, x: x.length > 1 ? [star] : x });
+      if (x.length > 1) add(`だから★には、ねこを置けません。ほかの赤わくのマスも同じで、どの場合でも、となりか、同じ行・列・色になります。${X}`, { look: [...cd, ...x], frame: box(g), lab, x });
+    } else add(`この${nd}匹の置き方を全部ためしても、かならずどちらかが赤わくのマスの<b>となり</b>か、<b>同じ行・列・色</b>に来ます。${X}`, { look: [...cd, ...x], frame: box(g), x });
+  } else if (W === 'nofit' || W === 'allways') {
+    const nd = s.need[d.groups[0]], cd = op(g), np = E.placements(s, d.groups[0], 24).length;
+    add(`${intro(g, d.groups[0])}入れるのは、明るい<b>${cd.length}マス</b>のどこかです。`, { look: [...cd, ...(g.t === 'clue' ? [g.id] : [])], frame: box(g) });
+    if (W === 'nofit') add(`もし赤わくのマスに1匹置くと、のこりのマスは、となりや、もう満員の列になってしまいます。${nd}匹そろえられないので、${X}`, { look: cd, frame: box(g), x });
+    else add(`ねこ同士がとなり合わないように${nd}匹置く方法は、${np}通り。<b>どれにもこのマスが入ります</b>。だから、ここにねこがいます。`, { look: cd, frame: box(g), cat: cats });
+  } else if (W === 'suppose') {
+    const c = x[0], tr = []; const r = E.suppose(s, c, 60, tr), B = s.gs[r.bad], gc = [], gx = [];
+    add('少し先まで考えます。<b>もし「?」のマスにねこがいたら</b>、どうなるでしょう。', { look: [c], gc: [c] });
+    tr.forEach((q, i) => {
+      const from = q.by >= 0 ? s.gs[q.by] : null; gc.push(q.cat);
+      if (from) add(`すると${nm(from)}で入れるマスは、ここしかのこりません。ここにもねこがいることになります。`, { look: [...gc, ...from.cells], frame: box(from), gc: gc.slice(), gx: gx.slice(), lab: { [q.cat]: String(i) } });
+      gx.push(...q.x); if (!from) add('となりと、同じ行・列・色のマスは、全部✕になります。', { look: [...gc, ...gx], gc: gc.slice(), gx: gx.slice() });
+    });
+    const left = B.cells.filter(j => !s.v[j] && !gx.includes(j) && !gc.includes(j)).length, lack = s.need[r.bad];
+    add(`ところが、${nm(B)}には${s.v.some((v, j) => v === 1 && B.cells.includes(j)) ? 'あと' : ''}${lack}匹いるはずなのに、${left ? `これでは${lack}匹を置けません` : 'ねこの入れるマスがありません'}。おかしいですね。`, { look: [...gc, ...box(B), ...B.cells], frame: B.t === 'reg' ? B.cells : box(B), gc: gc.slice(), gx: gx.slice() });
+    add('つまり、<b>はじめの「もし」がまちがい</b>。このマスにねこはいません。赤わくのマスは<b>✕</b>です。', { look: [c], x });
+  }
+  return { i: 0, steps, x, cat: cats, why: W };
 }
 const TOOL = {
   back() { const c = S.pid.startsWith('s:') ? CH.indexOf(S.ch) : -1; stop(); c >= 0 ? chapter(c) : home(); }, set: settings,
@@ -316,7 +370,12 @@ const TOOL = {
   tk() { const t = S.t, cats = t.map((x, i) => x === 1 ? i : -1).filter(i => i >= 0); S.t = null; S.hist = []; if (!cats.length) { snap(); t.forEach((x, i) => { if (x === 2 && !S.v[i]) S.v[i] = 2; }); draw(); return keep(); } for (const i of cats) { if (!live()) return; if (S.v[i] === 1) continue; if (S.v[i] === 2 && !S.bad.has(i)) S.v[i] = 0; if (putCat(i) !== true) return; } },
   hint() { if (!live()) return; if (S.t) return toast('仮おきを終えてから使えます'); const h = findHint(); if (!h) return toast('ヒントが見つかりませんでした'); S.hint = h; S.any = true; SND.hint(); draw(); },
   hx() { S.hint = null; draw(); keep(); },
-  hn() { const h = S.hint; if (!h.show) { h.show = true; S.hints++; draw(); return keep(); } S.hint = null; snap(); if (h.fix) S.v[h.x[0]] = 0; else if (h.cat && h.cat.length) { for (const c of h.cat) { if (S.done) break; if (S.v[c] !== 1) { S.v[c] = 0; putCat(c); } } return; } else { closure(eng()).forEach(c => S.v[c] = 2); h.x.forEach(c => S.v[c] = 2); } draw(); keep(); },
+  hb() { const h = S.hint; if (h && h.i) { h.i--; draw(); } },
+  hn() {
+    const h = S.hint; if (!h) return; if (!h.free && !h.paid && (h.i || h.steps.length === 1)) { h.paid = true; S.hints++; }
+    if (h.i < h.steps.length - 1) { h.i++; if (!h.paid) { h.paid = true; S.hints++; } draw(); return keep(); }
+    S.hint = null; snap(); if (h.fix) S.v[h.x[0]] = 0; else if (h.cat && h.cat.length) { for (const c of h.cat) { if (S.done) break; if (S.v[c] !== 1) { S.v[c] = 0; putCat(c); } } return; } else { h.x.forEach(c => S.v[c] = 2); SND.x(); } draw(); keep();
+  },
   redo() { if (S.done) return; const id = S.pid; if (!S.any) return; sheet(`<h2>最初から?</h2><p>つけた印は消えて、にぼしと時間ももとにもどります。</p><div class="st2"><button class="btn main" data-a="y">最初からやる</button><button class="btn" data-a="n">つづける</button></div>`, { y: () => { D.cur = null; S.any = false; start(id, true); } }); },
 };
 function lose() {

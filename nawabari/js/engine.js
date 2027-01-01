@@ -149,24 +149,24 @@
     }
     return null;
   }
-  function suppose(s, c, maxChain) { // c にねこがいるとしたら、行きづまるか
+  function suppose(s, c, maxChain, trace) { // c にねこがいるとしたら、行きづまるか
     const v0 = s.v.slice(), n0 = s.need.slice(), o0 = s.open.slice();
-    const chain = []; let bad = -1, queue = [c];
+    const chain = []; let bad = -1, queue = [c], by = -1; // trace: ヒント用の記録 {cat, by: 決め手のグループ, x: 消えるマス}
     outer: while (queue.length) {
       const a = queue.shift();
       if (s.v[a] === 1) continue;
-      if (s.v[a] === 2) { bad = s.of[a].find(g => s.gs[g].exact); break; }
+      if (s.v[a] === 2) { bad = by; break; }
       const x = []; s.setCat(a); if (a !== c) chain.push(a);
       if (chain.length > maxChain) break;
       for (const g of s.of[a]) if (s.need[g] < 0) { bad = g; break outer; }
-      for (const j of s.autoX(a)) s.setX(j);
+      const gone = s.autoX(a); for (const j of gone) s.setX(j); if (trace) trace.push({ cat: a, by, x: gone });
       let force = -1;
       for (let i = 0; i < s.gs.length; i++) {
         if (!s.gs[i].exact || s.need[i] <= 0) continue;
         if (s.open[i] < s.need[i] || (s.need[i] > 1 && s.open[i] < 9 && !placements(s, i, 0).length)) { bad = i; break outer; }
         if (force < 0 && s.open[i] === s.need[i]) force = i;
       }
-      if (!queue.length && force >= 0) queue = s.opens(force);
+      if (!queue.length && force >= 0) { queue = s.opens(force); by = force; }
     }
     s.v = v0; s.need = n0; s.open = o0;
     return bad >= 0 ? { chain, bad } : null;
@@ -261,5 +261,5 @@
     const cl = {}; (clue.match(/.../g) || []).forEach(x => { cl[parseInt(x.slice(0, 2), 36)] = +x[2]; });
     return { n: +n, k: +k, reg: [...reg].map(x => A.indexOf(x)), sol: two(sol), clue: cl, fog: two(fog), score: +score };
   }
-  return { geo, State, next, basic, apply, solve, solutions, turn, pack, unpack, suppose };
+  return { geo, placements, State, next, basic, apply, solve, solutions, turn, pack, unpack, suppose };
 });
