@@ -111,6 +111,7 @@ export function createHachi(shared, caustics) {
     }`, { uGlaze, uScale }, { side: THREE.DoubleSide }), bowlA, -8);
   // ---- 大鉢の飾り金具: 金の丸い引き手と、朱の房、ふちの金の鋲 ----
   const fine = group(above);
+  fine.userData.rare = 'oobachi';       // rare: そのすみかを持つ人にだけ、夜の前に組む(stage の温め)
   {
     const gold = mat(/* glsl */`
       void main(){
@@ -160,7 +161,7 @@ export function createHachi(shared, caustics) {
     }`, { uC: { value: col(hex) }, uG: { value: gloss }, uP: { value: power }, uE: { value: glow }, uR: { value: rough }, uA: { value: alpha } }, { side: THREE.DoubleSide });
 
   const items = {};
-  const item = (id) => { const u = new THREE.Group(), a = new THREE.Group(); u.visible = a.visible = false; under.add(u); above.add(a); return (items[id] = { under: u, above: a, shade: null }); };
+  const item = (id) => { const u = new THREE.Group(), a = new THREE.Group(); u.visible = a.visible = false; under.add(u); above.add(a); u.userData.rare = a.userData.rare = id; return (items[id] = { under: u, above: a, shade: null }); };
   let seed = 5;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -327,6 +328,7 @@ export function createHachi(shared, caustics) {
 // ---- 庭の池: 石組みと苔、奥の小さな滝、飛び石、睡蓮 ----
 function createPond({ mat, mesh, keep, group, under, above, base }) {
   const U = group(under), A = group(above);
+  U.userData.rare = A.userData.rare = 'ike';
   const [rx, rz, wob] = SUMIKA_SHAPES.ike.pond;
   const edge = (a) => 1 / (Math.hypot(Math.cos(a) / rx, Math.sin(a) / rz) * (1 + wob * (0.6 * Math.sin(3 * a + 1.2) + 0.4 * Math.sin(5 * a + 0.3))));
   let seed = 41; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

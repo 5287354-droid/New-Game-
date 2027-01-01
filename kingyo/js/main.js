@@ -122,17 +122,19 @@ async function boot() {
   // 支度の途中で夜や鉢を始めた人は、残りの分だけ提灯を見せて待ってもらう
   let waiting = null;
   const expose = () => { window.__kingyo ??= { game: null, stage, app }; };
-  const whenReady = (go) => {
-    if (stage.warmed !== false) return go();
+  const whenReady = (go, town) => {
+    if ((town ? stage.warmedYatai : stage.warmed) !== false) return go();
     const first = !waiting;
     waiting = go;
     if (!first) return;
     loading.classList.remove('done', 'under');
     if (!loading.isConnected) document.body.prepend(loading);
-    stage.warmRest(true).then(() => { const f = waiting; waiting = null; expose(); loading.classList.add('done'); setTimeout(() => loading.remove(), 500); f(); });
+    (town ? stage.warmYatai(true) : stage.warmRest(true)).then(() => { const f = waiting; waiting = null; expose(); loading.classList.add('done'); setTimeout(() => loading.remove(), 500); f(); });
   };
   app.show = (name, args) => {
-    if ((name === 'hachi' || name === 'yatai') && stage.warmed === false) return whenReady(() => app.show(name, args));
+    if (name === 'hachi' && stage.warmed === false) return whenReady(() => app.show(name, args));
+    if (name === 'yatai' && stage.warmedYatai === false) return whenReady(() => app.show(name, args), true);
+    stage.holdWarm?.(name === 'play');
     app.node?.destroy?.();
     // 屋台通りを出る時は、舞台を水槽に戻す
     if (app.screen === 'yatai' && name !== 'yatai') stage.setVenue?.('yoi', { instant: true });
@@ -315,6 +317,7 @@ async function boot() {
 
   app.applySound();
   app.applyQuality();
+  stage.setWarmOwn?.([app.save.sumika, ...app.save.kazari.map((k) => k.id)]);
   app.show('title');
   // 題名はすぐ出す。水槽の支度(シェーダー)ができるまで、後ろには提灯を見せておく
   loading.classList.add('under');
@@ -339,5 +342,6 @@ async function boot() {
   if (app.screen === 'lost') return;
   expose();
   if (opt.auto) app.startNight();
+  stage.warmYatai?.();
 }
 boot();

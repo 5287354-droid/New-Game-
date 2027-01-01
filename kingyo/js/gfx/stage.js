@@ -723,6 +723,11 @@ export function createStage(canvas, theme, opts = {}) {
   const WARM_LAYER = 31;
   for (const s of [scene, above]) s.traverse((o) => { if (o.isLight) o.layers.enable(WARM_LAYER); });
   let warming = null, resting = null, rested = false, hurried = false, progress = 0;
+  // 屋台通りの支度は夜の支度の後。遊んでいる間(held)は止めて待つ
+  let townWarming = null, townDone = false, held = false, own = new Set();
+  const gated = [];
+  const gate = () => (held && !hurried && !disposed ? new Promise((r) => gated.push(r)) : Promise.resolve());
+  const openGate = () => gated.splice(0).forEach((r) => r());
   const listeners = new Set();
   const warmModels = [];       // 生き物や客のプログラムは、素材を持っている間は消えないので、捨てずに持っておく
   const built = new Set();
@@ -731,9 +736,10 @@ export function createStage(canvas, theme, opts = {}) {
   // 端末が「できた」を返さなくても、画面は先へ進める
   const soon = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 6000))]);
   const parallel = () => renderer.extensions.has('KHR_parallel_shader_compile');
-  function listJobs(root, target, visibleOnly) {
+  function listJobs(root, target, visibleOnly, skip) {
     const out = [];
     const walk = (o, shown) => {
+      if (skip?.(o)) return;
       const v = shown && o.visible, m = o.material;
       if (m && (!visibleOnly || v)) {
         const key = (target === underRT ? 'u' : 'a') + (m.vertexShader ? m.vertexShader + m.fragmentShader + JSON.stringify(m.defines) : m.type) + [m.transparent, m.side, m.blending, !!o.isInstancedMesh];
@@ -766,12 +772,14 @@ export function createStage(canvas, theme, opts = {}) {
     camera.layers.set(0); o.layers.disable(WARM_LAYER); o.frustumCulled = culled;
     for (const [n, v] of chain) n.visible = v;
   }
-  async function build(jobs, from, to) {
-    // 並列で組める端末は、まとめて頼んでから 1 つずつ確かめる
-    const all = parallel() ? jobs.map(compileJob) : null;
+  async function build(jobs, from, to, pausable) {
+    // 並列で組める端末は、まとめて頼んでから 1 つずつ確かめる(途中で止める支度は、1 つずつ頼む)
+    const all = parallel() && !pausable ? jobs.map(compileJob) : null;
     for (let i = 0; i < jobs.length && !disposed; i++) {
+      if (pausable) await gate();
       const had = renderer.info.programs.length;
       await (all ? all[i] : compileJob(jobs[i]));
+      if (pausable) await gate();
       touch(jobs[i]);
       report(from + (to - from) * (i + 1) / jobs.length);
       // 新しく組んだ時だけ 1 こま譲る(あるプログラムを使い回すだけの仕事は続けて片づける)
@@ -818,30 +826,45 @@ export function createStage(canvas, theme, opts = {}) {
         temp.push(under, top); warmModels.push(g);
       }
       for (const h of temp) h.visible = false;
-      await build([...listJobs(scene, underRT, false), ...listJobs(above, post.target, false)], 1, 1);
+      const rare = (o) => o.userData.rare != null && !own.has(o.userData.rare);     // 持っていないすみか・飾りは後で
+      await build([...listJobs(scene, underRT, false, rare), ...listJobs(above, post.target, false, rare)], 1, 1);
       for (const h of temp) await hold(h, h.parent, h.parent === scene ? underRT : post.target);
     } catch (e) {
       console.warn('warmup', e);
     }
     for (const h of temp) h.removeFromParent();
-    try {                                   // 屋台通り(初めて開く時に引っかからないように)
-      const y = getYatai(), was = y.stage;
+    rested = true;
+    hurried = false;                       // 待っていた人の分は済んだ。残りはまた間を空けて
+  }
+  // 屋台通りと、持っていないすみかの分(初めて開く時に引っかからないように)
+  async function runTown() {
+    await (resting ??= runRest());
+    await idle();                          // 夜に出られるようになったことを、先に画面へ返す
+    try {
+      await gate();
+      await build([...listJobs(scene, underRT, false), ...listJobs(above, post.target, false)], 1, 1, true);
+      await gate();
+      const y = getYatai();
       await y.ready;
       if (!disposed) {
+        await gate();
+        const was = y.stage;
         y.setStage(6);
-        await build(listJobs(y.scene, post.target, false), 1, 1);
+        const jobs = listJobs(y.scene, post.target, false);
         y.setStage(was);
+        await build(jobs, 1, 1, true);
         // 水槽のまわりの品(光の当たり方は屋台と同じ素材。水槽の場面で 1 度描いておく)
         if (!trim) { buildTrim(); trim.set(kifu); }
         const made = [];
         trim.group.traverse((o) => { if (o.material) made.push({ o, root: above, target: post.target }); });
-        await build(made.slice(0, 1), 1, 1);
+        await build(made.slice(0, 1), 1, 1, true);
         if (!onYatai) y.release();
       }
     } catch (e) {
       console.warn('warmup', e);
     }
-    rested = true;
+    townDone = true;
+    hurried = false;
   }
 
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2();
@@ -906,10 +929,20 @@ export function createStage(canvas, theme, opts = {}) {
     },
     /** 残り(夜・鉢に要る物)を裏で 1 こまに 1 つずつ作る。hurry: 待っている人がいるので間を空けない */
     warmRest(hurry) {
-      if (hurry) hurried = true;
+      if (hurry && !rested) hurried = true;
       return (resting ??= runRest());
     },
     get warmed() { return rested; },
+    /** 屋台通りの支度(夜の支度の後に続ける) */
+    warmYatai(hurry) {
+      if (hurry && !townDone) { hurried = true; openGate(); }
+      return (townWarming ??= runTown());
+    },
+    get warmedYatai() { return townDone; },
+    /** 遊んでいる間は、屋台通りの支度を止める */
+    holdWarm(on) { held = !!on; if (!held) openGate(); },
+    /** 持っているすみかと飾り。その分は夜の前に組む */
+    setWarmOwn(ids) { own = new Set(ids); },
     /** 縁日: 'natsu' | 'yoimiya' | 'kawadoko' | 'yako'。提灯・台・映り込み・水の色が替わる(場とは独立) */
     setFestival(id) { venue.setFestival(id); tub.setFestival(venue.festivalIndex); },
     get festival() { return venue.festival; },
@@ -1026,6 +1059,7 @@ export function createStage(canvas, theme, opts = {}) {
       disposed = true;
       for (const c of [...creatures.keys()]) this.removeCreature(c);
       for (const g of guests) g.dispose();
+      openGate();
       for (const c of warmModels) c.dispose();
       sim.dispose(); surface.dispose(); tub.dispose(); poiObj.dispose(); spares.forEach((s) => s.sp.dispose()); spareGlow.geometry.dispose(); spareGlow.material.dispose(); drops.dispose(); post.dispose();
       particles.dispose(); decor.dispose(); day.dispose(); curtain.geometry.dispose(); curtain.material.dispose(); curtainU.uCrest.value.dispose(); hachi.dispose(); caustics?.dispose(); yatai?.dispose(); trim?.dispose(); ghost.geometry.dispose(); ghostMat.dispose();
